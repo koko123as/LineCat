@@ -12,6 +12,7 @@ import androidx.core.content.IntentCompat
 import androidx.core.graphics.drawable.toBitmap
 import com.follow.clash.common.GlobalState
 import com.follow.clash.common.PendingCallback
+import com.follow.clash.common.ShellSignals
 import com.follow.clash.common.registerReceiverCompat
 import com.follow.clash.common.shortcutId
 import com.follow.clash.core.Core
@@ -102,6 +103,9 @@ object UiBridge {
             android.content.IntentFilter(installStatusAction()),
         )
         NetworkObserver.start()
+        ShellSignals.sink = { event ->
+            broadcast(gson.toJsonTree(event).asJsonObject.apply { addProperty("ev", "signal") })
+        }
         context.getSystemService(android.net.ConnectivityManager::class.java)?.let { connectivity ->
             DefaultNetworkWatcher(connectivity) { state ->
                 val wifi = state["wifi"] == true
@@ -290,6 +294,14 @@ object UiBridge {
                 add("links", takeLinks())
                 lastExit?.let { add("lastExit", gson.toJsonTree(it)) }
             }
+        }
+
+        "signals" -> ok { add("signals", gson.toJsonTree(ShellSignals.snapshot())) }
+
+        "app.exitInfo" -> {
+            val pid = request.get("pid")?.asInt ?: error("pid missing")
+            val exit = withContext(Dispatchers.IO) { GlobalState.exitInfo(pid) }
+            ok { exit?.let { add("exit", gson.toJsonTree(it)) } }
         }
 
         "shortcuts.init" -> {

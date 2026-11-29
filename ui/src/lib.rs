@@ -19,6 +19,7 @@ mod crash_log_app;
 mod dash_app;
 pub mod dash_table;
 pub mod dashboard;
+pub mod disconnects;
 pub mod dns_queries;
 pub mod drag;
 pub mod edges;
@@ -57,6 +58,7 @@ mod override_yaml_app;
 pub mod overrides;
 pub mod profile;
 pub mod proxies;
+pub mod recorder;
 pub mod reorder;
 pub mod requests;
 pub mod rules;
@@ -162,6 +164,7 @@ fn android_main(app: slint::android::AndroidApp) {
         fail(format!("slint init failed: {e:?}"));
         return;
     }
+    recorder::start(files.clone());
     if let Err(e) = run(files) {
         fail(format!("run failed: {e}"));
     }
@@ -1085,6 +1088,7 @@ impl App {
         }
         self.spawn(move |app| {
             let result = if state == "STARTED" {
+                recorder::mark("app");
                 app.bridge()
                     .and_then(|b| b.shell("vpn.stop", json!({}), APPLY))
                     .map(|_| ())

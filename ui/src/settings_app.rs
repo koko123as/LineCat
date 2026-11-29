@@ -1242,6 +1242,7 @@ impl App {
     pub(crate) fn clear_data(self: &Arc<Self>) {
         self.spawn(|app| {
             if let Ok(b) = app.bridge() {
+                crate::recorder::mark("app");
                 let _ = b.shell("vpn.stop", json!({}), Duration::from_secs(20));
             }
             let dir = app.store.lock().unwrap().dir.clone();

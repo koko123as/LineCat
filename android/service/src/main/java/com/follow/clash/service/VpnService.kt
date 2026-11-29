@@ -10,6 +10,7 @@ import android.os.IBinder
 import androidx.core.content.getSystemService
 import com.follow.clash.common.AccessControlMode
 import com.follow.clash.common.GlobalState
+import com.follow.clash.common.ShellSignals
 import com.follow.clash.common.R as CommonR
 import com.follow.clash.core.Core
 import com.follow.clash.core.TunOptions
@@ -112,6 +113,7 @@ class VpnService : SystemVpnService(), ManagedService {
     }
 
     override fun onRevoke() {
+        ShellSignals.cause("revoked")
         stop()
         notifyVpnRevoked()
     }

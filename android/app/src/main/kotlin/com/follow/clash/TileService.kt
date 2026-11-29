@@ -3,6 +3,7 @@ package com.follow.clash
 import android.annotation.SuppressLint
 import android.os.Build
 import android.service.quicksettings.Tile
+import com.follow.clash.common.QUICK_SOURCE
 import com.follow.clash.common.QuickAction
 import com.follow.clash.common.quickIntent
 import com.follow.clash.common.toPendingIntent
@@ -52,7 +53,7 @@ class TileService : android.service.quicksettings.TileService() {
 
     @SuppressLint("StartActivityAndCollapseDeprecated")
     private fun openQuickAction() {
-        val intent = QuickAction.TOGGLE.quickIntent
+        val intent = QuickAction.TOGGLE.quickIntent.putExtra(QUICK_SOURCE, "tile")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startActivityAndCollapse(intent.toPendingIntent)
         } else {

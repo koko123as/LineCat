@@ -1,12 +1,24 @@
 package com.follow.clash
 
+import com.follow.clash.common.GlobalState
+import com.follow.clash.common.ShellSignals
 import com.follow.clash.models.SharedState
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Deferred
 
 object ServiceState {
     private val machine = ServiceStateMachine(AndroidServiceStateHost)
 
     val runState = machine.runState
+
+    init {
+        GlobalState.launch {
+            runState.collect { state ->
+                val runtime = ServiceController.runtime
+                ShellSignals.state(state.name, runtime?.startedAtMillis ?: 0L, runtime?.vpn ?: false)
+            }
+        }
+    }
 
     val isRunRequested: Boolean
         get() = machine.isRunRequested
