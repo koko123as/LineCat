@@ -250,12 +250,7 @@ impl App {
                         )
                     })
                     .ok()
-                    .and_then(|r| {
-                        r.as_object()
-                            .and_then(|m| m.values().next())
-                            .and_then(Value::as_str)
-                            .map(str::to_string)
-                    });
+                    .and_then(|r| filter_issue(&r));
                 if let Some(e) = issue {
                     return app.toast(e);
                 }
@@ -696,4 +691,23 @@ pub(crate) fn set_profile_editor_opened(text: String) {
 /// A new editor load; a result carrying an older one is dropped.
 pub(crate) fn editor_load() -> u64 {
     EDITOR_LOAD.fetch_add(1, Ordering::SeqCst) + 1
+}
+
+/// `validate.filters` on one filter: the Core's `IssueList`, None when the regex parses.
+fn filter_issue(r: &Value) -> Option<String> {
+    crate::custom_proxies_app::parse_verdicts(r, 1)
+        .pop()
+        .flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bad_filter_reads_from_the_issue_list() {
+        let r = json!({"issues": [{"index": 0, "message": "regex parse error"}]});
+        assert_eq!(filter_issue(&r).as_deref(), Some("regex parse error"));
+        assert_eq!(filter_issue(&json!({"issues": []})), None);
+    }
 }
