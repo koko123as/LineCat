@@ -569,6 +569,9 @@ fn new_id() -> String {
         .unwrap_or_default()
 }
 
+/// The menu kinds `open_menu` opens here, which the settings shell hands to `mitm_menu_picked`.
+pub(crate) const MENU_KINDS: [&str; 4] = ["mh", "mm", "ma", "ml"];
+
 impl App {
     pub(crate) fn mitm_settings(&self) -> Settings {
         self.store.lock().unwrap().state.settings.clone()
@@ -2156,6 +2159,21 @@ impl App {
 mod tests {
     use super::*;
     use slint::Model;
+
+    #[test]
+    fn every_menu_opened_here_is_handed_back() {
+        let source = include_str!("mitm_app.rs");
+        let mut opened: Vec<&str> = source
+            .split("open_menu(")
+            .skip(1)
+            .filter_map(|rest| rest.trim_start().strip_prefix('"')?.split('"').next())
+            .filter(|k| k.len() == 2 && k.bytes().all(|b| b.is_ascii_lowercase()))
+            .collect();
+        opened.sort_unstable();
+        opened.dedup();
+        assert_eq!(opened, ["ma", "mh", "ml", "mm"]);
+        assert!(opened.iter().all(|k| MENU_KINDS.contains(k)));
+    }
 
     fn titles(s: &SetSection) -> Vec<String> {
         s.rows.iter().map(|r| r.title.to_string()).collect()

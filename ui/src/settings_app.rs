@@ -381,7 +381,7 @@ impl App {
                 ("is", id) => a.icon_set_menu_picked(i, id),
                 ("cp", id) => a.custom_proxy_menu_picked(i, id),
                 ("cp-add", id) => a.custom_proxies_add_picked(id),
-                (k @ ("mh" | "mm" | "ml"), id) => a.mitm_menu_picked(k, i, id),
+                (k, id) if crate::mitm_app::MENU_KINDS.contains(&k) => a.mitm_menu_picked(k, i, id),
                 ("ua", "edit") => a.set_clicked("user-agents", &format!("edit:ua:{i}")),
                 ("ua", "delete") => a.confirm(
                     "提示",
