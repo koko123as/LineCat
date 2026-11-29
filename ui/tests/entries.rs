@@ -214,6 +214,10 @@ fn every_settings_entry_leads_somewhere() {
         }
         drop(ui);
         for (id, kind, title, on) in entries {
+            // A "resource" row only shows a fact; `SetRowView` draws it with taps disabled.
+            if kind == "resource" {
+                continue;
+            }
             let t = tap(&page, &id, &kind, &title, on);
             if t.lands != page && !t.lands.is_empty() {
                 queue.push_back(t.lands.clone());
