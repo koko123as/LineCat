@@ -18,6 +18,17 @@ pub const AFTER_MS: i64 = 5_000;
 pub const MAX_LINES: usize = 300;
 
 pub const NO_RECORDS: &str = "暂无断连记录";
+pub const BACKGROUND_OFF: &str = "后台日志记录已关闭";
+
+/// The levels of the marks the recorder puts in the log where taking it stopped and resumed
+/// because 后台记录断连日志 is off.
+pub const GAP_OFF: &str = "gap-off";
+pub const GAP_ON: &str = "gap-on";
+
+/// While a run lasts or just after it; in the background only with 后台记录断连日志 on.
+pub fn capturing(run_or_after: bool, foreground: bool, background: bool) -> bool {
+    run_or_after && (foreground || background)
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LogLine {
@@ -48,6 +59,8 @@ pub struct Record {
     pub approx: bool,
     /// When the log began to be taken, 0 when it never was during the run.
     pub logs_from: i64,
+    /// The app was in the background with 后台记录断连日志 off when the run went down.
+    pub background_off: bool,
     pub exit: Option<Exit>,
     pub logs: Vec<LogLine>,
 }
@@ -71,6 +84,7 @@ impl Record {
             vpn: v.get("vpn").and_then(Value::as_bool),
             approx: v.get("approx").and_then(Value::as_bool) == Some(true),
             logs_from: v.get("logsFrom").and_then(Value::as_i64).unwrap_or(0),
+            background_off: v.get("backgroundOff").and_then(Value::as_bool) == Some(true),
             exit,
             logs,
         })
@@ -84,6 +98,7 @@ impl Record {
             "detail": self.detail,
             "approx": self.approx,
             "logsFrom": self.logs_from,
+            "backgroundOff": self.background_off,
             "logs": self.logs.iter().map(LogLine::to_json).collect::<Vec<_>>(),
         });
         if let Some(vpn) = self.vpn {
@@ -350,6 +365,7 @@ pub fn recovered(marker: &Value, ring: &Ring, exit: Option<Exit>, fallback_at: i
         vpn: marker.get("vpn").and_then(Value::as_bool),
         approx: exit.is_none(),
         logs_from: marker.get("logsFrom").and_then(Value::as_i64).unwrap_or(0),
+        background_off: false,
         exit,
         logs,
     }
@@ -590,18 +606,31 @@ pub fn mode_label(vpn: Option<bool>) -> &'static str {
 /// The lines from [BEFORE_MS] before the disconnect to [AFTER_MS] after it, at most
 /// [MAX_LINES] of the latest; and how many of the run's other lines are left out.
 pub fn window(logs: &[LogLine], at: i64) -> (Vec<&LogLine>, usize) {
+    let start = at - BEFORE_MS;
     let inside: Vec<&LogLine> = logs
         .iter()
-        .filter(|l| l.time >= at - BEFORE_MS && l.time <= at + AFTER_MS)
+        .filter(|l| l.time >= start && l.time <= at + AFTER_MS)
         .collect();
     let skip = inside.len().saturating_sub(MAX_LINES);
-    let shown: Vec<&LogLine> = inside.into_iter().skip(skip).collect();
+    let mut shown: Vec<&LogLine> = inside.into_iter().skip(skip).collect();
+    let standing = logs
+        .iter()
+        .filter(|l| l.time < start && (l.level == GAP_OFF || l.level == GAP_ON))
+        .last();
+    if let Some(off) = standing.filter(|l| l.level == GAP_OFF) {
+        shown.insert(0, off);
+    }
     let hidden = logs.len() - shown.len();
     (shown, hidden)
 }
 
 fn line_text(l: &LogLine, offset: &dyn Fn(i64) -> i64) -> String {
     let time = wall_time(l.time, offset(l.time));
+    match l.level.as_str() {
+        GAP_OFF => return format!("—— {} 起{BACKGROUND_OFF} ——", &time[11..]),
+        GAP_ON => return format!("—— {} 回到前台，恢复记录 ——", &time[11..]),
+        _ => {}
+    }
     let level = if l.level.is_empty() {
         "-"
     } else {
@@ -631,13 +660,26 @@ fn late_start(r: &Record, offset: &dyn Fn(i64) -> i64) -> Option<String> {
 
 /// The page's log: the window around the disconnect, and the note under it.
 pub fn log_view(r: &Record, offset: &dyn Fn(i64) -> i64) -> (String, String) {
+    let mut notes: Vec<String> = late_start(r, offset).into_iter().collect();
+    if r.background_off {
+        notes.insert(0, format!("断开时应用在后台，{BACKGROUND_OFF}"));
+    }
     if r.logs_from == 0 && r.logs.is_empty() {
-        return (NOT_CAPTURED.into(), String::new());
+        let text = if r.background_off {
+            BACKGROUND_OFF
+        } else {
+            NOT_CAPTURED
+        };
+        return (text.into(), notes.join("；"));
     }
     let (shown, hidden) = window(&r.logs, r.at);
-    let mut notes: Vec<String> = late_start(r, offset).into_iter().collect();
     if shown.is_empty() {
-        return (NO_LOGS.into(), notes.join("；"));
+        let text = if r.background_off {
+            BACKGROUND_OFF
+        } else {
+            NO_LOGS
+        };
+        return (text.into(), notes.join("；"));
     }
     notes.push(if hidden > 0 {
         format!("显示断开前 2 分钟至断开后 5 秒的日志；本次运行的其余 {hidden} 行在导出的文件中")
@@ -678,8 +720,15 @@ pub fn export_text(r: &Record, offset: &dyn Fn(i64) -> i64) -> String {
     if let Some(late) = late_start(r, offset) {
         out.push_str(&format!("（{late}）\n"));
     }
+    if r.background_off {
+        out.push_str(&format!("（断开时应用在后台，{BACKGROUND_OFF}）\n"));
+    }
     if r.logs_from == 0 && r.logs.is_empty() {
-        out.push_str(NOT_CAPTURED);
+        out.push_str(if r.background_off {
+            BACKGROUND_OFF
+        } else {
+            NOT_CAPTURED
+        });
     } else if r.logs.is_empty() {
         out.push_str(NO_LOGS);
     } else {
@@ -717,6 +766,7 @@ mod tests {
             vpn: Some(true),
             approx: false,
             logs_from: AT - 3_725_000,
+            background_off: false,
             exit: None,
             logs: Vec::new(),
         }
@@ -1011,6 +1061,53 @@ mod tests {
             panic!()
         };
         assert_eq!(e.cause, "", "a cause of a start that failed is not kept");
+    }
+
+    #[test]
+    fn the_log_is_taken_in_the_background_only_when_switched_on() {
+        assert!(capturing(true, true, false));
+        assert!(capturing(true, false, true));
+        assert!(!capturing(true, false, false));
+        assert!(!capturing(false, true, true));
+    }
+
+    fn gap(time: i64, level: &str) -> LogLine {
+        LogLine {
+            time,
+            level: level.into(),
+            text: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_background_without_logging_reads_as_such() {
+        let mut r = record("revoked");
+        r.logs = vec![
+            line(AT - BEFORE_MS - 5_000, "before"),
+            gap(AT - BEFORE_MS - 1_000, GAP_OFF),
+        ];
+        r.background_off = true;
+        let (text, note) = log_view(&r, &utc);
+        assert_eq!(text, "—— 08:44:04 起后台日志记录已关闭 ——");
+        assert!(note.starts_with("断开时应用在后台，后台日志记录已关闭"));
+
+        r.logs.push(gap(AT - 10_000, GAP_ON));
+        r.logs.push(line(AT, "back"));
+        r.background_off = false;
+        let (text, _) = log_view(&r, &utc);
+        assert_eq!(
+            text,
+            "—— 08:44:04 起后台日志记录已关闭 ——\n—— 08:45:55 回到前台，恢复记录 ——\n08:46:05 [error] back"
+        );
+
+        r.logs = vec![line(AT - BEFORE_MS - 1, "old")];
+        r.logs_from = AT - 3_725_000;
+        r.background_off = true;
+        assert_eq!(log_view(&r, &utc).0, BACKGROUND_OFF);
+        r.logs.clear();
+        r.logs_from = 0;
+        assert_eq!(log_view(&r, &utc).0, BACKGROUND_OFF);
+        assert!(export_text(&r, &utc).contains("后台日志记录已关闭"));
     }
 
     #[test]

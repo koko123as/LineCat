@@ -75,6 +75,9 @@ pub struct Settings {
     pub editor_line_wrap: bool,
     /// `editorFontSize`, an index of `editor::FONT_SIZES`.
     pub editor_font_size: i32,
+    /// 崩溃日志's 后台记录断连日志: the Core's log is taken for disconnects while the app is in
+    /// the background too.
+    pub disconnect_log_background: bool,
     /// `ClashProvider`s, in the page's order.
     pub rule_sets: Vec<crate::rule_sets::RuleSet>,
     /// `IconSet`s, in the page's order.
@@ -276,6 +279,7 @@ impl Default for Settings {
             text_scale: TextScale::default(),
             editor_line_wrap: false,
             editor_font_size: 0,
+            disconnect_log_background: true,
             rule_sets: Vec::new(),
             icon_sets: Vec::new(),
             custom_proxies: Vec::new(),
@@ -709,6 +713,7 @@ mod tests {
         let s: Settings = serde_json::from_str(r#"{"accent":2}"#).unwrap();
         let g = &s.general;
         assert!(!s.developer_mode && s.auto_check_update);
+        assert!(s.disconnect_log_background);
         assert!(g.check_certificate && g.close_connections && g.show_notification_stop_action);
         assert!(!g.open_logs && !g.allow_lan && !g.authentication.enable);
         assert_eq!((g.mixed_port, g.delay_test_timeout), (7890, 8000));

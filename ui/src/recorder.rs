@@ -19,7 +19,6 @@ struct Recorder {
     state: Mutex<State>,
 }
 
-#[derive(Default)]
 struct State {
     tracker: Tracker,
     ring: Ring,
@@ -32,6 +31,43 @@ struct State {
     after_until: i64,
     /// Signals that arrived while the shell's list of earlier ones was being read.
     held: Option<Vec<Signal>>,
+    /// When the running run's log began, 0 while none was taken.
+    run_logs_from: i64,
+    foreground: bool,
+    /// 后台记录断连日志, as the settings hold it.
+    background: bool,
+    /// Taking stopped because the switch is off, so the next start of it is marked.
+    gap_open: bool,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        State {
+            tracker: Tracker::default(),
+            ring: Ring::default(),
+            ring_dirty: false,
+            bridge: None,
+            tap: None,
+            tapped_at: 0,
+            after_until: 0,
+            held: None,
+            run_logs_from: 0,
+            foreground: true,
+            background: true,
+            gap_open: false,
+        }
+    }
+}
+
+impl State {
+    fn mark_gap(&mut self, level: &str) {
+        self.ring.push(LogLine {
+            time: now_ms(),
+            level: level.into(),
+            text: String::new(),
+        });
+        self.ring_dirty = true;
+    }
 }
 
 fn recorder() -> &'static OnceLock<Arc<Recorder>> {
@@ -66,6 +102,14 @@ pub fn start(files: PathBuf) {
         .spawn(move || rec.run(&name));
 }
 
+/// 后台记录断连日志; it takes effect at once, a run going on included.
+pub fn set_background(on: bool) {
+    if let Some(rec) = recorder().get() {
+        rec.state.lock().unwrap().background = on;
+        rec.update_tap();
+    }
+}
+
 /// A stop the UI asked for itself (`app`, `suspend`), marked before it asks.
 pub fn mark(cause: &str) {
     if let Some(rec) = recorder().get() {
@@ -85,10 +129,17 @@ impl Recorder {
             let me = Arc::downgrade(&self);
             bridge.set_shell_listener(Box::new(move |event| {
                 let Some(rec) = me.upgrade() else { return };
-                if event.get("ev").and_then(Value::as_str) == Some("signal") {
-                    if let Some(s) = Signal::parse(&event) {
-                        rec.signal(s);
+                match event.get("ev").and_then(Value::as_str) {
+                    Some("signal") => {
+                        if let Some(s) = Signal::parse(&event) {
+                            rec.signal(s);
+                        }
                     }
+                    Some(ev @ ("pause" | "resume")) => {
+                        rec.state.lock().unwrap().foreground = ev == "resume";
+                        rec.update_tap();
+                    }
+                    _ => {}
                 }
             }));
             self.state.lock().unwrap().bridge = Some(bridge.clone());
@@ -132,7 +183,15 @@ impl Recorder {
             Step::Nothing => {}
             Step::Started(run) => {
                 self.update_tap();
-                let logs_from = self.state.lock().unwrap().tapped_at.max(run.started_at);
+                let logs_from = {
+                    let mut st = self.state.lock().unwrap();
+                    st.run_logs_from = if st.tap.is_some() {
+                        st.tapped_at.max(run.started_at)
+                    } else {
+                        0
+                    };
+                    st.run_logs_from
+                };
                 let marker = json!({
                     "startedAt": run.started_at,
                     "vpn": run.vpn,
@@ -150,15 +209,17 @@ impl Recorder {
     /// before this process's recorder heard of it.
     fn ended(self: &Arc<Self>, ended: Ended) {
         let ready = ended.at + disconnects::AFTER_MS;
-        let logs_from = {
+        let (logs_from, background_off) = {
             let mut st = self.state.lock().unwrap();
             st.after_until = st.after_until.max(ready);
-            let taking = st.tap.is_some() && st.tapped_at <= ended.at;
-            if taking {
-                st.tapped_at.max(ended.run.started_at)
+            st.gap_open = false;
+            let from = std::mem::take(&mut st.run_logs_from);
+            let from = if from > 0 && from <= ended.at {
+                from
             } else {
                 0
-            }
+            };
+            (from, !st.foreground && !st.background)
         };
         let rec = self.clone();
         let _ = std::thread::Builder::new()
@@ -185,6 +246,7 @@ impl Recorder {
                     vpn: Some(ended.run.vpn),
                     approx: false,
                     logs_from,
+                    background_off,
                     exit: None,
                     logs,
                 };
@@ -198,7 +260,16 @@ impl Recorder {
 
     fn update_tap(self: &Arc<Self>) {
         let mut st = self.state.lock().unwrap();
-        let wanted = st.tracker.running() || now_ms() < st.after_until;
+        let running = st.tracker.running();
+        let wanted = disconnects::capturing(
+            running || now_ms() < st.after_until,
+            st.foreground,
+            st.background,
+        );
+        if running && !wanted && !st.gap_open {
+            st.gap_open = true;
+            st.mark_gap(disconnects::GAP_OFF);
+        }
         let Some(bridge) = st.bridge.clone() else {
             return;
         };
@@ -220,6 +291,12 @@ impl Recorder {
                 if let Ok(id) = watched {
                     st.tap = Some(id);
                     st.tapped_at = now_ms();
+                    if running && st.run_logs_from == 0 {
+                        st.run_logs_from = st.tapped_at;
+                    }
+                    if std::mem::take(&mut st.gap_open) && running {
+                        st.mark_gap(disconnects::GAP_ON);
+                    }
                 }
             }
             (false, Some(id)) => {

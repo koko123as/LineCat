@@ -426,7 +426,7 @@ impl App {
                 "advanced" => settings_view::advanced(&settings, app.mitm_invalid_hosts(&settings)),
                 "network" => settings_view::network(&settings),
                 "on-demand" => Vec::new(),
-                "crash-log" => app.crash_sections(),
+                "crash-log" => app.crash_sections(settings.disconnect_log_background),
                 "crash-disconnect" => app.disconnect_sections(),
                 "user-agents" => settings_view::user_agents(&settings),
                 "list" => {
@@ -826,6 +826,10 @@ impl App {
         match (page, id) {
             ("developer", "developer-mode") => {
                 self.update_settings(Effect::None, |s| s.developer_mode = on)
+            }
+            ("crash-log", "bg-log") => {
+                self.update_settings(Effect::None, |s| s.disconnect_log_background = on);
+                crate::recorder::set_background(on);
             }
             ("about", "auto-check-update") => {
                 self.update_settings(Effect::None, |s| s.auto_check_update = on)

@@ -2703,6 +2703,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     let ui = AppWindow::new()?;
     let store = Store::open(&home);
     let settings = store.state.settings.clone();
+    recorder::set_background(settings.disconnect_log_background);
     let app = Arc::new(App {
         ui: ui.as_weak(),
         home,

@@ -71,7 +71,7 @@ impl App {
         });
     }
 
-    pub(crate) fn crash_sections(&self) -> Vec<SetSection> {
+    pub(crate) fn crash_sections(&self, background: bool) -> Vec<SetSection> {
         let rows = page()
             .lock()
             .unwrap()
@@ -85,7 +85,7 @@ impl App {
                 )
             })
             .collect();
-        settings_view::crash_log(rows)
+        settings_view::crash_log(rows, background)
     }
 
     fn opened_record(&self) -> Option<Record> {

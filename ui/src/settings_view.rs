@@ -83,7 +83,7 @@ pub fn tools(settings: &Settings, mobile: bool, pages: &[&str]) -> Vec<SetSectio
 }
 
 /// 崩溃日志's disconnects as `(at, title, subtitle)`, newest first.
-pub fn crash_log(records: Vec<(i64, String, String)>) -> Vec<SetSection> {
+pub fn crash_log(records: Vec<(i64, String, String)>, background: bool) -> Vec<SetSection> {
     let rows = if records.is_empty() {
         vec![row(
             "dc-none",
@@ -98,11 +98,18 @@ pub fn crash_log(records: Vec<(i64, String, String)>) -> Vec<SetSection> {
             .map(|(at, title, subtitle)| row(&format!("dc:{at}"), "open", "", &title, &subtitle))
             .collect()
     };
-    vec![section(
-        "断连记录",
-        "每次断开都会记录，保留最近 5 次。点按查看原因和断开前后的内核日志。",
-        rows,
-    )]
+    vec![
+        section(
+            "",
+            "关闭后，应用在后台时不再采集内核日志，断连记录照常生成，日志部分注明后台日志记录已关闭。",
+            vec![toggle("bg-log", "后台记录断连日志", background)],
+        ),
+        section(
+            "断连记录",
+            "每次断开都会记录，保留最近 5 次。点按查看原因和断开前后的内核日志。",
+            rows,
+        ),
+    ]
 }
 
 pub fn disconnect(facts: Vec<(&str, String)>, explain: &str) -> Vec<SetSection> {
@@ -573,6 +580,24 @@ pub fn random_secret(len: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_crash_log_page_leads_with_the_background_switch() {
+        use super::*;
+        let sections = crash_log(Vec::new(), true);
+        let switch: Vec<SetRow> = sections[0].rows.iter().collect();
+        assert_eq!(
+            (switch[0].id.as_str(), switch[0].kind.as_str()),
+            ("bg-log", "toggle")
+        );
+        assert!(switch[0].on);
+        let empty: Vec<SetRow> = sections[1].rows.iter().collect();
+        assert_eq!(empty[0].kind, "resource");
+        let sections = crash_log(vec![(7, "未知".into(), "t".into())], false);
+        assert!(!sections[0].rows.iter().next().unwrap().on);
+        let row = sections[1].rows.iter().next().unwrap();
+        assert_eq!((row.id.as_str(), row.kind.as_str()), ("dc:7", "open"));
+    }
+
     #[test]
     fn cidr_and_network_rows() {
         use super::*;
