@@ -34,9 +34,6 @@ val QuickAction.action: String
 val QuickAction.shortcutId: String
     get() = name.lowercase()
 
-/** Which control sent a quick action: tile, notification, else a shortcut. */
-const val QUICK_SOURCE = "source"
-
 val QuickAction.quickIntent: Intent
     get() = Components.quickActionActivity.intent.apply {
         action = this@quickIntent.action

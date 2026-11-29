@@ -34,22 +34,6 @@ object GlobalState : CoroutineScope by CoroutineScope(SupervisorJob() + Dispatch
         Log.d("FlClash", text)
     }
 
-    /** The system's exit record of an earlier process of this app, from API 30. */
-    fun exitInfo(pid: Int): Map<String, Any?>? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || pid <= 0) return null
-        val manager = application.getSystemService(ActivityManager::class.java) ?: return null
-        val info = runCatching {
-            manager.getHistoricalProcessExitReasons(application.packageName, pid, 1)
-        }.getOrNull()?.firstOrNull() ?: return null
-        return mapOf(
-            "reason" to info.reason,
-            "timestamp" to info.timestamp,
-            "description" to info.description,
-            "status" to info.status,
-            "importance" to info.importance,
-        )
-    }
-
     fun lastExitInfo(): Map<String, Any?>? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         val manager = application.getSystemService(ActivityManager::class.java) ?: return null

@@ -1,7 +1,6 @@
 package com.follow.clash
 
 import com.follow.clash.common.GlobalState
-import com.follow.clash.common.ShellSignals
 import com.follow.clash.models.SharedState
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Deferred
@@ -13,9 +12,7 @@ object ServiceState {
 
     init {
         GlobalState.launch {
-            runState.collect { state ->
-                val runtime = ServiceController.runtime
-                ShellSignals.state(state.name, runtime?.startedAtMillis ?: 0L, runtime?.vpn ?: false)
+            runState.collect {
                 // The tile is an ACTIVE_TILE: the system binds it only when asked, not on each change.
                 TileService.requestUpdate(GlobalState.application)
             }

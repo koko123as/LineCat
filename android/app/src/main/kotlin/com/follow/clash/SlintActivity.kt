@@ -33,8 +33,7 @@ class SlintActivity : NativeActivity() {
         if (crash.exists()) {
             // Diagnostic: show why the last start failed (in its own process), so it can be reported without adb.
             val text = runCatching { crash.readText() }.getOrDefault("")
-            // Kept for 崩溃日志's 应用崩溃记录, which reads the newer of the two.
-            if (!crash.renameTo(java.io.File(filesDir, "crash-last.txt"))) crash.delete()
+            crash.delete()
             startActivity(Intent(this, CrashActivity::class.java).putExtra("text", text))
             super.onCreate(savedInstanceState)
             finish()

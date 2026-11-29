@@ -1,5 +1,5 @@
 //! The page streams and the ticker, closed on the shell's `pause` and reopened on `resume`;
-//! the shell's own Core session (notification traffic, disconnect log) is not touched.
+//! the shell's own Core session (notification traffic) is not touched.
 
 use crate::bridge::{Bridge, WatchId};
 use crate::{App, AppWindow};

@@ -5,9 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.core.content.pm.ShortcutManagerCompat
 import com.follow.clash.common.GlobalState
-import com.follow.clash.common.QUICK_SOURCE
 import com.follow.clash.common.QuickAction
-import com.follow.clash.common.ShellSignals
 import com.follow.clash.common.action
 import com.follow.clash.common.shortcutId
 import kotlinx.coroutines.launch
@@ -28,11 +26,7 @@ class QuickActionActivity : Activity() {
     private fun handle(intent: Intent) {
         val action = QuickAction.entries.firstOrNull { it.action == intent.action } ?: return
         ShortcutManagerCompat.reportShortcutUsed(this, action.shortcutId)
-        val source = intent.getStringExtra(QUICK_SOURCE) ?: "shortcut"
         GlobalState.launch {
-            if (action == QuickAction.STOP || (action == QuickAction.TOGGLE && ServiceState.isRunRequested)) {
-                ShellSignals.cause(source)
-            }
             when (action) {
                 QuickAction.START -> ServiceState.handleStartAction()
                 QuickAction.STOP -> ServiceState.handleStopAction()

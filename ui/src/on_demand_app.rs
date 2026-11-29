@@ -242,7 +242,6 @@ impl App {
         self.ui(move |ui| ui.global::<crate::Suspend>().set_suspended(suspend));
         if park {
             self.spawn(|app| {
-                crate::recorder::mark("suspend");
                 if let Err(e) = app
                     .bridge()
                     .and_then(|b| b.shell("vpn.stop", json!({}), CALL))

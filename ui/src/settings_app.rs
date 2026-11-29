@@ -184,8 +184,6 @@ pub fn page_meta(settings: &store::Settings, page: &str) -> PageMeta {
     match page {
         "general" => meta("常规", ""),
         "developer" => meta("开发者模式", ""),
-        "crash-log" => meta("崩溃日志", ""),
-        "crash-disconnect" => meta("断连详情", "crash-log"),
         "backup" => meta("备份与恢复", ""),
         "advanced" => meta("进阶配置", ""),
         "network" => meta("网络", "advanced"),
@@ -426,8 +424,6 @@ impl App {
                 "advanced" => settings_view::advanced(&settings, app.mitm_invalid_hosts(&settings)),
                 "network" => settings_view::network(&settings),
                 "on-demand" => Vec::new(),
-                "crash-log" => app.crash_sections(settings.disconnect_log_background),
-                "crash-disconnect" => app.disconnect_sections(),
                 "user-agents" => settings_view::user_agents(&settings),
                 "list" => {
                     let key = targets().lock().unwrap().list.0.clone();
@@ -488,7 +484,6 @@ impl App {
                 self.open_page(id);
                 self.ping_dav();
             }
-            "crash-log" => self.open_crash_log(),
             _ => self.open_page(id),
         }
     }
@@ -783,11 +778,6 @@ impl App {
             }
             ("advanced", id) if advanced_opens(id) => self.open_page(id),
             (page, id) if overrides::spec(page).is_some() => self.override_clicked(page, id),
-            ("crash-log", id) if id.starts_with("dc:") => {
-                if let Ok(at) = id["dc:".len()..].parse() {
-                    self.open_disconnect(at);
-                }
-            }
             ("developer", "message-test") => self.message_test(),
             ("developer", "logs-test") => self.logs_test(),
             ("developer", "live-status-test") => self.live_preview(),
@@ -826,10 +816,6 @@ impl App {
         match (page, id) {
             ("developer", "developer-mode") => {
                 self.update_settings(Effect::None, |s| s.developer_mode = on)
-            }
-            ("crash-log", "bg-log") => {
-                self.update_settings(Effect::None, |s| s.disconnect_log_background = on);
-                crate::recorder::set_background(on);
             }
             ("about", "auto-check-update") => {
                 self.update_settings(Effect::None, |s| s.auto_check_update = on)
@@ -1254,7 +1240,6 @@ impl App {
     pub(crate) fn clear_data(self: &Arc<Self>) {
         self.spawn(|app| {
             if let Ok(b) = app.bridge() {
-                crate::recorder::mark("app");
                 let _ = b.shell("vpn.stop", json!({}), Duration::from_secs(20));
             }
             let dir = app.store.lock().unwrap().dir.clone();

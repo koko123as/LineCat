@@ -8,7 +8,6 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import com.follow.clash.common.GlobalState
-import com.follow.clash.common.ShellSignals
 import com.follow.clash.common.intent
 import com.follow.clash.core.Core
 import com.follow.clash.service.ManagedService
@@ -80,7 +79,6 @@ object ServiceController {
             binding = nextBinding
             nextBinding.bind().onFailure { error ->
                 GlobalState.log("Unable to bind background service: $error")
-                ShellSignals.cause("start_failed", error.message.orEmpty())
                 release()
                 return@withLock false
             }
@@ -93,7 +91,6 @@ object ServiceController {
                 .mapCatching { Core.startListener().getOrThrow() }
         if (result.isFailure) {
             GlobalState.log("Unable to start background service: ${result.exceptionOrNull()}")
-            ShellSignals.cause("start_failed", result.exceptionOrNull()?.message.orEmpty())
             currentBinding.stopIfConnected()
                 .onFailure { error ->
                     GlobalState.log("Unable to clean up failed background service start: $error")
@@ -146,7 +143,6 @@ object ServiceController {
                     return@withLock false
                 }
                 GlobalState.log("Background service disconnected: $message")
-                ShellSignals.cause("service_lost", message)
                 release()
                 true
             }
