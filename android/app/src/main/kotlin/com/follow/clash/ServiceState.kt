@@ -16,6 +16,8 @@ object ServiceState {
             runState.collect { state ->
                 val runtime = ServiceController.runtime
                 ShellSignals.state(state.name, runtime?.startedAtMillis ?: 0L, runtime?.vpn ?: false)
+                // The tile is an ACTIVE_TILE: the system binds it only when asked, not on each change.
+                TileService.requestUpdate(GlobalState.application)
             }
         }
     }

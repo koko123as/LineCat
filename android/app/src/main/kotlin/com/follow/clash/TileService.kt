@@ -1,8 +1,9 @@
 package com.follow.clash
 
 import android.annotation.SuppressLint
+import android.content.ComponentName
+import android.content.Context
 import android.os.Build
-import android.service.quicksettings.Tile
 import com.follow.clash.common.QUICK_SOURCE
 import com.follow.clash.common.QuickAction
 import com.follow.clash.common.quickIntent
@@ -18,6 +19,7 @@ class TileService : android.service.quicksettings.TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
+        updateTile(ServiceState.runState.value)
         scope?.cancel()
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { scope ->
             scope.launch {
@@ -41,11 +43,11 @@ class TileService : android.service.quicksettings.TileService() {
     }
 
     private fun updateTile(runState: RunState) {
+        val look = tileLook(runState)
         qsTile?.apply {
-            state = when (runState) {
-                RunState.STARTED -> Tile.STATE_ACTIVE
-                RunState.STARTING, RunState.STOPPING -> Tile.STATE_UNAVAILABLE
-                RunState.STOPPED -> Tile.STATE_INACTIVE
+            state = look.state
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                subtitle = look.subtitle
             }
             updateTile()
         }
@@ -59,6 +61,17 @@ class TileService : android.service.quicksettings.TileService() {
         } else {
             @Suppress("DEPRECATION")
             startActivityAndCollapse(intent)
+        }
+    }
+
+    companion object {
+        fun requestUpdate(context: Context) {
+            runCatching {
+                android.service.quicksettings.TileService.requestListeningState(
+                    context,
+                    ComponentName(context, TileService::class.java),
+                )
+            }
         }
     }
 }
