@@ -1744,6 +1744,10 @@ fn main() {
     ui.set_dash_status(DashStatus {
         ip: "203.0.113.42".into(),
         country: "US".into(),
+        flag: flags::flag("us")
+            .map(slint::Image::from_rgba8)
+            .unwrap_or_default(),
+        country_name: flags::name_zh("us").unwrap_or_default().into(),
         kind: "住宅".into(),
         quality: 1,
         org: "Example Broadband".into(),

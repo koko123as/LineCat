@@ -32,6 +32,7 @@ pub mod ext_providers;
 mod ext_providers_app;
 pub mod extend;
 mod extend_app;
+pub mod flags;
 pub use extend_app::{exit_section, global_view as extend_global_view, main_view as extend_view};
 pub mod fonts;
 pub mod http_body;
@@ -954,6 +955,11 @@ impl App {
     /// `OutboundIpProbe`: where traffic leaves right now, through the rules while running
     /// and directly otherwise, then what kind of address it is.
     fn probe_ip(self: &Arc<Self>) {
+        self.probe_outbound_ip(false);
+    }
+
+    /// A tap on the status card's flag shows 检测中… until the probe ends and a toast when it fails.
+    fn probe_outbound_ip(self: &Arc<Self>, tapped: bool) {
         let seq = self.ip_seq.fetch_add(1, Ordering::SeqCst) + 1;
         let proxy =
             if self.run_state.lock().unwrap().as_str() == "STARTED" && !on_demand_app::parked() {
@@ -961,9 +967,10 @@ impl App {
             } else {
                 "DIRECT"
             };
-        self.ui(|ui| {
+        self.ui(move |ui| {
             let mut s = ui.get_dash_status();
             s.probing = true;
+            s.refreshing = tapped;
             ui.set_dash_status(s);
         });
         self.spawn(move |app| {
@@ -989,13 +996,23 @@ impl App {
                         ..Default::default()
                     });
                 });
+                if tapped {
+                    app.toast("出口 IP 检测失败");
+                }
                 return;
             };
             let (ip2, cc2) = (ip.clone(), cc.clone());
+            let flag = flags::flag(&cc);
+            let name = flag
+                .as_ref()
+                .and_then(|_| flags::name_zh(&cc))
+                .unwrap_or_default();
             app.ui(move |ui| {
                 ui.set_dash_status(DashStatus {
                     ip: ip2.into(),
                     country: cc2.into(),
+                    flag: flag.map(slint::Image::from_rgba8).unwrap_or_default(),
+                    country_name: name.into(),
                     probing: true,
                     ..Default::default()
                 });
@@ -2889,7 +2906,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     let a = app.clone();
     ui.on_edit_dashboard(move |action, widget| a.edit_dashboard(&action, &widget));
     let a = app.clone();
-    ui.on_refresh_ip(move || a.probe_ip());
+    ui.on_refresh_ip(move || a.probe_outbound_ip(true));
     let a = app.clone();
     ui.on_copy_text(move |text| {
         let text = text.to_string();

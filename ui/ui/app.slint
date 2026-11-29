@@ -131,6 +131,11 @@ export struct IpSourceFailure {
 export struct DashStatus {
     ip: string,
     country: string,
+    // The country's round flag and Chinese name, both set or neither; without them the letter badge.
+    flag: image,
+    country-name: string,
+    // A tap on the badge is probing the address again.
+    refreshing: bool,
     // 住宅 / 移动网络 / 机房 / 类型未知
     kind: string,
     // 0 unknown, 1 good, 2 normal, 3 risky
@@ -1090,6 +1095,10 @@ component StatusCard inherits DashCard {
     callback open-ip();
     property <bool> on: run-state == "STARTED";
     property <bool> busy: run-state == "STARTING" || run-state == "STOPPING" || run-state == "OFFLINE";
+    property <length> ip-size: (root.compact || root.narrow ? 18px : 22px) * Type.scale;
+    // The address line's height, which the flag takes so both sit on one centre line.
+    property <length> ip-h: Math.ceil(root.ip-size * 1.3 / 1px) * 1px;
+    property <bool> has-flag: root.status.country-name != "";
     HorizontalLayout {
         padding: 16px;
         spacing: 12px;
@@ -1107,32 +1116,62 @@ component StatusCard inherits DashCard {
             }
             HorizontalLayout {
                 spacing: 12px;
-                VerticalLayout {
+                if root.has-flag: VerticalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    HorizontalLayout {
+                        alignment: center;
+                        height: root.ip-h;
+                        Image {
+                            width: root.ip-h;
+                            height: root.ip-h;
+                            source: root.status.flag;
+                            opacity: flag-ta.pressed ? 0.55 : root.status.refreshing ? 0.4 : 1;
+                            flag-ta := TouchArea {
+                                enabled: !root.status.refreshing;
+                                clicked => { root.refresh(); }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        height: 22px;
+                        Chip { text: root.status.country-name; }
+                    }
+                }
+                if !root.has-flag: VerticalLayout {
                     alignment: center;
                     Rectangle {
                         width: 40px;
                         height: 40px;
                         border-radius: 20px;
-                        background: badge-ta.pressed ? Theme.s.inset : Theme.s.block;
+                        background: badge-ta.pressed || root.status.refreshing ? Theme.s.inset : Theme.s.block;
                         Text { text: root.status.country == "" ? "—" : root.status.country; font-size: 13px * Type.scale; font-weight: 700; color: Theme.s.on-surface; }
-                        badge-ta := TouchArea { clicked => { root.refresh(); } }
+                        badge-ta := TouchArea {
+                            enabled: !root.status.refreshing;
+                            clicked => { root.refresh(); }
+                        }
                     }
                 }
                 VerticalLayout {
+                    alignment: center;
                     spacing: 4px;
                     Text {
-                        text: root.status.failed ? "检测失败" : root.status.ip == "" ? (root.status.probing ? "检测中…" : "—") : root.hide-ip ? "*****" : root.status.ip;
-                        font-size: (root.compact || root.narrow ? 18px : 22px) * Type.scale;
+                        height: root.ip-h;
+                        vertical-alignment: center;
+                        text: root.status.refreshing ? "检测中…" : root.status.failed ? "检测失败" : root.status.ip == "" ? (root.status.probing ? "检测中…" : "—") : root.hide-ip ? "*****" : root.status.ip;
+                        font-size: root.ip-size;
                         font-weight: 700;
-                        color: root.status.failed ? Theme.s.error : Theme.s.on-surface;
+                        color: root.status.refreshing ? Theme.s.on-surface-variant : root.status.failed ? Theme.s.error : Theme.s.on-surface;
                         overflow: elide;
                         TouchArea {
-                            enabled: root.status.ip != "" && !root.status.failed;
+                            enabled: root.status.ip != "" && !root.status.failed && !root.status.refreshing;
                             clicked => { root.open-ip(); }
                         }
                     }
-                    if root.status.failed: Text { text: "点击图标重试"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; overflow: elide; }
+                    if root.status.failed: Text { height: 22px; vertical-alignment: center; text: "点击图标重试"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; overflow: elide; }
                     if !root.status.failed: HorizontalLayout {
+                        height: 22px;
                         spacing: 6px;
                         alignment: start;
                         if root.status.kind != "": Chip { text: root.status.kind; }
