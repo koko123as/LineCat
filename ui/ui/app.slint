@@ -131,9 +131,10 @@ export struct IpSourceFailure {
 export struct DashStatus {
     ip: string,
     country: string,
-    // The country's round flag and Chinese name, both set or neither; without them the letter badge.
+    // The country's round flag and its ISO code in capitals, both set or neither; without them the
+    // letter badge.
     flag: image,
-    country-name: string,
+    flag-code: string,
     // A tap on the badge is probing the address again.
     refreshing: bool,
     // 住宅 / 移动网络 / 机房 / 类型未知
@@ -1018,8 +1019,10 @@ component Chip inherits Rectangle {
     in property <string> text;
     in property <color> tone: Theme.s.on-surface-variant;
     in property <bool> dot;
+    // Room beyond the text's measured width, for a text the font measures short.
+    in property <float> slack: 1;
     height: 22px;
-    width: row.preferred-width;
+    width: Math.ceil(row.preferred-width * root.slack / 1px) * 1px;
     border-radius: 11px;
     background: tone.with-alpha(0.14);
     row := HorizontalLayout {
@@ -1030,7 +1033,7 @@ component Chip inherits Rectangle {
             alignment: center;
             Rectangle { width: 6px; height: 6px; border-radius: 3px; background: root.tone; }
         }
-        Text { text: root.text; font-size: 12px * Type.scale; font-weight: 600; color: root.tone; vertical-alignment: center; }
+        Text { text: root.text; font-size: 12px * Type.scale; font-weight: 600; color: root.tone; vertical-alignment: center; horizontal-alignment: center; }
     }
 }
 
@@ -1098,7 +1101,7 @@ component StatusCard inherits DashCard {
     property <length> ip-size: (root.compact || root.narrow ? 18px : 22px) * Type.scale;
     // The address line's height, which the flag takes so both sit on one centre line.
     property <length> ip-h: Math.ceil(root.ip-size * 1.3 / 1px) * 1px;
-    property <bool> has-flag: root.status.country-name != "";
+    property <bool> has-flag: root.status.flag-code != "";
     HorizontalLayout {
         padding: 16px;
         spacing: 12px;
@@ -1136,7 +1139,7 @@ component StatusCard inherits DashCard {
                     HorizontalLayout {
                         alignment: center;
                         height: 22px;
-                        Chip { text: root.status.country-name; }
+                        Chip { text: root.status.flag-code; slack: 1.1; }
                     }
                 }
                 if !root.has-flag: VerticalLayout {

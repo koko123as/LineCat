@@ -1003,16 +1003,16 @@ impl App {
             };
             let (ip2, cc2) = (ip.clone(), cc.clone());
             let flag = flags::flag(&cc);
-            let name = flag
+            let code = flag
                 .as_ref()
-                .and_then(|_| flags::name_zh(&cc))
+                .map(|_| cc.trim().to_ascii_uppercase())
                 .unwrap_or_default();
             app.ui(move |ui| {
                 ui.set_dash_status(DashStatus {
                     ip: ip2.into(),
                     country: cc2.into(),
                     flag: flag.map(slint::Image::from_rgba8).unwrap_or_default(),
-                    country_name: name.into(),
+                    flag_code: code.into(),
                     probing: true,
                     ..Default::default()
                 });

@@ -1747,7 +1747,7 @@ fn main() {
         flag: flags::flag("us")
             .map(slint::Image::from_rgba8)
             .unwrap_or_default(),
-        country_name: flags::name_zh("us").unwrap_or_default().into(),
+        flag_code: "US".into(),
         kind: "住宅".into(),
         quality: 1,
         org: "Example Broadband".into(),
