@@ -380,10 +380,8 @@ impl App {
                                 json!({"id": id, "response": i == 1}),
                                 CALL,
                             ) {
-                                Ok(b) if b.is_object() => {
-                                    Some(shown_body(&http_body::Raw::parse(&b), &content_type))
-                                }
-                                Ok(_) => None,
+                                Ok(b) => http_capture::held(&b)
+                                    .map(|b| shown_body(&http_body::Raw::parse(b), &content_type)),
                                 Err(e) => Some(ShownBody {
                                     content: Err(e),
                                     image: None,

@@ -169,7 +169,7 @@ impl App {
         let v =
             self.bridge()?
                 .call("mitm.body", json!({"id": e.id, "response": response}), CALL)?;
-        Ok(v.is_object().then(|| Raw::parse(&v)))
+        Ok(http_capture::held(&v).map(Raw::parse))
     }
 
     fn export_har(self: &Arc<Self>, e: &Exchange) -> Result<(), String> {

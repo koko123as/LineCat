@@ -473,6 +473,15 @@ mod tests {
     }
 
     #[test]
+    fn a_body_read_holds_its_bytes_under_result() {
+        let b = json!({"result": {"data": "aGk=", "truncated": true}});
+        let raw = crate::http_body::Raw::parse(held(&b).unwrap());
+        assert_eq!(raw.bytes(), b"hi");
+        assert!(raw.truncated);
+        assert_eq!(held(&json!({"data": "aGk="})), None);
+    }
+
+    #[test]
     fn capture_settings_read_like_flclash() {
         let mut m = MitmSettings::default();
         assert!(!capturing(&m));
