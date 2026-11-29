@@ -184,7 +184,10 @@ method it calls is one the Flutter UI's `rpc_core_api.dart` calls too. 修前 is
   first release whose files are named `SeasonCat-`.
 - v0.9.5-rs.5 (2026-11-28, owner approved): versionCode 2026114802 (2026112802 plus the arm64 split's 2000): the
   crash log page (F1) and SVG / JPEG icons (F2, F3).
-- Next release: bump `appVersionName` and `appVersionCode` (above 2026114802) in `android/app/build.gradle.kts`, add
+- v0.9.5-rs.6 (2026-11-29, owner approved): versionCode 2026114803 (2026112803 plus the arm64 split's 2000): the
+  background pause, disconnect records and the background log switch, the app crash record (G1–G4), the status
+  card's flag and country name (G5) and the tile's sync (G6).
+- Next release: bump `appVersionName` and `appVersionCode` (above 2026114803) in `android/app/build.gradle.kts`, add
   `release-notes/<tag>.md`, push, wait for green, tag.
 
 ## Remaining
