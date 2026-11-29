@@ -145,8 +145,8 @@ Subjects follow Conventional Commits and are enforced by the `commit-msg` hook i
   records who owns the change, not which tool typed it; human co-authors are still fine. The hook rejects the
   known agent identities.
 - The hook still checks the `Changelog:`, `Changelog-Type:` and `BREAKING CHANGE:` trailers, but nothing generates a
-  changelog from them any more: release notes are written by hand in `release-notes/<tag>.md`. `CHANGELOG.md` is
-  FlClash's history up to v0.9.4 and is not regenerated.
+  changelog from them any more: release notes are written by hand in `release-notes/<tag>.md`. Only the current
+  release's notes are kept; older ones live on their GitHub Releases.
 
 Write what the change does, not that something changed: `perf(ui): stop rebuilding the proxy list per delay result`,
 not `Optimize more details`.
