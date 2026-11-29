@@ -185,6 +185,7 @@ pub fn page_meta(settings: &store::Settings, page: &str) -> PageMeta {
         "general" => meta("常规", ""),
         "developer" => meta("开发者模式", ""),
         "crash-log" => meta("崩溃日志", ""),
+        "crash-disconnect" => meta("断连详情", "crash-log"),
         "backup" => meta("备份与恢复", ""),
         "advanced" => meta("进阶配置", ""),
         "network" => meta("网络", "advanced"),
@@ -424,7 +425,9 @@ impl App {
                 "backup" => app.backup_sections(&settings),
                 "advanced" => settings_view::advanced(&settings, app.mitm_invalid_hosts(&settings)),
                 "network" => settings_view::network(&settings),
-                "on-demand" | "crash-log" => Vec::new(),
+                "on-demand" => Vec::new(),
+                "crash-log" => app.crash_sections(),
+                "crash-disconnect" => app.disconnect_sections(),
                 "user-agents" => settings_view::user_agents(&settings),
                 "list" => {
                     let key = targets().lock().unwrap().list.0.clone();
@@ -780,6 +783,11 @@ impl App {
             }
             ("advanced", id) if advanced_opens(id) => self.open_page(id),
             (page, id) if overrides::spec(page).is_some() => self.override_clicked(page, id),
+            ("crash-log", id) if id.starts_with("dc:") => {
+                if let Ok(at) = id["dc:".len()..].parse() {
+                    self.open_disconnect(at);
+                }
+            }
             ("developer", "message-test") => self.message_test(),
             ("developer", "logs-test") => self.logs_test(),
             ("developer", "live-status-test") => self.live_preview(),

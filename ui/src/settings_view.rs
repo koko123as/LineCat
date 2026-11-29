@@ -82,6 +82,37 @@ pub fn tools(settings: &Settings, mobile: bool, pages: &[&str]) -> Vec<SetSectio
     ]
 }
 
+/// 崩溃日志's disconnects as `(at, title, subtitle)`, newest first.
+pub fn crash_log(records: Vec<(i64, String, String)>) -> Vec<SetSection> {
+    let rows = if records.is_empty() {
+        vec![row(
+            "dc-none",
+            "resource",
+            "",
+            crate::disconnects::NO_RECORDS,
+            "",
+        )]
+    } else {
+        records
+            .into_iter()
+            .map(|(at, title, subtitle)| row(&format!("dc:{at}"), "open", "", &title, &subtitle))
+            .collect()
+    };
+    vec![section(
+        "断连记录",
+        "每次断开都会记录，保留最近 5 次。点按查看原因和断开前后的内核日志。",
+        rows,
+    )]
+}
+
+pub fn disconnect(facts: Vec<(&str, String)>, explain: &str) -> Vec<SetSection> {
+    let rows = facts
+        .into_iter()
+        .map(|(title, value)| row("", "resource", "", title, &value))
+        .collect();
+    vec![section("", explain, rows)]
+}
+
 /// `GeneralView` on Android.
 pub fn general(settings: &Settings) -> Vec<SetSection> {
     let g = &settings.general;

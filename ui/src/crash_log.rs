@@ -1,5 +1,5 @@
-//! 工具 → 崩溃日志: the app process's last exit as the shell's `hello` reports it, and the
-//! `crash.txt` the panic hook and a failed `run` write.
+//! 工具 → 崩溃日志 → 应用崩溃记录: the last exit `hello` reports, and the `crash.txt` the panic
+//! hook writes (`crash-last.txt` once the shell has shown it).
 
 use crate::boot_guard::{ExitInfo, ExitReason};
 
@@ -123,6 +123,32 @@ pub fn log_view(text: &str) -> Option<LogView> {
     })
 }
 
+pub fn export_text(exit: Option<&ExitView>, log: &str) -> String {
+    let mut out = String::from("SeasonCat 应用崩溃记录\n");
+    match exit {
+        Some(e) => {
+            out.push_str(&format!("上次退出：{}（{}）\n", e.reason, e.time));
+            if !e.description.is_empty() {
+                out.push_str(&format!("说明：{}\n", e.description));
+            }
+        }
+        None => out.push_str("上次退出：无记录\n"),
+    }
+    out.push_str("\n崩溃日志：\n");
+    let log = log.trim_end();
+    out.push_str(if log.trim().is_empty() { NO_LOG } else { log });
+    out.push('\n');
+    out
+}
+
+pub fn file_name(ms: i64, offset: i64) -> String {
+    let digits: String = wall_time(ms, offset)
+        .chars()
+        .filter(char::is_ascii_digit)
+        .collect();
+    format!("SeasonCat-crash-{}-{}.txt", &digits[..8], &digits[8..])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -172,6 +198,27 @@ mod tests {
         let v = exit_view(Some(&quiet), 0).unwrap();
         assert_eq!(v.description, "");
         assert!(!v.crashed);
+    }
+
+    #[test]
+    fn the_crash_export_holds_the_exit_and_the_stack() {
+        let exit = ExitView {
+            reason: "原生崩溃".into(),
+            time: "2026-11-28 16:46:05".into(),
+            description: "signal 11".into(),
+            crashed: true,
+        };
+        let text = export_text(Some(&exit), "native panic: boom\nat a\n");
+        assert_eq!(
+            text,
+            "SeasonCat 应用崩溃记录\n上次退出：原生崩溃（2026-11-28 16:46:05）\n说明：signal 11\n\n崩溃日志：\nnative panic: boom\nat a\n"
+        );
+        assert!(export_text(None, " ").contains("上次退出：无记录\n"));
+        assert!(export_text(None, "").ends_with("无崩溃日志\n"));
+        assert_eq!(
+            file_name(1_795_855_565_000, 8 * 3600),
+            "SeasonCat-crash-20261128-164605.txt"
+        );
     }
 
     #[test]
