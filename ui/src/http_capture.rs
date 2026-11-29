@@ -434,6 +434,18 @@ pub fn held(answer: &Value) -> Option<&Value> {
     answer.get("result").filter(|v| v.is_object())
 }
 
+/// `mitm.exchanges`: one connection's requests, listed under `result`.
+pub fn connection_exchanges(answer: &Value) -> Vec<Summary> {
+    answer
+        .get("result")
+        .and_then(|r| r.get("exchanges"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Summary::parse)
+        .collect()
+}
+
 pub fn header_of(exchange: &Value, key: &str) -> Vec<(String, Vec<String>)> {
     exchange
         .get(key)
@@ -470,6 +482,14 @@ mod tests {
         assert_eq!(held(&e).and_then(|v| v.get("id")), Some(&json!(7)));
         assert_eq!(held(&json!({"result": null})), None);
         assert_eq!(held(&summary(7, 200)), None);
+    }
+
+    #[test]
+    fn a_connection_lists_its_requests_under_result() {
+        let v = json!({"result": {"capturing": true, "exchanges": [summary(3, 200), summary(4, 404)], "closed": false}});
+        let ids: Vec<i64> = connection_exchanges(&v).iter().map(|s| s.id).collect();
+        assert_eq!(ids, [3, 4]);
+        assert!(connection_exchanges(&json!({"exchanges": [summary(3, 200)]})).is_empty());
     }
 
     #[test]

@@ -409,15 +409,7 @@ impl App {
                 }
                 let list = bridge
                     .call("mitm.exchanges", json!({"connection": id}), CALL)
-                    .ok()
-                    .map(|v| {
-                        v.get("exchanges")
-                            .and_then(Value::as_array)
-                            .into_iter()
-                            .flatten()
-                            .filter_map(http_capture::Summary::parse)
-                            .collect::<Vec<_>>()
-                    })
+                    .map(|v| http_capture::connection_exchanges(&v))
                     .unwrap_or_default();
                 app.req.lock().unwrap().conn_http = Some((id, list));
             }
