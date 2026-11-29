@@ -74,6 +74,7 @@ mod settings_app;
 pub use settings_app::{page_meta, set_targets};
 pub mod settings_view;
 pub mod store;
+mod streams_app;
 pub mod theme;
 mod theme_app;
 pub mod tun_sniffer_ntp;
@@ -221,6 +222,9 @@ struct App {
     last_exit: Mutex<Option<boot_guard::ExitInfo>>,
     /// The connection whose setup failed, kept for the start failure page's copy and exit.
     init_bridge: Mutex<Option<Bridge>>,
+    /// The page streams open now, and whether the app is in the background without them.
+    streams: Mutex<Vec<bridge::WatchId>>,
+    in_background: AtomicBool,
 }
 
 /// Why a profile file could not be taken in.
@@ -637,9 +641,11 @@ impl App {
                     if let Some(scale) = event.get("fontScale").and_then(Value::as_f64) {
                         app.set_system_font_scale(scale as f32);
                     }
+                    app.on_foreground();
                     app.on_resume();
                     app.trust_resumed();
                 }
+                Some("pause") => app.on_pause(),
                 _ => {}
             }
         }));
@@ -693,27 +699,7 @@ impl App {
             self.set_run_state(s);
         }
         self.probe_ip();
-        let traffic = Arc::downgrade(self);
-        bridge.watch(
-            "traffic.watch",
-            json!({"intervalMs": 1000, "onlyProxy": false}),
-            Box::new(move |t| {
-                let Some(app) = traffic.upgrade() else { return };
-                let get = |k: &str| t.get(k).and_then(Value::as_i64).unwrap_or(0);
-                app.on_traffic(get("up"), get("down"), get("totalUp"), get("totalDown"));
-            }),
-        )?;
-        let logs = Arc::downgrade(self);
-        bridge.watch(
-            "log.watch",
-            json!({"level": "debug"}),
-            Box::new(move |entry| {
-                if let Some(app) = logs.upgrade() {
-                    app.push_log(&entry);
-                }
-            }),
-        )?;
-        self.watch_requests(bridge)?;
+        self.open_streams(bridge)?;
         self.watch_engine(bridge)?;
         if engine == "configured" || engine == "running" {
             self.configured.store(true, Ordering::SeqCst);
@@ -2761,6 +2747,8 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         boot_pending: Mutex::new(None),
         last_exit: Mutex::new(None),
         init_bridge: Mutex::new(None),
+        streams: Mutex::new(Vec::new()),
+        in_background: AtomicBool::new(false),
     });
 
     app.bind_init_error(&ui);
@@ -2953,18 +2941,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     app.bind_profile_more(&ui);
     app.bind_extend(&ui);
     app.bind_backup(&ui);
-    let ticker = slint::Timer::default();
-    let a = app.clone();
-    let w = ui.as_weak();
-    ticker.start(
-        slint::TimerMode::Repeated,
-        Duration::from_secs(1),
-        move || {
-            if let Some(ui) = w.upgrade() {
-                a.tick_requests(&ui);
-            }
-        },
-    );
+    streams_app::start_ticker(&app, &ui);
     let a = app.clone();
     let w = ui.as_weak();
     ui.on_page_shown(move || {

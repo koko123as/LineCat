@@ -137,6 +137,11 @@ object UiBridge {
         })
     }
 
+    /** The activity left the screen: the UI drops its page streams until the next resume. */
+    fun paused() {
+        broadcast(JsonObject().apply { addProperty("ev", "pause") })
+    }
+
     /** `Configuration.fontScale`, which text follows unless the theme sets its own scale. */
     private fun fontScale(): Float = GlobalState.application.resources.configuration.fontScale
 

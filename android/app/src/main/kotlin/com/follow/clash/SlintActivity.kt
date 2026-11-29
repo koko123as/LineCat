@@ -99,6 +99,13 @@ class SlintActivity : NativeActivity() {
         UiBridge.resumed()
     }
 
+    // onStop rather than onPause: the VPN consent and permission prompts pause the activity
+    // while the UI stays on screen.
+    override fun onStop() {
+        super.onStop()
+        UiBridge.paused()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) window.decorView.post { reportEdges() }

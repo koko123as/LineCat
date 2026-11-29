@@ -298,20 +298,22 @@ impl App {
         bridge: &crate::bridge::Bridge,
     ) -> Result<(), String> {
         let weak = Arc::downgrade(self);
-        bridge.watch(
-            "engine.state",
-            json!({}),
-            Box::new(move |status| {
-                let Some(app) = weak.upgrade() else { return };
-                let faults = dashboard::service_faults(&status);
-                let count = faults.len() as i32;
-                let text = faults.join("\n\n");
-                app.ui(move |ui| {
-                    ui.set_dash_fault_count(count);
-                    ui.set_dash_faults_text(text.into());
-                });
-            }),
-        )
+        bridge
+            .watch(
+                "engine.state",
+                json!({}),
+                Box::new(move |status| {
+                    let Some(app) = weak.upgrade() else { return };
+                    let faults = dashboard::service_faults(&status);
+                    let count = faults.len() as i32;
+                    let text = faults.join("\n\n");
+                    app.ui(move |ui| {
+                        ui.set_dash_fault_count(count);
+                        ui.set_dash_faults_text(text.into());
+                    });
+                }),
+            )
+            .map(|_| ())
     }
 
     /// `MemorySnapshot.resolve` on Android: the Core shares the process, so the process

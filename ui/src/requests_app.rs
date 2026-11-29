@@ -106,9 +106,9 @@ impl App {
     pub(crate) fn watch_requests(
         self: &Arc<Self>,
         bridge: &crate::bridge::Bridge,
-    ) -> Result<(), String> {
+    ) -> Result<Vec<crate::bridge::WatchId>, String> {
         let conns = Arc::downgrade(self);
-        bridge.watch(
+        let mut ids = vec![bridge.watch(
             "connection.watch",
             json!({}),
             Box::new(move |event| {
@@ -118,9 +118,9 @@ impl App {
                     req.drop_gone();
                 }
             }),
-        )?;
+        )?];
         let dns = Arc::downgrade(self);
-        bridge.watch(
+        ids.push(bridge.watch(
             "dns.watch",
             json!({}),
             Box::new(move |event| {
@@ -128,10 +128,10 @@ impl App {
                     app.req.lock().unwrap().dns.push(&event);
                 }
             }),
-        )?;
+        )?);
         let events = Arc::downgrade(self);
         let resynced = Arc::downgrade(self);
-        bridge.watch_resyncing(
+        ids.push(bridge.watch_resyncing(
             "events.watch",
             json!({"delays": false, "state": false}),
             Box::new(move |event| {
@@ -144,7 +144,8 @@ impl App {
                     app.forget_geo_updates();
                 }
             }),
-        )
+        )?);
+        Ok(ids)
     }
 
     /// `GeoResourceAction.handleCoreUpdate`.
@@ -179,7 +180,7 @@ impl App {
     }
 
     /// `forgetUpdates`: an update whose end was among the lost events would never clear.
-    fn forget_geo_updates(self: &Arc<Self>) {
+    pub(crate) fn forget_geo_updates(self: &Arc<Self>) {
         self.geo_busy.lock().unwrap().clear();
         self.geo_manual.lock().unwrap().clear();
         self.republish_resources();

@@ -26,12 +26,15 @@ type Stream = std::os::unix::net::UnixStream;
 
 pub type Handler = Box<dyn Fn(Value) + Send + Sync>;
 pub type Resynced = Box<dyn Fn() + Send + Sync>;
+/// A subscription as [`Bridge::unwatch`] names it; it outlives the reopens a resync makes.
+pub type WatchId = u64;
 
 /// A stream method: the handler gets the snapshot and then every event of the stream. The
 /// Core ends a subscription that fell behind with a resync, after which it is opened again
 /// and `resynced` hears that events were lost.
 #[derive(Clone)]
 struct Watch {
+    key: WatchId,
     method: String,
     params: Value,
     handler: Arc<Handler>,
@@ -49,6 +52,8 @@ struct Inner {
     next_id: AtomicU64,
     pending: Mutex<HashMap<u64, Pending>>,
     subs: Mutex<HashMap<u64, Watch>>,
+    /// Each live subscription's key and the request that opened it last.
+    live: Mutex<HashMap<WatchId, u64>>,
     shell_pending: Mutex<HashMap<u64, Sender<Value>>>,
     on_shell_event: Mutex<Option<Handler>>,
     closed: AtomicBool,
@@ -119,6 +124,7 @@ impl Bridge {
             next_id: AtomicU64::new(1),
             pending: Mutex::new(HashMap::new()),
             subs: Mutex::new(HashMap::new()),
+            live: Mutex::new(HashMap::new()),
             shell_pending: Mutex::new(HashMap::new()),
             on_shell_event: Mutex::new(None),
             closed: AtomicBool::new(false),
@@ -171,7 +177,10 @@ impl Bridge {
             }
         }
         self.0.shell_pending.lock().unwrap().clear();
+        let mut live = self.0.live.lock().unwrap();
+        live.clear();
         self.0.subs.lock().unwrap().clear();
+        drop(live);
         if let Some(h) = self.0.on_shell_event.lock().unwrap().as_ref() {
             h(json!({"ev": "closed"}));
         }
@@ -212,9 +221,14 @@ impl Bridge {
                 Pending::Watch(watch) => {
                     if let Ok(opened) = result {
                         let handler = watch.handler.clone();
+                        let live = self.0.live.lock().unwrap();
+                        if live.get(&watch.key) != Some(&id) {
+                            return;
+                        }
                         if let Some(sub) = opened.get("sub").and_then(Value::as_u64) {
                             self.0.subs.lock().unwrap().insert(sub, watch);
                         }
+                        drop(live);
                         if let Some(snapshot) = opened.get("snapshot") {
                             if !snapshot.is_null() {
                                 handler(snapshot.clone());
@@ -245,7 +259,7 @@ impl Bridge {
             std::thread::spawn(move || {
                 std::thread::sleep(RESYNC_PAUSE);
                 if !bridge.is_closed() {
-                    let _ = bridge.open(watch);
+                    let _ = bridge.open(watch, false);
                 }
             });
             return;
@@ -307,13 +321,17 @@ impl Bridge {
     }
 
     /// Subscribes to a stream method with the default credit; the handler runs on the bridge thread.
-    pub fn watch(&self, method: &str, params: Value, handler: Handler) -> Result<(), String> {
-        self.open(Watch {
-            method: method.into(),
-            params,
-            handler: Arc::new(handler),
-            resynced: None,
-        })
+    pub fn watch(&self, method: &str, params: Value, handler: Handler) -> Result<WatchId, String> {
+        self.open(
+            Watch {
+                key: self.0.next_id.fetch_add(1, Ordering::SeqCst),
+                method: method.into(),
+                params,
+                handler: Arc::new(handler),
+                resynced: None,
+            },
+            true,
+        )
     }
 
     /// `watch`, with `resynced` run whenever events were lost before the stream reopens.
@@ -323,29 +341,57 @@ impl Bridge {
         params: Value,
         handler: Handler,
         resynced: Resynced,
-    ) -> Result<(), String> {
-        self.open(Watch {
-            method: method.into(),
-            params,
-            handler: Arc::new(handler),
-            resynced: Some(Arc::new(resynced)),
-        })
+    ) -> Result<WatchId, String> {
+        self.open(
+            Watch {
+                key: self.0.next_id.fetch_add(1, Ordering::SeqCst),
+                method: method.into(),
+                params,
+                handler: Arc::new(handler),
+                resynced: Some(Arc::new(resynced)),
+            },
+            true,
+        )
     }
 
-    fn open(&self, watch: Watch) -> Result<(), String> {
+    /// A reopen after a resync goes ahead only while the subscription is still wanted.
+    fn open(&self, watch: Watch, first: bool) -> Result<WatchId, String> {
         let id = self.0.next_id.fetch_add(1, Ordering::SeqCst);
+        let key = watch.key;
         let mut params = match watch.params.clone() {
             Value::Object(m) => m,
             _ => Map::new(),
         };
         params.insert("credit".into(), INITIAL_CREDIT.into());
         let envelope = Self::envelope(id, &watch.method, Value::Object(params));
-        self.0
-            .pending
-            .lock()
-            .unwrap()
-            .insert(id, Pending::Watch(watch));
-        self.send(CH_CORE, &envelope)
+        {
+            let mut live = self.0.live.lock().unwrap();
+            if !first && !live.contains_key(&key) {
+                return Ok(key);
+            }
+            live.insert(key, id);
+            self.0
+                .pending
+                .lock()
+                .unwrap()
+                .insert(id, Pending::Watch(watch));
+        }
+        self.send(CH_CORE, &envelope).map(|()| key)
+    }
+
+    /// Ends a subscription: the Core is told to cancel the request that opened it, and
+    /// nothing it still sends reaches the handler.
+    pub fn unwatch(&self, key: WatchId) {
+        let id = {
+            let mut live = self.0.live.lock().unwrap();
+            let Some(id) = live.remove(&key) else { return };
+            self.0.pending.lock().unwrap().remove(&id);
+            self.0.subs.lock().unwrap().retain(|_, w| w.key != key);
+            id
+        };
+        if !self.is_closed() {
+            let _ = self.notify("$/cancel", json!({"id": id}));
+        }
     }
 
     /// A shell command; the answer is the shell's JSON object.
@@ -461,5 +507,60 @@ mod tests {
         assert_eq!(again["params"]["delays"], false);
         assert_ne!(again["id"], first["id"]);
         assert_eq!(resyncs.load(Ordering::SeqCst), 1);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn unwatching_cancels_the_stream_and_drops_its_events() {
+        let (ours, mut theirs) = Stream::pair().unwrap();
+        theirs
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let bridge = Bridge::start(ours).unwrap();
+        let seen = Arc::new(AtomicU64::new(0));
+        let s = seen.clone();
+        let key = bridge
+            .watch(
+                "log.watch",
+                json!({}),
+                Box::new(move |_| {
+                    s.fetch_add(1, Ordering::SeqCst);
+                }),
+            )
+            .unwrap();
+        let read = |s: &mut Stream| -> Value {
+            let (_, payload) = read_frame(s).unwrap();
+            serde_json::from_slice(&payload).unwrap()
+        };
+        let send = |s: &mut Stream, v: Value| {
+            write_frame(s, CH_CORE, &serde_json::to_vec(&v).unwrap()).unwrap();
+        };
+        let opened = read(&mut theirs);
+        send(
+            &mut theirs,
+            json!({"jsonrpc": "2.0", "id": opened["id"], "result": {"sub": 3}}),
+        );
+        let event = json!({"jsonrpc": "2.0", "method": "$/event", "params": {"sub": 3, "data": {"text": "a"}}});
+        send(&mut theirs, event.clone());
+        let credit = read(&mut theirs);
+        assert_eq!(credit["method"], "$/credit");
+        assert_eq!(seen.load(Ordering::SeqCst), 1);
+
+        bridge.unwatch(key);
+        let cancel = read(&mut theirs);
+        assert_eq!(cancel["method"], "$/cancel");
+        assert_eq!(cancel["params"]["id"], opened["id"]);
+        send(&mut theirs, event);
+        send(
+            &mut theirs,
+            json!({"jsonrpc": "2.0", "method": "$/event", "params": {"sub": 3, "resync": true}}),
+        );
+        bridge.unwatch(key);
+        std::thread::sleep(RESYNC_PAUSE * 4);
+        theirs
+            .set_read_timeout(Some(Duration::from_millis(100)))
+            .unwrap();
+        assert!(read_frame(&mut theirs).is_err());
+        assert_eq!(seen.load(Ordering::SeqCst), 1);
     }
 }
