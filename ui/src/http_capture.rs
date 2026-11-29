@@ -428,6 +428,12 @@ pub fn status_text(status: i64, reason: &str) -> String {
     }
 }
 
+/// What a `mitm.exchange` or `mitm.body` answer holds under `result`; None once the capture
+/// no longer holds it (`null`).
+pub fn held(answer: &Value) -> Option<&Value> {
+    answer.get("result").filter(|v| v.is_object())
+}
+
 pub fn header_of(exchange: &Value, key: &str) -> Vec<(String, Vec<String>)> {
     exchange
         .get(key)
@@ -456,6 +462,14 @@ mod tests {
         json!({"id": id, "start": "2026-11-25T03:04:05.250+08:00", "duration": 1500, "method": "GET",
                "url": "https://a.com/x?y", "status": status, "request-size": 0, "response-size": 10,
                "host": "a.com", "path": "/x", "status-class": "", "kind": "json", "app": {"process": "chrome"}})
+    }
+
+    #[test]
+    fn a_read_holds_its_record_under_result() {
+        let e = json!({"result": summary(7, 200)});
+        assert_eq!(held(&e).and_then(|v| v.get("id")), Some(&json!(7)));
+        assert_eq!(held(&json!({"result": null})), None);
+        assert_eq!(held(&summary(7, 200)), None);
     }
 
     #[test]

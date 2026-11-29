@@ -2,6 +2,7 @@
 //! result goes. FlClash: lib/features/connection/mitm_exchange_menu.dart.
 
 use crate::http_body::{self, Raw};
+use crate::http_capture;
 use crate::http_export::{self, Exchange, MenuTarget};
 use crate::{App, CALL};
 use serde_json::{json, Value};
@@ -113,7 +114,7 @@ impl App {
                 .bridge()
                 .and_then(|b| b.call("mitm.exchange", json!({"id": id}), CALL))
                 .ok()
-                .and_then(|v| Exchange::parse(&v));
+                .and_then(|v| http_capture::held(&v).and_then(Exchange::parse));
             match exchange {
                 Some(e) => f(&app, e),
                 None => app.toast(http_export::CLEARED),

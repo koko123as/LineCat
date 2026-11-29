@@ -360,7 +360,7 @@ impl App {
                 let exchange = bridge
                     .call("mitm.exchange", json!({"id": id}), CALL)
                     .ok()
-                    .filter(Value::is_object);
+                    .and_then(|v| http_capture::held(&v).cloned());
                 let mut bodies = [None, None];
                 if let Some(e) = &exchange {
                     let pending = e.get("pending").and_then(Value::as_bool).unwrap_or(false);
