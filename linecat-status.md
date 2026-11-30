@@ -203,7 +203,10 @@ method it calls is one the Flutter UI's `rpc_core_api.dart` calls too. 修前 is
   profiles' update ages refresh every minute, and Concord moves to 2c4459b.
 - v0.9.5-rs.9 (2026-12-01, owner approved): versionCode 2026122102 (2026120102 plus the arm64 split's 2000): option
   pickers open as menus anchored to their row with the picker glyph, as FlClash rs's `ListItem.options` does.
-- Next release: bump `appVersionName` and `appVersionCode` (above 2026122102) in `android/app/build.gradle.kts`, add
+- v0.9.5-rs.10 (2026-12-01, owner approved): versionCode 2026122103 (2026120103 plus the arm64 split's 2000): list
+  pages, menus and glyphs follow FlClash: restore picks from a dialog, scripts and profile files open on tap with a
+  long-press menu, filters and MITM hosts gain search, sort and multi-select, and additional rules gain search.
+- Next release: bump `appVersionName` and `appVersionCode` (above 2026122103) in `android/app/build.gradle.kts`, add
   `release-notes/<tag>.md`, push, wait for green, tag.
 
 ## Remaining
