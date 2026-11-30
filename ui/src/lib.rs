@@ -231,6 +231,7 @@ struct App {
     /// The page streams open now, and whether the app is in the background without them.
     streams: Mutex<Vec<bridge::WatchId>>,
     in_background: AtomicBool,
+    ages_minute: AtomicU64,
 }
 
 /// Why a profile file could not be taken in.
@@ -1244,6 +1245,45 @@ impl App {
             ui.set_profiles(ModelRc::new(VecModel::from(items)));
             ui.set_dash_profile(dash);
         });
+    }
+
+    /// Brings the shown update ages ("3 分钟前") up to date once a minute: they are text, set when
+    /// the profiles last changed.
+    pub(crate) fn tick_ages(&self, ui: &AppWindow) {
+        let minute = now_secs() / 60;
+        if self.ages_minute.swap(minute, Ordering::SeqCst) == minute {
+            return;
+        }
+        let (dash, ages) = {
+            let store = self.store.locked();
+            let busy = self.busy.locked();
+            let dash = store
+                .active()
+                .map(|p| dash_profile(p, busy.contains(&p.id)))
+                .unwrap_or_default();
+            let ages: HashMap<String, String> = store
+                .state
+                .profiles
+                .iter()
+                .map(|p| (p.id.clone(), ago(p.updated)))
+                .collect();
+            (dash, ages)
+        };
+        if ui.get_dash_profile() != dash {
+            ui.set_dash_profile(dash);
+        }
+        let rows = ui.get_profiles();
+        for i in 0..rows.row_count() {
+            let Some(mut row) = rows.row_data(i) else {
+                continue;
+            };
+            if let Some(age) = ages.get(row.id.as_str()) {
+                if row.trailing.as_str() != age {
+                    row.trailing = age.as_str().into();
+                    rows.set_row_data(i, row);
+                }
+            }
+        }
     }
 
     fn alert(self: &Arc<Self>, title: impl Into<String>, text: impl Into<String>) {
@@ -2749,6 +2789,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         init_bridge: Mutex::new(None),
         streams: Mutex::new(Vec::new()),
         in_background: AtomicBool::new(false),
+        ages_minute: AtomicU64::new(0),
     });
 
     app.bind_init_error(&ui);

@@ -22,7 +22,10 @@ pub(crate) fn start_ticker(app: &Arc<App>, ui: &AppWindow) {
             Duration::from_secs(1),
             move || {
                 if let Some(ui) = w.upgrade() {
-                    let _ = crate::panics::catch(|| a.tick_requests(&ui));
+                    let _ = crate::panics::catch(|| {
+                        a.tick_requests(&ui);
+                        a.tick_ages(&ui);
+                    });
                 }
             },
         )
