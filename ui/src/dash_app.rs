@@ -4,6 +4,7 @@
 use crate::dash_table::{self, Feed};
 use crate::dashboard;
 use crate::drag;
+use crate::panics::LockExt;
 use crate::settings_app::Effect;
 use crate::{
     App, AppWindow, DashAdd, DashCell, DashCol, DashProfileDetail, DashRow, DashService, DashStats,
@@ -116,7 +117,7 @@ impl App {
         let a = self.clone();
         ui.on_dash_table_select(move |feed| {
             {
-                let mut t = a.dash_table.lock().unwrap();
+                let mut t = a.dash_table.locked();
                 t.feed = Feed::from_index(feed);
                 t.sort = None;
             }
@@ -125,7 +126,7 @@ impl App {
         let a = self.clone();
         ui.on_dash_table_sort(move |id| {
             {
-                let mut t = a.dash_table.lock().unwrap();
+                let mut t = a.dash_table.locked();
                 let cols = dash_table::columns(t.feed, t.width);
                 if let Some(col) = cols.iter().find(|c| c.id == id.as_str()) {
                     t.sort = dash_table::next_sort(t.sort.take(), col);
@@ -135,13 +136,13 @@ impl App {
         });
         let a = self.clone();
         ui.on_dash_table_width(move |w| {
-            a.dash_table.lock().unwrap().width = w;
+            a.dash_table.locked().width = w;
             a.publish_table();
         });
         let a = self.clone();
         ui.on_dash_table_resize_start(move |boundary| {
             let base = a.table_overrides();
-            let mut t = a.dash_table.lock().unwrap();
+            let mut t = a.dash_table.locked();
             let cols = dash_table::columns(t.feed, t.width);
             let widths = dash_table::widths(&cols, t.width, &base);
             t.resize = Some((boundary.max(0) as usize, widths, base));
@@ -149,7 +150,7 @@ impl App {
         let a = self.clone();
         ui.on_dash_table_resize(move |delta| {
             {
-                let mut t = a.dash_table.lock().unwrap();
+                let mut t = a.dash_table.locked();
                 let cols = dash_table::columns(t.feed, t.width);
                 let Some((b, widths, base)) = &t.resize else {
                     return;
@@ -161,7 +162,7 @@ impl App {
         let a = self.clone();
         ui.on_dash_table_resize_end(move || {
             let (feed, live) = {
-                let mut t = a.dash_table.lock().unwrap();
+                let mut t = a.dash_table.locked();
                 t.resize = None;
                 (t.feed, t.live.take())
             };
@@ -172,7 +173,7 @@ impl App {
         let a = self.clone();
         ui.on_dash_table_reset(move || {
             let feed = {
-                let mut t = a.dash_table.lock().unwrap();
+                let mut t = a.dash_table.locked();
                 t.resize = None;
                 t.live = None;
                 t.feed
@@ -182,7 +183,7 @@ impl App {
         });
         let a = self.clone();
         ui.on_dash_table_shown(move |shown| {
-            a.dash_table.lock().unwrap().shown = shown;
+            a.dash_table.locked().shown = shown;
             a.publish_table();
         });
         let a = self.clone();
@@ -192,7 +193,7 @@ impl App {
         let a = self.clone();
         ui.on_dash_card_height(move |i, h| {
             let Ok(i) = usize::try_from(i) else { return };
-            let mut heights = a.dash_heights.lock().unwrap();
+            let mut heights = a.dash_heights.locked();
             if heights.len() <= i {
                 heights.resize(i + 1, 0.0);
             }
@@ -205,7 +206,7 @@ impl App {
         });
         let a = self.clone();
         ui.on_dash_drag_offset(move |from, to, i, gap| {
-            let heights = a.dash_heights.lock().unwrap();
+            let heights = a.dash_heights.locked();
             drag::offset(
                 &heights,
                 gap,
@@ -275,8 +276,7 @@ impl App {
         ui.on_open_profile_detail(move || {
             let custom = a
                 .store
-                .lock()
-                .unwrap()
+                .locked()
                 .active()
                 .filter(|p| p.is_custom())
                 .map(|p| p.id.clone());
@@ -342,7 +342,7 @@ impl App {
             return;
         }
         {
-            let mut last = MEMORY_POLLED.lock().unwrap();
+            let mut last = MEMORY_POLLED.locked();
             if last.is_some_and(|t| t.elapsed() < Duration::from_secs(2))
                 || MEMORY_BUSY.swap(true, Ordering::SeqCst)
             {
@@ -369,7 +369,7 @@ impl App {
     fn memory_shown(self: &Arc<Self>, shown: bool) {
         MEMORY_SHOWN.store(shown, Ordering::SeqCst);
         if shown {
-            MEMORY_POLLED.lock().unwrap().take();
+            MEMORY_POLLED.locked().take();
             self.poll_memory_detail();
         }
     }
@@ -385,7 +385,7 @@ impl App {
                 .and_then(|b| b.call("core.releaseMemory", json!({}), Duration::from_secs(10)));
             std::thread::sleep(Duration::from_millis(500));
             let after = dashboard::resident_memory().unwrap_or(0);
-            MEMORY_POLLED.lock().unwrap().take();
+            MEMORY_POLLED.locked().take();
             app.publish_memory();
             app.ui(|ui| ui.set_mem_releasing(false));
             match result {
@@ -399,7 +399,7 @@ impl App {
     /// providers from `provider.list`.
     fn load_profile_detail(self: &Arc<Self>) {
         let (path, updated, script) = {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             match store.active() {
                 Some(p) => (
                     Some(store.profile_path(&p.id)),
@@ -519,7 +519,7 @@ impl App {
 
     /// The editor column's card heights, as many as it shows.
     fn dash_column(&self, count: i32) -> Vec<f32> {
-        let mut heights = self.dash_heights.lock().unwrap().clone();
+        let mut heights = self.dash_heights.locked().clone();
         heights.resize(count.max(0) as usize, 0.0);
         heights
     }
@@ -527,7 +527,7 @@ impl App {
     /// `_reorder` in the card editor.
     fn move_dashboard(self: &Arc<Self>, from: usize, to: usize) {
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             let mut list = dashboard::normalize(
                 &store
                     .state
@@ -558,7 +558,7 @@ impl App {
 
     pub(crate) fn publish_dash_flags(self: &Arc<Self>) {
         let (lan, hide, port) = {
-            let s = &self.store.lock().unwrap().state.settings;
+            let s = &self.store.locked().state.settings;
             (s.general.allow_lan, s.hide_ip, s.general.mixed_port)
         };
         self.ui(move |ui| {
@@ -569,18 +569,18 @@ impl App {
     }
 
     fn ordered_services(&self) -> Vec<(&'static str, &'static str)> {
-        let st = self.store.lock().unwrap();
+        let st = self.store.locked();
         dashboard::ordered_services(&st.state.settings.service_order)
     }
 
     fn enabled_services(&self) -> Vec<(&'static str, &'static str)> {
-        let st = self.store.lock().unwrap();
+        let st = self.store.locked();
         let s = &st.state.settings;
         dashboard::enabled_services(&s.service_order, &s.disabled_services)
     }
 
     fn shown_services(&self) -> Vec<(&'static str, &'static str)> {
-        let (wide, columns, _) = *self.dash_layout.lock().unwrap();
+        let (wide, columns, _) = *self.dash_layout.locked();
         let mut v = self.enabled_services();
         v.truncate(shown_count(wide, columns));
         v
@@ -589,7 +589,7 @@ impl App {
     /// `ServiceStatus.probe`: the services the card shows, checked through the rules while
     /// running, directly otherwise.
     pub(crate) fn probe_services(self: &Arc<Self>) {
-        if !self.dash_layout.lock().unwrap().2 {
+        if !self.dash_layout.locked().2 {
             return;
         }
         let names = self
@@ -603,7 +603,7 @@ impl App {
     /// Checks the named services, leaving out any a check is already out for.
     pub(crate) fn check_services(self: &Arc<Self>, names: Vec<String>) {
         let names: Vec<String> = {
-            let mut s = self.services.lock().unwrap();
+            let mut s = self.services.locked();
             let fresh: Vec<String> = names
                 .into_iter()
                 .filter(|n| !s.probing.contains(n))
@@ -615,13 +615,12 @@ impl App {
             return;
         }
         self.publish_services();
-        let proxy = if self.run_state.lock().unwrap().as_str() == "STARTED"
-            && !crate::on_demand_app::parked()
-        {
-            ""
-        } else {
-            "DIRECT"
-        };
+        let proxy =
+            if self.run_state.locked().as_str() == "STARTED" && !crate::on_demand_app::parked() {
+                ""
+            } else {
+                "DIRECT"
+            };
         self.spawn(move |app| {
             let result = app.bridge().and_then(|b| {
                 b.call(
@@ -631,7 +630,7 @@ impl App {
                 )
             });
             {
-                let mut s = app.services.lock().unwrap();
+                let mut s = app.services.locked();
                 for n in &names {
                     s.probing.remove(n);
                 }
@@ -686,12 +685,12 @@ impl App {
     }
 
     pub(crate) fn publish_services(self: &Arc<Self>) {
-        let (wide, columns, _) = *self.dash_layout.lock().unwrap();
+        let (wide, columns, _) = *self.dash_layout.locked();
         let shown = shown_count(wide, columns);
         let ordered = self.ordered_services();
         let enabled = self.enabled_services();
         let (cells, rows, verdict, checking) = {
-            let s = self.services.lock().unwrap();
+            let s = self.services.locked();
             let cell = |id: &str, label: &str| {
                 let c = s.checks.get(id).cloned().unwrap_or_default();
                 let probing = s.probing.contains(id);
@@ -762,8 +761,8 @@ impl App {
 
     /// The current feed's saved column widths.
     fn table_overrides(self: &Arc<Self>) -> BTreeMap<String, f32> {
-        let feed = self.dash_table.lock().unwrap().feed;
-        let store = self.store.lock().unwrap();
+        let feed = self.dash_table.locked().feed;
+        let store = self.store.locked();
         let saved = &store.state.settings.table_column_widths;
         saved
             .get(dash_table::table_id(feed))
@@ -786,7 +785,7 @@ impl App {
     /// The table's columns and rows, while the dashboard shows it.
     pub(crate) fn publish_table(self: &Arc<Self>) {
         let (feed, sort, width, live) = {
-            let t = self.dash_table.lock().unwrap();
+            let t = self.dash_table.locked();
             if !t.shown {
                 return;
             }
@@ -798,7 +797,7 @@ impl App {
         let cols = dash_table::columns(feed, width);
         let widths = dash_table::widths(&cols, width, &overrides);
         let (rows, counts, tcp, udp) = {
-            let req = self.req.lock().unwrap();
+            let req = self.req.locked();
             let rows = dash_table::rows(
                 feed,
                 &req.conns,
@@ -874,7 +873,7 @@ impl App {
     /// `ConnectionStatsCard`'s three counts.
     pub(crate) fn publish_stats(self: &Arc<Self>) {
         let stats = {
-            let req = self.req.lock().unwrap();
+            let req = self.req.locked();
             DashStats {
                 connections: dashboard::count(req.conns.active_count()).into(),
                 requests: dashboard::count(req.conns.conns.len()).into(),
@@ -888,7 +887,7 @@ impl App {
     /// whether it shows), so the card checks as many services as it shows.
     pub(crate) fn dash_layout_changed(self: &Arc<Self>, wide: bool, columns: i32, shown: bool) {
         let changed = {
-            let mut l = self.dash_layout.lock().unwrap();
+            let mut l = self.dash_layout.locked();
             let changed = *l != (wide, columns, shown);
             *l = (wide, columns, shown);
             changed

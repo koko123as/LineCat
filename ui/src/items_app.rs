@@ -2,6 +2,7 @@
 //! FlClash: lib/views/config/filters.dart, lib/views/config/scripts.dart.
 
 use crate::items::{self, Filter, Script, ScriptSave};
+use crate::panics::LockExt;
 use crate::{profile, store, ActionItem, App, PageMeta, SetRow, SetSection, CALL};
 use serde_json::{json, Value};
 use slint::{ModelRc, SharedString, VecModel};
@@ -101,8 +102,7 @@ pub fn sections(settings: &store::Settings, page: &str) -> Option<Vec<SetSection
 impl App {
     pub(crate) fn script_path(&self, id: &str) -> PathBuf {
         self.store
-            .lock()
-            .unwrap()
+            .locked()
             .dir
             .join("scripts")
             .join(format!("{id}.js"))
@@ -110,7 +110,7 @@ impl App {
 
     fn update_items(self: &Arc<Self>, f: impl FnOnce(&mut store::Settings)) {
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             f(&mut store.state.settings);
             store.save();
         }
@@ -139,7 +139,7 @@ impl App {
 
     /// A tap on the filters or scripts page; false when it is neither.
     pub(crate) fn items_clicked(self: &Arc<Self>, page: &str, id: &str) -> bool {
-        let settings = self.store.lock().unwrap().state.settings.clone();
+        let settings = self.store.locked().state.settings.clone();
         match (page, id) {
             ("filters", "action") => {
                 self.open_input_with("filter:new", "添加", "标签", "", "正则", "", false)
@@ -204,13 +204,13 @@ impl App {
 
     /// The input dialog's checks for these pages; None when the key is not theirs.
     pub(crate) fn items_check(&self, key: &str, v1: &str, v2: &str) -> Option<String> {
-        let settings = &self.store.lock().unwrap().state.settings;
+        let settings = &self.store.locked().state.settings;
         if let Some(at) = key.strip_prefix("filter:") {
             let at = at.parse::<usize>().ok();
             return Some(items::filter_issue(&settings.filters, at, v1, v2).unwrap_or_default());
         }
         if key == "script-name" {
-            let id = editing().lock().unwrap().script.clone();
+            let id = editing().locked().script.clone();
             return Some(
                 items::script_name_issue(&settings.scripts, id.as_deref(), v1).unwrap_or_default(),
             );
@@ -264,7 +264,7 @@ impl App {
         match key {
             "script-name" => {
                 let (id, content) = {
-                    let mut e = editing().lock().unwrap();
+                    let mut e = editing().locked();
                     (e.script.clone(), std::mem::take(&mut e.pending))
                 };
                 self.put_script(id, v1.trim(), &content);
@@ -317,7 +317,7 @@ impl App {
             ("script-add", "file") => self.spawn(|app| app.import_script_file()),
             ("script-menu", v) => {
                 let (action, id) = v.split_once(':').unwrap_or((v, ""));
-                let settings = self.store.lock().unwrap().state.settings.clone();
+                let settings = self.store.locked().state.settings.clone();
                 let Some(s) = settings.scripts.iter().find(|s| s.id == id).cloned() else {
                     return true;
                 };
@@ -355,15 +355,14 @@ impl App {
     }
 
     pub(crate) fn script_syncing(&self, id: &str) -> bool {
-        syncing().lock().unwrap().contains(id)
+        syncing().locked().contains(id)
     }
 
     /// `updateScript`: the script read again from its URL, once at a time.
     pub(crate) fn sync_script(self: &Arc<Self>, id: &str) {
         let url = self
             .store
-            .lock()
-            .unwrap()
+            .locked()
             .state
             .settings
             .scripts
@@ -371,14 +370,14 @@ impl App {
             .find(|s| s.id == id)
             .and_then(|s| s.url.clone());
         let Some(url) = url else { return };
-        if !syncing().lock().unwrap().insert(id.to_string()) {
+        if !syncing().locked().insert(id.to_string()) {
             return;
         }
         self.republish_resources();
         let id = id.to_string();
         self.spawn(move |app| {
             app.import_script_url(&url, Some(id.clone()));
-            syncing().lock().unwrap().remove(&id);
+            syncing().locked().remove(&id);
             app.republish_resources();
         });
     }
@@ -387,7 +386,7 @@ impl App {
     pub(crate) fn delete_script(self: &Arc<Self>, id: &str) {
         let _ = std::fs::remove_file(self.script_path(id));
         let in_use = {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             let in_use = items::drop_script(&mut store.state, id);
             store.state.settings.scripts.retain(|x| x.id != id);
             store.save();
@@ -401,7 +400,7 @@ impl App {
 
     /// `_applyIfInUse`: the current profile runs again with the script's new content.
     fn reapply_if_running(self: &Arc<Self>, id: &str) {
-        if items::script_in_use(&self.store.lock().unwrap().state, id) {
+        if items::script_in_use(&self.store.locked().state, id) {
             self.reapply();
         }
     }
@@ -469,7 +468,7 @@ impl App {
 
     /// `titleEditable` on: the script's name is the editor's title, 未命名 for a new one.
     fn open_script_editor(self: &Arc<Self>, id: Option<&str>, title: &str, text: &str) {
-        *editing().lock().unwrap() = Editing {
+        *editing().locked() = Editing {
             script: id.map(String::from),
             opened: (title.to_string(), text.to_string()),
             ..Default::default()
@@ -496,15 +495,15 @@ impl App {
     /// `_handleEditorSave`: no name asks for one, a taken name says so.
     fn script_editor_save(self: &Arc<Self>, text: String, title: String) {
         let (id, opened) = {
-            let e = editing().lock().unwrap();
+            let e = editing().locked();
             (e.script.clone(), e.opened.clone())
         };
-        let scripts = self.store.lock().unwrap().state.settings.scripts.clone();
+        let scripts = self.store.locked().state.settings.scripts.clone();
         let opened = (opened.0.as_str(), opened.1.as_str());
         match items::script_save(&scripts, id.as_deref(), opened, &title, &text) {
             ScriptSave::Unchanged => {}
             ScriptSave::AskName => {
-                editing().lock().unwrap().pending = text;
+                editing().locked().pending = text;
                 self.open_input("script-name", "保存", "请输入脚本名称", "");
             }
             ScriptSave::Exists => self.alert("提示", "名称当前已存在"),
@@ -517,10 +516,10 @@ impl App {
         if self.mitm_editor_back(text.clone()) || self.rule_set_editor_back(&text, &title) {
             return;
         }
-        let opened = editing().lock().unwrap().opened.clone();
+        let opened = editing().locked().opened.clone();
         if items::script_dirty((&opened.0, &opened.1), &title, &text) {
             {
-                let mut e = editing().lock().unwrap();
+                let mut e = editing().locked();
                 e.pending = text;
                 e.pending_title = title;
             }
@@ -538,7 +537,7 @@ impl App {
     pub(crate) fn script_save_answer(self: &Arc<Self>, yes: bool) {
         if yes {
             let (text, title) = {
-                let mut e = editing().lock().unwrap();
+                let mut e = editing().locked();
                 (
                     std::mem::take(&mut e.pending),
                     std::mem::take(&mut e.pending_title),
@@ -595,14 +594,7 @@ impl App {
 
     /// Imports a script from a URL, or refreshes the script `id` from it.
     fn import_script_url(self: &Arc<Self>, url: &str, id: Option<String>) {
-        let check = self
-            .store
-            .lock()
-            .unwrap()
-            .state
-            .settings
-            .general
-            .check_certificate;
+        let check = self.store.locked().state.settings.general.check_certificate;
         match profile::download(url, check) {
             Ok(d) => match id {
                 Some(id) => {
@@ -611,7 +603,7 @@ impl App {
                     }
                 }
                 None => {
-                    let scripts = self.store.lock().unwrap().state.settings.scripts.clone();
+                    let scripts = self.store.locked().state.settings.scripts.clone();
                     let name = items::import_name(&scripts, d.name.as_deref().unwrap_or(url));
                     self.add_script(&name, Some(url.to_string()), &d.bytes);
                 }
@@ -638,7 +630,7 @@ impl App {
 
     /// `updateScript` for the resources' auto update, which logs rather than toasts.
     pub(crate) fn update_script(self: &Arc<Self>, id: &str) -> Result<(), String> {
-        let settings = self.store.lock().unwrap().state.settings.clone();
+        let settings = self.store.locked().state.settings.clone();
         let Some(url) = settings
             .scripts
             .iter()
@@ -652,7 +644,7 @@ impl App {
     }
 
     fn import_script_file(self: &Arc<Self>) {
-        let tmp = self.store.lock().unwrap().dir.join("script.part.js");
+        let tmp = self.store.locked().dir.join("script.part.js");
         let picked = self.bridge().and_then(|b| {
             b.shell(
                 "file.open",
@@ -671,7 +663,7 @@ impl App {
         };
         let bytes = std::fs::read(&tmp).unwrap_or_default();
         let _ = std::fs::remove_file(&tmp);
-        let scripts = self.store.lock().unwrap().state.settings.scripts.clone();
+        let scripts = self.store.locked().state.settings.scripts.clone();
         self.add_script(&items::import_name(&scripts, &name), None, &bytes);
     }
 }
@@ -681,11 +673,11 @@ static PROFILE_EDITOR_TEXT: Mutex<String> = Mutex::new(String::new());
 
 /// The text the profile file editor opened on, for `_isDirty`.
 pub(crate) fn profile_editor_opened() -> String {
-    PROFILE_EDITOR_TEXT.lock().unwrap().clone()
+    PROFILE_EDITOR_TEXT.locked().clone()
 }
 
 pub(crate) fn set_profile_editor_opened(text: String) {
-    *PROFILE_EDITOR_TEXT.lock().unwrap() = text;
+    *PROFILE_EDITOR_TEXT.locked() = text;
 }
 
 /// A new editor load; a result carrying an older one is dropped.

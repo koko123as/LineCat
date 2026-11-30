@@ -37,7 +37,7 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 strip = true
-panic = "abort"
+panic = "unwind"
 
 [dev-dependencies]
 # Only for examples/snapshot.rs, which renders the pages to PNG on a desktop.

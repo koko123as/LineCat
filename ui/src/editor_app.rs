@@ -4,6 +4,7 @@
 use crate::editor;
 use crate::editor_complete::{self as complete, Completion};
 use crate::editor_history::History;
+use crate::panics::LockExt;
 use crate::settings_app::Effect;
 use crate::{
     App, AppWindow, EditorCompletion, EditorEdit, EditorKit, EditorMatch, EditorSuggestion,
@@ -22,7 +23,7 @@ fn histories() -> &'static Mutex<HashMap<String, (History, Instant)>> {
 }
 
 fn with_history<T>(key: &str, f: impl FnOnce(&mut History) -> T) -> T {
-    let mut all = histories().lock().unwrap();
+    let mut all = histories().locked();
     let (history, _) = all
         .entry(key.to_string())
         .or_insert_with(|| (History::default(), Instant::now()));
@@ -96,7 +97,7 @@ impl App {
     pub(crate) fn bind_editor(self: &Arc<Self>, ui: &AppWindow) {
         let kit = ui.global::<EditorKit>();
         {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             let s = &store.state.settings;
             kit.set_wrap(s.editor_line_wrap);
             kit.set_size(editor::font_level(s.editor_font_size) as i32);
@@ -140,12 +141,11 @@ impl App {
         });
         kit.on_opened(|key, text| {
             histories()
-                .lock()
-                .unwrap()
+                .locked()
                 .insert(key.to_string(), (History::new(&text), Instant::now()));
         });
         kit.on_typed(|key, text| {
-            let mut all = histories().lock().unwrap();
+            let mut all = histories().locked();
             let (history, last) = all
                 .entry(key.to_string())
                 .or_insert_with(|| (History::default(), Instant::now()));

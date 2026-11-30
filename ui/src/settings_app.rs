@@ -2,6 +2,7 @@
 //! changes, saves and applies. FlClash: lib/views/tools.dart, lib/views/config/general.dart,
 //! lib/views/developer.dart, lib/views/about.dart, lib/views/theme.dart.
 
+use crate::panics::LockExt;
 use crate::settings_view::{self, choices};
 use crate::{overrides, store, ActionItem, Anchor, App, AppWindow, PageMeta, SetSection, CALL};
 use serde_json::{json, Value};
@@ -145,7 +146,7 @@ fn override_mut<'a, 'k>(
 
 /// Points the list and map pages at a list and a map, each with its parent page.
 pub fn set_targets(list: (&str, &str), map: (&str, &str)) {
-    let mut t = targets().lock().unwrap();
+    let mut t = targets().locked();
     t.list = (list.0.into(), list.1.into());
     t.map = (map.0.into(), map.1.into());
 }
@@ -180,7 +181,7 @@ pub fn page_meta(settings: &store::Settings, page: &str) -> PageMeta {
     if let Some(meta) = crate::on_demand_app::page_meta(page) {
         return meta;
     }
-    let t = targets().lock().unwrap();
+    let t = targets().locked();
     match page {
         "general" => meta("常规", ""),
         "developer" => meta("开发者模式", ""),
@@ -267,7 +268,7 @@ impl App {
         ui.on_choice_picked(move |id| a.choice_picked(&id));
         let a = self.clone();
         ui.on_page_meta(move |page, _| {
-            let settings = a.store.lock().unwrap().state.settings.clone();
+            let settings = a.store.locked().state.settings.clone();
             page_meta(&settings, &page)
         });
         let a = self.clone();
@@ -404,7 +405,7 @@ impl App {
 
     /// The tools list and the open settings page, from the settings as they are.
     pub(crate) fn publish_settings(self: &Arc<Self>) {
-        let settings = self.store.lock().unwrap().state.settings.clone();
+        let settings = self.store.locked().state.settings.clone();
         let app = self.clone();
         self.ui(move |ui| {
             let window = ui.window();
@@ -426,13 +427,13 @@ impl App {
                 "on-demand" => Vec::new(),
                 "user-agents" => settings_view::user_agents(&settings),
                 "list" => {
-                    let key = targets().lock().unwrap().list.0.clone();
+                    let key = targets().locked().list.0.clone();
                     list_get(&settings, &key)
                         .map(|(items, _, desc)| settings_view::list(&items, desc))
                         .unwrap_or_default()
                 }
                 "map" => {
-                    let key = targets().lock().unwrap().map.0.clone();
+                    let key = targets().locked().map.0.clone();
                     map_get(&settings, &key)
                         .map(|(map, _, desc)| settings_view::map(&map, desc))
                         .unwrap_or_default()
@@ -489,7 +490,7 @@ impl App {
     }
 
     fn open_choice(self: &Arc<Self>, key: &str, title: &str) {
-        let settings = self.store.lock().unwrap().state.settings.clone();
+        let settings = self.store.locked().state.settings.clone();
         let items: Vec<ActionItem> = choices(&settings, key)
             .into_iter()
             .map(|(id, label, checked)| ActionItem {
@@ -563,7 +564,7 @@ impl App {
         f: impl FnOnce(&mut store::Settings),
     ) {
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             f(&mut store.state.settings);
             store.save_later();
         }
@@ -607,7 +608,7 @@ impl App {
         {
             return;
         }
-        let g = self.store.lock().unwrap().state.settings.general.clone();
+        let g = self.store.locked().state.settings.general.clone();
         match (page, id) {
             ("general", "user-agent") => self.open_page("user-agents"),
             ("general", "on-demand") => {
@@ -633,8 +634,7 @@ impl App {
                     });
                     let titles: Vec<SharedString> = self
                         .store
-                        .lock()
-                        .unwrap()
+                        .locked()
                         .state
                         .settings
                         .general
@@ -721,7 +721,7 @@ impl App {
             ("backup", id) => self.backup_clicked(id),
             ("advanced", "network") => self.open_page("network"),
             ("network", "mtu") => {
-                let mtu = self.store.lock().unwrap().state.settings.network.mtu;
+                let mtu = self.store.locked().state.settings.network.mtu;
                 self.open_input("mtu", "MTU", "", &mtu.to_string());
             }
             ("network", "congestion") => self.open_choice("congestion", "TCP 拥塞控制"),
@@ -729,7 +729,7 @@ impl App {
                 self.open_list(key, "network")
             }
             ("list", "add") => {
-                let key = targets().lock().unwrap().list.0.clone();
+                let key = targets().locked().list.0.clone();
                 self.open_input(&format!("list:{key}:new"), "添加", "", "");
             }
             ("list", id) => {
@@ -737,8 +737,8 @@ impl App {
                     .strip_prefix("item:")
                     .and_then(|i| i.parse::<usize>().ok())
                 {
-                    let key = targets().lock().unwrap().list.0.clone();
-                    let s = self.store.lock().unwrap().state.settings.clone();
+                    let key = targets().locked().list.0.clone();
+                    let s = self.store.locked().state.settings.clone();
                     let value = list_get(&s, &key)
                         .and_then(|(v, _, _)| v.get(i).cloned())
                         .unwrap_or_default();
@@ -755,13 +755,13 @@ impl App {
             }
             ("general", "hosts") => self.open_map("hosts", "general"),
             ("map", "add") => {
-                let key = targets().lock().unwrap().map.0.clone();
+                let key = targets().locked().map.0.clone();
                 self.open_input_with(&format!("map:{key}\t"), "添加", "键", "", "值", "", false)
             }
             ("map", id) => {
                 if let Some(name) = id.strip_prefix("entry:") {
-                    let key = targets().lock().unwrap().map.0.clone();
-                    let s = self.store.lock().unwrap().state.settings.clone();
+                    let key = targets().locked().map.0.clone();
+                    let s = self.store.locked().state.settings.clone();
                     let value = map_get(&s, &key)
                         .and_then(|(m, _, _)| m.get(name).cloned())
                         .unwrap_or_default();
@@ -1056,12 +1056,12 @@ impl App {
     }
 
     pub(crate) fn open_list(self: &Arc<Self>, key: &str, parent: &str) {
-        targets().lock().unwrap().list = (key.to_string(), parent.to_string());
+        targets().locked().list = (key.to_string(), parent.to_string());
         self.open_page("list");
     }
 
     fn open_map(self: &Arc<Self>, key: &str, parent: &str) {
-        targets().lock().unwrap().map = (key.to_string(), parent.to_string());
+        targets().locked().map = (key.to_string(), parent.to_string());
         self.open_page("map");
     }
 
@@ -1084,7 +1084,7 @@ impl App {
         let Some(spec) = overrides::spec(page) else {
             return;
         };
-        let settings = self.store.lock().unwrap().state.settings.clone();
+        let settings = self.store.locked().state.settings.clone();
         let Some(state) = override_state(&settings, page) else {
             return;
         };
@@ -1180,14 +1180,7 @@ impl App {
 
     /// `handleClose`: 退出时最小化 sends the task back (`system.back`), else it ends.
     pub(crate) fn close_app(self: &Arc<Self>) {
-        let minimize = self
-            .store
-            .lock()
-            .unwrap()
-            .state
-            .settings
-            .general
-            .minimize_on_exit;
+        let minimize = self.store.locked().state.settings.general.minimize_on_exit;
         self.spawn(move |app| {
             if let Ok(b) = app.bridge() {
                 let _ = b.shell("app.close", json!({"minimize": minimize}), CALL);
@@ -1219,7 +1212,7 @@ impl App {
 
     /// `shakingStore`: profile files no profile names any more go.
     fn prune_cache(self: &Arc<Self>) {
-        let store = self.store.lock().unwrap();
+        let store = self.store.locked();
         let keep: std::collections::HashSet<String> = store
             .state
             .profiles
@@ -1242,7 +1235,7 @@ impl App {
             if let Ok(b) = app.bridge() {
                 let _ = b.shell("vpn.stop", json!({}), Duration::from_secs(20));
             }
-            let dir = app.store.lock().unwrap().dir.clone();
+            let dir = app.store.locked().dir.clone();
             let _ = std::fs::remove_dir_all(&dir);
             std::process::exit(0);
         });
@@ -1251,7 +1244,7 @@ impl App {
     /// `_DeveloperModeDetector`: five taps, each within a second of the last.
     fn logo_tapped(self: &Arc<Self>) {
         let enough = {
-            let mut taps = self.logo_taps.lock().unwrap();
+            let mut taps = self.logo_taps.locked();
             let now = Instant::now();
             if taps
                 .1
@@ -1276,12 +1269,12 @@ impl App {
     /// What the shell's hello says about the app, and what runs once it is connected.
     pub(crate) fn on_connected(self: &Arc<Self>, hello: &Value) {
         if let Some(v) = hello.get("versionName").and_then(Value::as_str) {
-            *self.app_version.lock().unwrap() = v.to_string();
+            *self.app_version.locked() = v.to_string();
             let label: SharedString = format!("v{}", v.trim_start_matches('v')).into();
             self.ui(move |ui| ui.set_app_version(label));
         }
         let (general, auto_check) = {
-            let s = &self.store.lock().unwrap().state.settings;
+            let s = &self.store.locked().state.settings;
             (s.general.clone(), s.auto_check_update)
         };
         if general.hidden {
@@ -1296,11 +1289,11 @@ impl App {
                 self.check_update(false);
             }
             self.show_boot_tip();
-            let running = self.run_state.lock().unwrap().as_str() == "STARTED";
+            let running = self.run_state.locked().as_str() == "STARTED";
             if general.auto_run
                 && !running
                 && !self.boot_degraded()
-                && self.store.lock().unwrap().active().is_some()
+                && self.store.locked().active().is_some()
             {
                 self.toggle_vpn();
             }

@@ -3,6 +3,7 @@
 //! `installUpdate`, with the download's state shown on the live status deck.
 
 use crate::live_status::Status;
+use crate::panics::LockExt;
 use crate::settings_app::Effect;
 use crate::update::{self, Failure, Version};
 use crate::{profile, App};
@@ -210,7 +211,7 @@ fn download_verified(
 
 impl App {
     fn update_dir(&self) -> PathBuf {
-        self.store.lock().unwrap().dir.join("update")
+        self.store.locked().dir.join("update")
     }
 
     /// `clearUpdateDownloads`.
@@ -219,7 +220,7 @@ impl App {
     }
 
     fn set_update(self: &Arc<Self>, status: Option<Status>) {
-        self.live.lock().unwrap().update = status;
+        self.live.locked().update = status;
         self.publish_live();
     }
 
@@ -227,7 +228,7 @@ impl App {
     pub(crate) fn check_update(self: &Arc<Self>, by_user: bool) {
         self.ui(|ui| ui.set_update_checking(true));
         self.spawn(move |app| {
-            let installed = app.app_version.lock().unwrap().clone();
+            let installed = app.app_version.locked().clone();
             let newest = newest_release();
             app.ui(|ui| ui.set_update_checking(false));
             match newest {
@@ -299,7 +300,7 @@ impl App {
         let Some(arch) = update::self_update_arch() else {
             return;
         };
-        if self.live.lock().unwrap().update.is_some() {
+        if self.live.locked().update.is_some() {
             return;
         }
         self.ui(|ui| ui.set_update_checking(true));
@@ -317,7 +318,7 @@ impl App {
     fn download_update(self: &Arc<Self>, tag: String, name: String) {
         let cancel = Arc::new(AtomicBool::new(false));
         {
-            let mut live = self.live.lock().unwrap();
+            let mut live = self.live.locked();
             if live.update.is_some() {
                 return;
             }
@@ -327,7 +328,7 @@ impl App {
                 total: 0,
             });
         }
-        *self.update.lock().unwrap() = Download {
+        *self.update.locked() = Download {
             cancel: Some(cancel.clone()),
             ready: None,
         };
@@ -348,14 +349,14 @@ impl App {
                     })
                 });
             {
-                let mut d = app.update.lock().unwrap();
+                let mut d = app.update.locked();
                 if d.cancel.as_ref().is_some_and(|c| Arc::ptr_eq(c, &cancel)) {
                     d.cancel = None;
                 }
             }
             match result {
                 Ok(path) => {
-                    app.update.lock().unwrap().ready = Some((tag.clone(), path));
+                    app.update.locked().ready = Some((tag.clone(), path));
                     app.set_update(Some(Status::Ready { tag }));
                     app.toast(update::READY);
                 }
@@ -382,14 +383,14 @@ impl App {
 
     /// `cancelUpdateDownload`.
     pub(crate) fn cancel_update_download(&self) {
-        if let Some(c) = &self.update.lock().unwrap().cancel {
+        if let Some(c) = &self.update.locked().cancel {
             c.store(true, Ordering::SeqCst);
         }
     }
 
     /// `discardUpdate`.
     pub(crate) fn discard_update(self: &Arc<Self>) {
-        if self.update.lock().unwrap().ready.take().is_none() {
+        if self.update.locked().ready.take().is_none() {
             return;
         }
         self.set_update(None);
@@ -398,7 +399,7 @@ impl App {
 
     /// `installUpdate` on Android: the shell commits a PackageInstaller session.
     pub(crate) fn install_update(self: &Arc<Self>) {
-        let Some((tag, path)) = self.update.lock().unwrap().ready.take() else {
+        let Some((tag, path)) = self.update.locked().ready.take() else {
             return;
         };
         self.set_update(None);

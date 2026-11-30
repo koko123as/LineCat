@@ -2,6 +2,7 @@
 //! the presets. FlClash: lib/views/config/rules.dart, lib/features/form/rule.dart,
 //! lib/features/form/rule_preset.dart.
 
+use crate::panics::LockExt;
 use crate::rules::{self, Rule, ACTIONS, TARGETS};
 use crate::{store, ActionItem, App, PageMeta, SetRow, SetSection};
 use slint::{ModelRc, SharedString, VecModel};
@@ -32,11 +33,11 @@ struct RulesUi {
 pub const PAGES: [&str; 4] = ["rules", "rules-select", "rule-form", "rule-presets"];
 
 pub fn scope() -> Option<String> {
-    state().lock().unwrap().scope.clone()
+    state().locked().scope.clone()
 }
 
 pub fn selected() -> BTreeSet<u64> {
-    state().lock().unwrap().selected.clone()
+    state().locked().selected.clone()
 }
 
 fn state() -> &'static Mutex<RulesUi> {
@@ -117,7 +118,7 @@ pub fn page_meta(settings: &store::Settings, page: &str) -> Option<PageMeta> {
         parent: parent.into(),
         ..Default::default()
     };
-    let st = state().lock().unwrap();
+    let st = state().locked();
     Some(match page {
         "rules" => PageMeta {
             action: "add-circle".into(),
@@ -156,7 +157,7 @@ pub fn page_meta(settings: &store::Settings, page: &str) -> Option<PageMeta> {
 
 /// The sections of a rules page.
 pub fn sections(settings: &store::Settings, page: &str) -> Option<Vec<SetSection>> {
-    let st = state().lock().unwrap();
+    let st = state().locked();
     let list = &settings.added_rules;
     Some(match page {
         "rules" | "rules-select" => {
@@ -269,7 +270,7 @@ impl App {
     }
 
     pub(crate) fn host_rules(&self, scope: Option<String>) {
-        let mut st = state().lock().unwrap();
+        let mut st = state().locked();
         st.hosted = true;
         st.scope = scope;
     }
@@ -281,7 +282,7 @@ impl App {
 
     fn scoped_rules(&self) -> Vec<Rule> {
         let scope = scope();
-        let store = self.store.lock().unwrap();
+        let store = self.store.locked();
         match scope {
             Some(pid) => crate::extend::own_rules(&store.state, &pid),
             None => store.state.settings.added_rules.clone(),
@@ -289,7 +290,7 @@ impl App {
     }
 
     fn open_rules_page(self: &Arc<Self>, page: &str) {
-        if state().lock().unwrap().hosted {
+        if state().locked().hosted {
             self.ext_rules_page(page);
             return;
         }
@@ -304,7 +305,7 @@ impl App {
     pub(crate) fn update_rules(self: &Arc<Self>, f: impl FnOnce(&mut Vec<Rule>)) {
         let scope = scope();
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             match &scope {
                 Some(pid) => {
                     let mut list = crate::extend::own_rules(&store.state, pid);
@@ -323,7 +324,7 @@ impl App {
 
     fn open_form(self: &Arc<Self>, rule: Option<Rule>) {
         {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             st.draft = match rule {
                 Some(rule) => Draft {
                     rule,
@@ -341,12 +342,12 @@ impl App {
 
     /// A tap on a rules page, its bar or the dialogs it opens.
     pub(crate) fn rules_clicked(self: &Arc<Self>, page: &str, id: &str) -> bool {
-        let settings = self.store.lock().unwrap().state.settings.clone();
+        let settings = self.store.locked().state.settings.clone();
         let list = self.scoped_rules();
         match (page, id) {
             ("rules", "action") => self.open_form(None),
             ("rules", "action2") => {
-                state().lock().unwrap().presets.clear();
+                state().locked().presets.clear();
                 self.open_rules_page("rule-presets");
             }
             ("rules", id) => {
@@ -354,7 +355,7 @@ impl App {
                     .strip_prefix("long:rule:")
                     .and_then(|i| i.parse::<u64>().ok())
                 {
-                    let mut st = state().lock().unwrap();
+                    let mut st = state().locked();
                     st.selected = BTreeSet::from([rid]);
                     drop(st);
                     self.open_rules_page("rules-select");
@@ -368,7 +369,7 @@ impl App {
                 }
             }
             ("rules-select", "action") => {
-                let n = state().lock().unwrap().selected.len();
+                let n = state().locked().selected.len();
                 if n > 0 {
                     self.confirm(
                         "提示",
@@ -381,7 +382,7 @@ impl App {
             ("rules-select", "action2") => {
                 let all: BTreeSet<u64> = list.iter().map(|r| r.id).collect();
                 {
-                    let mut st = state().lock().unwrap();
+                    let mut st = state().locked();
                     st.selected = if st.selected.is_superset(&all) {
                         BTreeSet::new()
                     } else {
@@ -397,7 +398,7 @@ impl App {
                     .and_then(|i| i.parse::<u64>().ok())
                 {
                     {
-                        let mut st = state().lock().unwrap();
+                        let mut st = state().locked();
                         if !st.selected.remove(&rid) {
                             st.selected.insert(rid);
                         }
@@ -406,7 +407,7 @@ impl App {
                 }
             }
             ("rule-presets", "action") => {
-                let picked: Vec<usize> = state().lock().unwrap().presets.iter().copied().collect();
+                let picked: Vec<usize> = state().locked().presets.iter().copied().collect();
                 let mut id = new_id();
                 let added: Vec<Rule> = picked
                     .iter()
@@ -432,7 +433,7 @@ impl App {
                     .and_then(|i| i.parse::<usize>().ok())
                 {
                     {
-                        let mut st = state().lock().unwrap();
+                        let mut st = state().locked();
                         if !st.presets.remove(&i) {
                             st.presets.insert(i);
                         }
@@ -443,11 +444,11 @@ impl App {
             }
             ("rule-form", "action") => self.save_form(),
             ("rule-form", "content") => {
-                let v = state().lock().unwrap().draft.rule.content.clone();
+                let v = state().locked().draft.rule.content.clone();
                 self.open_input("rule-content", "内容", "", &v);
             }
             ("rule-form", "exit") => {
-                let v = state().lock().unwrap().draft.rule.target.clone();
+                let v = state().locked().draft.rule.target.clone();
                 self.open_input("rule-exit", "名称", "", &v);
             }
             ("rule-form", key @ ("target" | "type")) => self.form_choice(key, &settings),
@@ -457,7 +458,7 @@ impl App {
     }
 
     fn after_select(self: &Arc<Self>) {
-        if state().lock().unwrap().selected.is_empty() {
+        if state().locked().selected.is_empty() {
             self.open_rules_page("rules");
         } else {
             self.rules_refresh();
@@ -467,14 +468,14 @@ impl App {
 
     /// `rules-delete` confirmed.
     pub(crate) fn delete_selected_rules(self: &Arc<Self>) {
-        let selected = std::mem::take(&mut state().lock().unwrap().selected);
+        let selected = std::mem::take(&mut state().locked().selected);
         self.update_rules(move |list| list.retain(|r| !selected.contains(&r.id)));
         self.open_rules_page("rules");
     }
 
     fn form_choice(self: &Arc<Self>, key: &str, settings: &store::Settings) {
         let (title, items): (&str, Vec<ActionItem>) = {
-            let st = state().lock().unwrap();
+            let st = state().locked();
             let d = &st.draft;
             let item = |id: String, label: &str, checked: bool, heading: &str| ActionItem {
                 id: id.into(),
@@ -503,7 +504,7 @@ impl App {
                     .collect();
                 let mut exits = match st.scope.clone() {
                     Some(pid) => {
-                        let store = self.store.lock().unwrap();
+                        let store = self.store.locked();
                         let mut all = crate::extend::own_rules(&store.state, &pid);
                         all.extend(settings.added_rules.iter().cloned());
                         rules::custom_exits(&all)
@@ -536,7 +537,7 @@ impl App {
     /// A pick from the form's choices; false when it is not one of them.
     pub(crate) fn rules_picked(self: &Arc<Self>, key: &str, value: &str) -> bool {
         {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             let d = &mut st.draft;
             match key {
                 "rule-action" => d.rule.action = value.into(),
@@ -570,7 +571,7 @@ impl App {
     /// The form's text inputs; false when the key is not one of them.
     pub(crate) fn rules_input(self: &Arc<Self>, key: &str, value: &str) -> bool {
         {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             match key {
                 "rule-content" => st.draft.rule.content = value.into(),
                 "rule-exit" => st.draft.rule.target = value.replace(',', "").trim().into(),
@@ -586,7 +587,7 @@ impl App {
             return false;
         }
         {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             match id {
                 "no-resolve" => st.draft.rule.no_resolve = on,
                 "src" => st.draft.rule.src = on,
@@ -599,7 +600,7 @@ impl App {
 
     fn save_form(self: &Arc<Self>) {
         let rule = {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             if st.draft.rule.issue().is_some() {
                 st.draft.attempted = true;
                 None
@@ -625,7 +626,7 @@ impl App {
     /// Leaving the selection by back clears it.
     pub(crate) fn rules_page_shown(&self, page: &str) {
         if page == "rules" {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             st.selected.clear();
             st.hosted = false;
             st.scope = None;
@@ -633,7 +634,7 @@ impl App {
     }
 
     pub(crate) fn rules_unhost(&self, clear: bool) {
-        let mut st = state().lock().unwrap();
+        let mut st = state().locked();
         if clear {
             st.selected.clear();
         }
@@ -642,6 +643,6 @@ impl App {
     }
 
     pub(crate) fn clear_rules_selection(&self) {
-        state().lock().unwrap().selected.clear();
+        state().locked().selected.clear();
     }
 }

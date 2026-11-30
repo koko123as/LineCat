@@ -1,6 +1,7 @@
 //! 图标集 on `App`'s side. FlClash: lib/views/config/icon_sets.dart (`IconSetsAction`).
 
 use crate::icon_sets::{self, IconSet, IconSetIcon};
+use crate::panics::LockExt;
 use crate::{
     net_images, ActionItem, Anchor, App, IconTile, NetImages, PageMeta, SetRow, SetSection,
 };
@@ -107,29 +108,26 @@ impl App {
         let images = ui.global::<NetImages>();
         let a = self.clone();
         images.on_has(move |url, _| {
-            let found = net_images::cache().lock().unwrap().lookup(&url).is_some();
+            let found = net_images::cache().locked().lookup(&url).is_some();
             a.schedule_net_images();
             found
         });
         images.on_image(|url, _| {
             net_images::cache()
-                .lock()
-                .unwrap()
+                .locked()
                 .lookup(&url)
                 .map(slint::Image::from_rgba8)
                 .unwrap_or_default()
         });
         let a = self.clone();
         ui.on_iconset_search(move |q| {
-            preview().lock().unwrap().1 = q.to_string();
+            preview().locked().1 = q.to_string();
             a.publish_icon_preview();
         });
     }
 
     fn schedule_net_images(self: &Arc<Self>) {
-        if !net_images::cache().lock().unwrap().has_pending()
-            || FETCHING.swap(true, Ordering::SeqCst)
-        {
+        if !net_images::cache().locked().has_pending() || FETCHING.swap(true, Ordering::SeqCst) {
             return;
         }
         let a = self.clone();
@@ -142,7 +140,7 @@ impl App {
     fn fetch_net_images(self: &Arc<Self>) {
         let dir = self.home.join("cache").join("icons");
         loop {
-            let urls = net_images::cache().lock().unwrap().take_pending(4);
+            let urls = net_images::cache().locked().take_pending(4);
             if urls.is_empty() {
                 break;
             }
@@ -152,7 +150,7 @@ impl App {
                     let dir = dir.clone();
                     std::thread::spawn(move || {
                         let image = net_images::load(&dir, &url);
-                        net_images::cache().lock().unwrap().put(url, image);
+                        net_images::cache().locked().put(url, image);
                     })
                 })
                 .collect();
@@ -165,18 +163,18 @@ impl App {
             });
         }
         FETCHING.store(false, Ordering::SeqCst);
-        if net_images::cache().lock().unwrap().has_pending() {
+        if net_images::cache().locked().has_pending() {
             self.schedule_net_images();
         }
     }
 
     fn icon_sets(&self) -> Vec<IconSet> {
-        self.store.lock().unwrap().state.settings.icon_sets.clone()
+        self.store.locked().state.settings.icon_sets.clone()
     }
 
     fn update_icon_sets(self: &Arc<Self>, f: impl FnOnce(&mut Vec<IconSet>)) {
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             f(&mut store.state.settings.icon_sets);
             store.save();
         }
@@ -185,7 +183,7 @@ impl App {
     }
 
     fn publish_icon_preview(self: &Arc<Self>) {
-        let (id, query) = preview().lock().unwrap().clone();
+        let (id, query) = preview().locked().clone();
         if id.is_empty() {
             return;
         }
@@ -209,7 +207,7 @@ impl App {
     }
 
     fn open_icon_preview(self: &Arc<Self>, id: &str) {
-        *preview().lock().unwrap() = (id.to_string(), String::new());
+        *preview().locked() = (id.to_string(), String::new());
         self.publish_icon_preview();
         self.ui(|ui| {
             ui.set_iconset_query("".into());

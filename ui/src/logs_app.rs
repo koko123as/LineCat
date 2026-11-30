@@ -2,6 +2,7 @@
 //! record's details. FlClash: lib/views/logs.dart.
 
 use crate::logs::{self, Payload, Record};
+use crate::panics::LockExt;
 use crate::settings_app::Effect;
 use crate::{ActionItem, App, AppWindow, LogItem};
 use serde_json::{json, Value};
@@ -52,13 +53,13 @@ impl App {
     pub(crate) fn bind_logs(self: &Arc<Self>, ui: &AppWindow) {
         let a = self.clone();
         ui.on_logs_search(move |q| {
-            a.logs.lock().unwrap().query = q.to_string();
+            a.logs.locked().query = q.to_string();
             a.publish_logs();
         });
         let a = self.clone();
         ui.on_logs_filter(move |level| {
             {
-                let mut s = a.logs.lock().unwrap();
+                let mut s = a.logs.locked();
                 if !s.levels.iter().any(|l| *l == level.as_str()) {
                     s.levels.push(level.to_string());
                 }
@@ -67,17 +68,13 @@ impl App {
         });
         let a = self.clone();
         ui.on_logs_unfilter(move |level| {
-            a.logs
-                .lock()
-                .unwrap()
-                .levels
-                .retain(|l| *l != level.as_str());
+            a.logs.locked().levels.retain(|l| *l != level.as_str());
             a.publish_logs();
         });
         let a = self.clone();
         ui.on_logs_following(move |on| {
             let resumed = {
-                let mut s = a.logs.lock().unwrap();
+                let mut s = a.logs.locked();
                 let resumed = s.paused && on;
                 s.paused = !on;
                 resumed
@@ -94,7 +91,7 @@ impl App {
         let w = ui.as_weak();
         ui.on_logs_open(move |id| {
             let Some(ui) = w.upgrade() else { return };
-            let s = a.logs.lock().unwrap();
+            let s = a.logs.locked();
             if let Some(r) = s.records.get(id as usize) {
                 ui.set_log_detail(log_item(id as usize, r));
                 ui.set_log_detail_open(true);
@@ -104,8 +101,7 @@ impl App {
         ui.on_logs_copy(move |id| {
             let text = a
                 .logs
-                .lock()
-                .unwrap()
+                .locked()
                 .records
                 .get(id as usize)
                 .map(logs::copy_text);
@@ -144,7 +140,7 @@ impl App {
                 .into(),
         };
         {
-            let mut pending = self.pending_logs.lock().unwrap();
+            let mut pending = self.pending_logs.locked();
             pending.push(record);
             logs::trim(&mut pending);
         }
@@ -156,9 +152,9 @@ impl App {
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(250));
             app.logs_scheduled.store(false, Ordering::SeqCst);
-            let batch: Vec<Record> = std::mem::take(&mut *app.pending_logs.lock().unwrap());
+            let batch: Vec<Record> = std::mem::take(&mut *app.pending_logs.locked());
             let paused = {
-                let mut s = app.logs.lock().unwrap();
+                let mut s = app.logs.locked();
                 s.records.extend(batch);
                 if !s.paused || s.records.len() > PAUSED_MAX_LOGS {
                     logs::trim(&mut s.records);
@@ -175,7 +171,7 @@ impl App {
     /// picked ones.
     pub(crate) fn publish_logs(self: &Arc<Self>) {
         let (items, offered, picked) = {
-            let s = self.logs.lock().unwrap();
+            let s = self.logs.locked();
             let shown = logs::visible(&s.records, &s.query, &s.levels);
             let items: Vec<LogItem> = shown
                 .into_iter()
@@ -199,7 +195,7 @@ impl App {
     /// `optionMenuItems`: each offered level with a check, kept open while toggling.
     fn open_log_filters(self: &Arc<Self>) {
         let items: Vec<ActionItem> = {
-            let s = self.logs.lock().unwrap();
+            let s = self.logs.locked();
             logs::offered(&s.records, &s.levels)
                 .into_iter()
                 .enumerate()
@@ -223,15 +219,7 @@ impl App {
 
     /// `_buildMenuItems`: export, then the log level with its choices.
     fn open_log_menu(self: &Arc<Self>) {
-        let level = self
-            .store
-            .lock()
-            .unwrap()
-            .state
-            .settings
-            .general
-            .log_level
-            .clone();
+        let level = self.store.locked().state.settings.general.log_level.clone();
         let items = vec![
             ActionItem {
                 id: "log-menu:export".into(),
@@ -254,15 +242,7 @@ impl App {
     }
 
     fn open_log_levels(self: &Arc<Self>) {
-        let level = self
-            .store
-            .lock()
-            .unwrap()
-            .state
-            .settings
-            .general
-            .log_level
-            .clone();
+        let level = self.store.locked().state.settings.general.log_level.clone();
         let items = logs::LEVELS
             .iter()
             .map(|l| ActionItem {
@@ -290,7 +270,7 @@ impl App {
     pub(crate) fn logs_picked(self: &Arc<Self>, key: &str, value: &str) -> bool {
         match (key, value) {
             ("log-filter", level) => {
-                logs::toggle(&mut self.logs.lock().unwrap().levels, level);
+                logs::toggle(&mut self.logs.locked().levels, level);
                 self.publish_logs();
                 self.open_log_filters();
             }
@@ -307,10 +287,10 @@ impl App {
 
     /// `Logs.exportLogs`: every record, written to a file the user saves.
     fn export_logs(self: &Arc<Self>) {
-        let text = logs::export_text(&self.logs.lock().unwrap().records);
+        let text = logs::export_text(&self.logs.locked().records);
         let date = crate::full_time(now_ms());
         let name = logs::file_name("SeasonCat", &date[..10.min(date.len())]);
-        let path = self.store.lock().unwrap().dir.join("logs.export.log");
+        let path = self.store.locked().dir.join("logs.export.log");
         self.spawn(move |app| {
             if let Err(e) = std::fs::write(&path, text) {
                 app.alert("导出日志", e.to_string());

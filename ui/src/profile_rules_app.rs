@@ -3,6 +3,7 @@
 //! (`RulePresetSheet`), quick edit, and the form (`_AddOrEditRuleView`).
 
 use crate::custom_profile::{self as cp, ProfileRule};
+use crate::panics::LockExt;
 use crate::profile_rules::{self as pr, Issue, Targets};
 use crate::rules_app::PRESETS;
 use crate::{ActionItem, Anchor, App, AppWindow, RuleRow, SetRow, SetSection};
@@ -217,16 +218,16 @@ impl App {
     }
 
     fn rule_targets(&self, pid: &str) -> Targets {
-        pr::targets(&self.store.lock().unwrap().state, pid)
+        pr::targets(&self.store.locked().state, pid)
     }
 
     /// The profile's rule issue count, for the page's banner.
     pub(crate) fn profile_rule_issues(&self, pid: &str) -> usize {
-        pr::profile_issues(&self.store.lock().unwrap().state, pid).len()
+        pr::profile_issues(&self.store.locked().state, pid).len()
     }
 
     pub(crate) fn reset_rules_page(&self) {
-        *page().lock().unwrap() = Page::default();
+        *page().locked() = Page::default();
     }
 
     fn publish_rules(self: &Arc<Self>) {
@@ -234,10 +235,10 @@ impl App {
             return;
         };
         let (rows, titles, subtitles, total, selecting, sorting) = {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             let all = cp::rules(&store.state, &pid);
             let t = pr::targets(&store.state, &pid);
-            let mut st = page().lock().unwrap();
+            let mut st = page().locked();
             let ids: BTreeSet<u64> = all.iter().map(|r| r.id).collect();
             st.selected = st.selected.intersection(&ids).copied().collect();
             if all.len() < 2 {
@@ -288,7 +289,7 @@ impl App {
 
     fn edit_rules(self: &Arc<Self>, f: impl FnOnce(&mut crate::store::State)) {
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             f(&mut store.state);
             store.save();
         }
@@ -321,7 +322,7 @@ impl App {
             }
             "back" => {
                 let left = {
-                    let mut st = page().lock().unwrap();
+                    let mut st = page().locked();
                     if !st.selected.is_empty() || st.sorting {
                         st.selected.clear();
                         st.sorting = false;
@@ -339,16 +340,16 @@ impl App {
                 }
             }
             "search" => {
-                page().lock().unwrap().query = arg.to_string();
+                page().locked().query = arg.to_string();
                 self.publish_rules();
             }
             "sort" | "sort-done" => {
-                page().lock().unwrap().sorting = verb == "sort";
+                page().locked().sorting = verb == "sort";
                 self.publish_rules();
             }
             "select" => {
                 if let Some(id) = id {
-                    let mut st = page().lock().unwrap();
+                    let mut st = page().locked();
                     if !st.selected.remove(&id) {
                         st.selected.insert(id);
                     }
@@ -358,7 +359,7 @@ impl App {
             "select-all" => {
                 let visible = self.visible_rule_ids(&pid);
                 {
-                    let mut st = page().lock().unwrap();
+                    let mut st = page().locked();
                     st.selected = if st.selected.is_superset(&visible) {
                         BTreeSet::new()
                     } else {
@@ -370,8 +371,7 @@ impl App {
             "delete" => {
                 let visible = self.visible_rule_ids(&pid);
                 let ids: Vec<String> = page()
-                    .lock()
-                    .unwrap()
+                    .locked()
                     .selected
                     .intersection(&visible)
                     .map(u64::to_string)
@@ -387,7 +387,7 @@ impl App {
             }
             "open" => {
                 let rule = id.and_then(|id| {
-                    cp::rules(&self.store.lock().unwrap().state, &pid)
+                    cp::rules(&self.store.locked().state, &pid)
                         .into_iter()
                         .find(|r| r.id == id)
                         .cloned()
@@ -424,7 +424,7 @@ impl App {
                 }
             }
             "yaml-closed" => {
-                page().lock().unwrap().yaml = None;
+                page().locked().yaml = None;
                 self.show_rules_page("rules");
             }
             _ => {}
@@ -432,8 +432,8 @@ impl App {
     }
 
     fn visible_rule_ids(&self, pid: &str) -> BTreeSet<u64> {
-        let query = page().lock().unwrap().query.clone();
-        cp::rules(&self.store.lock().unwrap().state, pid)
+        let query = page().locked().query.clone();
+        cp::rules(&self.store.locked().state, pid)
             .into_iter()
             .filter(|r| pr::matches(r, &query))
             .map(|r| r.id)
@@ -497,7 +497,7 @@ impl App {
                 self.open_rule_form(Draft::open(pr::new_rule(0, &pid), true));
             }
             ("pr-add", "presets") => {
-                page().lock().unwrap().presets = Some(BTreeSet::new());
+                page().locked().presets = Some(BTreeSet::new());
                 self.publish_rule_form();
                 self.show_rules_page("rule-presets");
             }
@@ -513,7 +513,7 @@ impl App {
         };
         let ids: BTreeSet<u64> = arg.split(',').filter_map(|s| s.parse().ok()).collect();
         let closing = {
-            let mut st = page().lock().unwrap();
+            let mut st = page().locked();
             st.selected.retain(|id| !ids.contains(id));
             let closing = st.draft.as_ref().is_some_and(|d| ids.contains(&d.rule.id));
             if closing {
@@ -529,7 +529,7 @@ impl App {
 
     fn open_rule_form(self: &Arc<Self>, d: Draft) {
         {
-            let mut st = page().lock().unwrap();
+            let mut st = page().locked();
             st.draft = Some(d);
             st.presets = None;
         }
@@ -543,7 +543,7 @@ impl App {
         };
         let t = self.rule_targets(&pid);
         let (presets, draft) = {
-            let st = page().lock().unwrap();
+            let st = page().locked();
             (st.presets.clone(), st.draft.clone())
         };
         if presets.is_none() && draft.is_none() {
@@ -581,7 +581,7 @@ impl App {
 
     fn edit_rule_draft(self: &Arc<Self>, f: impl FnOnce(&mut ProfileRule)) {
         {
-            let mut st = page().lock().unwrap();
+            let mut st = page().locked();
             let Some(d) = st.draft.as_mut() else {
                 return;
             };
@@ -595,10 +595,10 @@ impl App {
         let Some(pid) = crate::custom_profile_app::page_id() else {
             return;
         };
-        if page().lock().unwrap().presets.is_some() {
+        if page().locked().presets.is_some() {
             return self.presets_clicked(&pid, id);
         }
-        let Some(d) = page().lock().unwrap().draft.clone() else {
+        let Some(d) = page().locked().draft.clone() else {
             return;
         };
         match id {
@@ -656,7 +656,7 @@ impl App {
     /// `_handleSelectedTarget`: 基础策略 (those no group takes), 规则目标 (the groups with
     /// their type) and 本地代理 (the custom proxies some group names, with their type).
     fn show_rule_targets(self: &Arc<Self>, pid: &str, d: &Draft) {
-        let data = crate::proxy_groups::data(&self.store.lock().unwrap().state, pid);
+        let data = crate::proxy_groups::data(&self.store.locked().state, pid);
         let current = pr::real_target(&d.rule).to_string();
         let groups: Vec<(String, String)> = data
             .groups
@@ -702,11 +702,11 @@ impl App {
     fn presets_clicked(self: &Arc<Self>, pid: &str, id: &str) {
         match id {
             "back" => {
-                page().lock().unwrap().presets = None;
+                page().locked().presets = None;
                 self.show_rules_page("rules");
             }
             "action" => {
-                let picked = page().lock().unwrap().presets.take().unwrap_or_default();
+                let picked = page().locked().presets.take().unwrap_or_default();
                 if picked.is_empty() {
                     return;
                 }
@@ -728,7 +728,7 @@ impl App {
                     .strip_prefix("preset:")
                     .and_then(|i| i.parse::<usize>().ok())
                 {
-                    if let Some(picked) = page().lock().unwrap().presets.as_mut() {
+                    if let Some(picked) = page().locked().presets.as_mut() {
                         if !picked.remove(&i) {
                             picked.insert(i);
                         }
@@ -779,7 +779,7 @@ impl App {
         let Some(pid) = crate::custom_profile_app::page_id() else {
             return;
         };
-        let Some(d) = page().lock().unwrap().draft.clone() else {
+        let Some(d) = page().locked().draft.clone() else {
             return;
         };
         if let Some(e) = pr::save_error(&d.rule) {
@@ -789,7 +789,7 @@ impl App {
         if d.is_new {
             rule.id = new_id();
         }
-        page().lock().unwrap().draft = None;
+        page().locked().draft = None;
         self.edit_rules(move |s| pr::put(s, &pid, rule));
         self.show_rules_page("rules");
     }
@@ -803,14 +803,14 @@ impl App {
     }
 
     fn close_rule_form(self: &Arc<Self>) {
-        page().lock().unwrap().draft = None;
+        page().locked().draft = None;
         self.show_rules_page("rules");
     }
 
     /// `_handleQuickEdit`: the rules as a YAML list in the editor.
     fn open_rules_yaml(self: &Arc<Self>, pid: &str) {
-        let text = pr::encode_list(&cp::rules(&self.store.lock().unwrap().state, pid));
-        page().lock().unwrap().yaml = Some(text.clone());
+        let text = pr::encode_list(&cp::rules(&self.store.locked().state, pid));
+        page().locked().yaml = Some(text.clone());
         self.ui(move |ui| {
             ui.set_editor_title("规则".into());
             ui.set_editor_text(text.into());
@@ -823,7 +823,7 @@ impl App {
 
     /// The editor's save while the rules' quick edit is open; false otherwise.
     pub(crate) fn rules_yaml_save(self: &Arc<Self>, text: &str) -> bool {
-        let Some(original) = page().lock().unwrap().yaml.clone() else {
+        let Some(original) = page().locked().yaml.clone() else {
             return false;
         };
         let Some(pid) = crate::custom_profile_app::page_id() else {
@@ -831,7 +831,7 @@ impl App {
         };
         if text != original {
             let result = {
-                let store = self.store.lock().unwrap();
+                let store = self.store.locked();
                 let previous = cp::rules(&store.state, &pid);
                 let mut next = new_id();
                 pr::quick_edit(text, &previous, &pid, || {
@@ -847,7 +847,7 @@ impl App {
                 }
             }
         }
-        page().lock().unwrap().yaml = None;
+        page().locked().yaml = None;
         self.ui(|ui| {
             ui.set_editor_parent("".into());
             ui.set_profiles_page("rules".into());

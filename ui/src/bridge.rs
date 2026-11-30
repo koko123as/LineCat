@@ -6,6 +6,7 @@
 //! (`{"id":1,"op":"vpn.start",...}`), their answers (`{"id":1,"ok":true,...}`) and pushed
 //! events (`{"ev":"state","state":"STARTED"}`).
 
+use crate::panics::LockExt;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -137,7 +138,7 @@ impl Bridge {
                 let mut reader = reader;
                 while let Ok((channel, payload)) = read_frame(&mut reader) {
                     let Some(inner) = weak.upgrade() else { break };
-                    Bridge(inner).dispatch(channel, &payload);
+                    let _ = crate::panics::catch(|| Bridge(inner).dispatch(channel, &payload));
                 }
                 if let Some(inner) = weak.upgrade() {
                     Bridge(inner).fail_all("the shell closed the connection");
@@ -156,12 +157,12 @@ impl Bridge {
     }
 
     pub fn set_shell_listener(&self, handler: Handler) {
-        *self.0.on_shell_event.lock().unwrap() = Some(handler);
+        *self.0.on_shell_event.locked() = Some(handler);
     }
 
     fn send(&self, channel: u8, value: &Value) -> Result<(), String> {
         let bytes = serde_json::to_vec(value).map_err(|e| e.to_string())?;
-        let mut w = self.0.writer.lock().unwrap();
+        let mut w = self.0.writer.locked();
         write_frame(&mut *w, channel, &bytes).map_err(|e| {
             self.0.closed.store(true, Ordering::SeqCst);
             e.to_string()
@@ -170,18 +171,18 @@ impl Bridge {
 
     fn fail_all(&self, why: &str) {
         self.0.closed.store(true, Ordering::SeqCst);
-        let pending: Vec<_> = self.0.pending.lock().unwrap().drain().collect();
+        let pending: Vec<_> = self.0.pending.locked().drain().collect();
         for (_, p) in pending {
             if let Pending::Call(tx) = p {
                 let _ = tx.send(Err(why.to_string()));
             }
         }
-        self.0.shell_pending.lock().unwrap().clear();
-        let mut live = self.0.live.lock().unwrap();
+        self.0.shell_pending.locked().clear();
+        let mut live = self.0.live.locked();
         live.clear();
-        self.0.subs.lock().unwrap().clear();
+        self.0.subs.locked().clear();
         drop(live);
-        if let Some(h) = self.0.on_shell_event.lock().unwrap().as_ref() {
+        if let Some(h) = self.0.on_shell_event.locked().as_ref() {
             h(json!({"ev": "closed"}));
         }
     }
@@ -194,10 +195,10 @@ impl Bridge {
             CH_CORE => self.dispatch_core(message),
             CH_SHELL => {
                 if let Some(id) = message.get("id").and_then(Value::as_u64) {
-                    if let Some(tx) = self.0.shell_pending.lock().unwrap().remove(&id) {
+                    if let Some(tx) = self.0.shell_pending.locked().remove(&id) {
                         let _ = tx.send(message);
                     }
-                } else if let Some(h) = self.0.on_shell_event.lock().unwrap().as_ref() {
+                } else if let Some(h) = self.0.on_shell_event.locked().as_ref() {
                     h(message);
                 }
             }
@@ -207,7 +208,7 @@ impl Bridge {
 
     fn dispatch_core(&self, message: Value) {
         if let Some(id) = message.get("id").and_then(Value::as_u64) {
-            let Some(entry) = self.0.pending.lock().unwrap().remove(&id) else {
+            let Some(entry) = self.0.pending.locked().remove(&id) else {
                 return;
             };
             let result = match message.get("error") {
@@ -221,12 +222,12 @@ impl Bridge {
                 Pending::Watch(watch) => {
                     if let Ok(opened) = result {
                         let handler = watch.handler.clone();
-                        let live = self.0.live.lock().unwrap();
+                        let live = self.0.live.locked();
                         if live.get(&watch.key) != Some(&id) {
                             return;
                         }
                         if let Some(sub) = opened.get("sub").and_then(Value::as_u64) {
-                            self.0.subs.lock().unwrap().insert(sub, watch);
+                            self.0.subs.locked().insert(sub, watch);
                         }
                         drop(live);
                         if let Some(snapshot) = opened.get("snapshot") {
@@ -249,7 +250,7 @@ impl Bridge {
             return;
         };
         if params.get("resync").and_then(Value::as_bool) == Some(true) {
-            let Some(watch) = self.0.subs.lock().unwrap().remove(&sub) else {
+            let Some(watch) = self.0.subs.locked().remove(&sub) else {
                 return;
             };
             if let Some(resynced) = &watch.resynced {
@@ -264,13 +265,7 @@ impl Bridge {
             });
             return;
         }
-        let handler = self
-            .0
-            .subs
-            .lock()
-            .unwrap()
-            .get(&sub)
-            .map(|w| w.handler.clone());
+        let handler = self.0.subs.locked().get(&sub).map(|w| w.handler.clone());
         let (Some(handler), Some(data)) = (handler, params.get("data")) else {
             return;
         };
@@ -306,15 +301,15 @@ impl Bridge {
         }
         let id = self.0.next_id.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = channel();
-        self.0.pending.lock().unwrap().insert(id, Pending::Call(tx));
+        self.0.pending.locked().insert(id, Pending::Call(tx));
         if let Err(e) = self.send(CH_CORE, &Self::envelope(id, method, params)) {
-            self.0.pending.lock().unwrap().remove(&id);
+            self.0.pending.locked().remove(&id);
             return Err(e);
         }
         match rx.recv_timeout(timeout) {
             Ok(r) => r,
             Err(_) => {
-                self.0.pending.lock().unwrap().remove(&id);
+                self.0.pending.locked().remove(&id);
                 Err(format!("{method} 超时"))
             }
         }
@@ -365,16 +360,12 @@ impl Bridge {
         params.insert("credit".into(), INITIAL_CREDIT.into());
         let envelope = Self::envelope(id, &watch.method, Value::Object(params));
         {
-            let mut live = self.0.live.lock().unwrap();
+            let mut live = self.0.live.locked();
             if !first && !live.contains_key(&key) {
                 return Ok(key);
             }
             live.insert(key, id);
-            self.0
-                .pending
-                .lock()
-                .unwrap()
-                .insert(id, Pending::Watch(watch));
+            self.0.pending.locked().insert(id, Pending::Watch(watch));
         }
         self.send(CH_CORE, &envelope).map(|()| key)
     }
@@ -383,10 +374,10 @@ impl Bridge {
     /// nothing it still sends reaches the handler.
     pub fn unwatch(&self, key: WatchId) {
         let id = {
-            let mut live = self.0.live.lock().unwrap();
+            let mut live = self.0.live.locked();
             let Some(id) = live.remove(&key) else { return };
-            self.0.pending.lock().unwrap().remove(&id);
-            self.0.subs.lock().unwrap().retain(|_, w| w.key != key);
+            self.0.pending.locked().remove(&id);
+            self.0.subs.locked().retain(|_, w| w.key != key);
             id
         };
         if !self.is_closed() {
@@ -406,10 +397,10 @@ impl Bridge {
         body["id"] = id.into();
         body["op"] = op.into();
         let (tx, rx) = channel();
-        self.0.shell_pending.lock().unwrap().insert(id, tx);
+        self.0.shell_pending.locked().insert(id, tx);
         self.send(CH_SHELL, &body)?;
         let answer = rx.recv_timeout(timeout).map_err(|_| {
-            self.0.shell_pending.lock().unwrap().remove(&id);
+            self.0.shell_pending.locked().remove(&id);
             format!("{op} 超时")
         })?;
         if answer.get("ok").and_then(Value::as_bool) == Some(true) {

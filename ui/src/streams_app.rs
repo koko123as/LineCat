@@ -2,6 +2,7 @@
 //! the shell's own Core session (notification traffic) is not touched.
 
 use crate::bridge::{Bridge, WatchId};
+use crate::panics::LockExt;
 use crate::{App, AppWindow};
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
@@ -21,7 +22,7 @@ pub(crate) fn start_ticker(app: &Arc<App>, ui: &AppWindow) {
             Duration::from_secs(1),
             move || {
                 if let Some(ui) = w.upgrade() {
-                    a.tick_requests(&ui);
+                    let _ = crate::panics::catch(|| a.tick_requests(&ui));
                 }
             },
         )
@@ -34,7 +35,7 @@ impl App {
             return Ok(());
         }
         let ids = self.stream_ids(bridge)?;
-        let stale = std::mem::replace(&mut *self.streams.lock().unwrap(), ids);
+        let stale = std::mem::replace(&mut *self.streams.locked(), ids);
         for id in stale {
             bridge.unwatch(id);
         }
@@ -45,7 +46,7 @@ impl App {
     }
 
     fn close_streams(&self, bridge: &Bridge) {
-        let ids = std::mem::take(&mut *self.streams.lock().unwrap());
+        let ids = std::mem::take(&mut *self.streams.locked());
         for id in ids {
             bridge.unwatch(id);
         }
@@ -86,7 +87,7 @@ impl App {
         }
         match self.bridge() {
             Ok(bridge) => self.close_streams(&bridge),
-            Err(_) => self.streams.lock().unwrap().clear(),
+            Err(_) => self.streams.locked().clear(),
         }
         self.ui(|_| TICKER.with(|t| t.stop()));
     }

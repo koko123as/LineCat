@@ -5,6 +5,7 @@
 use crate::custom_profile as cp;
 use crate::icon_picker::{self as ip, Source};
 use crate::net_images::is_image_src;
+use crate::panics::LockExt;
 use crate::providers::{self as pv, PKind, POpt, POPTS};
 use crate::proxy_groups::{self as pg, Data, Issue, Member, MemberKind, Opt, OPTS};
 use crate::{
@@ -590,13 +591,12 @@ fn check_item(id: String, label: &str, checked: bool) -> ActionItem {
 
 impl App {
     fn group_data(&self, profile_id: &str) -> Data {
-        pg::data(&self.store.lock().unwrap().state, profile_id)
+        pg::data(&self.store.locked().state, profile_id)
     }
 
     fn filter_presets(&self) -> Vec<(String, String)> {
         self.store
-            .lock()
-            .unwrap()
+            .locked()
             .state
             .settings
             .filters
@@ -609,7 +609,7 @@ impl App {
     pub(crate) fn publish_custom_groups(self: &Arc<Self>, profile_id: &str) -> usize {
         let data = self.group_data(profile_id);
         let (selected, sorting) = {
-            let mut st = section_state().lock().unwrap();
+            let mut st = section_state().locked();
             let ids: BTreeSet<u64> = data.groups.iter().map(|(id, _)| *id).collect();
             st.selected = st.selected.intersection(&ids).copied().collect();
             if data.groups.is_empty() {
@@ -641,12 +641,12 @@ impl App {
     }
 
     pub(crate) fn reset_groups_section(&self) {
-        *section_state().lock().unwrap() = Section::default();
+        *section_state().locked() = Section::default();
     }
 
     fn edit_groups(self: &Arc<Self>, f: impl FnOnce(&mut crate::store::State)) {
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             f(&mut store.state);
             store.save();
         }
@@ -666,14 +666,14 @@ impl App {
             "open" => self.open_group(&pid, id),
             "sort" | "sort-done" => {
                 {
-                    let mut st = section_state().lock().unwrap();
+                    let mut st = section_state().locked();
                     st.sorting = verb == "sort";
                 }
                 self.publish_custom();
             }
             "clear" => {
                 {
-                    let mut st = section_state().lock().unwrap();
+                    let mut st = section_state().locked();
                     st.selected.clear();
                     st.sorting = false;
                 }
@@ -681,7 +681,7 @@ impl App {
             }
             "select" => {
                 if let Some(id) = id {
-                    let mut st = section_state().lock().unwrap();
+                    let mut st = section_state().locked();
                     if !st.selected.remove(&id) {
                         st.selected.insert(id);
                     }
@@ -696,7 +696,7 @@ impl App {
                     .map(|(id, _)| *id)
                     .collect();
                 {
-                    let mut st = section_state().lock().unwrap();
+                    let mut st = section_state().locked();
                     st.selected = if st.selected.is_superset(&ids) {
                         BTreeSet::new()
                     } else {
@@ -706,7 +706,7 @@ impl App {
                 self.publish_custom();
             }
             "delete" => {
-                let ids = section_state().lock().unwrap().selected.clone();
+                let ids = section_state().locked().selected.clone();
                 self.ask_delete_groups(&pid, ids, "确定删除选中的策略组吗？");
             }
             "long" => {
@@ -772,7 +772,7 @@ impl App {
         if ids.is_empty() {
             return;
         }
-        let in_use = pg::in_use(&self.store.lock().unwrap().state, pid, &ids);
+        let in_use = pg::in_use(&self.store.locked().state, pid, &ids);
         let text = if in_use.is_empty() {
             message.to_string()
         } else {
@@ -791,7 +791,7 @@ impl App {
         };
         let ids: BTreeSet<u64> = arg.split(',').filter_map(|s| s.parse().ok()).collect();
         let closing = {
-            let mut st = section_state().lock().unwrap();
+            let mut st = section_state().locked();
             st.selected.clear();
             let closing = st.draft.as_ref().is_some_and(|d| ids.contains(&d.id));
             if closing {
@@ -807,7 +807,7 @@ impl App {
 
     fn open_group(self: &Arc<Self>, pid: &str, id: Option<u64>) {
         let existing = id.and_then(|id| {
-            cp::groups(&self.store.lock().unwrap().state, pid)
+            cp::groups(&self.store.locked().state, pid)
                 .into_iter()
                 .find(|g| g.id == id)
                 .map(|g| (g.id, g.definition.clone()))
@@ -817,7 +817,7 @@ impl App {
             None => Draft::open(0, json!({"name": "", "type": "select"}), true),
         };
         {
-            let mut st = section_state().lock().unwrap();
+            let mut st = section_state().locked();
             st.draft = Some(draft);
             st.yaml_open = false;
         }
@@ -830,7 +830,7 @@ impl App {
         let Some(pid) = crate::custom_profile_app::page_id() else {
             return;
         };
-        let Some(d) = section_state().lock().unwrap().draft.clone() else {
+        let Some(d) = section_state().locked().draft.clone() else {
             return;
         };
         let data = self.group_data(&pid);
@@ -859,7 +859,7 @@ impl App {
 
     fn edit_group_draft(self: &Arc<Self>, f: impl FnOnce(&mut Draft)) {
         {
-            let mut st = section_state().lock().unwrap();
+            let mut st = section_state().locked();
             let Some(d) = st.draft.as_mut() else {
                 return;
             };
@@ -890,14 +890,14 @@ impl App {
     /// `_scheduleFilterCheck`: once the filters settle, the Core's word on them.
     fn check_group_filters(self: &Arc<Self>) {
         let rev = {
-            let mut st = section_state().lock().unwrap();
+            let mut st = section_state().locked();
             st.rev += 1;
             st.rev
         };
         self.spawn(move |app| {
             std::thread::sleep(Duration::from_millis(400));
             let filters = {
-                let st = section_state().lock().unwrap();
+                let st = section_state().locked();
                 match (&st.draft, st.rev == rev) {
                     (Some(d), true) => d.filters(),
                     _ => return,
@@ -907,7 +907,7 @@ impl App {
                 return;
             };
             {
-                let mut st = section_state().lock().unwrap();
+                let mut st = section_state().locked();
                 if st.rev != rev {
                     return;
                 }
@@ -921,12 +921,12 @@ impl App {
     }
 
     fn test_url(&self) -> String {
-        crate::profile::test_url(&self.store.lock().unwrap().state.settings)
+        crate::profile::test_url(&self.store.locked().state.settings)
     }
 
     /// A tap on the form: its rows and the bar's ✓ (`action`) and quick edit (`action2`).
     pub(crate) fn pg_clicked(self: &Arc<Self>, id: &str) {
-        let Some(d) = section_state().lock().unwrap().draft.clone() else {
+        let Some(d) = section_state().locked().draft.clone() else {
             return;
         };
         if d.provider.is_some() && id != "pg-members-add" {
@@ -1103,9 +1103,9 @@ impl App {
         let Some(pid) = crate::custom_profile_app::page_id() else {
             return;
         };
-        let options = pv::options_of(&self.store.lock().unwrap().state, &pid, name);
+        let options = pv::options_of(&self.store.locked().state, &pid, name);
         {
-            let mut st = section_state().lock().unwrap();
+            let mut st = section_state().locked();
             st.draft = Some(Draft::open_provider(name, options));
             st.yaml_open = false;
         }
@@ -1119,7 +1119,7 @@ impl App {
         let Some(pid) = crate::custom_profile_app::page_id() else {
             return;
         };
-        let Some(d) = section_state().lock().unwrap().draft.clone() else {
+        let Some(d) = section_state().locked().draft.clone() else {
             return;
         };
         let Some(name) = d.provider.clone() else {
@@ -1136,7 +1136,7 @@ impl App {
             return self.alert("无法保存", pg::issues_message(&blocking));
         }
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             pv::put(&mut store.state, &pid, &name, &d.def);
             store.save();
         }
@@ -1255,7 +1255,7 @@ impl App {
         let Some(pid) = crate::custom_profile_app::page_id() else {
             return;
         };
-        let Some(d) = section_state().lock().unwrap().draft.clone() else {
+        let Some(d) = section_state().locked().draft.clone() else {
             return;
         };
         let data = self.group_data(&pid);
@@ -1280,7 +1280,7 @@ impl App {
         let def = d.def.clone();
         let icon = pg::text(&def, "icon");
         let saved = {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             let ok = pg::put(&mut store.state, &pid, id, def);
             if ok {
                 if !icon.is_empty() {
@@ -1293,7 +1293,7 @@ impl App {
         if !saved {
             return self.alert("无法保存", Issue::DuplicateName(pg::name(&d.def)).message());
         }
-        section_state().lock().unwrap().draft = None;
+        section_state().locked().draft = None;
         self.publish_custom();
         self.ui(|ui| ui.set_profiles_page("custom".into()));
     }
@@ -1301,8 +1301,7 @@ impl App {
     /// `NestedFormSheet._handleExit`: a changed form asks whether to save.
     pub(crate) fn pg_back(self: &Arc<Self>) {
         let changed = section_state()
-            .lock()
-            .unwrap()
+            .locked()
             .draft
             .as_ref()
             .is_some_and(|d| d.def != d.origin);
@@ -1315,8 +1314,7 @@ impl App {
 
     pub(crate) fn pg_save_answer(self: &Arc<Self>, yes: bool) {
         let provider = section_state()
-            .lock()
-            .unwrap()
+            .locked()
             .draft
             .as_ref()
             .is_some_and(|d| d.provider.is_some());
@@ -1331,8 +1329,7 @@ impl App {
 
     fn close_group_form(self: &Arc<Self>) {
         let provider = section_state()
-            .lock()
-            .unwrap()
+            .locked()
             .draft
             .take()
             .is_some_and(|d| d.provider.is_some());
@@ -1347,7 +1344,7 @@ impl App {
 
     /// `_handleQuickEdit`: the definition as YAML in the editor.
     fn open_group_yaml(self: &Arc<Self>, d: &Draft) {
-        section_state().lock().unwrap().yaml_open = true;
+        section_state().locked().yaml_open = true;
         let name = pg::name(&d.def);
         let title: SharedString = if name.is_empty() {
             "快速编辑".into()
@@ -1369,20 +1366,19 @@ impl App {
     /// The editor's save while quick edit is open: read through the Core's `config.read`,
     /// as there is no YAML parser here.
     pub(crate) fn group_yaml_save(self: &Arc<Self>, text: &str) -> bool {
-        if !section_state().lock().unwrap().yaml_open {
+        if !section_state().locked().yaml_open {
             return false;
         }
         let text = text.to_string();
         self.spawn(move |app| {
-            let path = app.store.lock().unwrap().dir.join("quick-edit.yaml");
+            let path = app.store.locked().dir.join("quick-edit.yaml");
             let parsed = std::fs::write(&path, pg::yaml_document(&text))
                 .map_err(|e| e.to_string())
                 .and_then(|_| app.bridge())
                 .and_then(|b| b.call("config.read", json!({"profile": profile_ref(&path)}), CALL));
             let _ = std::fs::remove_file(&path);
             let old = section_state()
-                .lock()
-                .unwrap()
+                .locked()
                 .draft
                 .as_ref()
                 .map(|d| d.def.clone())
@@ -1392,7 +1388,7 @@ impl App {
             match group {
                 Ok(def) => {
                     {
-                        let mut st = section_state().lock().unwrap();
+                        let mut st = section_state().locked();
                         st.yaml_open = false;
                         if let Some(d) = st.draft.as_mut() {
                             d.shown = shown_in(&def);
@@ -1413,7 +1409,7 @@ impl App {
     }
 
     pub(crate) fn group_yaml_closed(&self) {
-        section_state().lock().unwrap().yaml_open = false;
+        section_state().locked().yaml_open = false;
     }
 
     /// The members list: `remove:<i>`, `move:<from>:<to>` and `info:<i>`.
@@ -1432,8 +1428,7 @@ impl App {
             }
             ("info", [i]) => {
                 let def = section_state()
-                    .lock()
-                    .unwrap()
+                    .locked()
                     .draft
                     .as_ref()
                     .map(|d| d.def.clone());
@@ -1446,7 +1441,7 @@ impl App {
     }
 
     fn open_member_picker(self: &Arc<Self>, d: &Draft) {
-        section_state().lock().unwrap().picker = Some(Picker {
+        section_state().locked().picker = Some(Picker {
             origin: d.def.clone(),
             ..Default::default()
         });
@@ -1463,7 +1458,7 @@ impl App {
             return;
         };
         let (p, id, provider) = {
-            let st = section_state().lock().unwrap();
+            let st = section_state().locked();
             match (&st.picker, &st.draft) {
                 (Some(p), Some(d)) => (p.clone(), d.id, d.provider.is_some()),
                 _ => return,
@@ -1500,7 +1495,7 @@ impl App {
     pub(crate) fn pg_pick(self: &Arc<Self>, action: &str) {
         let (verb, arg) = action.split_once(':').unwrap_or((action, ""));
         {
-            let mut st = section_state().lock().unwrap();
+            let mut st = section_state().locked();
             let Section { picker, draft, .. } = &mut *st;
             let Some(p) = picker.as_mut() else {
                 return;
@@ -1540,7 +1535,7 @@ impl App {
     }
 
     fn open_icon_picker(self: &Arc<Self>, d: &Draft) {
-        section_state().lock().unwrap().icon = Some(IconPick {
+        section_state().locked().icon = Some(IconPick {
             value: pg::text(&d.def, "icon"),
             group_name: pg::name(&d.def),
             ..Default::default()
@@ -1554,11 +1549,11 @@ impl App {
     }
 
     fn publish_icon_picker(self: &Arc<Self>) {
-        let Some(p) = section_state().lock().unwrap().icon.clone() else {
+        let Some(p) = section_state().locked().icon.clone() else {
             return;
         };
         let v = {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             icon_view(
                 &p.value,
                 &p.group_name,
@@ -1568,7 +1563,7 @@ impl App {
                 &store.state.icon_records,
             )
         };
-        if let Some(st) = section_state().lock().unwrap().icon.as_mut() {
+        if let Some(st) = section_state().locked().icon.as_mut() {
             st.chips = v.keys.clone();
             st.shown = v.shown.clone();
         }
@@ -1577,7 +1572,7 @@ impl App {
 
     /// `Navigator.pop` with the icon: Some to set it (empty removes it), None to leave as is.
     fn pick_icon(self: &Arc<Self>, icon: Option<String>) {
-        section_state().lock().unwrap().icon = None;
+        section_state().locked().icon = None;
         if let Some(icon) = icon {
             self.edit_group_draft(move |d| d.set("icon", (!icon.is_empty()).then(|| icon.into())));
         }
@@ -1587,7 +1582,7 @@ impl App {
     /// The icon picker: `source:<i>`, `select:<section>:<i>`, `long:<section>:<i>`,
     /// `remove`, `link`, `search:<query>` and `back`.
     pub(crate) fn icon_pick(self: &Arc<Self>, action: &str) {
-        let Some(p) = section_state().lock().unwrap().icon.clone() else {
+        let Some(p) = section_state().locked().icon.clone() else {
             return;
         };
         let (verb, arg) = action.split_once(':').unwrap_or((action, ""));
@@ -1603,14 +1598,14 @@ impl App {
             "source" => {
                 if let Some(k) = at.first().and_then(|i| p.chips.get(*i)) {
                     let k = k.clone();
-                    if let Some(st) = section_state().lock().unwrap().icon.as_mut() {
+                    if let Some(st) = section_state().locked().icon.as_mut() {
                         st.source = Some(k);
                     }
                     self.publish_icon_picker();
                 }
             }
             "search" => {
-                if let Some(st) = section_state().lock().unwrap().icon.as_mut() {
+                if let Some(st) = section_state().locked().icon.as_mut() {
                     st.query = arg.to_string();
                 }
                 self.publish_icon_picker();
@@ -1626,8 +1621,7 @@ impl App {
                 };
                 let recorded = self
                     .store
-                    .lock()
-                    .unwrap()
+                    .locked()
                     .state
                     .icon_records
                     .iter()
@@ -1653,7 +1647,7 @@ impl App {
 
     pub(crate) fn delete_icon_record(self: &Arc<Self>, url: &str) {
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             store.state.icon_records.retain(|r| r.url != url);
             store.save();
         }

@@ -1,6 +1,7 @@
 //! 规则集 on `App`'s side. FlClash: lib/views/config/providers.dart (`ClashProvidersAction`).
 
 use crate::items::ScriptSave;
+use crate::panics::LockExt;
 use crate::rule_sets::{self, RuleSet};
 use crate::{ActionItem, Anchor, App, PageMeta, SetRow, SetSection, CALL};
 use serde_json::{json, Value};
@@ -27,7 +28,7 @@ fn editing() -> &'static Mutex<Editing> {
 
 /// Another page takes the tools editor: neither a rule set nor a MITM text saves its text.
 pub(crate) fn release_editor() {
-    editing().lock().unwrap().set = None;
+    editing().locked().set = None;
     crate::mitm_app::release_editor();
 }
 
@@ -88,20 +89,16 @@ pub fn sections(sets: &[RuleSet], dir: &std::path::Path, page: &str) -> Option<V
 
 impl App {
     pub(crate) fn rule_sets_dir(&self) -> PathBuf {
-        self.core_home
-            .lock()
-            .unwrap()
-            .join("providers")
-            .join("rules")
+        self.core_home.locked().join("providers").join("rules")
     }
 
     fn rule_sets(&self) -> Vec<RuleSet> {
-        self.store.lock().unwrap().state.settings.rule_sets.clone()
+        self.store.locked().state.settings.rule_sets.clone()
     }
 
     fn update_rule_sets(self: &Arc<Self>, f: impl FnOnce(&mut Vec<RuleSet>)) {
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             f(&mut store.state.settings.rule_sets);
             store.save();
         }
@@ -231,10 +228,8 @@ impl App {
                 );
             }
             "delete" => {
-                let users = crate::profile_rules::profiles_using(
-                    &self.store.lock().unwrap().state,
-                    &s.label,
-                );
+                let users =
+                    crate::profile_rules::profiles_using(&self.store.locked().state, &s.label);
                 let text = if users.is_empty() {
                     format!("确定删除当前{}吗？", s.label)
                 } else {
@@ -259,7 +254,7 @@ impl App {
             .unwrap_or_default();
         crate::mitm_app::release_editor();
         let label = s.map(|s| s.label.clone()).unwrap_or_default();
-        *editing().lock().unwrap() = Editing {
+        *editing().locked() = Editing {
             set: Some(s.map(|s| s.id.clone())),
             opened: (label.clone(), text.clone()),
             ..Default::default()
@@ -321,7 +316,7 @@ impl App {
     /// The tools editor's save while it holds a rule set; false when it does not.
     pub(crate) fn rule_set_editor_save(self: &Arc<Self>, text: &str, title: &str) -> bool {
         let (target, opened) = {
-            let e = editing().lock().unwrap();
+            let e = editing().locked();
             (e.set.clone(), e.opened.clone())
         };
         let Some(target) = target else {
@@ -332,7 +327,7 @@ impl App {
         match rule_sets::editor_save(&sets, target.as_deref(), opened, title, text) {
             ScriptSave::Unchanged => {}
             ScriptSave::AskName => {
-                editing().lock().unwrap().pending = text.to_string();
+                editing().locked().pending = text.to_string();
                 self.open_input("rs-name", "保存", "名称", "");
             }
             ScriptSave::Exists => self.alert("提示", "名称当前已存在"),
@@ -356,7 +351,7 @@ impl App {
     /// `_handleEditorPop`: a changed set asks 是否保存更改？; false when the editor
     /// does not hold a rule set.
     pub(crate) fn rule_set_editor_back(self: &Arc<Self>, text: &str, title: &str) -> bool {
-        let mut e = editing().lock().unwrap();
+        let mut e = editing().locked();
         if e.set.is_none() {
             return false;
         }
@@ -377,7 +372,7 @@ impl App {
             return self.ui(|ui| ui.set_tools_page("rule-sets".into()));
         }
         let (text, title) = {
-            let mut e = editing().lock().unwrap();
+            let mut e = editing().locked();
             (
                 std::mem::take(&mut e.pending),
                 std::mem::take(&mut e.pending_title),
@@ -390,7 +385,7 @@ impl App {
         let sets = self.rule_sets();
         let issue = match key {
             "rs-name" => {
-                let id = editing().lock().unwrap().set.clone().flatten();
+                let id = editing().locked().set.clone().flatten();
                 rule_sets::label_issue(&sets, id.as_deref(), v1, false)
             }
             "rs-url" if crate::mitm::module_urls(v2).len() > 1 => None,
@@ -412,7 +407,7 @@ impl App {
         match key {
             "rs-name" => {
                 let (id, content) = {
-                    let mut e = editing().lock().unwrap();
+                    let mut e = editing().locked();
                     (e.set.clone().flatten(), std::mem::take(&mut e.pending))
                 };
                 let old = id.and_then(|id| sets.iter().find(|s| s.id == id).cloned());
@@ -529,7 +524,7 @@ impl App {
                 let dir = self.rule_sets_dir();
                 if let Some(p) = &previous {
                     if p.label != next.label {
-                        let mut store = self.store.lock().unwrap();
+                        let mut store = self.store.locked();
                         crate::profile_rules::rename_rule_set_everywhere(
                             &mut store.state,
                             &p.label,
@@ -664,7 +659,7 @@ impl App {
                 match self.compile_rule_set(s.clone(), None, None, true) {
                     Ok(next) => {
                         if next != s {
-                            let mut store = self.store.lock().unwrap();
+                            let mut store = self.store.locked();
                             if let Some(x) = store
                                 .state
                                 .settings
@@ -744,7 +739,7 @@ impl App {
     }
 
     fn active_uses_rule_set(&self, labels: &[String]) -> bool {
-        let store = self.store.lock().unwrap();
+        let store = self.store.locked();
         crate::custom_profile::active_uses(&store.state, |s, id| {
             crate::profile_rules::referenced_rule_sets(s, id)
                 .iter()

@@ -3,6 +3,7 @@
 //! SSIDs, and a run parked while the Wi-Fi in use is one of them (`syncSuspend`).
 
 use crate::on_demand::{self, Permission};
+use crate::panics::LockExt;
 use crate::{App, PageMeta, CALL};
 use serde_json::{json, Value};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -53,35 +54,29 @@ pub fn page_meta(page: &str) -> Option<PageMeta> {
 /// Whether traffic leaves through the Core: started and not parked (`findProxy`'s DIRECT
 /// while suspended).
 pub fn parked() -> bool {
-    state().lock().unwrap().parked
+    state().locked().parked
 }
 
 impl App {
     fn excluded(&self) -> Vec<String> {
-        self.store
-            .lock()
-            .unwrap()
-            .state
-            .settings
-            .exclude_ssids
-            .clone()
+        self.store.locked().state.settings.exclude_ssids.clone()
     }
 
     /// The run state to show for what the service reports.
     pub(crate) fn shown_run_state(&self, service: &str) -> String {
-        let mut st = state().lock().unwrap();
+        let mut st = state().locked();
         st.service = service.to_string();
         on_demand::shown_state(service, st.parked).to_string()
     }
 
     pub(crate) fn on_demand_connected(self: &Arc<Self>, hello: &Value) {
-        state().lock().unwrap().on_wifi = hello.get("wifi").and_then(Value::as_bool) == Some(true);
+        state().locked().on_wifi = hello.get("wifi").and_then(Value::as_bool) == Some(true);
         self.refresh_location();
         self.update_ssid();
     }
 
     pub(crate) fn on_network(self: &Arc<Self>, wifi: bool) {
-        state().lock().unwrap().on_wifi = wifi;
+        state().locked().on_wifi = wifi;
         self.update_ssid();
     }
 
@@ -101,7 +96,7 @@ impl App {
             let checked = Permission::decode(answer["permission"].as_i64().unwrap_or(1));
             let excluded = app.excluded();
             let ask = {
-                let mut st = state().lock().unwrap();
+                let mut st = state().locked();
                 st.permission = st.permission.after_check(checked);
                 if excluded.is_empty() {
                     st.auto_requested = false;
@@ -125,7 +120,7 @@ impl App {
     /// when the page's button asked.
     fn request_location(self: &Arc<Self>, from_page: bool) {
         {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             if st.requesting {
                 return;
             }
@@ -135,10 +130,10 @@ impl App {
             let answer = app
                 .bridge()
                 .and_then(|b| b.shell("wifi.request", json!({}), ASK));
-            state().lock().unwrap().requesting = false;
+            state().locked().requesting = false;
             let Ok(answer) = answer else { return };
             let p = Permission::decode(answer["permission"].as_i64().unwrap_or(1));
-            state().lock().unwrap().permission = p;
+            state().locked().permission = p;
             app.publish_on_demand();
             app.update_ssid();
             if from_page {
@@ -165,14 +160,14 @@ impl App {
             else {
                 return;
             };
-            state().lock().unwrap().battery = answer["ignored"].as_bool();
+            state().locked().battery = answer["ignored"].as_bool();
             app.publish_on_demand();
         });
     }
 
     fn request_battery(self: &Arc<Self>) {
         {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             if st.battery != Some(false) {
                 return;
             }
@@ -183,7 +178,7 @@ impl App {
             let answer = app
                 .bridge()
                 .and_then(|b| b.shell("battery.request", json!({}), ASK));
-            state().lock().unwrap().battery =
+            state().locked().battery =
                 Some(answer.ok().and_then(|a| a["ignored"].as_bool()) == Some(true));
             app.publish_on_demand();
         });
@@ -193,7 +188,7 @@ impl App {
     pub(crate) fn update_ssid(self: &Arc<Self>) {
         let excluded = self.excluded();
         let (seq, reads) = {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             st.ssid_seq += 1;
             (st.ssid_seq, on_demand::reads_ssid(st.on_wifi, &excluded))
         };
@@ -213,7 +208,7 @@ impl App {
 
     fn publish_ssid(self: &Arc<Self>, seq: u64, ssid: Option<String>) {
         {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             if st.ssid_seq != seq {
                 return;
             }
@@ -227,7 +222,7 @@ impl App {
     pub(crate) fn sync_suspend(self: &Arc<Self>) {
         let excluded = self.excluded();
         let (suspend, park, resume) = {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             let suspend = on_demand::suspended(st.ssid.as_deref(), &excluded);
             let park = suspend && !st.parked && st.service == "STARTED";
             let resume = !suspend && st.parked && !st.resuming;
@@ -246,7 +241,7 @@ impl App {
                     .bridge()
                     .and_then(|b| b.shell("vpn.stop", json!({}), CALL))
                 {
-                    state().lock().unwrap().parked = false;
+                    state().locked().parked = false;
                     app.toast(e);
                 }
             });
@@ -255,7 +250,7 @@ impl App {
             self.spawn(|app| {
                 let result = app.start_vpn();
                 let service = {
-                    let mut st = state().lock().unwrap();
+                    let mut st = state().locked();
                     st.resuming = false;
                     st.parked = false;
                     st.service.clone()
@@ -272,7 +267,7 @@ impl App {
     pub(crate) fn park_instead_of_start(self: &Arc<Self>) -> bool {
         let excluded = self.excluded();
         let park = {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             let park = on_demand::suspended(st.ssid.as_deref(), &excluded);
             if park {
                 st.parked = true;
@@ -280,7 +275,7 @@ impl App {
             park
         };
         if park {
-            let service = state().lock().unwrap().service.clone();
+            let service = state().locked().service.clone();
             self.set_run_state(&service);
         }
         park
@@ -289,7 +284,7 @@ impl App {
     /// A stop while parked only lets the park go: the service is already stopped.
     pub(crate) fn unpark_instead_of_stop(self: &Arc<Self>) -> bool {
         let service = {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             if !st.parked {
                 return false;
             }
@@ -304,7 +299,7 @@ impl App {
     }
 
     pub(crate) fn open_on_demand(self: &Arc<Self>) {
-        state().lock().unwrap().selected.clear();
+        state().locked().selected.clear();
         self.publish_on_demand();
         self.refresh_battery();
         self.refresh_location();
@@ -313,7 +308,7 @@ impl App {
     pub(crate) fn publish_on_demand(self: &Arc<Self>) {
         let list = self.excluded();
         let (battery, location, selected, selecting) = {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             st.selected.retain(|s| list.contains(s));
             let battery = match st.battery {
                 None => 0,
@@ -341,7 +336,7 @@ impl App {
 
     fn update_excluded(self: &Arc<Self>, f: impl FnOnce(&[String]) -> Vec<String>) {
         let was_empty = {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             let s = &mut store.state.settings;
             let was_empty = s.exclude_ssids.is_empty();
             s.exclude_ssids = f(&s.exclude_ssids);
@@ -363,7 +358,7 @@ impl App {
         match id {
             "battery" => self.request_battery(),
             "location" => {
-                let p = state().lock().unwrap().permission;
+                let p = state().locked().permission;
                 match p {
                     Permission::Granted => {}
                     Permission::PermanentlyDenied => self.open_app_settings(),
@@ -373,13 +368,13 @@ impl App {
             "add" => self.open_input("ssid-add", "添加SSID", "SSID", ""),
             "select-all" => {
                 {
-                    let mut st = state().lock().unwrap();
+                    let mut st = state().locked();
                     st.selected = on_demand::select_all(&st.selected, &list);
                 }
                 self.publish_on_demand();
             }
             "delete" => {
-                let selected = std::mem::take(&mut state().lock().unwrap().selected);
+                let selected = std::mem::take(&mut state().locked().selected);
                 self.update_excluded(|l| on_demand::without(l, &selected));
             }
             _ => {
@@ -388,7 +383,7 @@ impl App {
                     self.open_input(&key, "编辑SSID", "SSID", &list[i]);
                 } else if let Some(i) = id.strip_prefix("select:").and_then(index) {
                     {
-                        let mut st = state().lock().unwrap();
+                        let mut st = state().locked();
                         if !st.selected.remove(&list[i]) {
                             st.selected.insert(list[i].clone());
                         }

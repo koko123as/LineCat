@@ -4,6 +4,7 @@
 use crate::http_body::{self, Raw};
 use crate::http_capture;
 use crate::http_export::{self, Exchange, MenuTarget};
+use crate::panics::LockExt;
 use crate::{App, CALL};
 use serde_json::{json, Value};
 use slint::{ModelRc, VecModel};
@@ -24,7 +25,7 @@ impl App {
 
     pub(crate) fn open_http_menu(self: &Arc<Self>, target: MenuTarget) {
         let items = http_export::menu_items(&target, &self.local_modules(), None);
-        self.req.lock().unwrap().http_menu = Some((target, None));
+        self.req.locked().http_menu = Some((target, None));
         self.show_actions(items);
     }
 
@@ -38,8 +39,7 @@ impl App {
             "http-copy-url" => {
                 let url = self
                     .req
-                    .lock()
-                    .unwrap()
+                    .locked()
                     .http_menu
                     .as_ref()
                     .filter(|(t, _)| t.id == id)
@@ -89,7 +89,7 @@ impl App {
     fn unfold_targets(self: &Arc<Self>, name: &str) {
         let modules = self.local_modules();
         let items = {
-            let mut req = self.req.lock().unwrap();
+            let mut req = self.req.locked();
             let Some((target, open)) = req.http_menu.as_mut() else {
                 return;
             };
@@ -133,7 +133,7 @@ impl App {
     ) {
         let action = format!("{name}:{id}");
         self.with_exchange(id, move |app, e| {
-            if !app.req.lock().unwrap().export_warned {
+            if !app.req.locked().export_warned {
                 app.confirm_labeled(
                     http_export::PRIVATE_TITLE,
                     http_export::PRIVATE.into(),
@@ -151,7 +151,7 @@ impl App {
 
     /// The user agreed to hand out a request: not asked again this run.
     pub(crate) fn http_warned(self: &Arc<Self>, action: &str) {
-        self.req.lock().unwrap().export_warned = true;
+        self.req.locked().export_warned = true;
         let (name, arg) = action.split_once(':').unwrap_or((action, ""));
         self.http_menu_picked(name, arg);
     }
@@ -175,9 +175,9 @@ impl App {
     fn export_har(self: &Arc<Self>, e: &Exchange) -> Result<(), String> {
         let request = self.http_body_of(e, false)?;
         let response = self.http_body_of(e, true)?;
-        let version = self.app_version.lock().unwrap().clone();
+        let version = self.app_version.locked().clone();
         let text = http_export::har(e, request.as_ref(), response.as_ref(), APP_NAME, &version);
-        let path = self.store.lock().unwrap().dir.join("request.export.har");
+        let path = self.store.locked().dir.join("request.export.har");
         std::fs::write(&path, text).map_err(|err| err.to_string())?;
         let saved = self.bridge().and_then(|b| {
             b.shell(

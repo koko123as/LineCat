@@ -2,6 +2,7 @@
 //! FlClash: lib/views/theme.dart, lib/widgets/palette.dart.
 
 use crate::colors::{self, STYLES};
+use crate::panics::LockExt;
 use crate::theme::Palette;
 use crate::{fonts, store, ActionItem, App, AppWindow, Scheme, Swatch, Theme, Type};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -67,7 +68,7 @@ fn scheme(p: &Palette) -> Scheme {
 
 /// The dark scheme as the theme sets it, for pages drawn outside the window.
 pub(crate) fn dark_palette(settings: &store::Settings) -> Palette {
-    let system = state().lock().unwrap().system;
+    let system = state().locked().system;
     let seeds = colors::seeds(settings.primary_color, system);
     colors::schemes(seeds, settings.color_style, settings.pure_black).1
 }
@@ -75,7 +76,7 @@ pub(crate) fn dark_palette(settings: &store::Settings) -> Palette {
 /// Sets the app's schemes and what the theme page shows from the settings.
 pub fn apply(ui: &AppWindow, settings: &store::Settings) {
     let (system, font_scale) = {
-        let st = state().lock().unwrap();
+        let st = state().locked();
         (st.system, st.font_scale)
     };
     let text = settings.text_scale;
@@ -187,14 +188,14 @@ enum From {
 
 impl App {
     pub(crate) fn publish_theme(self: &Arc<Self>) {
-        let settings = self.store.lock().unwrap().state.settings.clone();
+        let settings = self.store.locked().state.settings.clone();
         self.ui(move |ui| apply(&ui, &settings));
     }
 
     /// The system's font scale, for text that follows it.
     pub(crate) fn set_system_font_scale(self: &Arc<Self>, scale: f32) {
         let changed = {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             let changed = (st.font_scale - scale).abs() > f32::EPSILON;
             st.font_scale = scale;
             changed
@@ -205,7 +206,7 @@ impl App {
     }
 
     fn open_fonts(self: &Arc<Self>) {
-        let cached = state().lock().unwrap().families.clone();
+        let cached = state().locked().families.clone();
         let loading = cached.is_none();
         self.ui(move |ui| {
             ui.set_font_searching(false);
@@ -217,7 +218,7 @@ impl App {
             Some(families) => self.show_fonts(families, ""),
             None => self.spawn(|app| {
                 let families = fonts::system_families();
-                state().lock().unwrap().families = Some(families.clone());
+                state().locked().families = Some(families.clone());
                 app.show_fonts(families, "");
             }),
         }
@@ -238,13 +239,13 @@ impl App {
 
     /// The shell's hello: the system's seeds, for a theme that follows the system.
     pub(crate) fn set_system_seeds(self: &Arc<Self>, seeds: Option<(u32, u32)>) {
-        state().lock().unwrap().system = seeds;
+        state().locked().system = seeds;
         self.publish_theme();
     }
 
     fn update_theme(self: &Arc<Self>, f: impl FnOnce(&mut store::Settings)) {
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             f(&mut store.state.settings);
             store.save();
         }
@@ -270,7 +271,7 @@ impl App {
         ui.on_open_font_page(move || a.open_fonts());
         let a = self.clone();
         ui.on_font_search(move |q| {
-            let families = state().lock().unwrap().families.clone();
+            let families = state().locked().families.clone();
             if let Some(families) = families {
                 a.show_fonts(families, &q);
             }
@@ -297,7 +298,7 @@ impl App {
         ui.on_swatch_menu(move |i| a.swatch_menu(i));
         let a = self.clone();
         ui.on_add_color(move || {
-            let initial = a.store.lock().unwrap().state.settings.primary_color;
+            let initial = a.store.locked().state.settings.primary_color;
             a.open_color(None, initial.unwrap_or(colors::DEFAULT_PRIMARY));
         });
         let a = self.clone();
@@ -320,7 +321,7 @@ impl App {
         });
         let a = self.clone();
         ui.on_color_grid_pick(move |i| {
-            let c = state().lock().unwrap().grid.get(i.max(0) as usize).copied();
+            let c = state().locked().grid.get(i.max(0) as usize).copied();
             if let Some(c) = c {
                 a.draft_set(c, From::Grid);
             }
@@ -329,13 +330,13 @@ impl App {
         ui.on_color_spectrum_pick(move |x, y| {
             let (x, y) = (x as f64, y as f64);
             let c = colors::spectrum_pick(x, y);
-            state().lock().unwrap().draft.spot = Some((x, y, c));
+            state().locked().draft.spot = Some((x, y, c));
             a.draft_set(c, From::Spectrum);
         });
         let a = self.clone();
         ui.on_color_hsv(move |h, s, v| {
             let hsv = (h as f64, s as f64, v as f64);
-            state().lock().unwrap().draft.hsv = hsv;
+            state().locked().draft.hsv = hsv;
             a.draft_set(colors::from_hsv(hsv.0, hsv.1, hsv.2), From::Sliders);
         });
         let a = self.clone();
@@ -343,14 +344,7 @@ impl App {
     }
 
     fn swatch_menu(self: &Arc<Self>, index: i32) {
-        let colors = self
-            .store
-            .lock()
-            .unwrap()
-            .state
-            .settings
-            .primary_colors
-            .clone();
+        let colors = self.store.locked().state.settings.primary_colors.clone();
         let Some(color) = (index >= 1)
             .then(|| colors.get(index as usize - 1).copied())
             .flatten()
@@ -379,7 +373,7 @@ impl App {
     }
 
     fn open_style_choice(self: &Arc<Self>) {
-        let style = self.store.lock().unwrap().state.settings.color_style;
+        let style = self.store.locked().state.settings.color_style;
         let items: Vec<ActionItem> = STYLES
             .iter()
             .enumerate()
@@ -448,7 +442,7 @@ impl App {
     }
 
     fn open_color(self: &Arc<Self>, target: Option<u32>, initial: u32) {
-        state().lock().unwrap().draft = Draft {
+        state().locked().draft = Draft {
             target,
             color: initial,
             hsv: colors::to_hsv(initial),
@@ -463,7 +457,7 @@ impl App {
 
     fn draft_set(self: &Arc<Self>, color: u32, from: From) {
         {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             let d = &mut st.draft;
             d.color = color;
             let (h, s, v) = d.hsv;
@@ -476,15 +470,15 @@ impl App {
 
     fn publish_color_draft(self: &Arc<Self>, from: From) {
         let (draft, grid) = {
-            let st = state().lock().unwrap();
+            let st = state().locked();
             (st.draft, st.grid.clone())
         };
-        let settings = self.store.lock().unwrap().state.settings.clone();
+        let settings = self.store.locked().state.settings.clone();
         self.ui(move |ui| show_draft(&ui, &settings, &draft, &grid, from));
     }
 
     fn confirm_color(self: &Arc<Self>) {
-        let draft = state().lock().unwrap().draft;
+        let draft = state().locked().draft;
         let color = draft.color;
         self.update_theme(|s| {
             s.primary_color = match draft.target {

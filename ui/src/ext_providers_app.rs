@@ -2,6 +2,7 @@
 //! and the subscription (FlClash: lib/views/proxies/providers.dart, `ProxiesAction`).
 
 use crate::ext_providers::{self as ep, ExtProvider, ProviderFile};
+use crate::panics::LockExt;
 use crate::{ActionItem, App, ProviderRow, CALL};
 use serde_json::{json, Value};
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -98,7 +99,7 @@ impl App {
             }
         }
         {
-            let mut s = shown().lock().unwrap();
+            let mut s = shown().locked();
             s.providers = providers;
             s.files = files;
             s.app_sets = app_sets;
@@ -108,7 +109,7 @@ impl App {
 
     fn publish_ext_providers(self: &Arc<Self>) {
         let (rows, updating) = {
-            let s = shown().lock().unwrap();
+            let s = shown().locked();
             let rows: Vec<ProviderRow> = s.providers.iter().map(|p| row(p, &s)).collect();
             (rows, s.updating)
         };
@@ -119,7 +120,7 @@ impl App {
     }
 
     fn ext_provider(&self, name: &str) -> Option<ExtProvider> {
-        let s = shown().lock().unwrap();
+        let s = shown().locked();
         s.providers.iter().find(|p| p.name == name).cloned()
     }
 
@@ -139,7 +140,7 @@ impl App {
 
     fn provider_menu(self: &Arc<Self>, name: &str) {
         let (file, syncable, subscribed) = {
-            let s = shown().lock().unwrap();
+            let s = shown().locked();
             let Some(p) = s.providers.iter().find(|p| p.name == name) else {
                 return;
             };
@@ -176,7 +177,7 @@ impl App {
 
     fn set_provider_busy(self: &Arc<Self>, name: &str, busy: bool) {
         {
-            let mut s = shown().lock().unwrap();
+            let mut s = shown().locked();
             if busy {
                 s.busy.insert(name.to_string());
             } else {
@@ -195,7 +196,7 @@ impl App {
             return;
         };
         if let Some(next) = ExtProvider::parse(&info) {
-            let mut s = shown().lock().unwrap();
+            let mut s = shown().locked();
             if let Some(p) = s.providers.iter_mut().find(|p| p.name == name) {
                 *p = next;
             }
@@ -205,7 +206,7 @@ impl App {
     /// `ProxiesAction.updateProvider`: an app rule set downloads again through its own page,
     /// anything else is the Core's `provider.update`.
     fn update_provider(self: &Arc<Self>, name: &str) -> Result<(), String> {
-        let app_set = shown().lock().unwrap().app_sets.get(name).cloned();
+        let app_set = shown().locked().app_sets.get(name).cloned();
         match app_set {
             Some(id) => self.update_rule_set(&id)?,
             None => {
@@ -232,7 +233,7 @@ impl App {
     /// `_updateProviders`: every provider at once, the failures listed after.
     fn update_all_providers(self: &Arc<Self>) {
         let names: Vec<String> = {
-            let mut s = shown().lock().unwrap();
+            let mut s = shown().locked();
             if s.updating {
                 return;
             }
@@ -240,7 +241,7 @@ impl App {
             s.providers.iter().map(|p| p.name.clone()).collect()
         };
         for name in &names {
-            shown().lock().unwrap().busy.insert(name.clone());
+            shown().locked().busy.insert(name.clone());
         }
         self.publish_ext_providers();
         self.spawn(move |app| {
@@ -251,7 +252,7 @@ impl App {
                     let (app, failures) = (app.clone(), failures.clone());
                     std::thread::spawn(move || {
                         if let Err(e) = app.update_provider(&name) {
-                            failures.lock().unwrap().push((name.clone(), e));
+                            failures.locked().push((name.clone(), e));
                         }
                         app.set_provider_busy(&name, false);
                     })
@@ -260,10 +261,10 @@ impl App {
             for w in workers {
                 let _ = w.join();
             }
-            shown().lock().unwrap().updating = false;
+            shown().locked().updating = false;
             app.publish_ext_providers();
             app.refresh_groups();
-            let failures = std::mem::take(&mut *failures.lock().unwrap());
+            let failures = std::mem::take(&mut *failures.locked());
             app.show_failures(failures);
         });
     }
@@ -315,14 +316,14 @@ impl App {
         let Some(p) = self.ext_provider(name) else {
             return;
         };
-        let file = shown().lock().unwrap().files.get(name).copied();
+        let file = shown().locked().files.get(name).copied();
         if p.path.is_empty()
             || file == Some(ProviderFile::Binary)
             || (editable && file != Some(ProviderFile::Text))
         {
             return;
         }
-        shown().lock().unwrap().editing = editable.then(|| p.clone());
+        shown().locked().editing = editable.then(|| p.clone());
         let title: slint::SharedString = p.name.as_str().into();
         let parent = if editable { EDIT_PARENT } else { "" };
         self.ui(move |ui| {
@@ -362,7 +363,7 @@ impl App {
         if parent != EDIT_PARENT {
             return false;
         }
-        let Some(p) = shown().lock().unwrap().editing.clone() else {
+        let Some(p) = shown().locked().editing.clone() else {
             return false;
         };
         let text = text.to_string();
@@ -396,13 +397,7 @@ impl App {
         if text == crate::items_app::profile_editor_opened() {
             return self.leave_provider_editor();
         }
-        let Some(name) = shown()
-            .lock()
-            .unwrap()
-            .editing
-            .as_ref()
-            .map(|p| p.name.clone())
-        else {
+        let Some(name) = shown().locked().editing.as_ref().map(|p| p.name.clone()) else {
             return self.leave_provider_editor();
         };
         self.confirm(&name, "是否保存更改？".into(), "provider-save", text);
@@ -416,7 +411,7 @@ impl App {
     }
 
     fn leave_provider_editor(self: &Arc<Self>) {
-        shown().lock().unwrap().editing = None;
+        shown().locked().editing = None;
         self.ui(|ui| {
             ui.set_editor_parent("".into());
             ui.set_profiles_page("".into());

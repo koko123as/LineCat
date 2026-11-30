@@ -1,6 +1,7 @@
 //! The requests and resources pages' side of `App`: the Core's streams they read, the calls
 //! they make (FlClash: lib/core/api/rpc_core_api.dart) and what they publish to the window.
 
+use crate::panics::LockExt;
 use crate::requests_view::{self, Ctx, ShownBody, CONNECTIONS, DNS, HTTP};
 use crate::{
     http_body, http_capture, profile, proxies, resources, store, ActionItem, App, AppWindow,
@@ -113,7 +114,7 @@ impl App {
             json!({}),
             Box::new(move |event| {
                 if let Some(app) = conns.upgrade() {
-                    let mut req = app.req.lock().unwrap();
+                    let mut req = app.req.locked();
                     req.conns.take(&event, now_ms());
                     req.drop_gone();
                 }
@@ -125,7 +126,7 @@ impl App {
             json!({}),
             Box::new(move |event| {
                 if let Some(app) = dns.upgrade() {
-                    app.req.lock().unwrap().dns.push(&event);
+                    app.req.locked().dns.push(&event);
                 }
             }),
         )?);
@@ -166,11 +167,11 @@ impl App {
         let name = text("name").to_uppercase();
         let phase = text("phase");
         if phase == "updating" {
-            self.geo_busy.lock().unwrap().insert(name);
+            self.geo_busy.locked().insert(name);
             return;
         }
-        let was = self.geo_busy.lock().unwrap().remove(&name);
-        let manual = self.geo_manual.lock().unwrap().remove(&name);
+        let was = self.geo_busy.locked().remove(&name);
+        let manual = self.geo_manual.locked().remove(&name);
         match phase.as_str() {
             "failed" if was && text("error") != "superseded" => self.toast(text("error")),
             "updated" if manual => self.toast(format!("{name} 已更新")),
@@ -181,20 +182,20 @@ impl App {
 
     /// `forgetUpdates`: an update whose end was among the lost events would never clear.
     pub(crate) fn forget_geo_updates(self: &Arc<Self>) {
-        self.geo_busy.lock().unwrap().clear();
-        self.geo_manual.lock().unwrap().clear();
+        self.geo_busy.locked().clear();
+        self.geo_manual.locked().clear();
         self.republish_resources();
     }
 
     fn mitm(&self) -> store::MitmSettings {
-        self.store.lock().unwrap().state.settings.mitm.clone()
+        self.store.locked().state.settings.mitm.clone()
     }
 
     /// One tick of the requests page while it shows: the HTTP pass, then the page.
     pub(crate) fn tick_requests(self: &Arc<Self>, ui: &AppWindow) {
         if ui.get_req_visible() {
             let reading_http =
-                self.req.lock().unwrap().segment == HTTP && http_capture::capturing(&self.mitm());
+                self.req.locked().segment == HTTP && http_capture::capturing(&self.mitm());
             if reading_http && !self.http_reading.swap(true, Ordering::SeqCst) {
                 self.spawn(|app| {
                     app.read_http();
@@ -213,7 +214,7 @@ impl App {
     fn read_http(self: &Arc<Self>) {
         let Ok(bridge) = self.bridge() else { return };
         for _ in 0..2 {
-            let since = self.req.lock().unwrap().http.since();
+            let since = self.req.locked().http.since();
             let mut pages = Vec::new();
             let mut before: Option<i64> = None;
             loop {
@@ -234,7 +235,7 @@ impl App {
                     break;
                 }
             }
-            let mut req = self.req.lock().unwrap();
+            let mut req = self.req.locked();
             if req.http.take(pages) {
                 req.drop_gone();
                 return;
@@ -245,8 +246,8 @@ impl App {
     pub(crate) fn publish_requests(self: &Arc<Self>, ui: &AppWindow) {
         let mitm = self.mitm();
         let shows_http = http_capture::capturing(&mitm);
-        let groups = proxies::Groups::parse(&self.groups.lock().unwrap());
-        let delays = self.delays.lock().unwrap().clone();
+        let groups = proxies::Groups::parse(&self.groups.locked());
+        let delays = self.delays.locked().clone();
         let now = now_ms();
         let cx = Ctx {
             now,
@@ -256,7 +257,7 @@ impl App {
             delays: &delays,
             mitm_hosts: mitm.enable.then_some(mitm.hostname.as_slice()),
         };
-        let mut req = self.req.lock().unwrap();
+        let mut req = self.req.locked();
         if req.segment == HTTP && !shows_http {
             req.segment = CONNECTIONS;
         }
@@ -349,7 +350,7 @@ impl App {
     /// a connection's requests.
     fn load_selection(self: &Arc<Self>) {
         let (segment, id) = {
-            let req = self.req.lock().unwrap();
+            let req = self.req.locked();
             (req.segment, req.selected[req.segment.clamp(0, 2) as usize])
         };
         let Some(id) = id else { return };
@@ -390,7 +391,7 @@ impl App {
                         }
                     }
                 }
-                let mut req = app.req.lock().unwrap();
+                let mut req = app.req.locked();
                 if req.selected[HTTP as usize] == Some(id) {
                     req.exchange = exchange;
                     req.bodies = bodies;
@@ -398,8 +399,7 @@ impl App {
             } else if segment == CONNECTIONS && capturing {
                 let mitm = app
                     .req
-                    .lock()
-                    .unwrap()
+                    .locked()
                     .conns
                     .conns
                     .get(&id)
@@ -411,7 +411,7 @@ impl App {
                     .call("mitm.exchanges", json!({"connection": id}), CALL)
                     .map(|v| http_capture::connection_exchanges(&v))
                     .unwrap_or_default();
-                app.req.lock().unwrap().conn_http = Some((id, list));
+                app.req.locked().conn_http = Some((id, list));
             }
             app.republish();
         });
@@ -419,7 +419,7 @@ impl App {
 
     fn select(self: &Arc<Self>, id: i64, split: bool) {
         {
-            let mut req = self.req.lock().unwrap();
+            let mut req = self.req.locked();
             let seg = req.segment.clamp(0, 2) as usize;
             if split && req.selected[seg] == Some(id) {
                 req.selected[seg] = None;
@@ -446,7 +446,7 @@ impl App {
         }
         if let Some(id) = arg.strip_prefix("menu:http:") {
             let target = id.parse::<i64>().ok().and_then(|id| {
-                let req = self.req.lock().unwrap();
+                let req = self.req.locked();
                 let (_, list) = req.conn_http.as_ref()?;
                 list.iter()
                     .find(|e| e.id == id)
@@ -476,7 +476,7 @@ impl App {
             return;
         }
         {
-            let mut req = self.req.lock().unwrap();
+            let mut req = self.req.locked();
             req.segment = segment;
             req.selected[segment as usize] = Some(id);
             req.tab[segment as usize] = 0;
@@ -489,7 +489,7 @@ impl App {
 
     /// `EditorPage` with the whole text, or `_MitmHexView` with every byte.
     fn open_body(self: &Arc<Self>, response: bool, hex: bool) {
-        let mut req = self.req.lock().unwrap();
+        let mut req = self.req.locked();
         let Some(Ok(c)) = req.bodies[response as usize]
             .as_ref()
             .map(|b| b.content.clone())
@@ -525,13 +525,13 @@ impl App {
         let num: i64 = arg.parse().unwrap_or(0);
         match name {
             "status" => {
-                self.req.lock().unwrap().filters_mut().status = (num as i32).clamp(0, 2);
+                self.req.locked().filters_mut().status = (num as i32).clamp(0, 2);
             }
             "capture-on" | "capture-off" => {
                 let on = name == "capture-on";
-                self.store.lock().unwrap().state.settings.mitm.capture = on;
-                self.store.lock().unwrap().save();
-                let settings = self.store.lock().unwrap().state.settings.clone();
+                self.store.locked().state.settings.mitm.capture = on;
+                self.store.locked().save();
+                let settings = self.store.locked().state.settings.clone();
                 self.patch(
                     json!({"options": profile::options(&settings, on && self.mitm().enable)}),
                 );
@@ -539,7 +539,7 @@ impl App {
             }
             "capture-limit" => {
                 let items = {
-                    let mut req = self.req.lock().unwrap();
+                    let mut req = self.req.locked();
                     req.limit_open = !req.limit_open;
                     req.page_actions(&self.mitm())
                 };
@@ -547,18 +547,12 @@ impl App {
                 return;
             }
             "capture-entries" => {
-                self.store
-                    .lock()
-                    .unwrap()
-                    .state
-                    .settings
-                    .mitm
-                    .capture_entries = Some(num);
-                self.store.lock().unwrap().save();
+                self.store.locked().state.settings.mitm.capture_entries = Some(num);
+                self.store.locked().save();
                 self.reapply();
             }
             "close-active" => {
-                let count = self.req.lock().unwrap().conns.active_count();
+                let count = self.req.locked().conns.active_count();
                 if count > 0 {
                     self.confirm(
                         "关闭全部活动连接",
@@ -582,7 +576,7 @@ impl App {
             "view-http" => {
                 let capturing = http_capture::capturing(&self.mitm());
                 {
-                    let mut req = self.req.lock().unwrap();
+                    let mut req = self.req.locked();
                     req.selected[CONNECTIONS as usize] = Some(num);
                     req.tab[CONNECTIONS as usize] = if capturing { 1 } else { 0 };
                 }
@@ -596,7 +590,7 @@ impl App {
             }
             "copy-summary" => {
                 let text = {
-                    let req = self.req.lock().unwrap();
+                    let req = self.req.locked();
                     req.conns.conns.get(&num).map(|c| c.summary(now_ms()))
                 };
                 if let Some(text) = text {
@@ -604,24 +598,24 @@ impl App {
                 }
             }
             "copy-host" | "copy-dest" | "copy-domain" | "copy-answers" => {
-                let text = self.req.lock().unwrap().copy_text(name, num);
+                let text = self.req.locked().copy_text(name, num);
                 if let Some(text) = text {
                     self.copy(text);
                 }
             }
             "body-base64" => {
-                let bytes = self.req.lock().unwrap().hex.clone();
+                let bytes = self.req.locked().hex.clone();
                 if let Some(bytes) = bytes {
                     self.copy(http_body::base64_encode(&bytes));
                 }
             }
             "only-app" | "hide-host" | "only-domain" => {
-                self.req.lock().unwrap().filter_by(name, num);
+                self.req.locked().filter_by(name, num);
             }
             "res-sync" => self.sync_resource(arg),
             "res-edit" => self.open_geo_url(arg),
             "res-copy" => {
-                let settings = self.store.lock().unwrap().state.settings.clone();
+                let settings = self.store.locked().state.settings.clone();
                 let url = match arg.split_once(':') {
                     Some(_) => resources::remote_icon_sets(&settings.icon_sets)
                         .into_iter()
@@ -668,7 +662,7 @@ impl App {
     }
 
     fn patch_geo(self: &Arc<Self>) {
-        let s = self.store.lock().unwrap().state.settings.clone();
+        let s = self.store.locked().state.settings.clone();
         self.patch(json!({
             "geoAutoUpdate": s.geo_auto_update,
             "geoUpdateInterval": s.geo_update_interval,
@@ -679,9 +673,9 @@ impl App {
     // ------------------------------------------------------------ resources
 
     pub(crate) fn publish_resources(self: &Arc<Self>, ui: &AppWindow) {
-        let settings = self.store.lock().unwrap().state.settings.clone();
-        let busy = self.geo_busy.lock().unwrap().clone();
-        let home = self.core_home.lock().unwrap().clone();
+        let settings = self.store.locked().state.settings.clone();
+        let busy = self.geo_busy.locked().clone();
+        let home = self.core_home.locked().clone();
         let items: Vec<ResourceItem> = resources::GEO
             .iter()
             .map(|(name, key, file)| {
@@ -724,7 +718,7 @@ impl App {
             url: r.url.into(),
             busy,
         };
-        let syncing = res_syncing().lock().unwrap().clone();
+        let syncing = res_syncing().locked().clone();
         let icon_sets: Vec<ResourceItem> = resources::remote_icon_sets(&settings.icon_sets)
             .into_iter()
             .map(|r| {
@@ -809,11 +803,11 @@ impl App {
             return;
         };
         let name = name.to_string();
-        if !self.geo_busy.lock().unwrap().insert(name.clone()) {
+        if !self.geo_busy.locked().insert(name.clone()) {
             return;
         }
         if manual {
-            self.geo_manual.lock().unwrap().insert(name.clone());
+            self.geo_manual.locked().insert(name.clone());
         }
         self.republish_resources();
         self.spawn(move |app| {
@@ -821,8 +815,8 @@ impl App {
                 .bridge()
                 .and_then(|b| b.call("geo.update", json!({"type": name}), CALL))
             {
-                app.geo_busy.lock().unwrap().remove(&name);
-                app.geo_manual.lock().unwrap().remove(&name);
+                app.geo_busy.locked().remove(&name);
+                app.geo_manual.locked().remove(&name);
                 app.show_failures(vec![(name, e)]);
             }
             app.republish_resources();
@@ -834,7 +828,7 @@ impl App {
         for (_, key, _) in resources::GEO {
             self.update_geo(key.to_string(), false);
         }
-        let settings = self.store.lock().unwrap().state.settings.clone();
+        let settings = self.store.locked().state.settings.clone();
         for r in resources::remote_icon_sets(&settings.icon_sets) {
             self.sync_set(&r.key);
         }
@@ -861,14 +855,14 @@ impl App {
 
     /// `updateIconSet` / `updateRuleProvider`.
     fn sync_set(self: &Arc<Self>, key: &str) {
-        if !res_syncing().lock().unwrap().insert(key.to_string()) {
+        if !res_syncing().locked().insert(key.to_string()) {
             return;
         }
         self.republish_resources();
         let key = key.to_string();
         self.spawn(move |app| {
             let result = app.update_set(&key);
-            res_syncing().lock().unwrap().remove(&key);
+            res_syncing().locked().remove(&key);
             app.republish_resources();
             if let Err(e) = result {
                 app.show_failures(vec![(app.resource_title(&key), e)]);
@@ -885,7 +879,7 @@ impl App {
     }
 
     fn resource_title(&self, key: &str) -> String {
-        let settings = self.store.lock().unwrap().state.settings.clone();
+        let settings = self.store.locked().state.settings.clone();
         resources::remote_icon_sets(&settings.icon_sets)
             .into_iter()
             .chain(resources::remote_rule_sets(&settings.rule_sets))
@@ -897,7 +891,7 @@ impl App {
 
     /// `ResourcesAction.autoUpdate`; the geo files are left to the Core.
     pub(crate) fn auto_update_resources(self: &Arc<Self>) {
-        let settings = self.store.lock().unwrap().state.settings.clone();
+        let settings = self.store.locked().state.settings.clone();
         if !settings.geo_auto_update {
             return;
         }
@@ -944,8 +938,7 @@ impl App {
         };
         let url = self
             .store
-            .lock()
-            .unwrap()
+            .locked()
             .state
             .settings
             .geox_url
@@ -970,18 +963,13 @@ impl App {
                 let Ok(hours) = resources::check_interval(value) else {
                     return;
                 };
-                self.store
-                    .lock()
-                    .unwrap()
-                    .state
-                    .settings
-                    .geo_update_interval = hours;
+                self.store.locked().state.settings.geo_update_interval = hours;
             }
             "url" => {
                 let Ok(url) = resources::check_url(value) else {
                     return;
                 };
-                let mut store = self.store.lock().unwrap();
+                let mut store = self.store.locked();
                 if store.state.settings.geox_url.get(key) == Some(&url) {
                     return;
                 }
@@ -989,7 +977,7 @@ impl App {
             }
             _ => return,
         }
-        self.store.lock().unwrap().save();
+        self.store.locked().save();
         self.patch_geo();
         self.republish_resources();
     }
@@ -998,7 +986,7 @@ impl App {
     fn publish_draft(self: &Arc<Self>, open: bool) {
         let app = self.clone();
         self.ui(move |ui| {
-            let req = app.req.lock().unwrap();
+            let req = app.req.locked();
             let Some(d) = req.draft.clone() else { return };
             let fields = requests_view::fields(req.segment);
             let label = fields.get(d.field).map(|f| f.1).unwrap_or("");
@@ -1037,13 +1025,13 @@ impl App {
     pub(crate) fn bind_requests(self: &Arc<Self>, ui: &AppWindow) {
         let a = self.clone();
         ui.on_req_search(move |q| {
-            a.req.lock().unwrap().query = q.into();
+            a.req.locked().query = q.into();
             a.republish();
         });
         let a = self.clone();
         ui.on_req_open_menu(move || {
             let items = {
-                let mut req = a.req.lock().unwrap();
+                let mut req = a.req.locked();
                 req.limit_open = false;
                 req.page_actions(&a.mitm())
             };
@@ -1051,43 +1039,39 @@ impl App {
         });
         let a = self.clone();
         ui.on_req_set_segment(move |s| {
-            a.req.lock().unwrap().segment = s.clamp(0, 2);
+            a.req.locked().segment = s.clamp(0, 2);
             a.republish();
         });
         let a = self.clone();
         ui.on_req_status_menu(move || {
-            let items = a.req.lock().unwrap().status_actions();
+            let items = a.req.locked().status_actions();
             a.show_actions(items);
         });
         let a = self.clone();
         ui.on_req_add_condition(move || {
-            a.req.lock().unwrap().open_draft(None);
+            a.req.locked().open_draft(None);
             a.publish_draft(true);
         });
         let a = self.clone();
         ui.on_req_edit_condition(move |i| {
-            a.req.lock().unwrap().open_draft(Some(i.max(0) as usize));
+            a.req.locked().open_draft(Some(i.max(0) as usize));
             a.publish_draft(true);
         });
         let a = self.clone();
         ui.on_req_remove_condition(move |i| {
-            a.req
-                .lock()
-                .unwrap()
-                .filters_mut()
-                .remove(i.max(0) as usize);
+            a.req.locked().filters_mut().remove(i.max(0) as usize);
             a.republish();
         });
         let a = self.clone();
         ui.on_req_clear_conditions(move || {
-            a.req.lock().unwrap().filters_mut().conditions.clear();
+            a.req.locked().filters_mut().conditions.clear();
             a.republish();
         });
         let a = self.clone();
         ui.on_req_select(move |id, split| a.select(id as i64, split));
         let a = self.clone();
         ui.on_req_cond_width(move |w| {
-            let mut req = a.req.lock().unwrap();
+            let mut req = a.req.locked();
             if (req.cond_width - w).abs() < 1.0 {
                 return;
             }
@@ -1098,14 +1082,14 @@ impl App {
         let a = self.clone();
         ui.on_req_row_menu(move |id| {
             let items = {
-                let req = a.req.lock().unwrap();
+                let req = a.req.locked();
                 req.row_actions(req.segment, id as i64)
             };
             a.show_actions(items);
         });
         let a = self.clone();
         ui.on_req_detail_tab(move |i| {
-            let mut req = a.req.lock().unwrap();
+            let mut req = a.req.locked();
             let seg = req.segment.clamp(0, 2) as usize;
             req.tab[seg] = i;
             drop(req);
@@ -1113,7 +1097,7 @@ impl App {
         });
         let a = self.clone();
         ui.on_req_detail_close(move || {
-            let id = a.req.lock().unwrap().selected[CONNECTIONS as usize];
+            let id = a.req.locked().selected[CONNECTIONS as usize];
             if let Some(id) = id {
                 a.close_connections(Some(vec![id]));
             }
@@ -1121,7 +1105,7 @@ impl App {
         let a = self.clone();
         ui.on_req_detail_menu(move || {
             let (items, http) = {
-                let req = a.req.lock().unwrap();
+                let req = a.req.locked();
                 let seg = req.segment.clamp(0, 2);
                 match (seg, req.selected[seg as usize]) {
                     (HTTP, Some(_)) => (
@@ -1178,7 +1162,7 @@ impl App {
         ui.on_req_hex_columns(move |columns| {
             let columns = columns.max(1) as usize;
             let bytes = {
-                let mut req = a.req.lock().unwrap();
+                let mut req = a.req.locked();
                 let old = std::mem::replace(&mut req.hex_columns, columns);
                 req.hex.clone().filter(|b| {
                     old == 0
@@ -1192,12 +1176,12 @@ impl App {
         });
         let a = self.clone();
         ui.on_req_sheet_closed(move || {
-            a.req.lock().unwrap().selected = [None; 3];
+            a.req.locked().selected = [None; 3];
             a.republish();
         });
         let a = self.clone();
         ui.on_req_feed(move |open, feed| {
-            let mut req = a.req.lock().unwrap();
+            let mut req = a.req.locked();
             if open {
                 req.open_feed(feed);
             } else {
@@ -1213,7 +1197,7 @@ impl App {
         ui.on_cond_changed(move || {
             let Some(ui) = w.upgrade() else { return };
             {
-                let mut req = a.req.lock().unwrap();
+                let mut req = a.req.locked();
                 let Some(d) = req.draft.as_mut() else { return };
                 d.field = ui.get_cond_field().max(0) as usize;
                 d.operator = ui.get_cond_op().clamp(0, 3) as usize;
@@ -1223,7 +1207,7 @@ impl App {
         });
         let a = self.clone();
         ui.on_cond_submit(move || {
-            if a.req.lock().unwrap().submit_draft() {
+            if a.req.locked().submit_draft() {
                 a.ui(|ui| ui.set_cond_open(false));
                 a.republish();
             }
@@ -1233,14 +1217,14 @@ impl App {
         ui.on_res_update_all(move || a.update_all_geo());
         let a = self.clone();
         ui.on_res_set_auto(move |on| {
-            a.store.lock().unwrap().state.settings.geo_auto_update = on;
-            a.store.lock().unwrap().save();
+            a.store.locked().state.settings.geo_auto_update = on;
+            a.store.locked().save();
             a.patch_geo();
             a.republish_resources();
         });
         let a = self.clone();
         ui.on_res_open_interval(move || {
-            let hours = a.store.lock().unwrap().state.settings.geo_update_interval;
+            let hours = a.store.locked().state.settings.geo_update_interval;
             a.ui(move |ui| {
                 ui.set_res_dialog_title("自动更新间隔".into());
                 ui.set_res_dialog_key("".into());
@@ -1262,11 +1246,11 @@ impl App {
             let busy = match key.split_once(':') {
                 Some(("script", id)) => a.script_syncing(id),
                 Some(("module", id)) => a.module_updating(id),
-                Some(_) => res_syncing().lock().unwrap().contains(key.as_str()),
+                Some(_) => res_syncing().locked().contains(key.as_str()),
                 None => resources::GEO
                     .iter()
                     .find(|g| g.1 == key.as_str())
-                    .is_some_and(|g| a.geo_busy.lock().unwrap().contains(g.0)),
+                    .is_some_and(|g| a.geo_busy.locked().contains(g.0)),
             };
             let item = |id: String, glyph: &str, label: &str| ActionItem {
                 id: id.into(),

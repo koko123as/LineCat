@@ -2,6 +2,7 @@
 //! drawn off the UI thread and kept once drawn.
 
 use crate::app_icons::Pixels;
+use crate::panics::LockExt;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
@@ -284,11 +285,11 @@ pub fn flag(code: &str) -> Option<Pixels> {
     static CACHE: OnceLock<Mutex<HashMap<String, Option<Pixels>>>> = OnceLock::new();
     let key = normalize(code)?;
     let cache = CACHE.get_or_init(Default::default);
-    if let Some(found) = cache.lock().unwrap().get(&key) {
+    if let Some(found) = cache.locked().get(&key) {
         return found.clone();
     }
     let drawn = svg(&key).and_then(|s| crate::net_images::render_svg(s.as_bytes(), SIDE));
-    cache.lock().unwrap().insert(key, drawn.clone());
+    cache.locked().insert(key, drawn.clone());
     drawn
 }
 

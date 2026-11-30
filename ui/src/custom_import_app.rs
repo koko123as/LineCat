@@ -5,6 +5,7 @@
 
 use crate::custom_import::{self as ci, AppSide, Import};
 use crate::custom_profile::ProxyDialer;
+use crate::panics::LockExt;
 use crate::{App, PendingKey, CALL};
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -30,7 +31,7 @@ fn new_ids() -> impl FnMut() -> u64 {
 
 impl App {
     fn import_path(&self) -> PathBuf {
-        self.store.lock().unwrap().dir.join("custom-import.yaml")
+        self.store.locked().dir.join("custom-import.yaml")
     }
 
     fn set_importing(self: &Arc<Self>, on: bool) {
@@ -51,14 +52,7 @@ impl App {
     pub(crate) fn custom_import_from_url(self: &Arc<Self>, profile_id: String, url: String) {
         self.set_importing(true);
         self.spawn(move |app| {
-            let check = app
-                .store
-                .lock()
-                .unwrap()
-                .state
-                .settings
-                .general
-                .check_certificate;
+            let check = app.store.locked().state.settings.general.check_certificate;
             let path = app.import_path();
             let staged = crate::profile::download(url.trim(), check)
                 .and_then(|d| std::fs::write(&path, d.bytes).map_err(|e| e.to_string()));
@@ -103,7 +97,7 @@ impl App {
             .map(|b| b.starts_with(crate::profile::AGE_ARMOR_HEADER))
             .unwrap_or(false);
         if encrypted {
-            *self.pending_key.lock().unwrap() = Some(PendingKey::CustomImport { profile_id });
+            *self.pending_key.locked() = Some(PendingKey::CustomImport { profile_id });
             self.ui(|ui| ui.set_age_open(true));
             return;
         }
@@ -136,7 +130,7 @@ impl App {
     }
 
     fn import_app_side(&self, profile_id: &str) -> AppSide {
-        let store = self.store.lock().unwrap();
+        let store = self.store.locked();
         let s = &store.state;
         AppSide {
             profile_labels: s
@@ -198,10 +192,10 @@ impl App {
             Err(e) => return self.import_failed(e.message()),
         };
         let empty = {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             crate::custom_profile::is_empty(&store.state, &profile_id)
         };
-        *PENDING.lock().unwrap() = Some((profile_id, import));
+        *PENDING.locked() = Some((profile_id, import));
         if empty {
             self.custom_import_replace(true);
         } else {
@@ -215,7 +209,7 @@ impl App {
     }
 
     pub(crate) fn custom_import_replace(self: &Arc<Self>, yes: bool) {
-        let pending = PENDING.lock().unwrap().take();
+        let pending = PENDING.locked().take();
         let Some((profile_id, import)) = pending.filter(|_| yes) else {
             self.set_importing(false);
             return;
@@ -281,7 +275,7 @@ impl App {
         }
         let mut next = new_ids();
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             let s = &mut store.state;
             let mut proxy_ids = std::collections::HashMap::new();
             for d in import.proxies {
@@ -332,7 +326,7 @@ impl App {
     }
 
     fn stamp_profile(&self, id: &str) {
-        let mut store = self.store.lock().unwrap();
+        let mut store = self.store.locked();
         if let Some(p) = store.profile_mut(id) {
             p.updated = crate::now_secs();
         }

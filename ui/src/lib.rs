@@ -55,6 +55,7 @@ mod on_demand_app;
 pub mod override_yaml;
 mod override_yaml_app;
 pub mod overrides;
+pub mod panics;
 pub mod profile;
 pub mod proxies;
 pub mod reorder;
@@ -127,6 +128,7 @@ mod update_app;
 
 slint::include_modules!();
 
+use crate::panics::LockExt;
 use bridge::Bridge;
 use serde_json::{json, Value};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -151,6 +153,7 @@ fn android_main(app: slint::android::AndroidApp) {
         .unwrap_or_else(|| PathBuf::from("/data/data/season.us.ci.cat/files"));
     let crash = files.join("crash.txt");
     let hook_path = crash.clone();
+    panics::set_crash_file(crash.clone());
     std::panic::set_hook(Box::new(move |info| {
         let bt = std::backtrace::Backtrace::force_capture();
         let _ = std::fs::write(&hook_path, format!("native panic: {info}\n{bt}"));
@@ -163,8 +166,11 @@ fn android_main(app: slint::android::AndroidApp) {
         return;
     }
     leftovers::remove_later(files.clone());
-    if let Err(e) = run(files) {
-        fail(format!("run failed: {e}"));
+    // A panic on the UI thread ends the window with the hook's crash file left for the next
+    // start, while the tunnel in this process keeps running.
+    match std::panic::catch_unwind(|| run(files)) {
+        Ok(Err(e)) => fail(format!("run failed: {e}")),
+        Ok(Ok(())) | Err(_) => {}
     }
 }
 
@@ -450,13 +456,14 @@ fn profile_ref(path: &std::path::Path) -> Value {
 
 impl App {
     fn ui(&self, f: impl FnOnce(AppWindow) + Send + 'static) {
-        let _ = self.ui.upgrade_in_event_loop(f);
+        let _ = self.ui.upgrade_in_event_loop(move |ui| {
+            let _ = panics::catch(|| f(ui));
+        });
     }
 
     fn bridge(&self) -> Result<Bridge, String> {
         self.bridge
-            .lock()
-            .unwrap()
+            .locked()
             .clone()
             .filter(|b| !b.is_closed())
             .ok_or_else(|| "未连接到内核".to_string())
@@ -483,14 +490,13 @@ impl App {
         let icons = ui.global::<AppIcons>();
         let a = self.clone();
         icons.on_has(move |name, _| {
-            let found = app_icons::cache().lock().unwrap().lookup(&name).is_some();
+            let found = app_icons::cache().locked().lookup(&name).is_some();
             a.schedule_icons();
             found
         });
         icons.on_icon(|name, _| {
             app_icons::cache()
-                .lock()
-                .unwrap()
+                .locked()
                 .lookup(&name)
                 .map(slint::Image::from_rgba8)
                 .unwrap_or_default()
@@ -500,7 +506,7 @@ impl App {
     /// Asks the shell for the icons the page wanted, a batch at a time, once the bindings
     /// that asked have all run.
     fn schedule_icons(self: &Arc<Self>) {
-        if !app_icons::cache().lock().unwrap().has_pending()
+        if !app_icons::cache().locked().has_pending()
             || self.icons_scheduled.swap(true, Ordering::SeqCst)
         {
             return;
@@ -513,7 +519,7 @@ impl App {
 
     fn fetch_icons(self: &Arc<Self>) {
         loop {
-            let names = app_icons::cache().lock().unwrap().take_pending(48);
+            let names = app_icons::cache().locked().take_pending(48);
             if names.is_empty() {
                 break;
             }
@@ -536,7 +542,7 @@ impl App {
                     .filter(|p| !p.is_empty())
                     .and_then(|p| std::fs::read(p).ok())
                     .and_then(|bytes| app_icons::decode_png(&bytes));
-                app_icons::cache().lock().unwrap().put(name, icon);
+                app_icons::cache().locked().put(name, icon);
             }
         }
         self.icons_scheduled.store(false, Ordering::SeqCst);
@@ -550,7 +556,11 @@ impl App {
         let app = self.clone();
         let _ = std::thread::Builder::new()
             .name("ui-task".into())
-            .spawn(move || f(app));
+            .spawn(move || {
+                if let Err(e) = panics::catch(|| f(app.clone())) {
+                    app.toast(format!("操作失败: {e}"));
+                }
+            });
     }
 
     // ------------------------------------------------------------ connection
@@ -580,7 +590,7 @@ impl App {
                         std::thread::sleep(Duration::from_millis(500));
                     }
                     bridge.close();
-                    *self.bridge.lock().unwrap() = None;
+                    *self.bridge.locked() = None;
                     self.configured.store(false, Ordering::SeqCst);
                     self.set_run_state("OFFLINE");
                     self.set_core(live_status::Core::Stopped, None);
@@ -593,7 +603,7 @@ impl App {
     fn set_run_state(self: &Arc<Self>, service: &str) {
         let shown = self.shown_run_state(service);
         let state = shown.as_str();
-        let previous = std::mem::replace(&mut *self.run_state.lock().unwrap(), state.to_string());
+        let previous = std::mem::replace(&mut *self.run_state.locked(), state.to_string());
         let s: SharedString = state.into();
         self.ui(move |ui| ui.set_run_state(s));
         if previous == state {
@@ -604,12 +614,12 @@ impl App {
         }
         match state {
             "STARTED" => {
-                *self.started_at.lock().unwrap() = Some(std::time::Instant::now());
+                *self.started_at.locked() = Some(std::time::Instant::now());
                 self.probe_ip();
                 self.probe_services();
             }
             "STOPPED" => {
-                *self.started_at.lock().unwrap() = None;
+                *self.started_at.locked() = None;
                 self.ui(|ui| ui.set_dash_run_time("00:00:00".into()));
                 if dashboard::stop_resets_traffic(&previous) {
                     self.reset_traffic();
@@ -661,7 +671,7 @@ impl App {
             .map(String::from)
             .unwrap_or_else(|| self.home.to_string_lossy().into_owned());
         let sdk = hello.get("sdkInt").and_then(Value::as_i64);
-        *self.core_home.lock().unwrap() = PathBuf::from(&home);
+        *self.core_home.locked() = PathBuf::from(&home);
         if let Some(edges) = hello.get("insets") {
             self.set_edges(edges.clone());
         }
@@ -685,7 +695,7 @@ impl App {
             json!({"protocol": {"min": 1, "max": 1}, "client": {"name": "seasoncat-ui", "version": VERSION}}),
             CALL,
         )?;
-        *self.bridge.lock().unwrap() = Some(bridge.clone());
+        *self.bridge.locked() = Some(bridge.clone());
         self.set_core(live_status::Core::Running, None);
         let engine = greeting
             .pointer("/engine/state")
@@ -704,7 +714,7 @@ impl App {
         if engine == "configured" || engine == "running" {
             self.configured.store(true, Ordering::SeqCst);
             self.refresh_groups();
-        } else if self.store.lock().unwrap().active().is_some()
+        } else if self.store.locked().active().is_some()
             && !(self.boot_degraded() && !self.started_once.load(Ordering::SeqCst))
         {
             self.apply_active()?;
@@ -716,13 +726,13 @@ impl App {
 
     /// `WindowEdges.kt`: the window's insets, scaled again whenever Slint resizes the window.
     fn set_edges(self: &Arc<Self>, edges: Value) {
-        *self.edges.lock().unwrap() = Some(edges::Insets::from_json(&edges));
+        *self.edges.locked() = Some(edges::Insets::from_json(&edges));
         let app = self.clone();
         self.ui(move |ui| app.fit_edges(&ui));
     }
 
     fn fit_edges(&self, ui: &AppWindow) {
-        let Some(insets) = *self.edges.lock().unwrap() else {
+        let Some(insets) = *self.edges.locked() else {
             return;
         };
         let pad = insets.scaled(ui.window().scale_factor());
@@ -739,7 +749,7 @@ impl App {
     /// profile's file is written first, from its groups' proxies.
     fn profile_params(&self, bridge: &Bridge, id: &str) -> Result<(PathBuf, Value), String> {
         let (path, settings, mut own, base, rule_sets, custom, added, targets) = {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             let Some(p) = store.state.profiles.iter().find(|p| p.id == id) else {
                 return Err("添加一个配置文件后即可开始使用".into());
             };
@@ -762,7 +772,7 @@ impl App {
         };
         own.rule_providers = self.rule_providers(rule_sets);
         if let Some(p) = custom {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             own.proxy_providers = providers::injected(&store.state, &p, |id| {
                 store.profile_path(id).to_string_lossy().into_owned()
             });
@@ -849,7 +859,7 @@ impl App {
     fn apply_current(self: &Arc<Self>) -> Result<(), String> {
         let bridge = self.bridge()?;
         let (id, selection, settings) = {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             let Some(p) = store.active() else {
                 return Err("添加一个配置文件后即可开始使用".into());
             };
@@ -871,11 +881,11 @@ impl App {
         }
         bridge.call("config.apply", params.clone(), APPLY)?;
         self.load_warnings();
-        *self.last_apply.lock().unwrap() = Some(params.clone());
+        *self.last_apply.locked() = Some(params.clone());
         self.sync_shared_state(&bridge, params);
         self.configured.store(true, Ordering::SeqCst);
-        self.delays.lock().unwrap().clear();
-        self.sorted_delays.lock().unwrap().clear();
+        self.delays.locked().clear();
+        self.sorted_delays.locked().clear();
         self.refresh_groups();
         self.probe_ip();
         self.probe_services();
@@ -887,9 +897,9 @@ impl App {
 
     /// `_stop`'s `resetCoreTraffic` with the cleared history and totals.
     fn reset_traffic(self: &Arc<Self>) {
-        self.traffic_up.lock().unwrap().clear();
-        self.traffic_down.lock().unwrap().clear();
-        *self.peaks.lock().unwrap() = (0, 0);
+        self.traffic_up.locked().clear();
+        self.traffic_down.locked().clear();
+        *self.peaks.locked() = (0, 0);
         self.spawn(|app| {
             if let Ok(b) = app.bridge() {
                 let _ = b.call("traffic.reset", json!({}), CALL);
@@ -899,7 +909,7 @@ impl App {
 
     fn on_traffic(self: &Arc<Self>, up: i64, down: i64, total_up: i64, total_down: i64) {
         let push = |q: &Mutex<VecDeque<i64>>, v: i64| {
-            let mut q = q.lock().unwrap();
+            let mut q = q.locked();
             q.push_back(v);
             while q.len() > dashboard::HISTORY {
                 q.pop_front();
@@ -909,7 +919,7 @@ impl App {
         let (up_line, up_fill) = push(&self.traffic_up, up);
         let (down_line, down_fill) = push(&self.traffic_down, down);
         let (up_peak, down_peak) = {
-            let mut p = self.peaks.lock().unwrap();
+            let mut p = self.peaks.locked();
             p.0 = p.0.max(up);
             p.1 = p.1.max(down);
             *p
@@ -932,8 +942,7 @@ impl App {
         };
         let run = self
             .started_at
-            .lock()
-            .unwrap()
+            .locked()
             .map(|t| dashboard::run_time(t.elapsed().as_secs()));
         let memory = dashboard::resident_memory().map(size).unwrap_or_default();
         self.ui(move |ui| {
@@ -957,12 +966,11 @@ impl App {
     /// A tap on the status card's flag shows 检测中… until the probe ends and a toast when it fails.
     fn probe_outbound_ip(self: &Arc<Self>, tapped: bool) {
         let seq = self.ip_seq.fetch_add(1, Ordering::SeqCst) + 1;
-        let proxy =
-            if self.run_state.lock().unwrap().as_str() == "STARTED" && !on_demand_app::parked() {
-                ""
-            } else {
-                "DIRECT"
-            };
+        let proxy = if self.run_state.locked().as_str() == "STARTED" && !on_demand_app::parked() {
+            ""
+        } else {
+            "DIRECT"
+        };
         self.ui(move |ui| {
             let mut s = ui.get_dash_status();
             s.probing = true;
@@ -1041,8 +1049,7 @@ impl App {
         let list = dashboard::normalize(
             &self
                 .store
-                .lock()
-                .unwrap()
+                .locked()
                 .state
                 .settings
                 .dashboard
@@ -1064,7 +1071,7 @@ impl App {
     /// The dashboard editor: add, remove or move a card.
     fn edit_dashboard(self: &Arc<Self>, action: &str, widget: &str) {
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             let mut list = dashboard::normalize(
                 &store
                     .state
@@ -1092,7 +1099,7 @@ impl App {
     }
 
     fn toggle_vpn(self: &Arc<Self>) {
-        let state = self.run_state.lock().unwrap().clone();
+        let state = self.run_state.locked().clone();
         if state == "STARTED" && self.unpark_instead_of_stop() {
             return;
         }
@@ -1115,11 +1122,11 @@ impl App {
 
     /// FlClash's `syncState`: a switched profile retitles the running notification.
     fn sync_shared_state(self: &Arc<Self>, bridge: &Bridge, setup: Value) {
-        if self.run_state.lock().unwrap().as_str() != "STARTED" {
+        if self.run_state.locked().as_str() != "STARTED" {
             return;
         }
         let (name, settings) = {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             match store.active() {
                 Some(p) => (p.name.clone(), store.state.settings.clone()),
                 None => return,
@@ -1134,21 +1141,16 @@ impl App {
     fn start_vpn(self: &Arc<Self>) -> Result<(), String> {
         let bridge = self.bridge()?;
         let (name, settings) = {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             match store.active() {
                 Some(p) => (p.name.clone(), store.state.settings.clone()),
                 None => return Err("添加一个配置文件后即可开始使用".into()),
             }
         };
-        if !self.configured.load(Ordering::SeqCst) || self.last_apply.lock().unwrap().is_none() {
+        if !self.configured.load(Ordering::SeqCst) || self.last_apply.locked().is_none() {
             self.apply_active()?;
         }
-        let setup = self
-            .last_apply
-            .lock()
-            .unwrap()
-            .clone()
-            .unwrap_or(Value::Null);
+        let setup = self.last_apply.locked().clone().unwrap_or(Value::Null);
         bridge.shell(
             "vpn.start",
             profile::shared_state(&name, &settings, &self.module_network(), setup),
@@ -1159,7 +1161,7 @@ impl App {
 
     fn set_mode(self: &Arc<Self>, mode: i32) {
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             store.state.settings.mode = mode;
             store.save();
         }
@@ -1175,7 +1177,7 @@ impl App {
                     CALL,
                 )
             });
-            if let Some(params) = app.last_apply.lock().unwrap().as_mut() {
+            if let Some(params) = app.last_apply.locked().as_mut() {
                 params["overlay"]["mode"] = store::mode_name(mode).into();
             }
             match r {
@@ -1224,8 +1226,8 @@ impl App {
 
     fn refresh_profiles(&self) {
         let (items, dash) = {
-            let store = self.store.lock().unwrap();
-            let busy = self.busy.lock().unwrap();
+            let store = self.store.locked();
+            let busy = self.busy.locked();
             let items: Vec<ProfileItem> = store
                 .state
                 .profiles
@@ -1309,11 +1311,7 @@ impl App {
     }
 
     fn temp_for(&self, key: &str) -> PathBuf {
-        self.store
-            .lock()
-            .unwrap()
-            .dir
-            .join(format!("{key}.part.yaml"))
+        self.store.locked().dir.join(format!("{key}.part.yaml"))
     }
 
     fn first_issue(bridge: &Bridge, path: &std::path::Path) -> Result<Option<String>, String> {
@@ -1386,7 +1384,7 @@ impl App {
             let _ = std::fs::remove_file(tmp);
             return result;
         }
-        let dest = self.store.lock().unwrap().profile_path(id);
+        let dest = self.store.locked().profile_path(id);
         std::fs::rename(tmp, &dest).map_err(|e| Ingest::Failed(e.to_string()))
     }
 
@@ -1398,14 +1396,7 @@ impl App {
         url: &str,
         age_key: &str,
     ) -> Result<(Option<String>, store::Subscription), Ingest> {
-        let check = self
-            .store
-            .lock()
-            .unwrap()
-            .state
-            .settings
-            .general
-            .check_certificate;
+        let check = self.store.locked().state.settings.general.check_certificate;
         let download = profile::download(url, check).map_err(Ingest::Failed)?;
         let tmp = self.temp_for(id);
         std::fs::write(&tmp, &download.bytes).map_err(|e| Ingest::Failed(e.to_string()))?;
@@ -1417,7 +1408,7 @@ impl App {
     }
 
     fn new_id(&self) -> String {
-        let mut last = self.last_id.lock().unwrap();
+        let mut last = self.last_id.locked();
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
@@ -1439,7 +1430,7 @@ impl App {
     /// applies it.
     fn insert_new(self: &Arc<Self>, p: store::Profile) -> bool {
         let first = {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             let first = store.state.active.is_none();
             if first {
                 store.state.active = Some(p.id.clone());
@@ -1516,7 +1507,7 @@ impl App {
                 Ok(())
             }
             Err(Ingest::NeedKey) => {
-                *self.pending_key.lock().unwrap() = Some(PendingKey::Link { label, url });
+                *self.pending_key.locked() = Some(PendingKey::Link { label, url });
                 self.ui(|ui| ui.set_age_open(true));
                 Ok(())
             }
@@ -1525,7 +1516,7 @@ impl App {
     }
 
     fn listed_urls(&self) -> HashSet<String> {
-        let store = self.store.lock().unwrap();
+        let store = self.store.locked();
         store
             .state
             .profiles
@@ -1684,7 +1675,7 @@ impl App {
                 });
             }
             Err(Ingest::NeedKey) => {
-                *self.pending_key.lock().unwrap() = Some(PendingKey::File { id, name });
+                *self.pending_key.locked() = Some(PendingKey::File { id, name });
                 self.ui(|ui| ui.set_age_open(true));
             }
             Err(Ingest::Failed(e)) => {
@@ -1695,7 +1686,7 @@ impl App {
     }
 
     fn age_key_given(self: &Arc<Self>, key: String) {
-        let Some(pending) = self.pending_key.lock().unwrap().take() else {
+        let Some(pending) = self.pending_key.locked().take() else {
             return;
         };
         let key = key.trim().to_string();
@@ -1728,7 +1719,7 @@ impl App {
     /// `updateProfile`: edits and deletes made while it downloads win.
     fn update_one(self: &Arc<Self>, id: &str) -> Result<(), String> {
         let Some((url, age_key)) = ({
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             store
                 .state
                 .profiles
@@ -1738,16 +1729,16 @@ impl App {
         }) else {
             return Ok(());
         };
-        if !self.busy.lock().unwrap().insert(id.to_string()) {
+        if !self.busy.locked().insert(id.to_string()) {
             return Ok(());
         }
         self.refresh_profiles();
         let result = self.download_into(id, &url, &age_key);
-        self.busy.lock().unwrap().remove(id);
+        self.busy.locked().remove(id);
         let outcome = match result {
             Ok((name, sub)) => {
                 let active = {
-                    let mut store = self.store.lock().unwrap();
+                    let mut store = self.store.locked();
                     if let Some(p) = store.profile_mut(id) {
                         p.updated = now_secs();
                         p.subscription = Some(sub);
@@ -1781,7 +1772,7 @@ impl App {
     }
 
     fn label_of(&self, id: &str) -> String {
-        let store = self.store.lock().unwrap();
+        let store = self.store.locked();
         store
             .state
             .profiles
@@ -1795,8 +1786,7 @@ impl App {
     fn update_all(self: &Arc<Self>) {
         let ids: Vec<String> = self
             .store
-            .lock()
-            .unwrap()
+            .locked()
             .state
             .profiles
             .iter()
@@ -1809,10 +1799,10 @@ impl App {
             let (failures, left) = (failures.clone(), left.clone());
             self.spawn(move |app| {
                 if let Err(e) = app.update_one(&id) {
-                    failures.lock().unwrap().push((app.label_of(&id), e));
+                    failures.locked().push((app.label_of(&id), e));
                 }
                 if left.fetch_sub(1, Ordering::SeqCst) == 1 {
-                    let list = std::mem::take(&mut *failures.lock().unwrap());
+                    let list = std::mem::take(&mut *failures.locked());
                     app.show_failures(list);
                 }
             });
@@ -1836,8 +1826,7 @@ impl App {
                 let now = now_secs();
                 let due: Vec<(String, u64)> = self
                     .store
-                    .lock()
-                    .unwrap()
+                    .locked()
                     .state
                     .profiles
                     .iter()
@@ -1865,7 +1854,7 @@ impl App {
 
     fn select_profile(self: &Arc<Self>, id: String) {
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             if store.state.active.as_deref() == Some(id.as_str()) {
                 return;
             }
@@ -1886,7 +1875,7 @@ impl App {
 
     fn delete_profile(self: &Arc<Self>, id: String) {
         let was_active = {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             let was = store.state.active.as_deref() == Some(id.as_str());
             store.remove(&id);
             was && store.active().is_some()
@@ -1906,8 +1895,7 @@ impl App {
     fn open_edit(self: &Arc<Self>, id: String) {
         let custom = self
             .store
-            .lock()
-            .unwrap()
+            .locked()
             .state
             .profiles
             .iter()
@@ -1917,8 +1905,7 @@ impl App {
         }
         let Some(p) = self
             .store
-            .lock()
-            .unwrap()
+            .locked()
             .state
             .profiles
             .iter()
@@ -1927,7 +1914,7 @@ impl App {
         else {
             return;
         };
-        let path = self.store.lock().unwrap().profile_path(&id);
+        let path = self.store.locked().profile_path(&id);
         let _ = std::fs::remove_file(self.temp_for("edit"));
         let info = file_info(&path);
         self.ui(move |ui| {
@@ -1982,8 +1969,7 @@ impl App {
         let id = form.id.clone();
         let Some(current) = self
             .store
-            .lock()
-            .unwrap()
+            .locked()
             .state
             .profiles
             .iter()
@@ -2032,7 +2018,7 @@ impl App {
                 let _ = std::fs::remove_file(&draft);
             }
             let active = {
-                let mut store = app.store.lock().unwrap();
+                let mut store = app.store.locked();
                 if let Some(p) = store.profile_mut(&id) {
                     *p = next;
                 }
@@ -2062,7 +2048,7 @@ impl App {
         let path = if changed {
             self.temp_for("edit")
         } else {
-            self.store.lock().unwrap().profile_path(&id)
+            self.store.locked().profile_path(&id)
         };
         self.open_profile_editor(&id, "editor", false);
         let load = items_app::editor_load();
@@ -2187,8 +2173,7 @@ impl App {
     fn copy_link(self: &Arc<Self>, id: String) {
         let url = self
             .store
-            .lock()
-            .unwrap()
+            .locked()
             .state
             .profiles
             .iter()
@@ -2209,8 +2194,7 @@ impl App {
     fn show_qr(self: &Arc<Self>, id: String) {
         let Some(p) = self
             .store
-            .lock()
-            .unwrap()
+            .locked()
             .state
             .profiles
             .iter()
@@ -2233,7 +2217,7 @@ impl App {
 
     fn export_file(self: &Arc<Self>, id: String) {
         let Some((path, name)) = ({
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             store
                 .state
                 .profiles
@@ -2263,24 +2247,22 @@ impl App {
     fn open_sort(self: &Arc<Self>) {
         let ids: Vec<String> = self
             .store
-            .lock()
-            .unwrap()
+            .locked()
             .state
             .profiles
             .iter()
             .map(|p| p.id.clone())
             .collect();
-        *self.sort_order.lock().unwrap() = ids;
+        *self.sort_order.locked() = ids;
         self.publish_sort();
         self.ui(|ui| ui.set_profiles_page("sort".into()));
     }
 
     fn publish_sort(self: &Arc<Self>) {
         let titles: Vec<slint::SharedString> = {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             self.sort_order
-                .lock()
-                .unwrap()
+                .locked()
                 .iter()
                 .filter_map(|id| store.state.profiles.iter().find(|p| &p.id == id))
                 .map(|p| p.label().into())
@@ -2293,19 +2275,15 @@ impl App {
         if from < 0 || to < 0 {
             return;
         }
-        reorder::move_item(
-            &mut self.sort_order.lock().unwrap(),
-            from as usize,
-            to as usize,
-        );
+        reorder::move_item(&mut self.sort_order.locked(), from as usize, to as usize);
         self.publish_sort();
     }
 
     /// `_handleSave`: profiles added meanwhile keep their place at the end.
     fn sort_save(self: &Arc<Self>) {
         {
-            let order = std::mem::take(&mut *self.sort_order.lock().unwrap());
-            let mut store = self.store.lock().unwrap();
+            let order = std::mem::take(&mut *self.sort_order.locked());
+            let mut store = self.store.locked();
             let mut rest = std::mem::take(&mut store.state.profiles);
             let mut sorted = Vec::new();
             for id in order {
@@ -2372,7 +2350,7 @@ impl App {
         let Ok(bridge) = self.bridge() else { return };
         match bridge.call("proxy.groups", json!({}), CALL) {
             Ok(groups) => {
-                *self.groups.lock().unwrap() = groups;
+                *self.groups.locked() = groups;
                 self.publish_groups();
             }
             Err(e) => self.toast(e),
@@ -2381,18 +2359,18 @@ impl App {
 
     fn publish_groups(self: &Arc<Self>) {
         let (mode, style, custom_profile) = {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             (
                 store.state.settings.mode,
                 store.state.settings.proxies.clone(),
                 store.active().is_some_and(|p| p.is_custom()),
             )
         };
-        let groups = self.groups.lock().unwrap().clone();
-        let delays = self.delays.lock().unwrap().clone();
-        let sorted_by = self.sorted_delays.lock().unwrap().clone();
-        let testing = self.testing_groups.lock().unwrap().clone();
-        let query = self.proxy_query.lock().unwrap().clone();
+        let groups = self.groups.locked().clone();
+        let delays = self.delays.locked().clone();
+        let sorted_by = self.sorted_delays.locked().clone();
+        let testing = self.testing_groups.locked().clone();
+        let query = self.proxy_query.locked().clone();
         let hint = if mode == 2 {
             "直连模式下不经过代理"
         } else {
@@ -2469,7 +2447,7 @@ impl App {
     /// `selectGroupProxy`: a selector takes the tapped proxy; a group that picks by itself
     /// takes it as a pin, and a tap on the pin lifts it.
     fn select_node(self: &Arc<Self>, group: String, node: String) {
-        let groups = proxies::Groups::parse(&self.groups.lock().unwrap());
+        let groups = proxies::Groups::parse(&self.groups.locked());
         let Some(g) = groups.groups.get(&group) else {
             return;
         };
@@ -2491,7 +2469,7 @@ impl App {
             match r {
                 Ok(r) => {
                     {
-                        let mut store = app.store.lock().unwrap();
+                        let mut store = app.store.locked();
                         if let Some(id) = store.state.active.clone() {
                             if let Some(p) = store.profile_mut(&id) {
                                 p.selection.insert(group.clone(), next.clone());
@@ -2499,17 +2477,10 @@ impl App {
                             store.save();
                         }
                     }
-                    if let Some(params) = app.last_apply.lock().unwrap().as_mut() {
+                    if let Some(params) = app.last_apply.locked().as_mut() {
                         params["selection"][group.as_str()] = next.into();
                     }
-                    let close = app
-                        .store
-                        .lock()
-                        .unwrap()
-                        .state
-                        .settings
-                        .general
-                        .close_connections;
+                    let close = app.store.locked().state.settings.general.close_connections;
                     if close && r.get("changed").and_then(Value::as_bool).unwrap_or(true) {
                         if let Ok(b) = app.bridge() {
                             let _ = b.call("connection.close", json!({"all": true}), CALL);
@@ -2526,12 +2497,12 @@ impl App {
     /// `delayTestPageGroup`: the group's nodes the search shows, each measured once as
     /// the proxy it stands for.
     fn test_group(self: &Arc<Self>, group: String) {
-        if !self.testing_groups.lock().unwrap().insert(group.clone()) {
+        if !self.testing_groups.locked().insert(group.clone()) {
             return;
         }
         let (targets, url) = {
-            let groups = proxies::Groups::parse(&self.groups.lock().unwrap());
-            let query = self.proxy_query.lock().unwrap().clone();
+            let groups = proxies::Groups::parse(&self.groups.locked());
+            let query = self.proxy_query.locked().clone();
             (
                 proxies::targets(&groups, &group, &query),
                 groups.test_url(&group),
@@ -2543,7 +2514,7 @@ impl App {
     /// `proxyDelayTest`: the one card's delay.
     fn test_node(self: &Arc<Self>, group: String, node: String) {
         let (target, url) = {
-            let groups = proxies::Groups::parse(&self.groups.lock().unwrap());
+            let groups = proxies::Groups::parse(&self.groups.locked());
             (groups.real(&node), groups.test_url(&group))
         };
         if target.is_empty() {
@@ -2554,7 +2525,7 @@ impl App {
 
     fn run_delays(self: &Arc<Self>, names: Vec<String>, url: String, group: Option<String>) {
         {
-            let mut delays = self.delays.lock().unwrap();
+            let mut delays = self.delays.locked();
             for n in &names {
                 delays.insert(n.clone(), proxies::DELAY_QUEUED);
             }
@@ -2562,8 +2533,7 @@ impl App {
         self.publish_groups();
         let timeout = self
             .store
-            .lock()
-            .unwrap()
+            .locked()
             .state
             .settings
             .general
@@ -2578,12 +2548,11 @@ impl App {
                 (queue.clone(), left.clone(), url.clone(), group.clone());
             self.spawn(move |app| {
                 loop {
-                    let Some(name) = queue.lock().unwrap().pop_front() else {
+                    let Some(name) = queue.locked().pop_front() else {
                         break;
                     };
                     app.delays
-                        .lock()
-                        .unwrap()
+                        .locked()
                         .insert(name.clone(), proxies::DELAY_RUNNING);
                     app.publish_groups();
                     let value = app
@@ -2599,17 +2568,16 @@ impl App {
                         .and_then(|r| r.get("value").and_then(Value::as_i64))
                         .unwrap_or(-2) as i32;
                     app.delays
-                        .lock()
-                        .unwrap()
+                        .locked()
                         .insert(name, if value == 0 { -2 } else { value });
                     app.publish_groups();
                 }
                 if left.fetch_sub(1, Ordering::SeqCst) == 1 {
                     // `sortNum`: sorting by delay moves the cards once the test is done.
-                    let snapshot = app.delays.lock().unwrap().clone();
-                    *app.sorted_delays.lock().unwrap() = snapshot;
+                    let snapshot = app.delays.locked().clone();
+                    *app.sorted_delays.locked() = snapshot;
                     if let Some(g) = group.as_ref() {
-                        app.testing_groups.lock().unwrap().remove(g);
+                        app.testing_groups.locked().remove(g);
                     }
                     app.publish_groups();
                 }
@@ -2619,7 +2587,7 @@ impl App {
 
     fn set_proxy_style(self: &Arc<Self>, key: &str, value: i32) {
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             let s = &mut store.state.settings.proxies;
             match key {
                 "kind" => s.kind = value,
@@ -2638,7 +2606,7 @@ impl App {
     /// The list style's unfold toggle (`unfoldSet`).
     fn toggle_group(self: &Arc<Self>, group: String) {
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             let unfold = &mut store.state.settings.proxies.unfold;
             if let Some(i) = unfold.iter().position(|g| *g == group) {
                 unfold.remove(i);
@@ -2651,7 +2619,7 @@ impl App {
     }
 
     fn search_proxies(self: &Arc<Self>, query: String) {
-        *self.proxy_query.lock().unwrap() = query;
+        *self.proxy_query.locked() = query;
         self.publish_groups();
     }
 }
@@ -2687,21 +2655,39 @@ pub fn run(home: PathBuf) -> Result<(), slint::PlatformError> {
     let a = app.clone();
     std::thread::Builder::new()
         .name("ui-connect".into())
-        .spawn(move || a.connect_loop())
+        .spawn(move || {
+            panics::keep_running(
+                || a.alive.load(Ordering::SeqCst),
+                || a.clone().connect_loop(),
+            )
+        })
         .map_err(|e| slint::PlatformError::Other(e.to_string()))?;
 
     let a = app.clone();
     std::thread::Builder::new()
         .name("ui-auto-update".into())
-        .spawn(move || a.auto_update_loop())
+        .spawn(move || {
+            panics::keep_running(
+                || a.alive.load(Ordering::SeqCst),
+                || a.clone().auto_update_loop(),
+            )
+        })
         .map_err(|e| slint::PlatformError::Other(e.to_string()))?;
 
-    let result = ui.run();
-    app.alive.store(false, Ordering::SeqCst);
-    if let Some(b) = app.bridge.lock().unwrap().take() {
-        b.close();
+    let _closing = Closing(app);
+    ui.run()
+}
+
+/// Ends the background loops and the Core link when the window's run ends, a panic included.
+struct Closing(Arc<App>);
+
+impl Drop for Closing {
+    fn drop(&mut self) {
+        self.0.alive.store(false, Ordering::SeqCst);
+        if let Some(b) = self.0.bridge.locked().take() {
+            b.close();
+        }
     }
-    result
 }
 
 /// The window wired over the store in [home] with no shell connection, for tests.

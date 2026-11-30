@@ -4,6 +4,7 @@
 use crate::custom_proxies::{
     self as cp, issues, issues_message, CustomProxy, Draft, Issue, Kind, Section,
 };
+use crate::panics::LockExt;
 use crate::{ActionItem, Anchor, App, PageMeta, SetRow, SetSection, CALL};
 use serde_json::{json, Map, Value};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -42,7 +43,7 @@ fn key_of(definition: &Value) -> String {
 }
 
 pub fn page_meta(proxies: &[CustomProxy], page: &str) -> Option<PageMeta> {
-    let st = state().lock().unwrap();
+    let st = state().locked();
     let searching = !st.query.trim().is_empty();
     match page {
         LIST => Some(PageMeta {
@@ -258,16 +259,15 @@ pub fn sections(proxies: &[CustomProxy], page: &str) -> Option<Vec<SetSection>> 
     match page {
         LIST => {
             let (query, selected) = {
-                let st = state().lock().unwrap();
+                let st = state().locked();
                 (st.query.clone(), st.selected.clone())
             };
-            let errors = verdicts().lock().unwrap().clone();
+            let errors = verdicts().locked().clone();
             Some(list_sections(proxies, &query, &errors, &selected))
         }
         FORM => Some(
             state()
-                .lock()
-                .unwrap()
+                .locked()
                 .draft
                 .as_ref()
                 .map(editor_sections)
@@ -323,21 +323,15 @@ fn field_of(id: &str) -> Option<&'static cp::Field> {
 
 impl App {
     pub(crate) fn custom_proxies(&self) -> Vec<CustomProxy> {
-        self.store
-            .lock()
-            .unwrap()
-            .state
-            .settings
-            .custom_proxies
-            .clone()
+        self.store.locked().state.settings.custom_proxies.clone()
     }
 
     pub(crate) fn update_custom_proxies(self: &Arc<Self>, f: impl FnOnce(&mut Vec<CustomProxy>)) {
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             f(&mut store.state.settings.custom_proxies);
             store.save();
-            if let Some((_, seen)) = SESSION.lock().unwrap().as_mut() {
+            if let Some((_, seen)) = SESSION.locked().as_mut() {
                 seen.extend(
                     store
                         .state
@@ -365,8 +359,7 @@ impl App {
     fn publish_custom_proxy(self: &Arc<Self>) {
         let proxies = self.custom_proxies();
         let issue: SharedString = state()
-            .lock()
-            .unwrap()
+            .locked()
             .draft
             .as_ref()
             .map(|d| editor_issue(d, &proxies))
@@ -382,7 +375,7 @@ impl App {
     /// Changes the form, then asks the Core about it once the edits pause (`_scheduleValidate`).
     pub(crate) fn edit_draft(self: &Arc<Self>, f: impl FnOnce(&mut Draft)) {
         let rev = {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             let Some(d) = st.draft.as_mut() else {
                 return;
             };
@@ -394,7 +387,7 @@ impl App {
         self.spawn(move |app| {
             std::thread::sleep(Duration::from_millis(400));
             let definition = {
-                let st = state().lock().unwrap();
+                let st = state().locked();
                 match (&st.draft, st.rev == rev) {
                     (Some(d), true) => d.proxy.definition.clone(),
                     _ => return,
@@ -404,7 +397,7 @@ impl App {
                 return;
             };
             {
-                let mut st = state().lock().unwrap();
+                let mut st = state().locked();
                 if st.rev != rev {
                     return;
                 }
@@ -428,7 +421,7 @@ impl App {
                 Draft::open(CustomProxy::new(String::new(), m), true)
             }
         };
-        state().lock().unwrap().draft = Some(draft);
+        state().locked().draft = Some(draft);
         self.edit_draft(|_| {});
         self.ui(|ui| ui.set_tools_page(FORM.into()));
     }
@@ -436,7 +429,7 @@ impl App {
     /// The tools page moved: the search ends off the list, an editor target off the editor.
     pub(crate) fn custom_proxies_page_shown(self: &Arc<Self>, page: &str) {
         {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             if page != "editor" {
                 st.editing = None;
             }
@@ -460,7 +453,7 @@ impl App {
 
     fn track_custom_proxies(self: &Arc<Self>, page: &str) {
         let shown = [LIST, FORM, "editor"].contains(&page);
-        let mut session = SESSION.lock().unwrap();
+        let mut session = SESSION.locked();
         if shown {
             if session.is_none() && page == LIST {
                 let proxies = self.custom_proxies();
@@ -484,7 +477,7 @@ impl App {
             return;
         }
         let uses = {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             crate::custom_profile::active_uses(&store.state, |s, id| {
                 crate::custom_profile::names_proxies(s, id, &seen)
             })
@@ -497,7 +490,7 @@ impl App {
     /// `customProxyCoreErrors`: the definitions the Core has not judged yet.
     fn check_custom_proxies(self: &Arc<Self>) {
         let unchecked: Vec<Value> = {
-            let seen = verdicts().lock().unwrap();
+            let seen = verdicts().locked();
             self.custom_proxies()
                 .into_iter()
                 .map(|p| p.definition)
@@ -511,7 +504,7 @@ impl App {
             return;
         };
         {
-            let mut seen = verdicts().lock().unwrap();
+            let mut seen = verdicts().locked();
             for (d, v) in unchecked.iter().zip(found) {
                 seen.insert(key_of(d), v.unwrap_or_default());
             }
@@ -547,7 +540,7 @@ impl App {
                 ui.set_set_sorting(true);
             });
         } else if let Some(q) = id.strip_prefix("search:") {
-            state().lock().unwrap().query = q.to_string();
+            state().locked().query = q.to_string();
             self.publish_settings();
             self.ui(|ui| ui.set_meta_rev(ui.get_meta_rev() + 1));
         } else if let Some(rest) = id.strip_prefix("sort-move:") {
@@ -563,7 +556,7 @@ impl App {
             self.set_custom_proxies_selected(BTreeSet::new());
         } else if id == "sel-all" {
             let visible = self.visible_custom_proxies();
-            let next = select_all(&state().lock().unwrap().selected, &visible);
+            let next = select_all(&state().locked().selected, &visible);
             self.set_custom_proxies_selected(next);
         } else if id == "sel-delete" {
             self.delete_selected_custom_proxies();
@@ -572,7 +565,7 @@ impl App {
                 self.custom_proxy_menu(i);
             }
         } else if let Some(pid) = id.strip_prefix("cp:") {
-            if state().lock().unwrap().selected.is_empty() {
+            if state().locked().selected.is_empty() {
                 self.open_custom_proxy(Some(pid));
             } else {
                 self.toggle_custom_proxy(pid);
@@ -581,7 +574,7 @@ impl App {
     }
 
     fn visible_custom_proxies(&self) -> BTreeSet<String> {
-        let query = state().lock().unwrap().query.clone();
+        let query = state().locked().query.clone();
         cp::search(&self.custom_proxies(), &query)
             .into_iter()
             .map(|p| p.id.clone())
@@ -589,7 +582,7 @@ impl App {
     }
 
     fn toggle_custom_proxy(self: &Arc<Self>, id: &str) {
-        let mut next = state().lock().unwrap().selected.clone();
+        let mut next = state().locked().selected.clone();
         if !next.remove(id) {
             next.insert(id.to_string());
         }
@@ -597,7 +590,7 @@ impl App {
     }
 
     fn set_custom_proxies_selected(self: &Arc<Self>, selected: BTreeSet<String>) {
-        state().lock().unwrap().selected = selected;
+        state().locked().selected = selected;
         self.publish_settings();
         self.ui(|ui| ui.set_meta_rev(ui.get_meta_rev() + 1));
     }
@@ -606,8 +599,7 @@ impl App {
     fn delete_selected_custom_proxies(self: &Arc<Self>) {
         let visible = self.visible_custom_proxies();
         let ids: BTreeSet<String> = state()
-            .lock()
-            .unwrap()
+            .locked()
             .selected
             .intersection(&visible)
             .cloned()
@@ -628,7 +620,7 @@ impl App {
             .filter(|p| ids.contains(&p.id))
             .map(CustomProxy::name)
             .collect();
-        let users = crate::proxy_groups::proxy_users(&self.store.lock().unwrap().state, &names);
+        let users = crate::proxy_groups::proxy_users(&self.store.locked().state, &names);
         if users.is_empty() {
             return fallback.to_string();
         }
@@ -719,7 +711,7 @@ impl App {
     pub(crate) fn delete_custom_proxy(self: &Arc<Self>, ids: &str) {
         let ids: BTreeSet<String> = ids.split(',').map(String::from).collect();
         let closing = {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             st.selected.retain(|id| !ids.contains(id));
             let closing = st.draft.as_ref().is_some_and(|d| ids.contains(&d.proxy.id));
             if closing {
@@ -734,7 +726,7 @@ impl App {
     }
 
     pub(crate) fn draft(&self) -> Option<Draft> {
-        state().lock().unwrap().draft.clone()
+        state().locked().draft.clone()
     }
 
     fn custom_proxy_form_clicked(self: &Arc<Self>, id: &str) {
@@ -834,7 +826,7 @@ impl App {
 
     fn open_field_editor(self: &Arc<Self>, f: &'static cp::Field, text: &str) {
         crate::rule_sets_app::release_editor();
-        state().lock().unwrap().editing = Some(f.name);
+        state().locked().editing = Some(f.name);
         let (title, text): (SharedString, SharedString) = (f.label.into(), text.into());
         self.ui(move |ui| {
             ui.set_tools_editor_title(title);
@@ -850,7 +842,7 @@ impl App {
 
     /// The tools editor's save for a list (an item per line or comma) or a map (`key: value`).
     pub(crate) fn custom_proxy_editor_save(self: &Arc<Self>, text: &str) -> bool {
-        let Some(f) = state().lock().unwrap().editing.and_then(cp::field) else {
+        let Some(f) = state().locked().editing.and_then(cp::field) else {
             return false;
         };
         if f.kind == Kind::Map {
@@ -872,7 +864,7 @@ impl App {
             let value = (!items.is_empty()).then(|| json!(items));
             self.edit_draft(|d| d.proxy = d.proxy.with_value_at(f.path, value));
         }
-        state().lock().unwrap().editing = None;
+        state().locked().editing = None;
         self.ui(|ui| ui.set_tools_page(FORM.into()));
         true
     }
@@ -992,10 +984,9 @@ impl App {
             saved.id = new_id();
         }
         verdicts()
-            .lock()
-            .unwrap()
+            .locked()
             .insert(key_of(&saved.definition), String::new());
-        state().lock().unwrap().draft = None;
+        state().locked().draft = None;
         self.update_custom_proxies(move |s| match s.iter_mut().find(|p| p.id == saved.id) {
             Some(p) => *p = saved,
             None => s.push(saved),

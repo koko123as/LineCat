@@ -5,6 +5,7 @@
 use crate::extend::{self, ExitRow, Outbounds};
 use crate::mitm::{MitmModule, ModuleRead};
 use crate::mitm_network::Network;
+use crate::panics::LockExt;
 use crate::rules_app::{self, PAGES};
 use crate::store::State;
 use crate::{ActionItem, App, PageMeta, RuleRow, SetRow, SetSection};
@@ -74,12 +75,7 @@ fn section(title: &str, rows: Vec<SetRow>) -> SetSection {
 }
 
 fn top() -> String {
-    EXT.lock()
-        .unwrap()
-        .stack
-        .last()
-        .cloned()
-        .unwrap_or_default()
+    EXT.locked().stack.last().cloned().unwrap_or_default()
 }
 
 /// `_buildExit` rows as `ExitsSection` shows them.
@@ -255,7 +251,7 @@ impl App {
         ui.on_ext_back(move || a.ext_back());
         let a = self.clone();
         ui.on_ext_search(move |q| {
-            EXT.lock().unwrap().query = q.to_string();
+            EXT.locked().query = q.to_string();
             a.publish_ext();
         });
     }
@@ -263,11 +259,11 @@ impl App {
     /// The profile long-press menu's 扩展.
     pub(crate) fn open_extend(self: &Arc<Self>, id: &str) {
         let (applied, path) = {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             (extend::inputs(&store.state, id), store.profile_path(id))
         };
         {
-            let mut ext = EXT.lock().unwrap();
+            let mut ext = EXT.locked();
             ext.profile = id.into();
             ext.stack = vec!["main".into()];
             ext.applied = applied;
@@ -289,12 +285,12 @@ impl App {
     fn load_extend(self: &Arc<Self>, id: &str, path: &Path) {
         self.read_extend(id, path);
         {
-            let mut ext = EXT.lock().unwrap();
+            let mut ext = EXT.locked();
             if ext.profile == id {
                 ext.loading = false;
             }
         }
-        let Some((pid, exit)) = EXIT_SHEET.lock().unwrap().take() else {
+        let Some((pid, exit)) = EXIT_SHEET.locked().take() else {
             return;
         };
         let app = self.clone();
@@ -320,7 +316,7 @@ impl App {
                     Ok(None) => (None, None, None),
                     Err(e) => (None, None, Some(e)),
                 };
-                let mut ext = EXT.lock().unwrap();
+                let mut ext = EXT.locked();
                 if ext.profile == id {
                     ext.outbounds = outbounds;
                     ext.fallback = fallback;
@@ -351,7 +347,7 @@ impl App {
                         .unwrap_or_default();
                     extend::match_target(&lines)
                 });
-            let mut ext = EXT.lock().unwrap();
+            let mut ext = EXT.locked();
             if ext.profile == id {
                 ext.outbounds = outbounds;
                 ext.fallback = fallback;
@@ -370,10 +366,10 @@ impl App {
         path: &Path,
     ) -> Option<Outbounds> {
         let updated = {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             store.state.profiles.iter().find(|p| p.id == id)?.updated
         };
-        if let Some((cid, cu, o)) = OUTBOUNDS.lock().unwrap().as_ref() {
+        if let Some((cid, cu, o)) = OUTBOUNDS.locked().as_ref() {
             if cid == id && *cu == updated {
                 return Some(o.clone());
             }
@@ -386,13 +382,13 @@ impl App {
             )
             .ok()?;
         let o = extend::outbounds_of(&answer);
-        *OUTBOUNDS.lock().unwrap() = Some((id.into(), updated, o.clone()));
+        *OUTBOUNDS.locked() = Some((id.into(), updated, o.clone()));
         Some(o)
     }
 
     /// `enabledMitmModules`, each read once per version of its file, arguments and attachments.
     pub(crate) fn enabled_module_reads(&self) -> Vec<(MitmModule, ModuleRead)> {
-        let settings = self.store.lock().unwrap().state.settings.clone();
+        let settings = self.store.locked().state.settings.clone();
         if !settings.mitm.enable {
             return Vec::new();
         }
@@ -425,8 +421,7 @@ impl App {
             })
             .unwrap_or_default();
         let cached = MODULES
-            .lock()
-            .unwrap()
+            .locked()
             .iter()
             .find(|(id, s, _)| *id == m.id && *s == stamp)
             .map(|(_, _, r)| r.clone());
@@ -436,7 +431,7 @@ impl App {
         let r = std::fs::read_to_string(&path)
             .map_err(|e| e.to_string())
             .and_then(|text| self.read_text(&text, &m.arguments, &m.attachments()))?;
-        let mut cache = MODULES.lock().unwrap();
+        let mut cache = MODULES.locked();
         cache.retain(|(id, _, _)| *id != m.id);
         cache.push((m.id.clone(), stamp, r.clone()));
         Ok(r)
@@ -457,11 +452,11 @@ impl App {
     }
 
     pub(crate) fn cached_module_reads(&self) -> Vec<(MitmModule, ModuleRead)> {
-        let settings = self.store.lock().unwrap().state.settings.clone();
+        let settings = self.store.locked().state.settings.clone();
         if !settings.mitm.enable {
             return Vec::new();
         }
-        let cache = MODULES.lock().unwrap();
+        let cache = MODULES.locked();
         settings
             .mitm_modules
             .iter()
@@ -511,7 +506,7 @@ impl App {
                 extend::match_target(&lines),
             );
         }
-        let ext = EXT.lock().unwrap();
+        let ext = EXT.locked();
         if ext.profile == profile_id {
             (ext.outbounds.clone(), ext.fallback.clone())
         } else {
@@ -552,7 +547,7 @@ impl App {
     /// `ExitsSection._handleSelect`: 默认 (where it goes now), 基础策略, 规则目标 and 代理.
     /// `ScriptContent`'s 扩展脚本: 无, then every script.
     fn open_script_sheet(self: &Arc<Self>, profile_id: &str) {
-        let state = self.store.lock().unwrap().state.clone();
+        let state = self.store.locked().state.clone();
         let Some(p) = state.profiles.iter().find(|p| p.id == profile_id) else {
             return;
         };
@@ -575,18 +570,18 @@ impl App {
     }
 
     pub(crate) fn open_exit_sheet(self: &Arc<Self>, profile_id: &str, exit: &str) {
-        let state = self.store.lock().unwrap().state.clone();
+        let state = self.store.locked().state.clone();
         let Some(p) = state.profiles.iter().find(|p| p.id == profile_id) else {
             return;
         };
         let script_error = {
-            let ext = EXT.lock().unwrap();
+            let ext = EXT.locked();
             ext.script_error
                 .clone()
                 .filter(|_| ext.profile == profile_id)
         };
         if let Some(error) = script_error {
-            *EXIT_SHEET.lock().unwrap() = None;
+            *EXIT_SHEET.locked() = None;
             let title: SharedString = exit.into();
             let pick: SharedString = format!("ext-exit:{profile_id}\t{exit}\t").into();
             self.ui(move |ui| {
@@ -602,10 +597,10 @@ impl App {
         let current = p.exit_targets.get(exit).cloned().unwrap_or_default();
         let (outbounds, fallback) = self.outbounds_for(&state, profile_id);
         let loading = outbounds.is_none() && {
-            let ext = EXT.lock().unwrap();
+            let ext = EXT.locked();
             ext.profile == profile_id && ext.loading
         };
-        *EXIT_SHEET.lock().unwrap() = loading.then(|| (profile_id.to_string(), exit.to_string()));
+        *EXIT_SHEET.locked() = loading.then(|| (profile_id.to_string(), exit.to_string()));
         let outbounds = outbounds.unwrap_or_default();
         let item = |target: &str, label: &str, subtitle: &str, heading: &str| ActionItem {
             id: format!("ext-exit:{profile_id}\t{exit}\t{target}").into(),
@@ -655,14 +650,14 @@ impl App {
         if key == "ext-script" {
             let (pid, script) = value.split_once('\t').unwrap_or((value, ""));
             {
-                let mut store = self.store.lock().unwrap();
+                let mut store = self.store.locked();
                 if let Some(p) = store.state.profiles.iter_mut().find(|p| p.id == pid) {
                     p.script_id = (!script.is_empty()).then(|| script.to_string());
                 }
                 store.save();
             }
             let (id, path) = {
-                let store = self.store.lock().unwrap();
+                let store = self.store.locked();
                 (pid.to_string(), store.profile_path(pid))
             };
             self.publish_ext();
@@ -678,7 +673,7 @@ impl App {
             return true;
         };
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             if let Some(p) = store.state.profiles.iter_mut().find(|p| p.id == pid) {
                 p.exit_targets =
                     extend::with_target(std::mem::take(&mut p.exit_targets), exit, target);
@@ -703,7 +698,7 @@ impl App {
 
     pub(crate) fn publish_ext(self: &Arc<Self>) {
         let (pid, page, query) = {
-            let ext = EXT.lock().unwrap();
+            let ext = EXT.locked();
             if ext.profile.is_empty() || ext.stack.is_empty() {
                 return;
             }
@@ -713,11 +708,11 @@ impl App {
                 ext.query.clone(),
             )
         };
-        let state = self.store.lock().unwrap().state.clone();
+        let state = self.store.locked().state.clone();
         if page == "main" {
             let scoped = rules_app::scope().as_deref() == Some(pid.as_str());
             let main = {
-                let ext = EXT.lock().unwrap();
+                let ext = EXT.locked();
                 Main {
                     selected: if scoped {
                         rules_app::selected()
@@ -761,7 +756,7 @@ impl App {
     }
 
     fn push_ext(self: &Arc<Self>, page: &str) {
-        EXT.lock().unwrap().stack.push(page.into());
+        EXT.locked().stack.push(page.into());
         self.publish_ext();
         self.show_ext_page();
     }
@@ -771,7 +766,7 @@ impl App {
     pub(crate) fn ext_rules_page(self: &Arc<Self>, page: &str) {
         let scoped = rules_app::scope().is_some();
         {
-            let mut ext = EXT.lock().unwrap();
+            let mut ext = EXT.locked();
             let stack = &mut ext.stack;
             match page {
                 "rules" if scoped => stack.truncate(1),
@@ -789,7 +784,7 @@ impl App {
 
     fn ext_clicked(self: &Arc<Self>, id: &str) {
         let page = top();
-        let pid = EXT.lock().unwrap().profile.clone();
+        let pid = EXT.locked().profile.clone();
         match page.as_str() {
             "main" => {
                 let own = Some(pid.clone());
@@ -855,7 +850,7 @@ impl App {
             }
             "info" => {
                 let found = {
-                    let store = self.store.lock().unwrap();
+                    let store = self.store.locked();
                     crate::custom_profile::rules(&store.state, pid)
                         .into_iter()
                         .find(|r| r.id.to_string() == arg)
@@ -882,9 +877,9 @@ impl App {
             let Some(rid) = id.strip_prefix("g:").and_then(|i| i.parse::<u64>().ok()) else {
                 return;
             };
-            let pid = EXT.lock().unwrap().profile.clone();
+            let pid = EXT.locked().profile.clone();
             {
-                let mut store = self.store.lock().unwrap();
+                let mut store = self.store.locked();
                 extend::set_disabled(&mut store.state, &pid, rid, !on);
                 store.save();
             }
@@ -908,25 +903,25 @@ impl App {
                 return;
             }
             "global" => {
-                EXT.lock().unwrap().query.clear();
+                EXT.locked().query.clear();
                 self.ui(|ui| {
                     ui.set_ext_query("".into());
                     ui.set_ext_searching(false);
                 });
-                EXT.lock().unwrap().stack.pop();
+                EXT.locked().stack.pop();
             }
             "rules" => {
                 self.clear_rules_selection();
-                EXT.lock().unwrap().stack.pop();
+                EXT.locked().stack.pop();
             }
             "rules-select" => {
                 self.clear_rules_selection();
-                if let Some(t) = EXT.lock().unwrap().stack.last_mut() {
+                if let Some(t) = EXT.locked().stack.last_mut() {
                     *t = "rules".into();
                 }
             }
             _ => {
-                let mut ext = EXT.lock().unwrap();
+                let mut ext = EXT.locked();
                 if scoped {
                     ext.stack.pop();
                 } else if let Some(t) = ext.stack.last_mut() {
@@ -941,8 +936,8 @@ impl App {
     /// Leaving applies what changed, as `autoApplyProfile` on the page's dispose.
     fn leave_extend(self: &Arc<Self>) {
         let changed = {
-            let state = self.store.lock().unwrap().state.clone();
-            let mut ext = EXT.lock().unwrap();
+            let state = self.store.locked().state.clone();
+            let mut ext = EXT.locked();
             let changed = self.has_changes(&state, &ext);
             ext.profile.clear();
             ext.stack.clear();
@@ -958,7 +953,7 @@ impl App {
     /// `_handleApplyNow`.
     fn apply_extend(self: &Arc<Self>) {
         {
-            let mut ext = EXT.lock().unwrap();
+            let mut ext = EXT.locked();
             if ext.applying {
                 return;
             }
@@ -972,8 +967,8 @@ impl App {
                 std::thread::sleep(rest);
             }
             {
-                let state = app.store.lock().unwrap().state.clone();
-                let mut ext = EXT.lock().unwrap();
+                let state = app.store.locked().state.clone();
+                let mut ext = EXT.locked();
                 ext.applying = false;
                 if res.is_ok() {
                     ext.applied = extend::inputs(&state, &ext.profile);

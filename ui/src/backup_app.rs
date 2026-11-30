@@ -2,6 +2,7 @@
 //! up or restoring locally or on the server. FlClash: lib/views/backup_and_restore.dart.
 
 use crate::backup::{self, Dav, DavClient, RestoreOption};
+use crate::panics::LockExt;
 use crate::{ActionItem, App, AppWindow, SetRow, SetSection};
 use serde_json::{json, Value};
 use slint::{ModelRc, VecModel};
@@ -122,7 +123,7 @@ impl App {
 
     fn update_dav(self: &Arc<Self>, f: impl FnOnce(&mut Option<Dav>)) {
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             f(&mut store.state.settings.dav);
             store.save();
         }
@@ -132,11 +133,11 @@ impl App {
     /// `DAVConnectionController.update`: a ping when the credentials changed.
     pub(crate) fn ping_dav(self: &Arc<Self>) {
         let (dav, check) = {
-            let s = &self.store.lock().unwrap().state.settings;
+            let s = &self.store.locked().state.settings;
             (s.dav.clone(), s.general.check_certificate)
         };
         let same = {
-            let mut c = connection().lock().unwrap();
+            let mut c = connection().locked();
             let strip = |d: &Option<Dav>| {
                 d.clone().map(|d| Dav {
                     file_name: String::new(),
@@ -156,7 +157,7 @@ impl App {
         if let Some(dav) = dav {
             self.spawn(move |app| {
                 let ok = DavClient::new(&dav, check).ping();
-                let mut c = connection().lock().unwrap();
+                let mut c = connection().locked();
                 if c.0.as_ref().map(|d| (&d.uri, &d.user, &d.password))
                     == Some((&dav.uri, &dav.user, &dav.password))
                 {
@@ -169,13 +170,13 @@ impl App {
     }
 
     pub(crate) fn backup_sections(&self, settings: &crate::store::Settings) -> Vec<SetSection> {
-        sections(settings, connection().lock().unwrap().1)
+        sections(settings, connection().locked().1)
     }
 
     pub(crate) fn backup_clicked(self: &Arc<Self>, id: &str) {
         match id {
             "dav-bind" | "dav-edit" => {
-                let dav = self.store.lock().unwrap().state.settings.dav.clone();
+                let dav = self.store.locked().state.settings.dav.clone();
                 self.ui(move |ui| {
                     ui.set_dav_bound(dav.is_some());
                     let d = dav.unwrap_or_default();
@@ -188,8 +189,7 @@ impl App {
             "dav-file" => {
                 let name = self
                     .store
-                    .lock()
-                    .unwrap()
+                    .locked()
                     .state
                     .settings
                     .dav
@@ -201,7 +201,7 @@ impl App {
             "dav-backup" => self.run_backup(true),
             "local-backup" => self.run_backup(false),
             "dav-restore" | "local-restore" => {
-                *restore_remote().lock().unwrap() = id == "dav-restore";
+                *restore_remote().locked() = id == "dav-restore";
                 let items = vec![
                     ActionItem {
                         id: "restore-option:profiles".into(),
@@ -223,7 +223,7 @@ impl App {
                 });
             }
             "restore-strategy" => {
-                let over = self.store.lock().unwrap().state.settings.restore_override;
+                let over = self.store.locked().state.settings.restore_override;
                 let item = |id: &str, label: &str, checked: bool| ActionItem {
                     id: format!("restore-strategy:{id}").into(),
                     label: label.into(),
@@ -260,7 +260,7 @@ impl App {
 
     pub(crate) fn set_restore_strategy(self: &Arc<Self>, over: bool) {
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             store.state.settings.restore_override = over;
             store.save();
         }
@@ -268,7 +268,7 @@ impl App {
     }
 
     fn dav_client(&self) -> Result<DavClient, String> {
-        let s = &self.store.lock().unwrap().state.settings;
+        let s = &self.store.locked().state.settings;
         s.dav
             .as_ref()
             .map(|d| DavClient::new(d, s.general.check_certificate))
@@ -279,13 +279,13 @@ impl App {
     fn run_backup(self: &Arc<Self>, remote: bool) {
         self.spawn(move |app| {
             let result = (|| -> Result<bool, String> {
-                let mitm_dir = app.core_home.lock().unwrap().join("mitm");
-                let bytes = backup::create(&app.store.lock().unwrap(), &mitm_dir)?;
+                let mitm_dir = app.core_home.locked().join("mitm");
+                let bytes = backup::create(&app.store.locked(), &mitm_dir)?;
                 if remote {
                     app.dav_client()?.upload(bytes)?;
                     return Ok(true);
                 }
-                let path = app.store.lock().unwrap().dir.join("backup.part.zip");
+                let path = app.store.locked().dir.join("backup.part.zip");
                 std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
                 let name = format!(
                     "SeasonCat_backup_{}.zip",
@@ -311,13 +311,13 @@ impl App {
 
     /// `_restoreOnWebDAV` / `_restoreOnLocal` once the option is picked.
     pub(crate) fn run_restore(self: &Arc<Self>, option: RestoreOption) {
-        let remote = *restore_remote().lock().unwrap();
+        let remote = *restore_remote().locked();
         self.spawn(move |app| {
             let result = (|| -> Result<bool, String> {
                 let bytes = if remote {
                     app.dav_client()?.download()?
                 } else {
-                    let path = app.store.lock().unwrap().dir.join("restore.part.zip");
+                    let path = app.store.locked().dir.join("restore.part.zip");
                     let r = app.bridge()?.shell(
                         "file.open",
                         json!({"dest": path.to_string_lossy()}),
@@ -331,11 +331,11 @@ impl App {
                     bytes?
                 };
                 let restored = backup::read(&bytes)?;
-                let mut store = app.store.lock().unwrap();
+                let mut store = app.store.locked();
                 for (id, data) in &restored.files {
                     std::fs::write(store.profile_path(id), data).map_err(|e| e.to_string())?;
                 }
-                let mitm_dir = app.core_home.lock().unwrap().join("mitm");
+                let mitm_dir = app.core_home.locked().join("mitm");
                 for (path, data) in &restored.mitm {
                     let target = mitm_dir.join(path);
                     if let Some(parent) = target.parent() {
@@ -360,7 +360,7 @@ impl App {
     }
 
     fn after_restore(self: &Arc<Self>) {
-        let settings = self.store.lock().unwrap().state.settings.clone();
+        let settings = self.store.locked().state.settings.clone();
         self.refresh_profiles();
         self.publish_settings();
         self.ping_dav();

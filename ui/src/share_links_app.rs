@@ -4,6 +4,7 @@
 
 use crate::custom_proxies::CustomProxy;
 use crate::custom_proxies_app::LIST;
+use crate::panics::LockExt;
 use crate::share_links::{self as sl, ShareLinkEdit};
 use crate::{ActionItem, Anchor, App, CALL};
 use serde_json::{json, Map, Value};
@@ -25,7 +26,7 @@ struct State {
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
 fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
-    f(STATE.lock().unwrap().get_or_insert_with(Default::default))
+    f(STATE.locked().get_or_insert_with(Default::default))
 }
 
 const LINK_KEY: &str = "cp-link";
@@ -33,8 +34,7 @@ const LINK_KEY: &str = "cp-link";
 impl App {
     pub(crate) fn group_names(&self) -> BTreeSet<String> {
         self.store
-            .lock()
-            .unwrap()
+            .locked()
             .state
             .proxy_groups
             .iter()

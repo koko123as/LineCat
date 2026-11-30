@@ -3,6 +3,7 @@
 
 use crate::ca_trust::{self, Installed, Removed, Reply, TrustCheck};
 use crate::mitm::Certificate;
+use crate::panics::LockExt;
 use crate::settings_app::Effect;
 use crate::{App, CALL};
 use serde_json::json;
@@ -30,16 +31,16 @@ impl App {
     }
 
     pub(crate) fn trust(&self) -> Option<Result<TrustCheck, String>> {
-        state().lock().unwrap().trust.clone()
+        state().locked().trust.clone()
     }
 
     pub(crate) fn trust_shown(&self, shown: bool) {
-        state().lock().unwrap().shown = shown;
+        state().locked().shown = shown;
     }
 
     /// The user may come back from installing the certificate in Settings.
     pub(crate) fn trust_resumed(self: &Arc<Self>) {
-        if state().lock().unwrap().shown {
+        if state().locked().shown {
             self.spawn(|app| app.refresh_trust());
         }
     }
@@ -57,7 +58,7 @@ impl App {
             return;
         }
         let Some(c) = self.current_certificate() else {
-            state().lock().unwrap().trust = None;
+            state().locked().trust = None;
             return self.mitm_publish();
         };
         let check = self.locate(&c);
@@ -65,7 +66,7 @@ impl App {
             Ok(t) if t.ready() => Some(c.fingerprint.clone()),
             _ => None,
         };
-        state().lock().unwrap().trust = Some(check);
+        state().locked().trust = Some(check);
         if self.mitm_settings().mitm.trusted_fingerprint != trusted {
             self.update_settings(Effect::Reapply, |s| s.mitm.trusted_fingerprint = trusted);
         }

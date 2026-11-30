@@ -3,6 +3,7 @@
 //! them, plus the developer page's preview of every kind.
 
 use crate::live_status::{self, Core, Status, Warning};
+use crate::panics::LockExt;
 use crate::{App, AppWindow, LiveCard, LivePill, LiveWarning};
 use serde_json::json;
 use slint::{ModelRc, VecModel};
@@ -76,7 +77,7 @@ impl App {
         let a = self.clone();
         ui.on_live_confirm(move || {
             let (preview, front) = {
-                let mut l = a.live.lock().unwrap();
+                let mut l = a.live.locked();
                 l.asking = false;
                 (l.preview, l.list().get(l.front).cloned())
             };
@@ -89,21 +90,21 @@ impl App {
         });
         let a = self.clone();
         ui.on_live_discard(move || {
-            if !a.live.lock().unwrap().preview {
+            if !a.live.locked().preview {
                 a.discard_update();
             }
         });
     }
 
     fn with_live(self: &Arc<Self>, f: impl FnOnce(&mut Live)) {
-        f(&mut self.live.lock().unwrap());
+        f(&mut self.live.locked());
         self.publish_live();
     }
 
     /// The front card's button: restart, ask first, or open the warnings.
     fn live_action(self: &Arc<Self>) {
         let (front, preview) = {
-            let l = self.live.lock().unwrap();
+            let l = self.live.locked();
             (l.list().get(l.front).cloned(), l.preview)
         };
         match front {
@@ -124,7 +125,7 @@ impl App {
     /// `restartCore` for a Core in the app's process: drop the link, which the connect
     /// loop opens and sets up again.
     fn restart_core(self: &Arc<Self>) {
-        if let Some(b) = self.bridge.lock().unwrap().as_ref() {
+        if let Some(b) = self.bridge.locked().as_ref() {
             b.close();
         }
     }
@@ -145,7 +146,7 @@ impl App {
 
     /// `_loadConfigWarnings` after a config is set up, kept only while 日志捕获 is on.
     pub(crate) fn load_warnings(self: &Arc<Self>) {
-        let open_logs = self.store.lock().unwrap().state.settings.general.open_logs;
+        let open_logs = self.store.locked().state.settings.general.open_logs;
         let warnings = if open_logs {
             self.bridge()
                 .and_then(|b| b.call("core.lastWarnings", json!({}), Duration::from_secs(10)))
@@ -169,9 +170,9 @@ impl App {
     }
 
     pub(crate) fn publish_live(self: &Arc<Self>) {
-        let installed = self.app_version.lock().unwrap().clone();
+        let installed = self.app_version.locked().clone();
         let (pill, cards, open, front, asking, expanded) = {
-            let mut l = self.live.lock().unwrap();
+            let mut l = self.live.locked();
             let live = Live {
                 preview: false,
                 core: l.core.clone(),

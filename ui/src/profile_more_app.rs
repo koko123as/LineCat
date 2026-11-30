@@ -6,6 +6,7 @@
 
 use crate::custom_profile::{self as cp, ProfileOverrides};
 use crate::overrides::{self, Kind, OverrideState, Spec};
+use crate::panics::LockExt;
 use crate::store::State;
 use crate::tun_sniffer_ntp::{self as tsn, NTP, SNIFFER, TUN};
 use crate::{ActionItem, App, PageMeta, SetRow, SetSection};
@@ -320,7 +321,7 @@ pub fn view(
 }
 
 fn top() -> Option<String> {
-    STACK.lock().unwrap().last().cloned()
+    STACK.locked().last().cloned()
 }
 
 fn check_item(id: String, label: &str, subtitle: &str, checked: bool) -> ActionItem {
@@ -350,18 +351,18 @@ impl App {
         if page == "more" {
             self.refresh_module_exits();
         }
-        STACK.lock().unwrap().push(page.to_string());
+        STACK.locked().push(page.to_string());
         self.publish_pm();
         self.ui(|ui| ui.set_profiles_page("pmore".into()));
     }
 
     pub(crate) fn reset_pm(&self) {
-        STACK.lock().unwrap().clear();
+        STACK.locked().clear();
     }
 
     pub(crate) fn pm_back(self: &Arc<Self>) {
         let empty = {
-            let mut st = STACK.lock().unwrap();
+            let mut st = STACK.locked();
             st.pop();
             st.is_empty()
         };
@@ -378,7 +379,7 @@ impl App {
             return;
         };
         let dir = self.rule_sets_dir();
-        let state = self.store.lock().unwrap().state.clone();
+        let state = self.store.locked().state.clone();
         let exits = if page == "more" {
             self.exit_rows(&state, &pid)
         } else {
@@ -399,7 +400,7 @@ impl App {
             return;
         };
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             f(&mut store.state, &pid);
             store.save();
         }
@@ -422,8 +423,7 @@ impl App {
     pub(crate) fn overrides_now(&self) -> ProfileOverrides {
         let pid = crate::custom_profile_app::page_id().unwrap_or_default();
         self.store
-            .lock()
-            .unwrap()
+            .locked()
             .state
             .profiles
             .iter()
@@ -487,7 +487,7 @@ impl App {
         let Some(pid) = crate::custom_profile_app::page_id() else {
             return;
         };
-        let text = dialer_issue_text(&self.store.lock().unwrap().state, &pid, proxy_id);
+        let text = dialer_issue_text(&self.store.locked().state, &pid, proxy_id);
         if let Some(text) = text {
             self.alert("提示", text);
         }
@@ -499,7 +499,7 @@ impl App {
             return;
         };
         let (current, nodes, groups) = {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             let s = &store.state;
             let Some((_, name, current)) = crate::dialers::rows(s, &pid)
                 .into_iter()

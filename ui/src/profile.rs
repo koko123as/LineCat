@@ -1,6 +1,7 @@
 //! Subscription download and the `config.apply` arguments, the minimum FlClash does for
 //! them on Android. FlClash: lib/models/profile.dart, lib/common/task.dart (`_makeRealProfileTask`).
 
+use crate::panics::LockExt;
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 use std::io::Read;
@@ -658,7 +659,7 @@ impl ApplyTurns {
         ticket: u64,
         apply: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), String> {
-        let mut covered = self.covered.lock().unwrap();
+        let mut covered = self.covered.locked();
         if *covered >= ticket {
             return Ok(());
         }

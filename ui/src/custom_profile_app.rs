@@ -2,6 +2,7 @@
 //! FlClash: lib/views/profiles/custom/custom.dart.
 
 use crate::custom_profile as cp;
+use crate::panics::LockExt;
 use crate::{now_secs, App, AppWindow, CustomRow};
 use slint::{ModelRc, VecModel};
 use std::sync::{Arc, Mutex};
@@ -21,7 +22,7 @@ const RENAME: &str = "profile-rename:";
 
 /// The profile the page shows, while it is open.
 pub(crate) fn page_id() -> Option<String> {
-    PAGE.lock().unwrap().as_ref().map(|p| p.id.clone())
+    PAGE.locked().as_ref().map(|p| p.id.clone())
 }
 
 impl App {
@@ -32,7 +33,7 @@ impl App {
         ui.on_custom_back(move || a.leave_custom());
         let a = self.clone();
         ui.on_custom_action(move |action| {
-            let Some(id) = PAGE.lock().unwrap().as_ref().map(|p| p.id.clone()) else {
+            let Some(id) = PAGE.locked().as_ref().map(|p| p.id.clone()) else {
                 return;
             };
             match action.as_str() {
@@ -90,7 +91,7 @@ impl App {
 
     pub(crate) fn open_custom(self: &Arc<Self>, id: String, is_new: bool) {
         let page = {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             let Some(p) = store.state.profiles.iter().find(|p| p.id == id) else {
                 return;
             };
@@ -101,7 +102,7 @@ impl App {
                 is_new,
             }
         };
-        *PAGE.lock().unwrap() = Some(page);
+        *PAGE.locked() = Some(page);
         self.reset_groups_section();
         self.reset_rules_page();
         self.reset_pm();
@@ -115,11 +116,11 @@ impl App {
     }
 
     pub(crate) fn publish_custom(self: &Arc<Self>) {
-        let Some(id) = PAGE.lock().unwrap().as_ref().map(|p| p.id.clone()) else {
+        let Some(id) = PAGE.locked().as_ref().map(|p| p.id.clone()) else {
             return;
         };
         let others = {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             store
                 .state
                 .profiles
@@ -130,7 +131,7 @@ impl App {
         let issues =
             (self.publish_custom_groups(&id) + self.profile_rule_issues(&id) + others) as i32;
         let (title, rows, groups) = {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             let Some(p) = store.state.profiles.iter().find(|p| p.id == id) else {
                 return;
             };
@@ -158,7 +159,7 @@ impl App {
     /// profile left as it was created goes again; one edited but still on its first label
     /// asks for a name once the page is gone; an edited one is stamped and applied.
     fn leave_custom(self: &Arc<Self>) {
-        let Some(page) = PAGE.lock().unwrap().take() else {
+        let Some(page) = PAGE.locked().take() else {
             return;
         };
         self.reset_groups_section();
@@ -180,7 +181,7 @@ impl App {
             ui.set_editor_parent("".into());
         });
         let (untouched, label, edited) = {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             let label = store
                 .state
                 .profiles
@@ -211,7 +212,7 @@ impl App {
     /// `touchProfile` and `autoApplyProfile`.
     fn touch_profile(self: &Arc<Self>, id: &str) {
         let active = {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             if let Some(p) = store.profile_mut(id) {
                 p.updated = now_secs();
             }
@@ -227,8 +228,7 @@ impl App {
     fn ask_rename(self: &Arc<Self>, id: &str) {
         let Some(label) = self
             .store
-            .lock()
-            .unwrap()
+            .locked()
             .state
             .profiles
             .iter()
@@ -270,7 +270,7 @@ impl App {
             return true;
         }
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             if let Some(p) = store.profile_mut(id) {
                 p.name = label;
             }

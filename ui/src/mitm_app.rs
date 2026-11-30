@@ -6,6 +6,7 @@ use crate::mitm::{
     self, Certificate, HostRow, MitmModule, ModuleRead, ResourceState, ResourceStatus,
 };
 use crate::mitm_network::{self, Change, Network, UserNetwork};
+use crate::panics::LockExt;
 use crate::settings_app::Effect;
 use crate::store::Settings;
 use crate::{ActionItem, Anchor, App, PageMeta, SetRow, SetSection, CALL};
@@ -70,7 +71,7 @@ fn state() -> &'static Mutex<State> {
 /// The tools editor opens for something else, so its save is not a MITM text's even when
 /// the page went from one editor to the next without leaving it.
 pub(crate) fn release_editor() {
-    state().lock().unwrap().editor = None;
+    state().locked().editor = None;
 }
 
 fn row(id: &str, kind: &str, title: &str, subtitle: &str) -> SetRow {
@@ -504,7 +505,7 @@ pub fn page_meta(s: &Settings, page: &str) -> Option<PageMeta> {
         parent: parent.into(),
         ..Default::default()
     };
-    let st = state().lock().unwrap();
+    let st = state().locked();
     Some(match page {
         "mitm-options" => meta("选项", "advanced"),
         "mitm-hosts" => PageMeta {
@@ -574,11 +575,11 @@ pub(crate) const MENU_KINDS: [&str; 4] = ["mh", "mm", "ma", "ml"];
 
 impl App {
     pub(crate) fn mitm_settings(&self) -> Settings {
-        self.store.lock().unwrap().state.settings.clone()
+        self.store.locked().state.settings.clone()
     }
 
     fn modules_dir(&self) -> PathBuf {
-        self.core_home.lock().unwrap().join("mitm").join("modules")
+        self.core_home.locked().join("mitm").join("modules")
     }
 
     pub(crate) fn module_path(&self, m: &MitmModule) -> PathBuf {
@@ -593,7 +594,7 @@ impl App {
     }
 
     pub(crate) fn mitm_invalid_hosts(&self, s: &Settings) -> usize {
-        let st = state().lock().unwrap();
+        let st = state().locked();
         s.mitm
             .hostname
             .iter()
@@ -613,7 +614,7 @@ impl App {
             Vec::new()
         };
         let trust = self.can_trust().then(|| self.trust());
-        let st = state().lock().unwrap();
+        let st = state().locked();
         let read = st.read.as_ref().and_then(|r| r.as_ref().ok());
         Some(match page {
             "mitm-options" => options_sections(s, &st.cert, trust.as_ref()),
@@ -662,7 +663,7 @@ impl App {
     /// DNS, else the DNS page's, and the hosts.
     fn user_network(&self, s: &Settings) -> UserNetwork {
         let own = {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             store
                 .active()
                 .filter(|p| p.is_custom())
@@ -705,7 +706,7 @@ impl App {
     }
 
     pub(crate) fn mitm_loading(self: &Arc<Self>, label: &str) {
-        state().lock().unwrap().loading = label.to_string();
+        state().locked().loading = label.to_string();
         let label: SharedString = label.into();
         self.ui(move |ui| ui.set_mitm_loading(label));
     }
@@ -713,10 +714,10 @@ impl App {
     /// The tools page moved: certificate and hostname checks on the pages that show them.
     pub(crate) fn mitm_page_shown(self: &Arc<Self>, page: &str) {
         if page != "editor" {
-            state().lock().unwrap().editor = None;
+            state().locked().editor = None;
         }
-        if page != "mitm-hosts" && !state().lock().unwrap().query.is_empty() {
-            state().lock().unwrap().query.clear();
+        if page != "mitm-hosts" && !state().locked().query.is_empty() {
+            state().locked().query.clear();
             self.ui(|ui| {
                 ui.set_set_query("".into());
                 ui.set_set_searching(false);
@@ -726,7 +727,7 @@ impl App {
         match page {
             "advanced" => self.spawn(|app| app.check_hosts()),
             "mitm-options" => {
-                let loaded = matches!(state().lock().unwrap().cert, Some(Ok(_)));
+                let loaded = matches!(state().locked().cert, Some(Ok(_)));
                 self.spawn(move |app| {
                     if !loaded {
                         app.load_certificate();
@@ -747,7 +748,7 @@ impl App {
             .bridge()
             .and_then(|b| b.call("mitm.certificate", json!({}), CALL))
             .map(|r| mitm::certificate_of(&r));
-        state().lock().unwrap().cert = Some(cert);
+        state().locked().cert = Some(cert);
         self.mitm_publish();
     }
 
@@ -765,7 +766,7 @@ impl App {
                 Err(_) => return,
             }
         };
-        state().lock().unwrap().host_issues = issues;
+        state().locked().host_issues = issues;
         self.mitm_publish();
     }
 
@@ -777,7 +778,7 @@ impl App {
         self.mitm_loading("");
         match result {
             Ok(r) => {
-                state().lock().unwrap().cert = Some(Ok(mitm::certificate_of(&r)));
+                state().locked().cert = Some(Ok(mitm::certificate_of(&r)));
                 self.update_settings(Effect::Reapply, |s| s.mitm.trusted_fingerprint = None);
                 self.refresh_trust();
                 true
@@ -815,7 +816,7 @@ impl App {
     }
 
     pub(crate) fn current_certificate(&self) -> Option<Certificate> {
-        match &state().lock().unwrap().cert {
+        match &state().locked().cert {
             Some(Ok(Some(c))) => Some(c.clone()),
             _ => None,
         }
@@ -882,7 +883,7 @@ impl App {
                 }
             }
             ("mitm-module", "enabled") => {
-                let id = state().lock().unwrap().module.clone();
+                let id = state().locked().module.clone();
                 self.set_module_enabled(&id, on);
             }
             ("mitm-module", id) => {
@@ -901,10 +902,10 @@ impl App {
         }
         match (action, yes) {
             ("mitm-enable", true) => self.spawn(|app| {
-                if !matches!(state().lock().unwrap().cert, Some(Ok(_))) {
+                if !matches!(state().locked().cert, Some(Ok(_))) {
                     app.load_certificate();
                 }
-                let cert = state().lock().unwrap().cert.clone();
+                let cert = state().locked().cert.clone();
                 match cert {
                     Some(Ok(Some(_))) => {}
                     Some(Ok(None)) => {
@@ -935,7 +936,7 @@ impl App {
             }
             ("mitm-save", _) => {
                 let (text, parent) = {
-                    let st = state().lock().unwrap();
+                    let st = state().locked();
                     (
                         st.unsaved.clone(),
                         st.editor.as_ref().map(|(_, p)| p.clone()),
@@ -1003,7 +1004,7 @@ impl App {
         crate::rule_sets_app::release_editor();
         let guard = editor != Editor::Hosts;
         {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             st.editor = Some((editor, parent.to_string()));
             st.editor_text = text.clone();
             st.attachment = None;
@@ -1038,7 +1039,7 @@ impl App {
                 ""
             };
             {
-                let mut st = state().lock().unwrap();
+                let mut st = state().locked();
                 st.editor = Some((editor, parent.to_string()));
                 st.editor_text = original;
             }
@@ -1086,7 +1087,7 @@ impl App {
                 Err(e) => self.toast(e),
             };
         };
-        state().lock().unwrap().attachment = attachment;
+        state().locked().attachment = attachment;
         self.open_editor_over(editor, &title, text, edited);
     }
 
@@ -1136,18 +1137,18 @@ impl App {
             .filter(|m| m.enabled)
             .map(|m| (m.name.clone(), self.module_read(m).map(|r| r.host_rows)))
             .collect();
-        state().lock().unwrap().host_modules = Some(read);
+        state().locked().host_modules = Some(read);
         self.mitm_publish();
     }
 
     fn hosts_clicked(self: &Arc<Self>, id: &str) {
         let lines = self.mitm_settings().mitm.hostname;
         if let Some(q) = id.strip_prefix("search:") {
-            state().lock().unwrap().query = q.to_string();
+            state().locked().query = q.to_string();
             self.mitm_publish();
         } else if let Some((m, i)) = id.strip_prefix("mh:").and_then(|r| r.split_once(':')) {
             let shown = {
-                let st = state().lock().unwrap();
+                let st = state().locked();
                 let module = m
                     .parse::<usize>()
                     .ok()
@@ -1248,7 +1249,7 @@ impl App {
             Vec::new()
         };
         let changed = {
-            let mut live = self.live.lock().unwrap();
+            let mut live = self.live.locked();
             let changed = live.consent != names;
             live.consent = names;
             changed
@@ -1287,7 +1288,7 @@ impl App {
             let Some(i) = modules.iter().position(|m| m.id == mid) else {
                 return;
             };
-            if state().lock().unwrap().updating.contains(mid) {
+            if state().locked().updating.contains(mid) {
                 return;
             }
             let m = &modules[i];
@@ -1319,7 +1320,7 @@ impl App {
                 self.module_action(m, action, "mitm-modules");
             }
             "ma" => {
-                let mid = state().lock().unwrap().module.clone();
+                let mid = state().locked().module.clone();
                 let Some(m) = self.module(&mid) else { return };
                 if let (Some(name), "delete") = (m.attachments().into_keys().nth(index), action) {
                     let text = format!("确定删除当前{name}吗？");
@@ -1328,7 +1329,7 @@ impl App {
             }
             "ml" => {
                 let task = {
-                    let st = state().lock().unwrap();
+                    let st = state().locked();
                     match &st.read {
                         Some(Ok(r)) => r.lines(&st.list).get(index).and_then(|l| l.task.clone()),
                         _ => None,
@@ -1357,7 +1358,7 @@ impl App {
 
     fn open_module(self: &Arc<Self>, id: &str) {
         {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             st.module = id.to_string();
             st.read = None;
             st.resources.clear();
@@ -1369,7 +1370,7 @@ impl App {
     }
 
     fn reload_module_read(self: &Arc<Self>) -> Option<ModuleRead> {
-        let id = state().lock().unwrap().module.clone();
+        let id = state().locked().module.clone();
         let m = self.module(&id)?;
         let status = self.module_status();
         let read = std::fs::read_to_string(self.module_path(&m))
@@ -1377,7 +1378,7 @@ impl App {
             .and_then(|text| self.read_text(&text, &m.arguments, &m.attachments()))
             .map(|read| read.with_refused(&mitm::refused_rules(&status, &id)));
         {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             if st.module != id {
                 return None;
             }
@@ -1402,7 +1403,7 @@ impl App {
     fn refresh_module_resources(self: &Arc<Self>, id: &str) {
         let resources = mitm::resource_statuses(&self.module_status(), id);
         {
-            let mut st = state().lock().unwrap();
+            let mut st = state().locked();
             if st.module != id {
                 return;
             }
@@ -1414,7 +1415,7 @@ impl App {
     /// `resourceUpdate` of kind `mitmModule`: an updated module reads again, any other step
     /// only refreshes its files' states.
     pub(crate) fn mitm_resource_event(self: &Arc<Self>, name: &str, phase: &str) {
-        if state().lock().unwrap().module != name {
+        if state().locked().module != name {
             return;
         }
         let (name, updated) = (name.to_string(), phase == "updated");
@@ -1482,8 +1483,8 @@ impl App {
         };
         let saved = mitm::saved(&current, &read, url, now_secs());
         self.put_module(saved.clone(), first);
-        if state().lock().unwrap().module == saved.id {
-            state().lock().unwrap().read = Some(Ok(read));
+        if state().locked().module == saved.id {
+            state().locked().read = Some(Ok(read));
             self.mitm_publish();
         }
         Ok(saved)
@@ -1522,7 +1523,7 @@ impl App {
 
     fn set_argument(self: &Arc<Self>, index: usize, value: String) {
         let (id, name) = {
-            let st = state().lock().unwrap();
+            let st = state().locked();
             let name = match &st.read {
                 Some(Ok(r)) => r.arguments.get(index).map(|a| a.name.clone()),
                 _ => None,
@@ -1547,11 +1548,11 @@ impl App {
     }
 
     fn module_clicked(self: &Arc<Self>, id: &str) {
-        let mid = state().lock().unwrap().module.clone();
+        let mid = state().locked().module.clone();
         let Some(m) = self.module(&mid) else { return };
         match id {
             "update" => {
-                if !state().lock().unwrap().updating.contains(&mid) {
+                if !state().locked().updating.contains(&mid) {
                     self.module_action(m, "update", "mitm-module");
                 }
             }
@@ -1566,7 +1567,7 @@ impl App {
                 }
             }
             id if id.starts_with("list:") => {
-                state().lock().unwrap().list = id["list:".len()..].to_string();
+                state().locked().list = id["list:".len()..].to_string();
                 self.mitm_go("mitm-lines");
             }
             id => {
@@ -1576,7 +1577,7 @@ impl App {
                 else {
                     return;
                 };
-                let arg = match &state().lock().unwrap().read {
+                let arg = match &state().locked().read {
                     Some(Ok(r)) => r.arguments.get(i).cloned(),
                     _ => None,
                 };
@@ -1609,7 +1610,7 @@ impl App {
 
     fn line_clicked(self: &Arc<Self>, id: &str) {
         let (list, read) = {
-            let st = state().lock().unwrap();
+            let st = state().locked();
             (st.list.clone(), st.read.clone())
         };
         let Some(Ok(read)) = read else { return };
@@ -1620,7 +1621,7 @@ impl App {
             let runnable = list == "script"
                 && self.mitm_settings().mitm.enable
                 && self
-                    .module(&state().lock().unwrap().module)
+                    .module(&state().locked().module)
                     .is_some_and(|m| m.enabled)
                 && read.lines(&list).get(i).is_some_and(|l| l.task.is_some());
             if runnable {
@@ -1661,7 +1662,7 @@ impl App {
     }
 
     pub(crate) fn module_updating(&self, id: &str) -> bool {
-        state().lock().unwrap().updating.contains(id)
+        state().locked().updating.contains(id)
     }
 
     /// The resources page's 同步 on a module (`updateModule`, then `offerMitmModule`).
@@ -1674,7 +1675,7 @@ impl App {
         else {
             return;
         };
-        if !state().lock().unwrap().updating.insert(m.id.clone()) {
+        if !state().locked().updating.insert(m.id.clone()) {
             return;
         }
         self.republish_resources();
@@ -1697,7 +1698,7 @@ impl App {
         m: &MitmModule,
         url: Option<String>,
     ) -> Result<MitmModule, String> {
-        state().lock().unwrap().updating.insert(m.id.clone());
+        state().locked().updating.insert(m.id.clone());
         self.mitm_publish();
         let source = url.clone().or_else(|| m.is_remote().then(|| m.url.clone()));
         let text = match &source {
@@ -1707,7 +1708,7 @@ impl App {
         };
         let result = text
             .and_then(|t| self.save_module(m.clone(), &t, false, false, false, source.as_deref()));
-        state().lock().unwrap().updating.remove(&m.id);
+        state().locked().updating.remove(&m.id);
         self.mitm_publish();
         if let Ok(saved) = &result {
             if m.enabled && !saved.enabled {
@@ -1831,7 +1832,7 @@ impl App {
         if let Some(m) = removed {
             self.drop_attachments(m.attachments().into_values().collect());
         }
-        let open = state().lock().unwrap().module.clone();
+        let open = state().locked().module.clone();
         if self.module(&open).is_none() {
             self.ui(|ui| {
                 let page = ui.get_tools_page();
@@ -1844,8 +1845,7 @@ impl App {
 
     fn resources_dir(&self) -> PathBuf {
         self.core_home
-            .lock()
-            .unwrap()
+            .locked()
             .join("mitm")
             .join(mitm::RESOURCES_DIR)
     }
@@ -1957,7 +1957,7 @@ impl App {
 
     /// `_reviewModules`.
     pub(crate) fn review_modules(self: &Arc<Self>) {
-        state().lock().unwrap().review = self
+        state().locked().review = self
             .mitm_settings()
             .mitm_modules
             .iter()
@@ -1970,7 +1970,7 @@ impl App {
     fn next_review(self: &Arc<Self>) {
         loop {
             let id = {
-                let mut st = state().lock().unwrap();
+                let mut st = state().locked();
                 if st.review.is_empty() {
                     return;
                 }
@@ -1987,14 +1987,14 @@ impl App {
     /// editor is not a MITM text's.
     pub(crate) fn mitm_editor_back(self: &Arc<Self>, text: String) -> bool {
         let (editor, original) = {
-            let st = state().lock().unwrap();
+            let st = state().locked();
             (st.editor.clone(), st.editor_text.clone())
         };
         let Some((editor, parent)) = editor else {
             return false;
         };
         if editor != Editor::Hosts && text != original {
-            state().lock().unwrap().unsaved = text;
+            state().locked().unsaved = text;
             self.confirm("提示", "是否保存更改？".into(), "mitm-save", String::new());
         } else {
             self.mitm_go(&parent);
@@ -2003,7 +2003,7 @@ impl App {
     }
 
     pub(crate) fn mitm_editor_save(self: &Arc<Self>, text: &str) -> bool {
-        let Some((editor, parent)) = state().lock().unwrap().editor.clone() else {
+        let Some((editor, parent)) = state().locked().editor.clone() else {
             return false;
         };
         let text = text.to_string();
@@ -2045,7 +2045,7 @@ impl App {
     }
 
     fn attach_saved(self: &Arc<Self>, saved: &MitmModule) {
-        let attachment = state().lock().unwrap().attachment.take();
+        let attachment = state().locked().attachment.take();
         if let Some((name, bytes)) = attachment {
             self.attach_bytes(saved, name, bytes);
         }

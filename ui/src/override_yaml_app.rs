@@ -4,6 +4,7 @@
 
 use crate::override_yaml as oy;
 use crate::overrides::{OverrideState, Spec};
+use crate::panics::LockExt;
 use crate::settings_app::Effect;
 use crate::{profile_ref, App, CALL};
 use serde_json::{json, Value};
@@ -28,7 +29,7 @@ impl App {
                 (spec, crate::profile_more_app::state_of(&o, page).clone())
             })
         } else {
-            let s = self.store.lock().unwrap().state.settings.clone();
+            let s = self.store.locked().state.settings.clone();
             crate::overrides::spec(page).zip(crate::settings_app::override_state(&s, page).cloned())
         };
         let Some((spec, state)) = found.filter(|(spec, _)| oy::section_of(spec).is_some()) else {
@@ -40,7 +41,7 @@ impl App {
         } else {
             Open::Global
         };
-        *OPEN.lock().unwrap() = Some((open, text.clone()));
+        *OPEN.locked() = Some((open, text.clone()));
         let schema = oy::document_key(spec);
         if profile {
             let (title, text): (SharedString, SharedString) = (spec.title.into(), text.into());
@@ -60,12 +61,12 @@ impl App {
     }
 
     pub(crate) fn override_yaml_closed(&self) {
-        *OPEN.lock().unwrap() = None;
+        *OPEN.locked() = None;
     }
 
     /// The tools page moved off the editor (`global`), or the profile editor was left.
     pub(crate) fn override_yaml_left(&self, global: bool) {
-        let mut open = OPEN.lock().unwrap();
+        let mut open = OPEN.locked();
         if open
             .as_ref()
             .is_some_and(|(o, _)| (*o == Open::Global) == global)
@@ -80,7 +81,7 @@ impl App {
         state: &OverrideState,
         text: &str,
     ) -> Result<OverrideState, String> {
-        let path = self.store.lock().unwrap().dir.join("quick-edit.yaml");
+        let path = self.store.locked().dir.join("quick-edit.yaml");
         let parsed = std::fs::write(&path, oy::document(spec, text))
             .map_err(|e| e.to_string())
             .and_then(|_| self.bridge())
@@ -99,7 +100,7 @@ impl App {
 
     /// The editor's save while a quick edit is open; false otherwise.
     pub(crate) fn override_yaml_save(self: &Arc<Self>, text: &str, profile: bool) -> bool {
-        let Some((open, original)) = OPEN.lock().unwrap().clone() else {
+        let Some((open, original)) = OPEN.locked().clone() else {
             return false;
         };
         if matches!(open, Open::Global) == profile {
@@ -130,7 +131,7 @@ impl App {
     fn apply_override_yaml(self: &Arc<Self>, open: &Open, text: &str) -> Result<(), String> {
         match open {
             Open::Global => {
-                let s = self.store.lock().unwrap().state.settings.clone();
+                let s = self.store.locked().state.settings.clone();
                 let spec = &crate::overrides::DNS;
                 let state = crate::settings_app::override_state(&s, "dns")
                     .cloned()

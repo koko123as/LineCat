@@ -2,6 +2,7 @@
 //! Profile files live beside it in `ui/profiles/<id>.yaml`, inside the Core's home, since
 //! `config.apply` only reads files there.
 
+use crate::panics::LockExt;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -527,7 +528,7 @@ fn newest(waiting: impl IntoIterator<Item = Snapshot>) -> Option<Snapshot> {
 
 /// A write lagging behind a later save must not put the older state back.
 fn write_state(dir: &Path, written: &Mutex<u64>, (generation, bytes): Snapshot) {
-    let mut last = written.lock().unwrap();
+    let mut last = written.locked();
     if generation <= *last {
         return;
     }
@@ -589,7 +590,7 @@ impl Store {
                     while let Ok(first) = rx.recv() {
                         let waiting = std::iter::once(first).chain(rx.try_iter());
                         if let Some(snapshot) = newest(waiting) {
-                            write_state(&dir, &written, snapshot);
+                            let _ = crate::panics::catch(|| write_state(&dir, &written, snapshot));
                         }
                     }
                 });

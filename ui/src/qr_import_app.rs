@@ -1,6 +1,7 @@
 //! The add menu's 二维码 and, on a TV, 从手机发送. FlClash: lib/views/profiles/add.dart.
 
 use crate::link_receiver::LinkReceiver;
+use crate::panics::LockExt;
 use crate::qr_decode;
 use crate::qr_import::profile_url_from_qr_codes;
 use crate::App;
@@ -61,7 +62,7 @@ impl App {
         self.spawn(|app| {
             let tmp = app.temp_for("qr-luma");
             let colors = {
-                let settings = app.store.lock().unwrap().state.settings.clone();
+                let settings = app.store.locked().state.settings.clone();
                 scan_colors(&crate::theme_app::dark_palette(&settings))
             };
             let mut invalid = Value::Null;
@@ -147,7 +148,7 @@ impl App {
             });
             let receiver = started.ok().flatten();
             let address = receiver.as_ref().map(|r| r.address.clone());
-            *RECEIVER.lock().unwrap() = receiver;
+            *RECEIVER.locked() = receiver;
             let picture = address.as_deref().and_then(qr_picture);
             let text = match address {
                 Some(a) => format!("{a}\n\n{SEND_TIP}"),
@@ -165,7 +166,7 @@ impl App {
     }
 
     fn link_received(self: &Arc<Self>, link: String) {
-        RECEIVER.lock().unwrap().take();
+        RECEIVER.locked().take();
         self.ui(|ui| {
             ui.set_qr_open(false);
             ui.set_qr_kind("".into());
@@ -181,7 +182,7 @@ impl App {
 
     /// The send dialog went away without a link: the page stops being served.
     pub(crate) fn qr_closed(self: &Arc<Self>) {
-        RECEIVER.lock().unwrap().take();
+        RECEIVER.locked().take();
     }
 
     pub(crate) fn import_sent_link(self: &Arc<Self>, link: String) {

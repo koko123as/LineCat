@@ -2,6 +2,7 @@
 //! lib/providers/state/profile.dart.
 
 use crate::bridge::Bridge;
+use crate::panics::LockExt;
 use crate::{script, App, CALL};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -9,7 +10,7 @@ use std::path::{Path, PathBuf};
 impl App {
     pub(crate) fn profile_script(&self, profile_id: &str) -> Option<String> {
         let id = {
-            let store = self.store.lock().unwrap();
+            let store = self.store.locked();
             let p = store.state.profiles.iter().find(|p| p.id == profile_id)?;
             if p.is_custom() {
                 return None;

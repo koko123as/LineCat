@@ -2,6 +2,7 @@
 //! ops, the draft selection, and saving it into `vpnOptions`. FlClash: lib/views/access.dart.
 
 use crate::access::{self, AccessControl, Mode, Package, Sort};
+use crate::panics::LockExt;
 use crate::{AccessRow, ActionItem, App, AppWindow, CALL};
 use serde_json::{json, Value};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -45,13 +46,13 @@ impl App {
         ui.on_acc_back(move || a.access_back());
         let a = self.clone();
         ui.on_acc_toggle(move |name| {
-            page().lock().unwrap().draft.toggle(&name);
+            page().locked().draft.toggle(&name);
             a.publish_access();
         });
         let a = self.clone();
         ui.on_acc_select_all(move || {
             {
-                let mut p = page().lock().unwrap();
+                let mut p = page().locked();
                 let names = Self::visible_names(&p);
                 p.draft.select_all(&names);
             }
@@ -68,7 +69,7 @@ impl App {
         let a = self.clone();
         ui.on_acc_search(move |q| {
             {
-                let mut p = page().lock().unwrap();
+                let mut p = page().locked();
                 p.query = q.to_string();
                 p.pinned = p.draft.current().clone();
             }
@@ -78,16 +79,9 @@ impl App {
 
     /// Opening the page: the saved choice becomes the draft, then the apps load.
     pub(crate) fn open_access(self: &Arc<Self>) {
-        let saved = self
-            .store
-            .lock()
-            .unwrap()
-            .state
-            .settings
-            .access_control
-            .clone();
+        let saved = self.store.locked().state.settings.access_control.clone();
         {
-            let mut p = page().lock().unwrap();
+            let mut p = page().locked();
             p.pinned = saved.current().clone();
             p.draft = saved;
             p.query.clear();
@@ -105,7 +99,7 @@ impl App {
             .bridge()
             .and_then(|b| b.shell("packages.list", json!({}), Duration::from_secs(60)));
         {
-            let mut p = page().lock().unwrap();
+            let mut p = page().locked();
             if let Ok(r) = &result {
                 p.packages = r
                     .get("packages")
@@ -132,15 +126,8 @@ impl App {
     }
 
     pub(crate) fn publish_access(self: &Arc<Self>) {
-        let saved = self
-            .store
-            .lock()
-            .unwrap()
-            .state
-            .settings
-            .access_control
-            .sorted();
-        let p = page().lock().unwrap();
+        let saved = self.store.locked().state.settings.access_control.sorted();
+        let p = page().locked();
         let d = &p.draft;
         let selected: std::collections::HashSet<&String> = d.current().iter().collect();
         let rows: Vec<AccessRow> = d
@@ -197,7 +184,7 @@ impl App {
 
     fn access_update(self: &Arc<Self>, f: impl FnOnce(&mut AccessControl)) {
         {
-            let mut p = page().lock().unwrap();
+            let mut p = page().locked();
             let mode = p.draft.mode;
             f(&mut p.draft);
             if p.draft.mode != mode {
@@ -210,9 +197,9 @@ impl App {
     /// `_handleSave`: the draft, lists sorted, goes into the settings; the VPN takes it the
     /// next time it starts.
     fn access_save(self: &Arc<Self>) {
-        let draft = page().lock().unwrap().draft.sorted();
+        let draft = page().locked().draft.sorted();
         {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             store.state.settings.access_control = draft;
             store.save();
         }
@@ -221,15 +208,8 @@ impl App {
 
     /// `_handleBack`: unsaved changes ask first.
     fn access_back(self: &Arc<Self>) {
-        let saved = self
-            .store
-            .lock()
-            .unwrap()
-            .state
-            .settings
-            .access_control
-            .sorted();
-        if page().lock().unwrap().draft.sorted() != saved {
+        let saved = self.store.locked().state.settings.access_control.sorted();
+        if page().locked().draft.sorted() != saved {
             self.confirm(
                 "提示",
                 "是否保存更改？".into(),
@@ -249,7 +229,7 @@ impl App {
     }
 
     fn access_menu(self: &Arc<Self>) {
-        let d = page().lock().unwrap().draft.clone();
+        let d = page().locked().draft.clone();
         self.show_access_menu(menu_items(&d, ""));
     }
 
@@ -270,7 +250,7 @@ impl App {
 
     pub(crate) fn access_menu_picked(self: &Arc<Self>, id: &str) {
         if matches!(id, "settings" | "action") {
-            let d = page().lock().unwrap().draft.clone();
+            let d = page().locked().draft.clone();
             return self.show_access_menu(menu_items(&d, id));
         }
         match id {
@@ -287,11 +267,11 @@ impl App {
                     "system" => d.is_filter_system_app = !d.is_filter_system_app,
                     _ => d.is_filter_non_internet_app = !d.is_filter_non_internet_app,
                 });
-                let d = page().lock().unwrap().draft.clone();
+                let d = page().locked().draft.clone();
                 self.show_access_menu(menu_items(&d, "settings"));
             }
             "smart" => self.spawn(|app| {
-                if page().lock().unwrap().packages.is_empty() {
+                if page().locked().packages.is_empty() {
                     return;
                 }
                 match app
@@ -305,7 +285,7 @@ impl App {
                             .and_then(|v| serde_json::from_value(v).ok())
                             .unwrap_or_default();
                         {
-                            let mut p = page().lock().unwrap();
+                            let mut p = page().locked();
                             let packages = p.packages.clone();
                             p.draft.intelligent(&packages, &china);
                         }
@@ -315,7 +295,7 @@ impl App {
                 }
             }),
             "export" => {
-                let text = page().lock().unwrap().draft.current().join("\n");
+                let text = page().locked().draft.current().join("\n");
                 self.spawn(move |app| {
                     if let Err(e) = app
                         .bridge()

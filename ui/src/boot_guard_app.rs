@@ -3,6 +3,7 @@
 
 use crate::boot_guard::{self, Recovery, Stage};
 use crate::bridge::Bridge;
+use crate::panics::LockExt;
 use crate::{App, AppWindow, CALL};
 use serde_json::json;
 use slint::ComponentHandle;
@@ -12,7 +13,7 @@ use std::time::Duration;
 
 impl App {
     fn boot_path(&self) -> PathBuf {
-        self.store.lock().unwrap().dir.join("boot.json")
+        self.store.locked().dir.join("boot.json")
     }
 
     /// An unfinished last launch waits for `hello`'s exit info; any other is recorded now.
@@ -21,24 +22,24 @@ impl App {
         let record = boot_guard::read(&path);
         let now = crate::requests_app::now_ms();
         if record.as_ref().and_then(|r| r.stage) != Some(Stage::Starting) {
-            let active = self.store.lock().unwrap().state.active.clone();
+            let active = self.store.locked().state.active.clone();
             let decision = boot_guard::Decision::default();
             boot_guard::write(
                 &path,
                 &boot_guard::starting(record.as_ref(), &decision, active, now, None),
             );
         }
-        *self.boot_pending.lock().unwrap() = Some((record, now));
+        *self.boot_pending.locked() = Some((record, now));
     }
 
     pub(crate) fn settle_boot(self: &Arc<Self>, exit: Option<boot_guard::ExitInfo>) {
-        let Some((record, now)) = self.boot_pending.lock().unwrap().take() else {
+        let Some((record, now)) = self.boot_pending.locked().take() else {
             return;
         };
         let decision = boot_guard::resolve(record.as_ref(), exit.as_ref());
         let clear = decision.recovery == Recovery::ClearProfile;
         let active = {
-            let mut store = self.store.lock().unwrap();
+            let mut store = self.store.locked();
             if clear {
                 store.state.active = None;
                 store.save();
@@ -52,12 +53,12 @@ impl App {
             &self.boot_path(),
             &boot_guard::starting(record.as_ref(), &decision, active, now, exit.as_ref()),
         );
-        *self.boot.lock().unwrap() = decision;
+        *self.boot.locked() = decision;
     }
 
     /// The first connection skips applying the profile and auto run after an unfinished launch.
     pub(crate) fn boot_degraded(&self) -> bool {
-        self.boot.lock().unwrap().is_degraded()
+        self.boot.locked().is_degraded()
     }
 
     /// `markRunning`, once the first connection reached the Core.
@@ -67,21 +68,18 @@ impl App {
             return;
         };
         if record.stage == Some(Stage::Starting) {
-            boot_guard::write(
-                &path,
-                &boot_guard::running(&record, &self.boot.lock().unwrap()),
-            );
+            boot_guard::write(&path, &boot_guard::running(&record, &self.boot.locked()));
         }
     }
 
     /// `_showCrashRecoveryTip`.
     pub(crate) fn show_boot_tip(self: &Arc<Self>) {
-        let decision = self.boot.lock().unwrap().clone();
+        let decision = self.boot.locked().clone();
         let label = decision
             .failed_profile_id
             .as_deref()
             .map(|id| {
-                let store = self.store.lock().unwrap();
+                let store = self.store.locked();
                 store
                     .state
                     .profiles
@@ -98,7 +96,7 @@ impl App {
 
     /// `initFailureApp`: the first connection failed before the Core answered.
     pub(crate) fn show_init_error(self: &Arc<Self>, error: String, bridge: Bridge) {
-        *self.init_bridge.lock().unwrap() = Some(bridge);
+        *self.init_bridge.locked() = Some(bridge);
         self.ui(move |ui| {
             ui.set_init_exiting(false);
             ui.set_init_error(error.into());
@@ -106,7 +104,7 @@ impl App {
     }
 
     pub(crate) fn hide_init_error(self: &Arc<Self>) {
-        self.init_bridge.lock().unwrap().take();
+        self.init_bridge.locked().take();
         self.ui(|ui| ui.set_init_error("".into()));
     }
 
@@ -129,8 +127,7 @@ impl App {
             let text = format!("=== ERROR ===\n{error}");
             let copied = app
                 .init_bridge
-                .lock()
-                .unwrap()
+                .locked()
                 .clone()
                 .ok_or_else(|| "未连接".to_string())
                 .and_then(|b| b.shell("clipboard.set", json!({"text": text}), CALL));
@@ -144,7 +141,7 @@ impl App {
     /// `clearAppData`: the settings, the profiles and the launch record, then exit.
     fn init_clear(self: &Arc<Self>) {
         self.ui(|ui| ui.set_init_exiting(true));
-        let dir = self.store.lock().unwrap().dir.clone();
+        let dir = self.store.locked().dir.clone();
         self.spawn(move |app| match std::fs::remove_dir_all(&dir) {
             Ok(()) => app.init_exit(),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => app.init_exit(),
@@ -157,7 +154,7 @@ impl App {
 
     fn init_exit(self: &Arc<Self>) {
         self.ui(|ui| ui.set_init_exiting(true));
-        let bridge = self.init_bridge.lock().unwrap().clone();
+        let bridge = self.init_bridge.locked().clone();
         self.spawn(move |_| {
             let closed = bridge
                 .map(|b| b.shell("app.close", json!({"minimize": false}), CALL))
