@@ -8,8 +8,8 @@ plugins {
 
 // The release this build is. The code is the date and that day's build number (YYYYMMDDNN) plus
 // 2000, the arm64-v8a split offset v0.9.5-rs.2 shipped with, so it only goes up.
-val appVersionName = "0.9.5-rs.8"
-val appVersionCode = 2026122101
+val appVersionName = "0.9.5-rs.9"
+val appVersionCode = 2026122102
 
 val abiByPlatform =
     mapOf(
