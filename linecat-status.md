@@ -198,7 +198,10 @@ method it calls is one the Flutter UI's `rpc_core_api.dart` calls too. 修前 is
 - v0.9.5-rs.7 (2026-11-29, owner approved): versionCode 2026114804 (2026112804 plus the arm64 split's 2000): the
   captured request, body and connection list reads, the filter check and the attachment menu (H1–H5), the status
   card's country code (H6) and the crash log's removal (H7).
-- Next release: bump `appVersionName` and `appVersionCode` (above 2026114804) in `android/app/build.gradle.kts`, add
+- v0.9.5-rs.8 (2026-12-01, owner approved): versionCode 2026122101 (2026120101 plus the arm64 split's 2000): the UI
+  unwinds panics and catches them at its task, loop and event loop boundaries so the tunnel survives them, the
+  profiles' update ages refresh every minute, and Concord moves to 2c4459b.
+- Next release: bump `appVersionName` and `appVersionCode` (above 2026122101) in `android/app/build.gradle.kts`, add
   `release-notes/<tag>.md`, push, wait for green, tag.
 
 ## Remaining
@@ -214,7 +217,7 @@ Handoff items 2–7:
 
 ## Owner decisions (2026-11-27): follow FlClash rs
 
-- CHANGELOG.md stays, as FlClash rs keeps it at the root; its blob equals FlClash rs 56a9cf9's, so nothing to sync.
+- CHANGELOG.md was removed on 2026-11-29 (13cd667, owner approved); `release-notes/` keeps only the current release.
 - Side bar (cef23c9): prism_ui `NavigationSidebar` (FlClash: plugins/prism_ui/lib/sidebar.dart at cae9a43) placed as
   `AppSidebarContainer` (FlClash: lib/manager/app_manager.dart). Shown past 600; 48 wide, 220 expanded, toggle on top,
   rows 40 + text growth, selection fill on-surface 8% and a 3x16 primary bar stretching to the new row (lead 192 ms
