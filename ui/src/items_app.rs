@@ -259,7 +259,9 @@ impl App {
                     if let (Some(from), Some(to)) = (it.next(), it.next()) {
                         self.update_items(|s| crate::reorder::move_item(&mut s.filters, from, to));
                         let titles = filter_titles(&self.store.locked().state.settings.filters);
-                        self.ui(move |ui| ui.set_set_sort_titles(ModelRc::new(VecModel::from(titles))));
+                        self.ui(move |ui| {
+                            ui.set_set_sort_titles(ModelRc::new(VecModel::from(titles)))
+                        });
                     }
                     return true;
                 }
@@ -322,7 +324,9 @@ impl App {
                     if let (Some(from), Some(to)) = (it.next(), it.next()) {
                         self.update_items(|s| crate::reorder::move_item(&mut s.scripts, from, to));
                         let titles = script_titles(&self.store.locked().state.settings.scripts);
-                        self.ui(move |ui| ui.set_set_sort_titles(ModelRc::new(VecModel::from(titles))));
+                        self.ui(move |ui| {
+                            ui.set_set_sort_titles(ModelRc::new(VecModel::from(titles)))
+                        });
                     }
                     return true;
                 }
