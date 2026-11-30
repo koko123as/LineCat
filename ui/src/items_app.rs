@@ -28,6 +28,30 @@ fn syncing() -> &'static Mutex<BTreeSet<String>> {
     S.get_or_init(Default::default)
 }
 
+/// The filters page's search and selection, by label (`ListEditorPage`).
+#[derive(Default)]
+struct FiltersUi {
+    query: String,
+    selected: BTreeSet<String>,
+}
+
+fn filters_ui() -> &'static Mutex<FiltersUi> {
+    static S: std::sync::OnceLock<Mutex<FiltersUi>> = std::sync::OnceLock::new();
+    S.get_or_init(Default::default)
+}
+
+fn shown_filters<'a>(filters: &'a [Filter], query: &str) -> Vec<(usize, &'a Filter)> {
+    filters
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| {
+            query.trim().is_empty()
+                || crate::proxies::matches(query, &f.label)
+                || crate::proxies::matches(query, &f.regex)
+        })
+        .collect()
+}
+
 fn editing() -> &'static Mutex<Editing> {
     static E: std::sync::OnceLock<Mutex<Editing>> = std::sync::OnceLock::new();
     E.get_or_init(Default::default)
@@ -54,31 +78,76 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-pub fn page_meta(page: &str) -> Option<PageMeta> {
-    let (title, empty) = match page {
-        "filters" => ("筛选", "暂无筛选"),
-        "scripts" => ("脚本", "暂无脚本"),
-        _ => return None,
-    };
-    Some(PageMeta {
+pub fn page_meta(settings: &store::Settings, page: &str) -> Option<PageMeta> {
+    let meta = PageMeta {
         known: true,
-        title: title.into(),
         parent: "advanced".into(),
         action: "add-circle".into(),
-        empty: empty.into(),
         action_empty: true,
         ..Default::default()
-    })
+    };
+    match page {
+        "filters" => {
+            let ui = filters_ui().locked();
+            let searching = !ui.query.trim().is_empty();
+            Some(PageMeta {
+                title: "筛选".into(),
+                action2: if settings.filters.len() > 1 && !searching {
+                    "sort".into()
+                } else {
+                    "".into()
+                },
+                empty: if searching {
+                    "暂无搜索结果"
+                } else {
+                    "暂无筛选"
+                }
+                .into(),
+                search: true,
+                action_empty: !searching,
+                selecting: settings
+                    .filters
+                    .iter()
+                    .any(|f| ui.selected.contains(&f.label)),
+                ..meta
+            })
+        }
+        "scripts" => Some(PageMeta {
+            title: "脚本".into(),
+            action2: if settings.scripts.len() > 1 {
+                "sort".into()
+            } else {
+                "".into()
+            },
+            empty: "暂无脚本".into(),
+            long_press: true,
+            ..meta
+        }),
+        _ => None,
+    }
+}
+
+fn filter_titles(filters: &[Filter]) -> Vec<SharedString> {
+    filters.iter().map(|f| f.label.as_str().into()).collect()
+}
+
+fn script_titles(scripts: &[Script]) -> Vec<SharedString> {
+    scripts.iter().map(|s| s.label.as_str().into()).collect()
 }
 
 pub fn sections(settings: &store::Settings, page: &str) -> Option<Vec<SetSection>> {
     let rows: Vec<SetRow> = match page {
-        "filters" => settings
-            .filters
-            .iter()
-            .enumerate()
-            .map(|(i, f)| row(&format!("filter:{i}"), &f.label, &f.regex))
-            .collect(),
+        "filters" => {
+            let ui = filters_ui().locked();
+            shown_filters(&settings.filters, &ui.query)
+                .into_iter()
+                .map(|(i, f)| SetRow {
+                    kind: "select".into(),
+                    on: ui.selected.contains(&f.label),
+                    ..row(&format!("filter:{i}"), &f.label, &f.regex)
+                })
+                .collect()
+        }
         "scripts" => settings
             .scripts
             .iter()
@@ -144,14 +213,75 @@ impl App {
             ("filters", "action") => {
                 self.open_input_with("filter:new", "添加", "标签", "", "正则", "", false)
             }
+            ("filters", "action2") => {
+                let titles = filter_titles(&settings.filters);
+                self.ui(move |ui| {
+                    ui.set_set_sort_titles(ModelRc::new(VecModel::from(titles)));
+                    ui.set_set_sorting(true);
+                });
+            }
+            ("filters", "sel-clear") => self.set_filters_selected(BTreeSet::new()),
+            ("filters", "sel-all") => {
+                let shown: BTreeSet<String> = {
+                    let ui = filters_ui().locked();
+                    shown_filters(&settings.filters, &ui.query)
+                        .into_iter()
+                        .map(|(_, f)| f.label.clone())
+                        .collect()
+                };
+                let selected = filters_ui().locked().selected.clone();
+                self.set_filters_selected(if shown.is_subset(&selected) {
+                    BTreeSet::new()
+                } else {
+                    shown
+                });
+            }
+            ("filters", "sel-delete") => {
+                if !self.shown_selected_filters().is_empty() {
+                    self.confirm_labeled(
+                        "提示",
+                        "确定删除选中的筛选吗？".into(),
+                        "filters-delete",
+                        String::new(),
+                        ("删除", "", true),
+                    );
+                }
+            }
             ("filters", id) => {
-                let Some(i) = id
+                if let Some(q) = id.strip_prefix("search:") {
+                    filters_ui().locked().query = q.to_string();
+                    self.publish_settings();
+                    self.ui(|ui| ui.set_meta_rev(ui.get_meta_rev() + 1));
+                    return true;
+                }
+                if let Some(rest) = id.strip_prefix("sort-move:") {
+                    let mut it = rest.split(':').filter_map(|n| n.parse::<usize>().ok());
+                    if let (Some(from), Some(to)) = (it.next(), it.next()) {
+                        self.update_items(|s| crate::reorder::move_item(&mut s.filters, from, to));
+                        let titles = filter_titles(&self.store.locked().state.settings.filters);
+                        self.ui(move |ui| ui.set_set_sort_titles(ModelRc::new(VecModel::from(titles))));
+                    }
+                    return true;
+                }
+                let (pick, id) = match id.strip_prefix("select:") {
+                    Some(id) => (true, id),
+                    None => (false, id),
+                };
+                let Some(f) = id
                     .strip_prefix("filter:")
                     .and_then(|i| i.parse::<usize>().ok())
+                    .and_then(|i| settings.filters.get(i).map(|f| (i, f)))
                 else {
                     return true;
                 };
-                if let Some(f) = settings.filters.get(i) {
+                let (i, f) = f;
+                if pick || !filters_ui().locked().selected.is_empty() {
+                    let mut next = filters_ui().locked().selected.clone();
+                    if !next.remove(&f.label) {
+                        next.insert(f.label.clone());
+                    }
+                    self.set_filters_selected(next);
+                } else {
                     self.open_input_with(
                         &format!("filter:{i}"),
                         "编辑",
@@ -159,7 +289,7 @@ impl App {
                         &f.label,
                         "正则",
                         &f.regex,
-                        true,
+                        false,
                     );
                 }
             }
@@ -168,7 +298,7 @@ impl App {
                 self.sheet(
                     "",
                     vec![
-                        ("script-add:new".into(), "edit", "从零开始", false),
+                        ("script-add:new".into(), "compose", "从零开始", false),
                         ("script-add:url".into(), "cloud", "通过URL导入", false),
                         (
                             "script-add:file".into(),
@@ -179,23 +309,52 @@ impl App {
                     ],
                 );
             }
+            ("scripts", "action2") => {
+                let titles = script_titles(&settings.scripts);
+                self.ui(move |ui| {
+                    ui.set_set_sort_titles(ModelRc::new(VecModel::from(titles)));
+                    ui.set_set_sorting(true);
+                });
+            }
             ("scripts", id) => {
+                if let Some(rest) = id.strip_prefix("sort-move:") {
+                    let mut it = rest.split(':').filter_map(|n| n.parse::<usize>().ok());
+                    if let (Some(from), Some(to)) = (it.next(), it.next()) {
+                        self.update_items(|s| crate::reorder::move_item(&mut s.scripts, from, to));
+                        let titles = script_titles(&self.store.locked().state.settings.scripts);
+                        self.ui(move |ui| ui.set_set_sort_titles(ModelRc::new(VecModel::from(titles))));
+                    }
+                    return true;
+                }
+                let (long, id) = match id.strip_prefix("long:") {
+                    Some(id) => (true, id),
+                    None => (false, id),
+                };
                 let Some(sid) = id.strip_prefix("script:") else {
                     return true;
                 };
                 let Some(s) = settings.scripts.iter().find(|s| s.id == sid) else {
                     return true;
                 };
-                let mut items = vec![
-                    (format!("script-menu:edit:{sid}"), "edit", "编辑", false),
-                    (format!("script-menu:rename:{sid}"), "edit", "重命名", false),
-                ];
-                if s.url.is_some() {
-                    items.push((format!("script-menu:url:{sid}"), "copy", "URL", false));
-                    items.push((format!("script-menu:sync:{sid}"), "sync", "同步", false));
+                if !long {
+                    self.items_picked("script-menu", &format!("edit:{sid}"));
+                    return true;
                 }
-                items.push((format!("script-menu:delete:{sid}"), "block", "删除", true));
-                self.sheet(&s.label, items);
+                let item = |action: &str, glyph: &str, label: &str, danger: bool| ActionItem {
+                    id: format!("script-menu:{action}:{sid}").into(),
+                    glyph: glyph.into(),
+                    label: label.into(),
+                    danger,
+                    enabled: true,
+                    ..Default::default()
+                };
+                let mut items = vec![item("edit", "edit", "编辑", false)];
+                if s.url.is_some() {
+                    items.push(item("url", "link", "URL", false));
+                    items.push(item("sync", "sync", "同步", false));
+                }
+                items.push(item("delete", "delete", "删除", true));
+                self.show_menu("", items);
             }
             _ => return false,
         }
@@ -213,11 +372,6 @@ impl App {
             let id = editing().locked().script.clone();
             return Some(
                 items::script_name_issue(&settings.scripts, id.as_deref(), v1).unwrap_or_default(),
-            );
-        }
-        if let Some(id) = key.strip_prefix("script-rename:") {
-            return Some(
-                items::script_name_issue(&settings.scripts, Some(id), v1).unwrap_or_default(),
             );
         }
         if key == "script-url" || key.starts_with("script-url:") {
@@ -273,17 +427,6 @@ impl App {
                 let url = v1.trim().to_string();
                 self.spawn(move |app| app.import_script_url(&url, None));
             }
-            k if k.starts_with("script-rename:") => {
-                let (id, label) = (
-                    k["script-rename:".len()..].to_string(),
-                    v1.trim().to_string(),
-                );
-                self.update_items(move |s| {
-                    if let Some(x) = s.scripts.iter_mut().find(|x| x.id == id) {
-                        x.label = label;
-                    }
-                });
-            }
             k if k.starts_with("script-url:") => {
                 let (id, url) = (k["script-url:".len()..].to_string(), v1.trim().to_string());
                 self.spawn(move |app| app.import_script_url(&url, Some(id)));
@@ -291,21 +434,6 @@ impl App {
             _ => return false,
         }
         true
-    }
-
-    pub(crate) fn items_removed(self: &Arc<Self>, key: &str) -> bool {
-        if let Some(i) = key
-            .strip_prefix("filter:")
-            .and_then(|i| i.parse::<usize>().ok())
-        {
-            self.update_items(move |s| {
-                if i < s.filters.len() {
-                    s.filters.remove(i);
-                }
-            });
-            return true;
-        }
-        false
     }
 
     pub(crate) fn items_picked(self: &Arc<Self>, key: &str, value: &str) -> bool {
@@ -327,12 +455,6 @@ impl App {
                             .unwrap_or_else(|_| SCRIPT_TEMPLATE.into());
                         self.open_script_editor(Some(id), &s.label, &text);
                     }
-                    "rename" => self.open_input(
-                        &format!("script-rename:{id}"),
-                        "重命名",
-                        "请输入脚本名称",
-                        &s.label,
-                    ),
                     "url" => self.open_input(
                         &format!("script-url:{id}"),
                         "URL",
@@ -352,6 +474,52 @@ impl App {
             _ => return false,
         }
         true
+    }
+
+    fn set_filters_selected(self: &Arc<Self>, selected: BTreeSet<String>) {
+        filters_ui().locked().selected = selected;
+        self.publish_settings();
+        self.ui(|ui| ui.set_meta_rev(ui.get_meta_rev() + 1));
+    }
+
+    /// The selected labels the search shows; the hidden ones stay selected.
+    fn shown_selected_filters(&self) -> BTreeSet<String> {
+        let filters = self.store.locked().state.settings.filters.clone();
+        let ui = filters_ui().locked();
+        shown_filters(&filters, &ui.query)
+            .into_iter()
+            .filter(|(_, f)| ui.selected.contains(&f.label))
+            .map(|(_, f)| f.label.clone())
+            .collect()
+    }
+
+    /// `filters-delete` confirmed.
+    pub(crate) fn delete_selected_filters(self: &Arc<Self>) {
+        let labels = self.shown_selected_filters();
+        filters_ui()
+            .locked()
+            .selected
+            .retain(|l| !labels.contains(l));
+        self.update_items(move |s| s.filters.retain(|f| !labels.contains(&f.label)));
+        self.ui(|ui| ui.set_meta_rev(ui.get_meta_rev() + 1));
+    }
+
+    /// Leaving the filters page drops its search and selection.
+    pub(crate) fn items_page_shown(self: &Arc<Self>, page: &str) {
+        if page == "filters" {
+            return;
+        }
+        let had_query = {
+            let mut ui = filters_ui().locked();
+            ui.selected.clear();
+            !std::mem::take(&mut ui.query).is_empty()
+        };
+        if had_query {
+            self.ui(|ui| {
+                ui.set_set_query("".into());
+                ui.set_set_searching(false);
+            });
+        }
     }
 
     pub(crate) fn script_syncing(&self, id: &str) -> bool {

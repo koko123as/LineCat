@@ -320,7 +320,8 @@ fn dash_profile(p: &store::Profile, busy: bool) -> DashProfile {
 }
 
 /// `_ProfileFileItem`'s subtitle and size: when the file changed, and how big it is.
-fn file_info(path: &std::path::Path) -> String {
+/// The profile file's last update and its size, as `_ProfileFileItem` shows them.
+fn file_info(path: &std::path::Path) -> (String, String) {
     match std::fs::metadata(path) {
         Ok(m) => {
             let when = m
@@ -329,9 +330,9 @@ fn file_info(path: &std::path::Path) -> String {
                 .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
                 .map(|d| ago_short(d.as_secs()))
                 .unwrap_or_else(|| "未知".into());
-            format!("{} · {when}", size(m.len() as i64))
+            (when, size(m.len() as i64))
         }
-        Err(_) => "未知".into(),
+        Err(_) => ("未知".into(), String::new()),
     }
 }
 
@@ -1956,7 +1957,7 @@ impl App {
         };
         let path = self.store.locked().profile_path(&id);
         let _ = std::fs::remove_file(self.temp_for("edit"));
-        let info = file_info(&path);
+        let (info, bytes) = file_info(&path);
         self.ui(move |ui| {
             ui.set_edit_id(p.id.as_str().into());
             ui.set_edit_is_url(p.is_url());
@@ -1966,6 +1967,7 @@ impl App {
             ui.set_edit_auto(p.auto_update);
             ui.set_edit_interval(p.interval_minutes.to_string().into());
             ui.set_edit_file_info(info.into());
+            ui.set_edit_file_size(bytes.into());
             ui.set_edit_file_changed(false);
             ui.set_profiles_page("edit".into());
         });
@@ -2126,10 +2128,11 @@ impl App {
             match result {
                 Ok(None) => {
                     let _ = std::fs::rename(&tmp, app.temp_for("edit"));
-                    let info = format!("{} · 刚刚", size(text.len() as i64));
+                    let bytes = size(text.len() as i64);
                     app.ui(move |ui| {
                         ui.set_edit_file_changed(true);
-                        ui.set_edit_file_info(info.into());
+                        ui.set_edit_file_info("刚刚".into());
+                        ui.set_edit_file_size(bytes.into());
                         ui.set_profiles_page("edit".into());
                     });
                 }
@@ -2169,17 +2172,15 @@ impl App {
             match picked {
                 Ok(r) if r.get("cancelled").and_then(Value::as_bool) == Some(true) => {}
                 Ok(_) => {
-                    let info = format!(
-                        "{} · 刚刚",
-                        size(
-                            std::fs::metadata(&draft)
-                                .map(|m| m.len() as i64)
-                                .unwrap_or(0)
-                        )
+                    let bytes = size(
+                        std::fs::metadata(&draft)
+                            .map(|m| m.len() as i64)
+                            .unwrap_or(0),
                     );
                     app.ui(move |ui| {
                         ui.set_edit_file_changed(true);
-                        ui.set_edit_file_info(info.into());
+                        ui.set_edit_file_info("刚刚".into());
+                        ui.set_edit_file_size(bytes.into());
                     });
                 }
                 Err(e) => app.toast(e),
@@ -2347,6 +2348,7 @@ impl App {
             ("clear-data", true) => self.clear_data(),
             ("rules-delete", true) => self.delete_selected_rules(),
             ("script-delete", true) => self.delete_script(&arg),
+            ("filters-delete", true) => self.delete_selected_filters(),
             ("script-save", yes) => self.script_save_answer(yes),
             ("rs-save", yes) => self.rule_set_save_answer(yes),
             ("rs-delete", true) => self.delete_rule_set(&arg),

@@ -108,12 +108,12 @@ pub fn menu(
     if file == ProviderFile::RuleSet {
         items.push(("preview", "eye", "预览"));
     }
-    items.push(("upload", "import-file", "上传"));
+    items.push(("upload", "upload", "上传"));
     if syncable {
         items.push(("sync", "sync", "同步"));
     }
     if subscribed {
-        items.push(("subscription", "info", "订阅信息"));
+        items.push(("subscription", "data-usage", "订阅信息"));
     }
     items
 }

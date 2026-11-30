@@ -126,7 +126,7 @@ impl App {
                 ..Default::default()
             };
             let items = vec![
-                item("new", "edit", "从零开始"),
+                item("new", "compose", "从零开始"),
                 item("url", "cloud", "通过URL导入"),
                 item("file", "import-file", "通过文件导入"),
             ];
@@ -178,7 +178,7 @@ impl App {
         };
         let mut items = Vec::new();
         if s.is_editable() {
-            items.push(item("edit", "edit", "编辑", false));
+            items.push(item("edit", "compose", "编辑", false));
         }
         if !s.is_text() {
             items.push(item("preview", "eye", "预览", false));

@@ -601,6 +601,8 @@ global Icons {
     out property <string> import-file: "M6 3h9l4 4v14H6z M14 3v5h5 M12 11v6 M9 14l3 3 3-3";
     out property <string> cloud: "M7 18a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 17.5 18z M12 10v6 M9.5 13.5 12 16l2.5-2.5";
     out property <string> upload: "M12 16V4 M7 9l5-5 5 5 M5 20h14";
+    out property <string> data-usage: "M10 14H15.8Q17 14 16.897 15.194A7 7 0 1 1 8.806 7.103Q10 7 10 8.2Z M13.6 9.4V4.6Q13.6 3.4 14.794 3.503A7 7 0 0 1 20.497 9.206Q20.6 10.4 19.4 10.4H14.6Q13.6 10.4 13.6 9.4Z";
+    out property <string> rule-presets: "M6 9.5h12a3 3 0 0 1 3 3v5.5a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3v-5.5a3 3 0 0 1 3-3z M5.5 6.2h13 M8 3h8 M7 13.4h.01 M10.8 13.4h6.4 M7 17.1h.01 M10.8 17.1h6.4";
     out property <string> close: "M6 6l12 12 M18 6 6 18";
     out property <string> search: "M10.5 4a6.5 6.5 0 1 0 0.01 0z M15.5 15.5 20 20";
     out property <string> locate: "M12 6a6 6 0 1 0 0.01 0z M12 2v4 M12 18v4 M2 12h4 M18 12h4 M12 10.5a1.5 1.5 0 1 0 0.01 0z";
@@ -667,7 +669,8 @@ global Glyphs {
             : k == "pin" ? Icons.pin : k == "check-circle" ? Icons.check-circle : k == "edit" ? Icons.edit
             : k == "copy" ? Icons.copy : k == "swap" ? Icons.swap : k == "sync" ? Icons.sync : k == "export" ? Icons.export : k == "eye" ? Icons.eye
             : k == "qr" ? Icons.qr : k == "devices" ? Icons.devices : k == "sort" ? Icons.sort : k == "file" ? Icons.file
-            : k == "import-file" ? Icons.import-file : k == "cloud" ? Icons.cloud : k == "more-circle" ? Icons.more-circle
+            : k == "import-file" ? Icons.import-file : k == "upload" ? Icons.upload : k == "data-usage" ? Icons.data-usage
+            : k == "rule-presets" ? Icons.rule-presets : k == "cloud" ? Icons.cloud : k == "more-circle" ? Icons.more-circle
             : k == "lock-open" ? Icons.lock-open : k == "clock" ? Icons.clock : k == "link" ? Icons.link : k == "play" ? Icons.play : k == "puzzle" ? Icons.puzzle
             : k == "customize" ? Icons.customize : k == "text-short" ? Icons.text-short : k == "compose" ? Icons.compose
             : k == "block" ? Icons.block : k == "eye-off" ? Icons.eye-off : k == "toggle" ? Icons.toggle : k == "toggle-on" ? Icons.toggle-on
@@ -4242,11 +4245,15 @@ component EditProfilePage inherits Rectangle {
     in-out property <bool> auto;
     in-out property <string> interval;
     in property <string> file-info;
+    in property <string> file-size;
     in property <bool> busy;
+    property <bool> file-long;
     callback save();
     callback back();
     callback edit-file();
     callback upload-file();
+    // `ContextMenuRegion` on the 配置 row, opened at `Anchor`.
+    callback file-menu();
     background: Theme.s.page;
     VerticalLayout {
         AppBar {
@@ -4280,12 +4287,13 @@ component EditProfilePage inherits Rectangle {
                         Text { text: "分钟"; height: 50px; vertical-alignment: center; color: Theme.s.on-surface-variant; }
                     }
                 }
-                Card {
+                file-card := Card {
                     height: 64px;
+                    background: file-ta.pressed ? Theme.s.inset : Theme.s.card;
                     HorizontalLayout {
                         padding-left: 16px;
-                        padding-right: 4px;
-                        spacing: 4px;
+                        padding-right: 12px;
+                        spacing: 8px;
                         VerticalLayout {
                             alignment: center;
                             spacing: 2px;
@@ -4293,8 +4301,28 @@ component EditProfilePage inherits Rectangle {
                             Text { text: "配置"; font-size: 16px * Type.scale; color: Theme.s.on-surface; }
                             Text { text: root.file-info; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; }
                         }
-                        VerticalLayout { alignment: center; IconButton { glyph: Icons.edit; clicked => { root.edit-file(); } } }
-                        VerticalLayout { alignment: center; IconButton { glyph: Icons.upload; clicked => { root.upload-file(); } } }
+                        Text { text: root.file-size; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+                        VerticalLayout { alignment: center; Icon { glyph: Icons.chevron; size: 18px; tint: Theme.s.on-surface-variant; } }
+                    }
+                    file-ta := TouchArea {
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.down) { root.file-long = false; }
+                        }
+                        clicked => {
+                            if (!root.file-long) { root.edit-file(); }
+                        }
+                    }
+                    Timer {
+                        interval: 500ms;
+                        running: file-ta.pressed && !root.file-long;
+                        triggered => {
+                            root.file-long = true;
+                            Anchor.x = file-card.absolute-position.x;
+                            Anchor.y = file-card.absolute-position.y;
+                            Anchor.w = file-card.width;
+                            Anchor.h = file-card.height;
+                            root.file-menu();
+                        }
                     }
                 }
             }
@@ -4765,6 +4793,9 @@ component SetRowView inherits Rectangle {
     callback clicked(string);
     callback toggled(string, bool);
     property <bool> pictured: root.item.image != "";
+    // A MITM hostname row (`kind` "host-select") is monospace and selectable.
+    property <bool> mono: root.item.kind == "host" || root.item.kind == "host-select";
+    property <bool> selectable: root.item.kind == "select" || root.item.kind == "host-select";
     property <bool> eye: root.item.kind == "value" && (root.item.glyph == "eye" || root.item.glyph == "eye-off");
     property <bool> leading: !root.pictured && root.item.glyph != "" && root.item.kind != "value" && root.item.kind != "check";
     // `_buildExit`: the subtitle keeps every line, so the row grows with them.
@@ -4828,9 +4859,9 @@ component SetRowView inherits Rectangle {
             horizontal-stretch: 1;
             HorizontalLayout {
                 spacing: 6px;
-                if root.item.kind != "host": Text { text: root.item.title; font-size: 16px * Type.scale; color: root.item.kind == "danger" ? Theme.s.error : root.item.lead == "add" ? Theme.s.primary : Theme.s.on-surface; overflow: elide; horizontal-stretch: root.item.chip == "" ? 1 : 0; }
+                if !root.mono: Text { text: root.item.title; font-size: 16px * Type.scale; color: root.item.kind == "danger" ? Theme.s.error : root.item.lead == "add" ? Theme.s.primary : Theme.s.on-surface; overflow: elide; horizontal-stretch: root.item.chip == "" ? 1 : 0; }
                 // A MITM host (`MitmHostRowItem`), in the monospaced face.
-                if root.item.kind == "host": Text { text: root.item.title; font-size: 16px * Type.scale; font-family: "monospace"; color: Theme.s.on-surface; overflow: elide; horizontal-stretch: 1; }
+                if root.mono: Text { text: root.item.title; font-size: 16px * Type.scale; font-family: "monospace"; color: Theme.s.on-surface; overflow: elide; horizontal-stretch: 1; }
                 if root.item.chip != "": VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
@@ -4846,10 +4877,10 @@ component SetRowView inherits Rectangle {
                     }
                 }
             }
-            if root.item.subtitle != "" && !root.exit: Text { text: root.item.subtitle; font-size: 13px * Type.scale; color: root.item.invalid && (root.item.kind == "line" || root.item.kind == "host" || root.item.kind == "resource") ? Theme.s.error : Theme.s.on-surface-variant; overflow: elide; }
+            if root.item.subtitle != "" && !root.exit: Text { text: root.item.subtitle; font-size: 13px * Type.scale; color: root.item.invalid && (root.item.kind == "line" || root.mono || root.item.kind == "resource") ? Theme.s.error : Theme.s.on-surface-variant; overflow: elide; }
             if root.item.subtitle != "" && root.exit: Text { text: root.item.subtitle; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
         }
-        if root.item.trailing != "" && !root.exit: Text { text: root.item.trailing; font-size: (root.item.kind == "options" ? 16px : 13px) * Type.scale; color: root.item.kind == "host" ? Theme.warning : Theme.s.on-surface-variant; vertical-alignment: center; }
+        if root.item.trailing != "" && !root.exit: Text { text: root.item.trailing; font-size: (root.item.kind == "options" ? 16px : 13px) * Type.scale; color: root.mono ? Theme.warning : Theme.s.on-surface-variant; vertical-alignment: center; }
         // The target in monospace, red once it names nothing the profile has.
         if root.exit: Text { text: root.item.trailing; font-size: 15px * Type.scale; font-family: "monospace"; color: root.item.invalid ? Theme.s.error : Theme.s.tertiary; vertical-alignment: center; }
         if root.item.invalid && !root.exit && root.item.kind != "issue" && root.item.kind != "resource": VerticalLayout {
@@ -4889,7 +4920,7 @@ component SetRowView inherits Rectangle {
         }
         if (root.item.kind == "check" && root.item.glyph == "edit") || root.eye: Rectangle { width: 40px; }
         // `Checkbox(isCircle: true)` at the row's end.
-        if root.item.kind == "select": VerticalLayout {
+        if root.selectable: VerticalLayout {
             alignment: center;
             Rectangle {
                 width: 22px;
@@ -4924,7 +4955,7 @@ component SetRowView inherits Rectangle {
         clicked => { root.clicked("edit:" + root.item.id); }
     }
     ta := TouchArea {
-        width: (root.item.kind == "check" && root.item.glyph == "edit") || root.eye || (root.item.kind == "issue" && root.item.invalid) ? parent.width - 56px : root.item.kind == "switch" ? parent.width - 84px : root.item.kind == "select" ? parent.width - 52px : parent.width - self.x;
+        width: (root.item.kind == "check" && root.item.glyph == "edit") || root.eye || (root.item.kind == "issue" && root.item.invalid) ? parent.width - 56px : root.item.kind == "switch" ? parent.width - 84px : root.selectable ? parent.width - 52px : parent.width - self.x;
         x: root.item.lead == "remove" ? 48px : 0;
         // A MITM module's remote file (`_resourceItem`) is a status line, not a button.
         enabled: root.item.enabled && root.item.kind != "person" && root.item.kind != "resource";
@@ -4946,7 +4977,7 @@ component SetRowView inherits Rectangle {
             }
         }
     }
-    if root.item.kind == "select": TouchArea {
+    if root.selectable: TouchArea {
         x: parent.width - 52px;
         width: 52px;
         clicked => { root.clicked("select:" + root.item.id); }
@@ -6188,7 +6219,7 @@ component ExtendPage inherits Rectangle {
                     }
                     if root.selecting: VerticalLayout { alignment: center; IconButton { glyph: Icons.delete; tint: Theme.s.on-surface; clicked => { root.clicked("hdr-delete"); } } }
                     if root.selecting: VerticalLayout { alignment: center; IconButton { glyph: Icons.select-all; tint: Theme.s.on-surface; clicked => { root.clicked("hdr-select-all"); } } }
-                    if !root.selecting: VerticalLayout { alignment: center; IconButton { glyph: Icons.bolt; tint: Theme.s.on-surface; clicked => { root.clicked("hdr-presets"); } } }
+                    if !root.selecting: VerticalLayout { alignment: center; IconButton { glyph: Icons.rule-presets; tint: Theme.s.on-surface; clicked => { root.clicked("hdr-presets"); } } }
                     if !root.selecting: VerticalLayout { alignment: center; IconButton { glyph: Icons.add-circle; tint: Theme.s.on-surface; clicked => { root.clicked("hdr-add"); } } }
                 }
                 VerticalLayout {
@@ -10544,6 +10575,8 @@ export component AppWindow inherits Window {
     in-out property <bool> edit-auto;
     in-out property <string> edit-interval;
     in-out property <string> edit-file-info;
+    in-out property <string> edit-file-size;
+    property <bool> edit-file-menu;
     in-out property <bool> edit-file-changed;
     callback edit-save();
     callback edit-file();
@@ -10873,6 +10906,8 @@ export component AppWindow inherits Window {
     in-out property <bool> choice-open;
     // A ⊕'s `PopupMenu` at `Anchor` in place of the sheet; cleared as the choice closes.
     in-out property <bool> choice-anchored;
+    // An `AlertDialog` of the choices in place of the sheet; cleared the same way.
+    in-out property <bool> choice-dialog;
     in property <string> choice-title;
     in-out property <bool> choice-loading;
     in-out property <string> choice-error;
@@ -10948,7 +10983,7 @@ export component AppWindow inherits Window {
         root.tools-page-changed();
     }
     changed choice-open => {
-        if (!root.choice-open) { root.choice-loading = false; root.choice-error = ""; root.choice-anchored = false; }
+        if (!root.choice-open) { root.choice-loading = false; root.choice-error = ""; root.choice-anchored = false; root.choice-dialog = false; }
     }
     changed cond-value => { root.cond-changed(); }
     changed res-dialog-value => {
@@ -11184,6 +11219,7 @@ export component AppWindow inherits Window {
                 if (root.live-open) { root.live-close(); return accept; }
                 if (root.input-open) { root.input-open = false; return accept; }
                 if (root.choice-open) { root.choice-open = false; return accept; }
+                if (root.edit-file-menu) { root.edit-file-menu = false; return accept; }
                 if (root.cond-open) { root.cond-open = false; return accept; }
                 if (root.res-dialog != "") { root.res-dialog = ""; return accept; }
                 if (root.req-actions-open) { root.req-actions-open = false; return accept; }
@@ -11510,6 +11546,8 @@ export component AppWindow inherits Window {
                     auto <=> root.edit-auto;
                     interval <=> root.edit-interval;
                     file-info: root.edit-file-info;
+                    file-size: root.edit-file-size;
+                    file-menu => { root.edit-file-menu = true; }
                     busy: root.adding;
                     save => { root.edit-save(); }
                     back => { root.edit-back(); }
@@ -13203,6 +13241,24 @@ export component AppWindow inherits Window {
             dismiss => { root.ctx-kind = ""; }
         }
 
+        // `_ProfileFileItem._menuItems`.
+        if root.edit-file-menu: AnchorMenu {
+            items: [
+                { id: "edit", glyph: "edit", label: "编辑", enabled: true },
+                { id: "upload", glyph: "upload", label: "上传", enabled: true },
+            ];
+            ax: Anchor.x;
+            ay: Anchor.y;
+            aw: Anchor.w;
+            ah: Anchor.h;
+            picked(id) => {
+                root.edit-file-menu = false;
+                if (id == "edit") { root.edit-file(); }
+                if (id == "upload") { root.upload-file(); }
+            }
+            dismiss => { root.edit-file-menu = false; }
+        }
+
         if root.choice-open && root.choice-anchored: AnchorMenu {
             items: root.choice-items;
             ax: Anchor.x;
@@ -13213,7 +13269,30 @@ export component AppWindow inherits Window {
             dismiss => { root.choice-open = false; }
         }
 
-        if root.choice-open && !root.choice-anchored: ActionSheet {
+        if root.choice-open && root.choice-dialog: Dialog {
+            title: root.choice-title;
+            top: root.top-inset;
+            dismiss => { root.choice-open = false; }
+            VerticalLayout {
+                for it in root.choice-items: Rectangle {
+                    height: 52px;
+                    background: cta.pressed ? Theme.s.inset : transparent;
+                    border-radius: 12px;
+                    Text {
+                        x: 0px;
+                        width: parent.width;
+                        text: it.label;
+                        font-size: 16px * Type.scale;
+                        color: Theme.s.on-surface;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    cta := TouchArea { clicked => { root.choice-open = false; root.choice-picked(it.id); } }
+                }
+            }
+        }
+
+        if root.choice-open && !root.choice-anchored && !root.choice-dialog: ActionSheet {
             title: root.choice-title;
             items: root.choice-items;
             loading: root.choice-loading;

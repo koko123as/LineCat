@@ -413,7 +413,7 @@ impl App {
                 String::new(),
                 &[
                     ("add", "plus", "添加", false),
-                    ("presets", "bolt", "快捷操作", false),
+                    ("presets", "rule-presets", "快捷操作", false),
                     ("quick-edit", "compose", "快速编辑", false),
                 ],
             ),

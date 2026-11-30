@@ -57,8 +57,9 @@ struct State {
     attachment: Option<(String, Vec<u8>)>,
     unsaved: String,
     review: Vec<String>,
-    /// The hostname page's search.
+    /// The hostname page's search, and the written hosts it has selected.
     query: String,
+    host_selected: BTreeSet<String>,
     /// Each enabled module's hosts by name; None until they are read.
     host_modules: Option<Vec<(String, Result<Vec<HostRow>, String>)>>,
 }
@@ -188,6 +189,7 @@ pub fn hosts_sections(
     lines: &[String],
     issues: &BTreeMap<String, String>,
     query: &str,
+    selected: &BTreeSet<String>,
     modules: Option<&[(String, Result<Vec<HostRow>, String>)]>,
 ) -> Vec<SetSection> {
     let searching = !query.trim().is_empty();
@@ -199,7 +201,8 @@ pub fn hosts_sections(
             let issue = issues.get(l).map(String::as_str).unwrap_or("");
             SetRow {
                 invalid: !issue.is_empty(),
-                ..row(&format!("h:{i}"), "host", l, issue)
+                on: selected.contains(l),
+                ..row(&format!("h:{i}"), "host-select", l, issue)
             }
         })
         .collect();
@@ -511,20 +514,28 @@ pub fn page_meta(s: &Settings, page: &str) -> Option<PageMeta> {
     let st = state().locked();
     Some(match page {
         "mitm-options" => meta("选项", "advanced"),
-        "mitm-hosts" => PageMeta {
-            action: "add-circle".into(),
-            action2: "more-circle".into(),
-            empty: if st.query.trim().is_empty() {
-                "暂无主机名"
-            } else {
-                "暂无搜索结果"
+        "mitm-hosts" => {
+            let searching = !st.query.trim().is_empty();
+            let selecting = s.mitm.hostname.iter().any(|h| st.host_selected.contains(h));
+            PageMeta {
+                action: "add-circle".into(),
+                action2: if s.mitm.hostname.len() > 1 && !searching {
+                    "sort".into()
+                } else {
+                    "".into()
+                },
+                empty: if searching {
+                    "暂无搜索结果"
+                } else {
+                    "暂无主机名"
+                }
+                .into(),
+                search: true,
+                action_empty: !searching,
+                selecting,
+                ..meta("主机名", "advanced")
             }
-            .into(),
-            search: true,
-            action_empty: true,
-            long_press: true,
-            ..meta("主机名", "advanced")
-        },
+        }
         "mitm-modules" => PageMeta {
             action: "add-circle".into(),
             action2: if s.mitm_modules.len() > 1 {
@@ -574,7 +585,7 @@ fn new_id() -> String {
 }
 
 /// The menu kinds `open_menu` opens here, which the settings shell hands to `mitm_menu_picked`.
-pub(crate) const MENU_KINDS: [&str; 4] = ["mh", "mm", "ma", "ml"];
+pub(crate) const MENU_KINDS: [&str; 3] = ["mm", "ma", "ml"];
 
 impl App {
     pub(crate) fn mitm_settings(&self) -> Settings {
@@ -625,6 +636,7 @@ impl App {
                 &s.mitm.hostname,
                 &st.host_issues,
                 &st.query,
+                &st.host_selected,
                 st.host_modules.as_deref(),
             ),
             "mitm-modules" => modules_sections(&s.mitm_modules, &st.updating),
@@ -718,6 +730,9 @@ impl App {
     pub(crate) fn mitm_page_shown(self: &Arc<Self>, page: &str) {
         if page != "editor" {
             state().locked().editor = None;
+        }
+        if page != "mitm-hosts" {
+            state().locked().host_selected.clear();
         }
         if page != "mitm-hosts" && !state().locked().query.is_empty() {
             state().locked().query.clear();
@@ -904,6 +919,7 @@ impl App {
             return;
         }
         match (action, yes) {
+            ("mitm-hosts-delete", true) => self.delete_selected_hosts(),
             ("mitm-enable", true) => self.spawn(|app| {
                 if !matches!(state().locked().cert, Some(Ok(_))) {
                     app.load_certificate();
@@ -1166,29 +1182,94 @@ impl App {
                 self.alert(title, body);
             }
         } else if id == "action" {
-            self.open_input("mitm-host-add", "添加", "主机名", "");
+            self.ui(|ui| ui.set_choice_anchored(true));
+            self.open_choice_items(
+                "",
+                vec![
+                    item("mitm-hosts:add", "plus", "添加", false),
+                    item("mitm-hosts:quick", "compose", "快速编辑", false),
+                ],
+            );
         } else if id == "action2" {
-            let mut items = vec![item("mitm-hosts:quick", "edit", "快速编辑", false)];
-            if lines.len() > 1 {
-                items.push(item("mitm-hosts:sort", "sort", "排序", false));
-            }
-            self.open_choice_items("", items);
+            self.mitm_open_sort(lines);
         } else if let Some((from, to)) = Self::mitm_sort_move(id) {
             self.set_hosts(|h| crate::reorder::move_item(h, from, to));
             let lines = self.mitm_settings().mitm.hostname;
             self.mitm_open_sort(lines);
-        } else if let Some(i) = id.strip_prefix("long:h:").and_then(|i| i.parse().ok()) {
-            self.open_menu(
-                "mh",
-                i,
-                vec![
-                    item("edit", "edit", "编辑", false),
-                    item("delete", "delete", "删除", true),
-                ],
-            );
+        } else if id == "sel-clear" {
+            self.set_hosts_selected(BTreeSet::new());
+        } else if id == "sel-all" {
+            let shown = self.shown_hosts(&lines);
+            let selected = state().locked().host_selected.clone();
+            self.set_hosts_selected(if shown.is_subset(&selected) {
+                BTreeSet::new()
+            } else {
+                shown
+            });
+        } else if id == "sel-delete" {
+            let selected = state().locked().host_selected.clone();
+            if self
+                .shown_hosts(&lines)
+                .intersection(&selected)
+                .next()
+                .is_some()
+            {
+                self.confirm_labeled(
+                    "提示",
+                    "确定删除选中的主机名吗？".into(),
+                    "mitm-hosts-delete",
+                    String::new(),
+                    ("删除", "", true),
+                );
+            }
+        } else if let Some(rest) = id.strip_prefix("select:h:") {
+            if let Some(line) = rest.parse::<usize>().ok().and_then(|i| lines.get(i)) {
+                self.toggle_host(line);
+            }
         } else if let Some(i) = id.strip_prefix("h:").and_then(|i| i.parse::<usize>().ok()) {
-            self.edit_host(i);
+            if state().locked().host_selected.is_empty() {
+                self.edit_host(i);
+            } else if let Some(line) = lines.get(i) {
+                self.toggle_host(line);
+            }
         }
+    }
+
+    /// The written hosts the search shows.
+    fn shown_hosts(&self, lines: &[String]) -> BTreeSet<String> {
+        let query = state().locked().query.clone();
+        lines
+            .iter()
+            .filter(|l| query.trim().is_empty() || crate::proxies::matches(&query, l))
+            .cloned()
+            .collect()
+    }
+
+    fn toggle_host(self: &Arc<Self>, line: &str) {
+        let mut next = state().locked().host_selected.clone();
+        if !next.remove(line) {
+            next.insert(line.to_string());
+        }
+        self.set_hosts_selected(next);
+    }
+
+    fn set_hosts_selected(self: &Arc<Self>, selected: BTreeSet<String>) {
+        state().locked().host_selected = selected;
+        self.mitm_publish();
+        self.ui(|ui| ui.set_meta_rev(ui.get_meta_rev() + 1));
+    }
+
+    /// `mitm-hosts-delete` confirmed: the shown selected hosts go, the hidden ones stay selected.
+    fn delete_selected_hosts(self: &Arc<Self>) {
+        let lines = self.mitm_settings().mitm.hostname;
+        let shown = self.shown_hosts(&lines);
+        let gone: BTreeSet<String> = {
+            let st = state().locked();
+            shown.intersection(&st.host_selected).cloned().collect()
+        };
+        state().locked().host_selected.retain(|l| !gone.contains(l));
+        self.set_hosts(move |h| h.retain(|l| !gone.contains(l)));
+        self.ui(|ui| ui.set_meta_rev(ui.get_meta_rev() + 1));
     }
 
     fn edit_host(self: &Arc<Self>, i: usize) {
@@ -1201,17 +1282,9 @@ impl App {
                 line,
                 "",
                 "",
-                true,
+                false,
             );
         }
-    }
-
-    fn remove_host(self: &Arc<Self>, i: usize) {
-        self.set_hosts(|h| {
-            if i < h.len() {
-                h.remove(i);
-            }
-        });
     }
 
     // -------------------------------------------------------------- modules
@@ -1277,7 +1350,7 @@ impl App {
             self.open_choice_items(
                 "",
                 vec![
-                    item("mitm-add:new", "edit", "新建模块", false),
+                    item("mitm-add:new", "compose", "新建模块", false),
                     item("mitm-add:url", "cloud", "通过URL导入", false),
                     item("mitm-add:file", "import-file", "通过文件导入", false),
                 ],
@@ -1311,11 +1384,6 @@ impl App {
 
     pub(crate) fn mitm_menu_picked(self: &Arc<Self>, kind: &str, index: usize, action: &str) {
         match kind {
-            "mh" => match action {
-                "edit" => self.edit_host(index),
-                "delete" => self.remove_host(index),
-                _ => {}
-            },
             "mm" => {
                 let Some(m) = self.mitm_settings().mitm_modules.get(index).cloned() else {
                     return;
@@ -2057,11 +2125,11 @@ impl App {
     pub(crate) fn mitm_picked(self: &Arc<Self>, key: &str, value: &str) -> bool {
         match key {
             "mitm-hosts" => match value {
+                "add" => self.open_input("mitm-host-add", "添加", "主机名", ""),
                 "quick" => {
                     let text = self.mitm_settings().mitm.hostname.join("\n");
                     self.open_tools_text(Editor::Hosts, "mitm-hosts", "主机名", text);
                 }
-                "sort" => self.mitm_open_sort(self.mitm_settings().mitm.hostname),
                 _ => {}
             },
             "mitm-add" => match value {
@@ -2145,17 +2213,6 @@ impl App {
         }
         true
     }
-
-    /// The input dialog's remove on a hostname.
-    pub(crate) fn mitm_removed(self: &Arc<Self>, key: &str) -> bool {
-        match key.strip_prefix("mitm-host:").and_then(|i| i.parse().ok()) {
-            Some(i) => {
-                self.remove_host(i);
-                true
-            }
-            None => false,
-        }
-    }
 }
 
 #[cfg(test)]
@@ -2174,7 +2231,7 @@ mod tests {
             .collect();
         opened.sort_unstable();
         opened.dedup();
-        assert_eq!(opened, ["ma", "mh", "ml", "mm"]);
+        assert_eq!(opened, ["ma", "ml", "mm"]);
         assert!(opened.iter().all(|k| MENU_KINDS.contains(k)));
     }
 
@@ -2228,7 +2285,13 @@ mod tests {
             ("Empty".to_string(), Ok(Vec::new())),
             ("Gone".to_string(), Err("no such file".to_string())),
         ];
-        let s = hosts_sections(&lines, &BTreeMap::new(), "", Some(&modules));
+        let s = hosts_sections(
+            &lines,
+            &BTreeMap::new(),
+            "",
+            &BTreeSet::new(),
+            Some(&modules),
+        );
         let titles: Vec<String> = s.iter().map(|x| x.title.to_string()).collect();
         assert_eq!(titles, ["自定义", "Ads", "Gone"]);
         let x = s[1].rows.row_data(0).unwrap();
@@ -2241,15 +2304,33 @@ mod tests {
                 && gone.title == "无法读取此模块的主机名"
                 && gone.subtitle == "no such file"
         );
-        let found = hosts_sections(&lines, &BTreeMap::new(), "org", Some(&modules));
+        let found = hosts_sections(
+            &lines,
+            &BTreeMap::new(),
+            "org",
+            &BTreeSet::new(),
+            Some(&modules),
+        );
         let titles: Vec<String> = found.iter().map(|x| x.title.to_string()).collect();
         assert_eq!(titles, ["自定义", "Ads"]);
         assert_eq!(found[0].rows.row_data(0).unwrap().id, "h:1");
         assert_eq!(found[1].rows.row_data(0).unwrap().id, "mh:0:1");
-        let excluded = hosts_sections(&lines, &BTreeMap::new(), "已排除", Some(&modules));
+        let excluded = hosts_sections(
+            &lines,
+            &BTreeMap::new(),
+            "已排除",
+            &BTreeSet::new(),
+            Some(&modules),
+        );
         assert_eq!(excluded.len(), 1);
         assert_eq!(excluded[0].title, "Ads");
-        let alone = hosts_sections(&lines, &BTreeMap::new(), "", Some(&modules[1..2]));
+        let alone = hosts_sections(
+            &lines,
+            &BTreeMap::new(),
+            "",
+            &BTreeSet::new(),
+            Some(&modules[1..2]),
+        );
         assert_eq!(alone[0].title, "");
     }
 
@@ -2257,11 +2338,11 @@ mod tests {
     fn hosts_and_modules_rows() {
         let lines = vec!["a.com".to_string(), "[x".to_string()];
         let issues = BTreeMap::from([("[x".to_string(), "invalid".to_string())]);
-        let s = hosts_sections(&lines, &issues, "", Some(&[]));
+        let s = hosts_sections(&lines, &issues, "", &BTreeSet::new(), Some(&[]));
         let bad = s[0].rows.row_data(1).unwrap();
-        assert!(bad.invalid && bad.subtitle == "invalid" && bad.kind == "host");
+        assert!(bad.invalid && bad.subtitle == "invalid" && bad.kind == "host-select");
         assert_eq!(s[0].title, "");
-        assert!(hosts_sections(&[], &issues, "", None).is_empty());
+        assert!(hosts_sections(&[], &issues, "", &BTreeSet::new(), None).is_empty());
         let modules = vec![
             MitmModule {
                 id: "1".into(),

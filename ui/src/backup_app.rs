@@ -216,6 +216,7 @@ impl App {
                     },
                 ];
                 self.ui(move |ui| {
+                    ui.set_choice_dialog(true);
                     ui.set_choice_title("恢复".into());
                     ui.set_choice_items(ModelRc::new(VecModel::from(items)));
                     ui.set_choice_open(true);

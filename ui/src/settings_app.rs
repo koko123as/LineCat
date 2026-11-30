@@ -163,7 +163,7 @@ pub fn page_meta(settings: &store::Settings, page: &str) -> PageMeta {
     if let Some(meta) = crate::rules_app::page_meta(settings, page) {
         return meta;
     }
-    if let Some(meta) = crate::items_app::page_meta(page) {
+    if let Some(meta) = crate::items_app::page_meta(settings, page) {
         return meta;
     }
     if let Some(meta) = crate::mitm_app::page_meta(settings, page) {
@@ -254,6 +254,7 @@ impl App {
                 a.rules_page_shown(&page);
                 a.custom_proxies_page_shown(&page);
                 a.mitm_page_shown(&page);
+                a.items_page_shown(&page);
                 if page != "editor" {
                     a.override_yaml_left(true);
                 }
@@ -334,7 +335,7 @@ impl App {
         ui.on_input_submit(move |key, v1, v2| a.input_submit(&key, &v1, &v2));
         let a = self.clone();
         ui.on_input_remove(move |key| {
-            if a.items_removed(&key) || a.mitm_removed(&key) || a.pm_removed(&key) {
+            if a.pm_removed(&key) {
                 return;
             }
             if key.starts_with("list:") {

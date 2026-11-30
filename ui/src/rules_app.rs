@@ -28,6 +28,7 @@ struct RulesUi {
     scope: Option<String>,
     /// The pages show inside a profile's 扩展 rather than under 进阶配置.
     hosted: bool,
+    query: String,
 }
 
 pub const PAGES: [&str; 4] = ["rules", "rules-select", "rule-form", "rule-presets"];
@@ -122,8 +123,14 @@ pub fn page_meta(settings: &store::Settings, page: &str) -> Option<PageMeta> {
     Some(match page {
         "rules" => PageMeta {
             action: "add-circle".into(),
-            action2: "bolt".into(),
-            empty: "暂无规则".into(),
+            action2: "rule-presets".into(),
+            empty: if st.query.trim().is_empty() {
+                "暂无规则"
+            } else {
+                "暂无搜索结果"
+            }
+            .into(),
+            search: true,
             action_empty: true,
             long_press: true,
             ..meta("附加规则", "advanced")
@@ -165,8 +172,9 @@ pub fn sections(settings: &store::Settings, page: &str) -> Option<Vec<SetSection
                 return Some(Vec::new());
             }
             let selecting = page == "rules-select";
-            let rows = list
+            let rows: Vec<SetRow> = list
                 .iter()
+                .filter(|r| searched(r, &st.query))
                 .map(|r| SetRow {
                     on: st.selected.contains(&r.id),
                     ..row(
@@ -177,6 +185,9 @@ pub fn sections(settings: &store::Settings, page: &str) -> Option<Vec<SetSection
                     )
                 })
                 .collect();
+            if rows.is_empty() {
+                return Some(Vec::new());
+            }
             vec![section("", "", rows)]
         }
         "rule-form" => form_sections(&st.draft),
@@ -193,6 +204,13 @@ pub fn sections(settings: &store::Settings, page: &str) -> Option<Vec<SetSection
         }
         _ => return None,
     })
+}
+
+/// `whereMatches` on the rule's `searchFields`: its type or its line.
+fn searched(r: &Rule, query: &str) -> bool {
+    query.trim().is_empty()
+        || crate::proxies::matches(query, &r.action)
+        || crate::proxies::matches(query, &r.line())
 }
 
 /// A rule's row subtitle: what follows its type.
@@ -359,7 +377,11 @@ impl App {
                 self.open_rules_page("rule-presets");
             }
             ("rules", id) => {
-                if let Some(rid) = id
+                if let Some(q) = id.strip_prefix("search:") {
+                    state().locked().query = q.to_string();
+                    self.rules_refresh();
+                    self.bump_meta();
+                } else if let Some(rid) = id
                     .strip_prefix("long:rule:")
                     .and_then(|i| i.parse::<u64>().ok())
                 {
@@ -388,7 +410,12 @@ impl App {
                 }
             }
             ("rules-select", "action2") => {
-                let all: BTreeSet<u64> = list.iter().map(|r| r.id).collect();
+                let query = state().locked().query.clone();
+                let all: BTreeSet<u64> = list
+                    .iter()
+                    .filter(|r| searched(r, &query))
+                    .map(|r| r.id)
+                    .collect();
                 {
                     let mut st = state().locked();
                     st.selected = if st.selected.is_superset(&all) {
@@ -627,12 +654,19 @@ impl App {
     }
 
     /// Leaving the selection by back clears it.
-    pub(crate) fn rules_page_shown(&self, page: &str) {
+    pub(crate) fn rules_page_shown(self: &Arc<Self>, page: &str) {
         if page == "rules" {
             let mut st = state().locked();
             st.selected.clear();
             st.hosted = false;
             st.scope = None;
+        }
+        if !PAGES.contains(&page) && !state().locked().query.is_empty() {
+            state().locked().query.clear();
+            self.ui(|ui| {
+                ui.set_set_query("".into());
+                ui.set_set_searching(false);
+            });
         }
     }
 
