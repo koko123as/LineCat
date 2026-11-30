@@ -33,6 +33,14 @@ fn toggle(id: &str, title: &str, on: bool) -> SetRow {
     }
 }
 
+/// `ConfigOptionsItem`: the value at the row's end, beside the picker.
+fn options(id: &str, title: &str, value: &str) -> SetRow {
+    SetRow {
+        trailing: value.into(),
+        ..row(id, "options", "", title, "")
+    }
+}
+
 fn value(id: &str, title: &str, subtitle: &str) -> SetRow {
     row(id, "value", "", title, subtitle)
 }
@@ -153,7 +161,7 @@ pub fn general(settings: &Settings) -> Vec<SetSection> {
             "连接",
             "",
             vec![
-                value(
+                options(
                     "delay-timeout",
                     "延迟测试超时",
                     &format!("{} ms", g.delay_test_timeout),
@@ -297,7 +305,7 @@ pub fn network(settings: &Settings) -> Vec<SetSection> {
 fn network_tun_rows(n: &crate::store::Network) -> Vec<SetRow> {
     vec![
         value("mtu", "MTU", &n.mtu.to_string()),
-        value("congestion", "TCP 拥塞控制", &n.congestion_controller),
+        options("congestion", "TCP 拥塞控制", &n.congestion_controller),
         toggle("bypass-private", "绕过私有路由地址", n.bypass_private_route),
         row(
             "route-address",

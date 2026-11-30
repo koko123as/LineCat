@@ -206,7 +206,7 @@ pub fn main_view(
         vec![
             SetRow {
                 trailing: script.into(),
-                ..row("script", "value", "扩展脚本", "")
+                ..row("script", "options", "扩展脚本", "")
             },
             row("script-go", "open", "前往配置脚本", ""),
         ],
@@ -566,7 +566,10 @@ impl App {
         };
         let mut items = vec![item("", "无")];
         items.extend(state.settings.scripts.iter().map(|s| item(&s.id, &s.label)));
-        self.show_choice("扩展脚本", items);
+        if let Some(first) = items.get_mut(1) {
+            first.section = true;
+        }
+        self.show_menu("扩展脚本", items);
     }
 
     pub(crate) fn open_exit_sheet(self: &Arc<Self>, profile_id: &str, exit: &str) {

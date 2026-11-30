@@ -502,12 +502,7 @@ impl App {
                 ..Default::default()
             })
             .collect();
-        let title: SharedString = title.into();
-        self.ui(move |ui| {
-            ui.set_choice_title(title);
-            ui.set_choice_items(ModelRc::new(VecModel::from(items)));
-            ui.set_choice_open(true);
-        });
+        self.show_menu(title, items);
     }
 
     pub(crate) fn open_input(self: &Arc<Self>, key: &str, title: &str, label: &str, value: &str) {
@@ -1151,12 +1146,7 @@ impl App {
                         ..Default::default()
                     })
                     .collect();
-                let title: SharedString = k.label.into();
-                self.ui(move |ui| {
-                    ui.set_choice_title(title);
-                    ui.set_choice_items(ModelRc::new(VecModel::from(items)));
-                    ui.set_choice_open(true);
-                });
+                self.show_menu(k.label, items);
             }
             overrides::Kind::Number { .. } | overrides::Kind::Text(_) => {
                 let number = matches!(k.kind, overrides::Kind::Number { .. });

@@ -386,11 +386,7 @@ impl App {
                 ..Default::default()
             })
             .collect();
-        self.ui(move |ui| {
-            ui.set_choice_title("配色风格".into());
-            ui.set_choice_items(ModelRc::new(VecModel::from(items)));
-            ui.set_choice_open(true);
-        });
+        self.show_menu("配色风格", items);
     }
 
     /// The theme page's sheet choices; false when `key` is not one of them.

@@ -214,7 +214,7 @@ impl App {
                 })
                 .collect()
         };
-        self.show_choice("", items);
+        self.show_menu("", items);
     }
 
     /// `_buildMenuItems`: export, then the log level with its choices.
@@ -256,6 +256,12 @@ impl App {
             .collect();
         self.ui(|ui| ui.set_choice_anchored(true));
         self.show_choice("日志等级", items);
+    }
+
+    /// `ListItem.options` and the bar's menus: the choices in a menu out of the tapped spot.
+    pub(crate) fn show_menu(self: &Arc<Self>, title: &str, items: Vec<ActionItem>) {
+        self.ui(|ui| ui.set_choice_anchored(true));
+        self.show_choice(title, items);
     }
 
     pub(crate) fn show_choice(self: &Arc<Self>, title: &str, items: Vec<ActionItem>) {

@@ -356,7 +356,10 @@ pub fn module_sections(
                 let value = a.value(m);
                 match a.kind {
                     mitm::ArgumentKind::Switch => toggle(&id, a.title(), value == "true"),
-                    mitm::ArgumentKind::Select => row(&id, "value", a.title(), value),
+                    mitm::ArgumentKind::Select => SetRow {
+                        trailing: value.into(),
+                        ..row(&id, "options", a.title(), "")
+                    },
                     mitm::ArgumentKind::Text => row(&id, "value", a.title(), value),
                 }
             })
@@ -1597,7 +1600,7 @@ impl App {
                                 ..Default::default()
                             })
                             .collect();
-                        self.open_choice_items(arg.title(), items);
+                        self.show_menu(arg.title(), items);
                     }
                     mitm::ArgumentKind::Text => {
                         self.open_input(&format!("mitm-arg:{i}"), arg.title(), "", &value)

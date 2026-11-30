@@ -4849,7 +4849,7 @@ component SetRowView inherits Rectangle {
             if root.item.subtitle != "" && !root.exit: Text { text: root.item.subtitle; font-size: 13px * Type.scale; color: root.item.invalid && (root.item.kind == "line" || root.item.kind == "host" || root.item.kind == "resource") ? Theme.s.error : Theme.s.on-surface-variant; overflow: elide; }
             if root.item.subtitle != "" && root.exit: Text { text: root.item.subtitle; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
         }
-        if root.item.trailing != "" && !root.exit: Text { text: root.item.trailing; font-size: 13px * Type.scale; color: root.item.kind == "host" ? Theme.warning : Theme.s.on-surface-variant; vertical-alignment: center; }
+        if root.item.trailing != "" && !root.exit: Text { text: root.item.trailing; font-size: (root.item.kind == "options" ? 16px : 13px) * Type.scale; color: root.item.kind == "host" ? Theme.warning : Theme.s.on-surface-variant; vertical-alignment: center; }
         // The target in monospace, red once it names nothing the profile has.
         if root.exit: Text { text: root.item.trailing; font-size: 15px * Type.scale; font-family: "monospace"; color: root.item.invalid ? Theme.s.error : Theme.s.tertiary; vertical-alignment: center; }
         if root.item.invalid && !root.exit && root.item.kind != "issue" && root.item.kind != "resource": VerticalLayout {
@@ -4864,6 +4864,11 @@ component SetRowView inherits Rectangle {
         if root.item.kind == "toggle": VerticalLayout {
             alignment: center;
             Switch { checked: root.item.on; toggled(on) => { root.toggled(root.item.id, on); } }
+        }
+        // `ListItem.options`: the value, then the picker glyph; the menu opens out of the row.
+        if root.item.kind == "options": VerticalLayout {
+            alignment: center;
+            Icon { glyph: Icons.updown; size: 18px; tint: Theme.s.on-surface-variant; }
         }
         if root.item.kind == "open" || root.item.kind == "value-icon": VerticalLayout {
             alignment: center;
@@ -4928,6 +4933,12 @@ component SetRowView inherits Rectangle {
         }
         clicked => {
             if (root.long-fired) { return; }
+            if (root.item.kind == "options") {
+                Anchor.x = root.absolute-position.x;
+                Anchor.y = root.absolute-position.y;
+                Anchor.w = root.width;
+                Anchor.h = root.height;
+            }
             if (root.item.kind == "toggle") {
                 root.toggled(root.item.id, !root.item.on);
             } else {
@@ -6614,7 +6625,7 @@ component Logs inherits Rectangle {
             can-back: true;
             back => { root.back(); }
             VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
-            if root.offered.length > 0: VerticalLayout { alignment: center; IconButton { glyph: Icons.filter; tint: Theme.s.on-surface; clicked => { root.open-filters(); } } }
+            if root.offered.length > 0: VerticalLayout { alignment: center; IconButton { glyph: Icons.filter; tint: Theme.s.on-surface; clicked => { Anchor.x = self.absolute-position.x; Anchor.y = self.absolute-position.y; Anchor.w = self.width; Anchor.h = self.height; root.open-filters(); } } }
             VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { Anchor.x = self.absolute-position.x; Anchor.y = self.absolute-position.y; Anchor.w = self.width; Anchor.h = self.height; root.open-menu(); } } }
         }
         if root.searching: HorizontalLayout {
@@ -6655,7 +6666,7 @@ component Logs inherits Rectangle {
                     }
                 }
             }
-            if root.offered.length > 0: VerticalLayout { alignment: center; IconButton { glyph: Icons.filter; tint: Theme.s.on-surface; clicked => { root.open-filters(); } } }
+            if root.offered.length > 0: VerticalLayout { alignment: center; IconButton { glyph: Icons.filter; tint: Theme.s.on-surface; clicked => { Anchor.x = self.absolute-position.x; Anchor.y = self.absolute-position.y; Anchor.w = self.width; Anchor.h = self.height; root.open-filters(); } } }
             VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { Anchor.x = self.absolute-position.x; Anchor.y = self.absolute-position.y; Anchor.w = self.width; Anchor.h = self.height; root.open-menu(); } } }
         }
         // `_KeywordStrip`
@@ -7203,7 +7214,15 @@ component OptionsRow inherits Rectangle {
         Text { text: root.value; font-size: 16px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
         VerticalLayout { alignment: center; Icon { glyph: Icons.updown; size: 18px; tint: Theme.s.on-surface-variant; } }
     }
-    ta := TouchArea { clicked => { root.clicked(); } }
+    ta := TouchArea {
+        clicked => {
+            Anchor.x = root.absolute-position.x;
+            Anchor.y = root.absolute-position.y;
+            Anchor.w = root.width;
+            Anchor.h = root.height;
+            root.clicked();
+        }
+    }
 }
 
 // The round reset button beside a section's title (`_ResetButton`).

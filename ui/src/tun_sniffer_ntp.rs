@@ -398,7 +398,10 @@ pub fn sniff_sections(v: &Value) -> Vec<SetSection> {
         footer: "".into(),
         rows: ModelRc::new(VecModel::from(vec![
             row("ports", "open", "端口", ports_text(v)),
-            row("destination", "value", "覆盖目标地址", label.into()),
+            SetRow {
+                trailing: label.into(),
+                ..row("destination", "options", "覆盖目标地址", String::new())
+            },
         ])),
     }]
 }
@@ -492,7 +495,7 @@ mod tests {
         assert_eq!(secs[1].title, "协议");
         assert_eq!(secs[1].rows.row_data(0).unwrap().subtitle, "1 项");
         let page = sniff_sections(&SNIFFER.value(&s, "sniff.TLS"));
-        assert_eq!(page[0].rows.row_data(1).unwrap().subtitle, "已关闭");
+        assert_eq!(page[0].rows.row_data(1).unwrap().trailing, "已关闭");
         assert!(SNIFFER.check("sniff.TLS", "8000-9000").is_ok());
         assert!(SNIFFER.check("sniff.TLS", "70000").is_err());
         assert!(SNIFFER.check("skip-dst-address", "geoip:cn").is_ok());

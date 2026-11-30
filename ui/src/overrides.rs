@@ -605,11 +605,17 @@ impl Spec {
 
     fn row(&self, state: &OverrideState, k: &Key) -> SetRow {
         let v = self.value(state, k.path);
+        let mut trailing = String::new();
         let (kind, subtitle, on) = match k.kind {
             Kind::Toggle => ("toggle", String::new(), v.as_bool().unwrap_or(false)),
             Kind::List(..) => ("open", count(v.as_array().map_or(0, Vec::len)), false),
             Kind::Map(_) => ("open", count(v.as_object().map_or(0, Map::len)), false),
             Kind::Sniff => ("open", crate::tun_sniffer_ntp::ports_text(&v), false),
+            Kind::Options(_) => {
+                let t = self.text(state, k.path);
+                trailing = if t.is_empty() { "无".into() } else { t };
+                ("options", String::new(), false)
+            }
             _ => {
                 let t = self.text(state, k.path);
                 ("value", if t.is_empty() { "无".into() } else { t }, false)
@@ -625,7 +631,7 @@ impl Spec {
             enabled: true,
             lead: "remove".into(),
             chip: "".into(),
-            trailing: "".into(),
+            trailing: trailing.into(),
             image: "".into(),
             invalid: false,
         }

@@ -203,6 +203,14 @@ fn rule_body(r: &Rule) -> String {
         .to_string()
 }
 
+/// `ListItem.options`: the value at the row's end, beside the picker.
+fn options(id: &str, title: &str, value: &str) -> SetRow {
+    SetRow {
+        trailing: value.into(),
+        ..row(id, "options", title, "")
+    }
+}
+
 fn form_sections(d: &Draft) -> Vec<SetSection> {
     let r = &d.rule;
     let target = if d.new_exit {
@@ -211,7 +219,7 @@ fn form_sections(d: &Draft) -> Vec<SetSection> {
         &r.target
     };
     let mut basic = vec![
-        row("type", "value", "代理类型", &r.action),
+        options("type", "代理类型", &r.action),
         row(
             "content",
             "value",
@@ -222,7 +230,7 @@ fn form_sections(d: &Draft) -> Vec<SetSection> {
                 &r.content
             },
         ),
-        row("target", "value", "分流策略", target),
+        options("target", "分流策略", target),
     ];
     if d.new_exit {
         basic.push(row(
@@ -526,12 +534,7 @@ impl App {
                 ("分流策略", items)
             }
         };
-        let title: SharedString = title.into();
-        self.ui(move |ui| {
-            ui.set_choice_title(title);
-            ui.set_choice_items(ModelRc::new(VecModel::from(items)));
-            ui.set_choice_open(true);
-        });
+        self.show_menu(title, items);
     }
 
     /// A pick from the form's choices; false when it is not one of them.

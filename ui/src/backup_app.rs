@@ -77,16 +77,15 @@ pub fn sections(settings: &crate::store::Settings, connected: Option<bool>) -> V
         ),
         section(
             "选项",
-            vec![row(
-                "restore-strategy",
-                "value",
-                "恢复策略",
-                if settings.restore_override {
+            vec![SetRow {
+                trailing: if settings.restore_override {
                     "覆盖"
                 } else {
                     "兼容"
-                },
-            )],
+                }
+                .into(),
+                ..row("restore-strategy", "options", "恢复策略", "")
+            }],
         ),
     ]
 }
@@ -236,11 +235,7 @@ impl App {
                     item("compatible", "兼容", !over),
                     item("override", "覆盖", over),
                 ];
-                self.ui(move |ui| {
-                    ui.set_choice_title("恢复策略".into());
-                    ui.set_choice_items(ModelRc::new(VecModel::from(items)));
-                    ui.set_choice_open(true);
-                });
+                self.show_menu("恢复策略", items);
             }
             _ => {}
         }

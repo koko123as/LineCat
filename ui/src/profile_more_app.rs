@@ -582,7 +582,7 @@ impl App {
                     .iter()
                     .map(|v| check_item(format!("pm-opt:{key}:{v}"), v, "", *v == current))
                     .collect();
-                self.show_choice(k.label, items);
+                self.show_menu(k.label, items);
             }
             Kind::Number { .. } | Kind::Text(_) => {
                 self.open_input(&format!("pm-in:{key}"), k.label, "", &spec.text(state, id));
@@ -603,7 +603,7 @@ impl App {
                 check_item(format!("pm-dest:{path}\t{id}"), label, "", *v == current)
             })
             .collect();
-        self.show_choice("覆盖目标地址", items);
+        self.show_menu("覆盖目标地址", items);
     }
 
     fn pm_list_clicked(self: &Arc<Self>, key: &str, id: &str) {
