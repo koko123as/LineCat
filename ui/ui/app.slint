@@ -12539,14 +12539,14 @@ export component AppWindow inherits Window {
         // Kept in the tree so the inputs keep their text and focus.
         Dialog {
             visible: root.link-open;
-            title: "从链接导入";
+            title: root.link-batch ? "批量导入" : "从链接导入";
             keyboard: root.keyboard;
             top: root.top-inset;
             dismiss => { root.link-open = false; }
             link-name := Field { label: "名称"; placeholder: "可选"; visible: !root.link-batch; height: root.link-batch ? 0 : self.preferred-height; }
             link-url := Field {
                 label: "链接";
-                placeholder: root.link-batch ? "每行一个链接" : "订阅链接或代理分享链接";
+                placeholder: root.link-batch ? "每行一个链接" : "必填";
                 multi: root.link-batch;
                 changed text => { if root.link-batch { root.link-batch-edited(self.text); } }
             }
@@ -12555,11 +12555,11 @@ export component AppWindow inherits Window {
             link-age := Field { label: "age 私钥"; placeholder: "可选"; visible: !root.link-batch; height: root.link-batch ? 0 : self.preferred-height; }
             HorizontalLayout {
                 spacing: 8px;
-                TextButton { text: root.link-batch ? "单个导入" : "批量导入"; clicked => { root.link-batch = !root.link-batch; root.link-batch-edited(root.link-batch ? link-url.text : ""); } }
+                TextButton { text: root.link-batch ? "单条导入" : "批量导入"; clicked => { root.link-batch = !root.link-batch; root.link-batch-edited(root.link-batch ? link-url.text : ""); } }
                 Rectangle { horizontal-stretch: 1; }
                 TextButton { text: "取消"; clicked => { root.link-open = false; } }
                 TextButton {
-                    text: "导入";
+                    text: "提交";
                     enabled: !root.adding && link-url.text != "";
                     clicked => { root.import-links(link-name.text, link-url.text, link-age.text, root.link-batch); }
                 }

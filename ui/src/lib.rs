@@ -1571,7 +1571,8 @@ impl App {
         if text.trim().is_empty() {
             return String::new();
         }
-        profile::parse_url_input(text, &self.listed_urls()).preview()
+        let input = profile::parse_url_input(text, &self.listed_urls());
+        input.issues().unwrap_or_else(|| input.preview())
     }
 
     fn import_links(self: &Arc<Self>, label: String, text: String, age_key: String, batch: bool) {
@@ -1591,7 +1592,7 @@ impl App {
             .iter()
             .any(|l| !profile::is_url(l) && !profile::is_share_link(l))
         {
-            self.toast("不是有效的订阅链接或代理分享链接");
+            self.toast(profile::INVALID_LINK);
             return;
         }
         self.ui(|ui| {
@@ -1611,8 +1612,8 @@ impl App {
     /// one profile in the place of the first.
     fn import_link_batch(self: &Arc<Self>, text: &str) {
         let input = profile::parse_url_input(text, &self.listed_urls());
-        if let Some(bad) = input.invalid {
-            self.toast(format!("{bad}: 不是有效的订阅链接或代理分享链接"));
+        if let Some(issues) = input.issues() {
+            self.toast(issues);
             return;
         }
         if input.entries.is_empty() {

@@ -69,11 +69,26 @@ pub fn is_url(s: &str) -> bool {
 pub struct UrlInput {
     pub entries: Vec<String>,
     pub skipped_existing: usize,
-    pub invalid: Option<String>,
+    /// The line (from 1) of each link that is neither a url nor a share link.
+    pub invalid: Vec<usize>,
 }
 
 impl UrlInput {
     /// `batchPreviewTip`.
+    /// `BatchInput.issuesOf`: the first three, one "第 {line} 行：…" each.
+    pub fn issues(&self) -> Option<String> {
+        if self.invalid.is_empty() {
+            return None;
+        }
+        let lines: Vec<String> = self
+            .invalid
+            .iter()
+            .take(3)
+            .map(|&l| crate::share_links::line_issue(l, INVALID_LINK))
+            .collect();
+        Some(lines.join("\n"))
+    }
+
     pub fn preview(&self) -> String {
         format!(
             "将添加 {} 项，跳过 {} 项已存在",
@@ -103,10 +118,13 @@ fn unquote(value: &str) -> &str {
     value
 }
 
+/// `invalidLinkTip`.
+pub const INVALID_LINK: &str = "不是有效的订阅链接或代理分享链接";
+
 pub fn parse_url_input(text: &str, existing: &HashSet<String>) -> UrlInput {
     let mut input = UrlInput::default();
     let mut seen = HashSet::new();
-    for line in text.lines().map(strip_line_markup) {
+    for (index, line) in text.lines().map(strip_line_markup).enumerate() {
         let parts: Vec<&str> = if is_share_link(line) {
             vec![line]
         } else {
@@ -114,7 +132,7 @@ pub fn parse_url_input(text: &str, existing: &HashSet<String>) -> UrlInput {
         };
         for url in parts.into_iter().map(unquote).filter(|u| !u.is_empty()) {
             if !is_url(url) && !is_share_link(url) {
-                input.invalid.get_or_insert_with(|| url.to_string());
+                input.invalid.push(index + 1);
                 continue;
             }
             if !seen.insert(url.to_string()) {
@@ -713,10 +731,14 @@ mod tests {
             vec!["https://b.example/sub", "ss://YWVzOmFiYw@h:1#n m"]
         );
         assert_eq!(input.skipped_existing, 1);
-        assert_eq!(input.invalid, None);
+        assert!(input.invalid.is_empty());
         assert_eq!(input.preview(), "将添加 2 项，跳过 1 项已存在");
-        let bad = parse_url_input("https://c.example nope", &HashSet::new());
-        assert_eq!(bad.invalid.as_deref(), Some("nope"));
+        let bad = parse_url_input("https://c.example nope\nx\ny\nz", &HashSet::new());
+        assert_eq!(bad.invalid, vec![1, 2, 3, 4]);
+        assert_eq!(
+            bad.issues().as_deref(),
+            Some("第 1 行：不是有效的订阅链接或代理分享链接\n第 2 行：不是有效的订阅链接或代理分享链接\n第 3 行：不是有效的订阅链接或代理分享链接")
+        );
         assert_eq!(bad.entries, vec!["https://c.example"]);
     }
 
