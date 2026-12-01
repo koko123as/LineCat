@@ -269,10 +269,11 @@ impl Bridge {
         let (Some(handler), Some(data)) = (handler, params.get("data")) else {
             return;
         };
-        match data {
+        // A pull stream samples only on credit, so a handler that panics still returns it.
+        let _ = crate::panics::catch(|| match data {
             Value::Array(items) => items.iter().for_each(|item| handler(item.clone())),
             other => handler(other.clone()),
-        }
+        });
         let _ = self.notify("$/credit", json!({"sub": sub, "n": 1}));
     }
 

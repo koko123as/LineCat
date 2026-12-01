@@ -698,6 +698,15 @@ pub fn run_time(secs: u64) -> String {
     format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)
 }
 
+pub fn run_elapsed(started_ms: i64, now_ms: i64) -> Option<std::time::Duration> {
+    if started_ms <= 0 || now_ms < started_ms {
+        return None;
+    }
+    Some(std::time::Duration::from_millis(
+        (now_ms - started_ms) as u64,
+    ))
+}
+
 /// The speed history a card's chart draws, newest last.
 pub const HISTORY: usize = 30;
 const MIN_SCALE: f64 = 8.0 * 1024.0;
@@ -956,6 +965,16 @@ pub fn released_text(before: i64, after: i64) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn run_time_counts_from_the_service_start() {
+        assert_eq!(
+            run_elapsed(1_000, 4_500).map(|d| d.as_millis()),
+            Some(3_500)
+        );
+        assert_eq!(run_elapsed(0, 4_500), None);
+        assert_eq!(run_elapsed(5_000, 4_500), None);
+    }
 
     #[test]
     fn ip_sources_read() {

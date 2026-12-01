@@ -7,7 +7,10 @@ use crate::{App, AppWindow};
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// The traffic stream sends every second; this long without a sample means it stalled.
+const TRAFFIC_STALL: Duration = Duration::from_secs(5);
 
 thread_local! {
     static TICKER: slint::Timer = slint::Timer::default();
@@ -25,6 +28,7 @@ pub(crate) fn start_ticker(app: &Arc<App>, ui: &AppWindow) {
                     let _ = crate::panics::catch(|| {
                         a.tick_requests(&ui);
                         a.tick_ages(&ui);
+                        a.tick_dashboard(&ui);
                     });
                 }
             },
@@ -37,8 +41,13 @@ impl App {
         if self.in_background.load(Ordering::SeqCst) {
             return Ok(());
         }
-        let ids = self.stream_ids(bridge)?;
-        let stale = std::mem::replace(&mut *self.streams.locked(), ids);
+        let (traffic, ids) = self.stream_ids(bridge)?;
+        let stale = {
+            let mut streams = self.streams.locked();
+            *self.traffic_watch.locked() = Some(traffic);
+            *self.traffic_at.locked() = Some(Instant::now());
+            std::mem::replace(&mut *streams, ids)
+        };
         for id in stale {
             bridge.unwatch(id);
         }
@@ -49,15 +58,20 @@ impl App {
     }
 
     fn close_streams(&self, bridge: &Bridge) {
-        let ids = std::mem::take(&mut *self.streams.locked());
+        let ids = {
+            let mut streams = self.streams.locked();
+            self.traffic_watch.locked().take();
+            self.traffic_at.locked().take();
+            std::mem::take(&mut *streams)
+        };
         for id in ids {
             bridge.unwatch(id);
         }
     }
 
-    fn stream_ids(self: &Arc<Self>, bridge: &Bridge) -> Result<Vec<WatchId>, String> {
+    fn watch_traffic(self: &Arc<Self>, bridge: &Bridge) -> Result<WatchId, String> {
         let traffic = Arc::downgrade(self);
-        let mut ids = vec![bridge.watch(
+        bridge.watch(
             "traffic.watch",
             json!({"intervalMs": 1000, "onlyProxy": false}),
             Box::new(move |t| {
@@ -65,7 +79,12 @@ impl App {
                 let get = |k: &str| t.get(k).and_then(Value::as_i64).unwrap_or(0);
                 app.on_traffic(get("up"), get("down"), get("totalUp"), get("totalDown"));
             }),
-        )?];
+        )
+    }
+
+    fn stream_ids(self: &Arc<Self>, bridge: &Bridge) -> Result<(WatchId, Vec<WatchId>), String> {
+        let traffic = self.watch_traffic(bridge)?;
+        let mut ids = vec![traffic];
         let logs = Arc::downgrade(self);
         ids.push(bridge.watch(
             "log.watch",
@@ -81,7 +100,68 @@ impl App {
             }),
         )?);
         ids.extend(self.watch_requests(bridge)?);
-        Ok(ids)
+        Ok((traffic, ids))
+    }
+
+    /// `SetupAction`'s run-time ticker and `MemoryInfo.poll` off the traffic stream's beat.
+    fn tick_dashboard(self: &Arc<Self>, ui: &AppWindow) {
+        let started = *self.started_at.locked();
+        if let Some(t) = started {
+            ui.set_dash_run_time(crate::dashboard::run_time(t.elapsed().as_secs()).into());
+        }
+        if ui.get_tab() != 0 {
+            return;
+        }
+        self.publish_memory();
+        let stalled = {
+            let mut at = self.traffic_at.locked();
+            let stalled = at.is_some_and(|t| t.elapsed() > TRAFFIC_STALL);
+            if stalled {
+                *at = Some(Instant::now());
+            }
+            stalled
+        };
+        if stalled && !self.in_background.load(Ordering::SeqCst) {
+            self.spawn(|app| {
+                if let Ok(bridge) = app.bridge() {
+                    app.reopen_traffic(&bridge);
+                }
+            });
+        }
+    }
+
+    fn reopen_traffic(self: &Arc<Self>, bridge: &Bridge) {
+        let Ok(id) = self.watch_traffic(bridge) else {
+            return;
+        };
+        let old = {
+            let mut streams = self.streams.locked();
+            let mut current = self.traffic_watch.locked();
+            if self.in_background.load(Ordering::SeqCst) || current.is_none() {
+                None
+            } else {
+                let old = current.replace(id);
+                streams.retain(|s| Some(*s) != old);
+                streams.push(id);
+                Some(old)
+            }
+        };
+        match old {
+            None => bridge.unwatch(id),
+            Some(Some(old)) => bridge.unwatch(old),
+            Some(None) => {}
+        }
+    }
+
+    /// A resume the shell sent while no connection was open, from `hello`'s `foreground`.
+    pub(crate) fn sync_foreground(self: &Arc<Self>, hello: &Value) {
+        if hello.get("foreground").and_then(Value::as_bool) != Some(true)
+            || !self.in_background.swap(false, Ordering::SeqCst)
+        {
+            return;
+        }
+        let app = self.clone();
+        self.ui(move |ui| start_ticker(&app, &ui));
     }
 
     pub(crate) fn on_pause(self: &Arc<Self>) {

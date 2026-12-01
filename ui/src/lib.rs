@@ -231,6 +231,9 @@ struct App {
     /// The page streams open now, and whether the app is in the background without them.
     streams: Mutex<Vec<bridge::WatchId>>,
     in_background: AtomicBool,
+    /// The traffic stream among them, and when it last sent or was opened.
+    traffic_watch: Mutex<Option<bridge::WatchId>>,
+    traffic_at: Mutex<Option<std::time::Instant>>,
     ages_minute: AtomicU64,
 }
 
@@ -617,6 +620,7 @@ impl App {
         match state {
             "STARTED" => {
                 *self.started_at.locked() = Some(std::time::Instant::now());
+                self.sync_run_time();
                 self.probe_ip();
                 self.probe_services();
             }
@@ -711,6 +715,7 @@ impl App {
             self.set_run_state(s);
         }
         self.probe_ip();
+        self.sync_foreground(&hello);
         self.open_streams(bridge)?;
         self.watch_engine(bridge)?;
         if engine == "configured" || engine == "running" {
@@ -942,17 +947,8 @@ impl App {
             down_line: down_line.into(),
             down_fill: down_fill.into(),
         };
-        let run = self
-            .started_at
-            .locked()
-            .map(|t| dashboard::run_time(t.elapsed().as_secs()));
-        self.ui(move |ui| {
-            ui.set_dash_traffic(traffic);
-            if let Some(run) = run {
-                ui.set_dash_run_time(run.into());
-            }
-        });
-        self.publish_memory();
+        *self.traffic_at.locked() = Some(std::time::Instant::now());
+        self.ui(move |ui| ui.set_dash_traffic(traffic));
         self.publish_stats();
         self.publish_table();
     }
@@ -2802,6 +2798,8 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         init_bridge: Mutex::new(None),
         streams: Mutex::new(Vec::new()),
         in_background: AtomicBool::new(false),
+        traffic_watch: Mutex::new(None),
+        traffic_at: Mutex::new(None),
         ages_minute: AtomicU64::new(0),
     });
 

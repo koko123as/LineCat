@@ -129,8 +129,13 @@ object UiBridge {
     @Volatile
     private var onWifi = false
 
+    /** Whether the activity is on screen, for a UI connection that missed the last resume. */
+    @Volatile
+    private var foreground = false
+
     /** The activity came back to the front: permissions may have changed in the settings. */
     fun resumed() {
+        foreground = true
         broadcast(JsonObject().apply {
             addProperty("ev", "resume")
             addProperty("fontScale", fontScale())
@@ -139,6 +144,7 @@ object UiBridge {
 
     /** The activity left the screen: the UI drops its page streams until the next resume. */
     fun paused() {
+        foreground = false
         broadcast(JsonObject().apply { addProperty("ev", "pause") })
     }
 
@@ -283,6 +289,7 @@ object UiBridge {
                 addProperty("versionName", versionName())
                 addProperty("state", ServiceState.runState.value.name)
                 addProperty("wifi", onWifi)
+                addProperty("foreground", foreground)
                 edges?.let { add("insets", it) }
                 systemSeeds()?.let { add("seeds", it) }
                 addProperty("fontScale", fontScale())
@@ -301,6 +308,12 @@ object UiBridge {
         }
 
         "vpn.state" -> ok { addProperty("state", ServiceState.runState.value.name) }
+
+        // The service's own start, so a UI that joins a running VPN counts from it.
+        "vpn.runTime" -> {
+            val startedAt = ServiceState.awaitRunTime()
+            ok { addProperty("startedAt", startedAt) }
+        }
 
         "vpn.start" -> {
             val options = gson.fromJson(request.get("vpnOptions"), VpnOptions::class.java)

@@ -376,6 +376,29 @@ impl App {
         });
     }
 
+    /// `serviceStartTime`: a UI joining a running VPN counts from the service's start.
+    pub(crate) fn sync_run_time(self: &Arc<Self>) {
+        self.spawn(|app| {
+            let Ok(answer) = app
+                .bridge()
+                .and_then(|b| b.shell("vpn.runTime", json!({}), Duration::from_secs(10)))
+            else {
+                return;
+            };
+            let since = answer
+                .get("startedAt")
+                .and_then(Value::as_i64)
+                .and_then(|ms| dashboard::run_elapsed(ms, crate::requests_app::now_ms()));
+            let Some(at) = since.and_then(|d| Instant::now().checked_sub(d)) else {
+                return;
+            };
+            let mut started = app.started_at.locked();
+            if started.is_some() {
+                *started = Some(at);
+            }
+        });
+    }
+
     fn memory_shown(self: &Arc<Self>, shown: bool) {
         MEMORY_SHOWN.store(shown, Ordering::SeqCst);
         if shown {
