@@ -208,7 +208,10 @@ method it calls is one the Flutter UI's `rpc_core_api.dart` calls too. 修前 is
   long-press menu, filters and MITM hosts gain search, sort and multi-select, and additional rules gain search.
   Before the tag: the QR scanner keeps ML Kit's registrar constructors (it crashed on open under R8), and the link
   import, subscription delete, CIDR, share QR, LAN row and memory card follow FlClash rs.
-- Next release: bump `appVersionName` and `appVersionCode` (above 2026122103) in `android/app/build.gradle.kts`, add
+- v0.9.5-rs.11 (2026-12-01, owner approved): versionCode 2026122104 (2026120104 plus the arm64 split's 2000): the QR
+  scanner no longer crashes, FlClash's wording for link import, CIDR, sharing and deleting a used subscription, the
+  LAN and memory cards follow FlClash, sheets drag down to close, and dialogs fade in and follow the keyboard.
+- Next release: bump `appVersionName` and `appVersionCode` (above 2026122104) in `android/app/build.gradle.kts`, add
   `release-notes/<tag>.md`, push, wait for green, tag.
 
 ## Remaining
