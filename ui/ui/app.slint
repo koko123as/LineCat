@@ -4582,6 +4582,11 @@ component Dialog inherits Rectangle {
     in property <length> top;
     in property <bool> dismissable: true;
     callback dismiss();
+    // `DialogRoute`'s 150ms ease-out fade in; the card follows the keyboard as its inset moves.
+    property <float> shown: 0;
+    init => { self.shown = 1; }
+    animate shown { duration: 150ms; easing: ease-out; }
+    opacity: root.shown;
     background: #00000066;
     TouchArea { clicked => { if (root.dismissable) { root.dismiss(); } } }
     Rectangle {
@@ -4589,6 +4594,7 @@ component Dialog inherits Rectangle {
         width: parent.width - 48px;
         height: body.preferred-height;
         y: max(root.top + 24px, (parent.height - root.keyboard - self.height) / 2);
+        animate y { duration: 220ms; easing: ease-out; }
         background: Theme.s.card;
         border-radius: 24px;
         TouchArea { }
