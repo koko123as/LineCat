@@ -1912,7 +1912,19 @@ impl App {
     }
 
     fn ask_delete(self: &Arc<Self>, id: String) {
-        self.confirm("提示", "确定删除当前配置吗？".into(), "delete", id);
+        let text = {
+            let store = self.store.locked();
+            let users = proxy_groups::provider_users(&store.state, &id);
+            match store.state.profiles.iter().find(|p| p.id == id) {
+                Some(p) if !users.is_empty() => format!(
+                    "{} 仍被 {} 使用，删除后这些配置会异常。确定删除吗？",
+                    p.label(),
+                    users.join(", ")
+                ),
+                _ => "确定删除当前配置吗？".to_string(),
+            }
+        };
+        self.confirm("提示", text, "delete", id);
     }
 
     fn delete_profile(self: &Arc<Self>, id: String) {

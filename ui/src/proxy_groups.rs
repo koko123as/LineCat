@@ -797,6 +797,29 @@ pub fn proxy_users(state: &State, names: &BTreeSet<String>) -> Vec<String> {
         .collect()
 }
 
+/// `providerUsers`: the other profiles whose groups `use` this subscription by its label;
+/// a custom profile is never a provider.
+pub fn provider_users(state: &State, profile_id: &str) -> Vec<String> {
+    let Some(profile) = state.profiles.iter().find(|p| p.id == profile_id) else {
+        return Vec::new();
+    };
+    if profile.is_custom() {
+        return Vec::new();
+    }
+    let label = profile.label();
+    state
+        .profiles
+        .iter()
+        .filter(|p| p.id != profile_id)
+        .filter(|p| {
+            cp::groups(state, &p.id)
+                .iter()
+                .any(|g| names(&g.definition, "use").contains(&label))
+        })
+        .map(|p| p.label())
+        .collect()
+}
+
 fn referenced(state: &State, profile_id: &str, skipped: &BTreeSet<u64>) -> HashSet<String> {
     let mut referenced: HashSet<String> = HashSet::new();
     for g in cp::groups(state, profile_id)
@@ -1922,6 +1945,24 @@ mod tests {
         );
         s.profiles[0].kind = "url".into();
         assert!(proxy_users(&s, &names(&["hk"])).is_empty());
+    }
+
+    #[test]
+    fn provider_users_are_the_profiles_whose_groups_use_the_subscription() {
+        let mut s = state_with(&[("a", json!({"name": "a", "type": "select", "use": ["sub"]}))]);
+        s.profiles.push(crate::store::Profile {
+            id: "u".into(),
+            name: "sub".into(),
+            kind: "url".into(),
+            ..Default::default()
+        });
+        assert_eq!(provider_users(&s, "u"), ["c"]);
+        assert!(
+            provider_users(&s, "p").is_empty(),
+            "a custom profile is no provider"
+        );
+        s.profiles[1].name = "other".into();
+        assert!(provider_users(&s, "u").is_empty());
     }
 
     fn m(kind: MemberKind, n: &str) -> Member {
