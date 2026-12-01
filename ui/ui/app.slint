@@ -1891,6 +1891,38 @@ export global SheetDrag {
     }
 }
 
+// `showModalBottomSheet`'s drag over a sheet's grabber and title bar: `drag` follows the
+// finger, and the release asks `dismiss` when `SheetDrag.closes`.
+component SheetGrab inherits TouchArea {
+    in property <length> extent;
+    out property <length> drag;
+    callback dismiss();
+    property <float> fling;
+    property <length> last-y;
+    property <duration> last-t;
+    y: 0;
+    height: 60px;
+    moved => {
+        root.drag += self.mouse-y - self.pressed-y;
+        root.fling = SheetDrag.speed(self.absolute-position.y + self.mouse-y, animation-tick(), root.last-y, root.last-t, root.fling);
+        root.last-y = self.absolute-position.y + self.mouse-y;
+        root.last-t = animation-tick();
+    }
+    pointer-event(e) => {
+        if (e.kind == PointerEventKind.down) {
+            root.fling = 0;
+            root.last-y = self.absolute-position.y + self.mouse-y;
+            root.last-t = animation-tick();
+        }
+        if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+            let d = root.drag;
+            let v = animation-tick() - root.last-t > 100ms ? 0 : root.fling;
+            root.drag = 0px;
+            if (SheetDrag.closes(d, root.extent, v)) { root.dismiss(); }
+        }
+    }
+}
+
 // `SelectionSheet._revealSelected`: the list offset that centres a row at `y` of height `h`,
 // or the current one when the row already shows whole.
 export global Reveal {
@@ -4613,13 +4645,15 @@ component IpQualitySheet inherits Rectangle {
     Rectangle {
         width: root.wide ? SideSheet.width(parent.width) : min(parent.width, 640px);
         x: root.wide ? parent.width - self.width : (parent.width - self.width) / 2;
-        y: root.wide ? 0 : max(root.top-inset + 24px, parent.height - ipq-col.preferred-height - 60px);
-        height: parent.height - self.y;
+        property <length> top: max(root.top-inset + 24px, parent.height - ipq-col.preferred-height - 60px);
+        y: root.wide ? 0 : self.top + max(ipq-grab.drag, 0px);
+        height: parent.height - (root.wide ? 0 : self.top);
         background: Theme.s.page;
         border-top-left-radius: root.wide ? 0 : 24px;
         border-top-right-radius: root.wide ? 0 : 24px;
         clip: true;
         TouchArea { }
+        ipq-grab := SheetGrab { enabled: !root.wide; extent: parent.height; dismiss => { root.close(); } }
         VerticalLayout {
             Rectangle {
                 height: root.wide ? root.top-inset + 8px : 16px;
@@ -9490,12 +9524,13 @@ component ActionSheet inherits Rectangle {
     background: #00000066;
     TouchArea { clicked => { root.dismiss(); } }
     Rectangle {
-        y: parent.height - self.height;
+        y: parent.height - self.height + max(as-grab.drag, 0px);
         height: min((root.error != "" ? 12px + 40px + 280px : hold.shown ? 12px + (root.title != "" ? 40px : 0px) + 160px : sheet-col.preferred-height) + root.bottom-inset, parent.height - 48px);
         background: Theme.s.card;
         border-top-left-radius: 24px;
         border-top-right-radius: 24px;
         TouchArea { }
+        as-grab := SheetGrab { height: 52px; extent: parent.height; dismiss => { root.dismiss(); } }
         if root.error != "": VerticalLayout {
             height: parent.height - root.bottom-inset;
             padding-top: 12px;
@@ -12979,13 +13014,14 @@ export component AppWindow inherits Window {
             Rectangle {
                 width: root.wide ? SideSheet.width(parent.width) : min(parent.width, 640px);
                 x: root.wide ? parent.width - self.width : (parent.width - self.width) / 2;
-                y: root.wide ? 0 : root.top-inset + 24px;
-                height: parent.height - self.y;
+                y: root.wide ? 0 : root.top-inset + 24px + max(ld-grab.drag, 0px);
+                height: parent.height - (root.wide ? 0 : root.top-inset + 24px);
                 background: Theme.s.page;
                 border-top-left-radius: root.wide ? 0 : 24px;
                 border-top-right-radius: root.wide ? 0 : 24px;
                 clip: true;
                 TouchArea { }
+                ld-grab := SheetGrab { enabled: !root.wide; extent: parent.height; dismiss => { root.log-detail-open = false; } }
                 VerticalLayout {
                     Rectangle {
                         height: root.wide ? root.top-inset + 8px : 16px;
@@ -13057,13 +13093,14 @@ export component AppWindow inherits Window {
             Rectangle {
                 width: root.wide ? SideSheet.width(parent.width) : parent.width;
                 x: root.wide ? parent.width - self.width : 0;
-                y: root.wide ? 0 : root.top-inset + 24px;
-                height: parent.height - self.y;
+                y: root.wide ? 0 : root.top-inset + 24px + max(rq-grab.drag, 0px);
+                height: parent.height - (root.wide ? 0 : root.top-inset + 24px);
                 background: Theme.s.card;
                 border-top-left-radius: root.wide ? 0 : 24px;
                 border-top-right-radius: root.wide ? 0 : 24px;
                 clip: true;
                 TouchArea { }
+                rq-grab := SheetGrab { enabled: !root.wide; extent: parent.height; dismiss => { root.req-sheet-open = false; root.req-sheet-closed(); } }
                 VerticalLayout {
                     Rectangle {
                         height: root.wide ? root.top-inset + 8px : 16px;
