@@ -42,6 +42,25 @@ static MEMORY_SHOWN: AtomicBool = AtomicBool::new(false);
 static MEMORY_BUSY: AtomicBool = AtomicBool::new(false);
 static MEMORY_POLLED: Mutex<Option<Instant>> = Mutex::new(None);
 
+fn dash_memory(snap: &dashboard::MemorySnapshot) -> crate::DashMemory {
+    let (core_shown, app_ratio) = snap.summary_parts();
+    let size = |bytes: i64| {
+        if snap.total() > 0 {
+            crate::size(bytes)
+        } else {
+            String::new()
+        }
+    };
+    crate::DashMemory {
+        total: size(snap.total()).into(),
+        app: size(snap.app).into(),
+        shared: snap.core_in_process,
+        core: size(snap.core_total).into(),
+        core_shown,
+        app_ratio,
+    }
+}
+
 fn memory_detail(snap: &dashboard::MemorySnapshot) -> MemoryDetail {
     let total = snap.total();
     let ratio = |bytes: i64| {
@@ -318,29 +337,8 @@ impl App {
 
     /// `MemorySnapshot.resolve` on Android: the Core shares the process, so the process
     /// RSS is the app and shared total.
+    /// `MemoryInfo.poll`, and `MemoryDetailSheet.poll` while it shows.
     pub(crate) fn publish_memory(self: &Arc<Self>) {
-        self.poll_memory_detail();
-        let rss = dashboard::resident_memory().unwrap_or(0);
-        let text = if rss > 0 {
-            crate::size(rss)
-        } else {
-            String::new()
-        };
-        self.ui(move |ui| {
-            ui.set_dash_mem(crate::DashMemory {
-                total: text.clone().into(),
-                app: text.into(),
-                shared: true,
-            });
-        });
-    }
-
-    /// `MemoryDetailSheet.poll`: `core.stats` every two seconds while the sheet shows, off
-    /// the thread that called.
-    fn poll_memory_detail(self: &Arc<Self>) {
-        if !MEMORY_SHOWN.load(Ordering::SeqCst) {
-            return;
-        }
         {
             let mut last = MEMORY_POLLED.locked();
             if last.is_some_and(|t| t.elapsed() < Duration::from_secs(2))
@@ -359,10 +357,18 @@ impl App {
                     .map(|v| Some(dashboard::CoreMemory::parse(&v))),
             };
             MEMORY_BUSY.store(false, Ordering::SeqCst);
-            let Some(core) = core else { return };
             let rss = dashboard::resident_memory().unwrap_or(0);
-            let snap = dashboard::MemorySnapshot::resolve(rss, core, true);
-            app.ui(move |ui| ui.set_mem_detail(memory_detail(&snap)));
+            let snap = dashboard::MemorySnapshot::resolve(rss, core.flatten(), true);
+            let card = dash_memory(&snap);
+            let detail = core
+                .filter(|_| MEMORY_SHOWN.load(Ordering::SeqCst))
+                .map(|_| snap);
+            app.ui(move |ui| {
+                ui.set_dash_mem(card);
+                if let Some(snap) = detail {
+                    ui.set_mem_detail(memory_detail(&snap));
+                }
+            });
         });
     }
 
@@ -370,7 +376,7 @@ impl App {
         MEMORY_SHOWN.store(shown, Ordering::SeqCst);
         if shown {
             MEMORY_POLLED.locked().take();
-            self.poll_memory_detail();
+            self.publish_memory();
         }
     }
 

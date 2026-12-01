@@ -946,13 +946,11 @@ impl App {
             .started_at
             .locked()
             .map(|t| dashboard::run_time(t.elapsed().as_secs()));
-        let memory = dashboard::resident_memory().map(size).unwrap_or_default();
         self.ui(move |ui| {
             ui.set_dash_traffic(traffic);
             if let Some(run) = run {
                 ui.set_dash_run_time(run.into());
             }
-            ui.set_dash_memory(memory.into());
         });
         self.publish_memory();
         self.publish_stats();

@@ -250,6 +250,9 @@ export struct DashMemory {
     total: string,
     app: string,
     shared: bool,
+    core: string,
+    core-shown: bool,
+    app-ratio: float,
 }
 
 // `MemoryDetailSheet` from `core.stats`: `core-shown` false leaves 内核 out, and
@@ -1775,17 +1778,40 @@ component StatsDashCard inherits DashCard {
     }
 }
 
-// `MemoryInfo`: what the app and its Core hold in memory.
+// `MemoryInfo`: what the app and its Core hold in memory, as a bar and its legend.
 component MemoryDashCard inherits DashCard {
-    in property <string> memory;
-    height: 120px;
-    VerticalLayout {
+    in property <DashMemory> memory;
+    height: mem-col.preferred-height;
+    mem-col := VerticalLayout {
         padding: 16px;
         spacing: 10px;
-        alignment: start;
-        DashHeader { glyph: Icons.memory; title: "内存信息"; }
-        Text { text: root.memory == "" ? "—" : root.memory; font-size: 22px * Type.scale; font-weight: 700; color: Theme.s.on-surface; }
-        Text { text: "常驻内存（含内核）"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; }
+        DashHeader { glyph: Icons.memory; title: "内存信息"; chevron: true; }
+        Text { text: root.memory.total == "" ? "—" : root.memory.total; font-size: 22px * Type.scale; font-weight: 700; color: Theme.s.on-surface; }
+        Rectangle { vertical-stretch: 1; }
+        // `ProportionBar`: the app's share, then the Core's.
+        Rectangle {
+            height: 8px;
+            border-radius: 4px;
+            background: Theme.s.tertiary;
+            clip: true;
+            Rectangle { x: 0; width: parent.width * root.memory.app-ratio; background: Theme.s.primary; }
+        }
+        HorizontalLayout {
+            spacing: 16px;
+            alignment: start;
+            HorizontalLayout {
+                spacing: 6px;
+                VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.s.primary; } }
+                Text { text: root.memory.shared ? "应用及共享" : "应用"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; }
+                Text { text: root.memory.app; font-size: 12px * Type.scale; font-weight: 600; color: Theme.s.on-surface; }
+            }
+            if root.memory.core-shown: HorizontalLayout {
+                spacing: 6px;
+                VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.s.tertiary; } }
+                Text { text: "内核"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; }
+                Text { text: root.memory.core; font-size: 12px * Type.scale; font-weight: 600; color: Theme.s.on-surface; }
+            }
+        }
     }
 }
 
@@ -2678,7 +2704,7 @@ component Dashboard inherits Rectangle {
     in property <[string]> widgets;
     in property <[DashAdd]> addable;
     in property <string> local-ip;
-    in property <string> memory;
+    in property <DashMemory> memory;
     in property <int> mode;
     in property <[DashService]> services;
     in property <string> service-verdict;
@@ -10455,7 +10481,6 @@ export component AppWindow inherits Window {
     callback dash-table-resize-end();
     callback dash-table-reset();
     in property <string> dash-local-ip;
-    in property <string> dash-memory;
     in property <string> dash-run-time: "00:00:00";
     in-out property <bool> dash-editing;
     callback edit-dashboard(string, string);
@@ -11377,7 +11402,7 @@ export component AppWindow inherits Window {
                     allow-lan: root.dash-allow-lan;
                     port: root.dash-port;
                     hide-ip: root.dash-hide-ip;
-                    memory: root.dash-memory;
+                    memory: root.dash-mem;
                     mode: root.mode;
                     editing <=> root.dash-editing;
                     toggle-vpn => { root.toggle-vpn(); }

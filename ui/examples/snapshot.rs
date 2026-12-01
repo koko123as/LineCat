@@ -1837,11 +1837,13 @@ fn main() {
         dns: dashboard::count(310).into(),
     });
     ui.set_dash_local_ip("192.168.1.10".into());
-    ui.set_dash_memory("228.8 MB".into());
     ui.set_dash_mem(DashMemory {
         total: "228.8 MB".into(),
-        app: "228.8 MB".into(),
+        app: "196.4 MB".into(),
         shared: true,
+        core: "32.4 MB".into(),
+        core_shown: true,
+        app_ratio: 0.86,
     });
     ui.set_profile_detail(DashProfileDetail {
         groups: "12".into(),

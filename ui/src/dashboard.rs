@@ -821,6 +821,18 @@ impl MemorySnapshot {
         self.app + self.core_total
     }
 
+    /// `_MemorySummary`: whether 内核 has a part, and the app's share of the bar.
+    pub fn summary_parts(&self) -> (bool, f32) {
+        let core_shown = !self.core_in_process || self.core_total > 0;
+        let total = self.total();
+        let ratio = if !core_shown || total <= 0 {
+            1.0
+        } else {
+            self.app as f32 / total as f32
+        };
+        (core_shown, ratio)
+    }
+
     /// `_coreItems`: None reads 内核未运行; an empty list leaves the 内核 section out.
     pub fn core_rows(&self) -> Option<Vec<(&'static str, i64)>> {
         let core = self.core?;
@@ -1038,6 +1050,21 @@ mod tests {
         assert!(stop_resets_traffic("STOPPING"));
         assert!(!stop_resets_traffic(""));
         assert!(!stop_resets_traffic("OFFLINE"));
+    }
+
+    #[test]
+    fn the_memory_card_splits_its_bar_once_the_core_reports() {
+        let alone = MemorySnapshot::resolve(100, None, true);
+        assert_eq!(alone.summary_parts(), (false, 1.0));
+        let split = MemorySnapshot {
+            app: 30,
+            core_total: 10,
+            core_in_process: true,
+            ..Default::default()
+        };
+        assert_eq!(split.summary_parts(), (true, 0.75));
+        let apart = MemorySnapshot::resolve(0, None, false);
+        assert_eq!(apart.summary_parts(), (true, 1.0));
     }
 
     #[test]
