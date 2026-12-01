@@ -211,7 +211,10 @@ method it calls is one the Flutter UI's `rpc_core_api.dart` calls too. 修前 is
 - v0.9.5-rs.11 (2026-12-01, owner approved): versionCode 2026122104 (2026120104 plus the arm64 split's 2000): the QR
   scanner no longer crashes, FlClash's wording for link import, CIDR, sharing and deleting a used subscription, the
   LAN and memory cards follow FlClash, sheets drag down to close, and dialogs fade in and follow the keyboard.
-- Next release: bump `appVersionName` and `appVersionCode` (above 2026122104) in `android/app/build.gradle.kts`, add
+- v0.9.5-rs.12 (2026-12-01, owner approved): versionCode 2026122105 (2026120105 plus the arm64 split's 2000): the
+  memory card lays out as FlClash's `MemoryInfo`, and the dashboard's run time and memory card tick on their own
+  beat, the run counts from the service's start, and a silent traffic stream is opened again.
+- Next release: bump `appVersionName` and `appVersionCode` (above 2026122105) in `android/app/build.gradle.kts`, add
   `release-notes/<tag>.md`, push, wait for green, tag.
 
 ## Remaining
