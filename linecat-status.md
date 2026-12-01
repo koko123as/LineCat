@@ -206,6 +206,8 @@ method it calls is one the Flutter UI's `rpc_core_api.dart` calls too. 修前 is
 - v0.9.5-rs.10 (2026-12-01, owner approved): versionCode 2026122103 (2026120103 plus the arm64 split's 2000): list
   pages, menus and glyphs follow FlClash: restore picks from a dialog, scripts and profile files open on tap with a
   long-press menu, filters and MITM hosts gain search, sort and multi-select, and additional rules gain search.
+  Before the tag: the QR scanner keeps ML Kit's registrar constructors (it crashed on open under R8), and the link
+  import, subscription delete, CIDR, share QR, LAN row and memory card follow FlClash rs.
 - Next release: bump `appVersionName` and `appVersionCode` (above 2026122103) in `android/app/build.gradle.kts`, add
   `release-notes/<tag>.md`, push, wait for green, tag.
 
