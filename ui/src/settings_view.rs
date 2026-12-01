@@ -502,7 +502,7 @@ pub fn check_input(key: &str, value: &str) -> Result<String, String> {
             }
             let target = k["list:".len()..].rsplit_once(':').map_or("", |(t, _)| t);
             if target.starts_with("route-") && !valid_cidr(value) {
-                return Err("请输入有效的 CIDR".into());
+                return Err("请输入 CIDR 格式的 IP 段，如 192.168.0.0/16".into());
             }
             if let Some((id, path)) = target.split_once(':') {
                 if let Some(spec) = crate::overrides::spec(id) {

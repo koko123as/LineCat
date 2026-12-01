@@ -650,7 +650,7 @@ pub fn count(n: usize) -> String {
 fn check_text(check: Check, label: &str, input: &str) -> Result<(), String> {
     match check {
         Check::Cidr if !input.is_empty() && !crate::settings_view::valid_cidr(input) => {
-            Err("请输入有效的 CIDR".into())
+            Err("请输入 CIDR 格式的 IP 段，如 192.168.0.0/16".into())
         }
         Check::Listen if !input.is_empty() && !valid_listen(input) => {
             Err("请输入地址和端口，如 0.0.0.0:1053".into())
@@ -663,7 +663,7 @@ fn check_text(check: Check, label: &str, input: &str) -> Result<(), String> {
             Err("请输入端口或范围，如 443 或 8000-9000".into())
         }
         Check::IpMatcher if !crate::tun_sniffer_ntp::valid_ip_matcher(input) => {
-            Err("请输入有效的 CIDR".into())
+            Err("请输入 CIDR 格式的 IP 段，如 192.168.0.0/16".into())
         }
         _ => Ok(()),
     }
