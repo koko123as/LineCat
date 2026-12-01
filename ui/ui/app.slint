@@ -12589,7 +12589,7 @@ export component AppWindow inherits Window {
                 alignment: center;
                 Image { source: root.qr-image; width: root.qr-kind == "send" ? 200px : 240px; height: self.width; image-rendering: pixelated; }
             }
-            Text { text: root.qr-kind == "send" ? root.qr-text : "在另一台设备上用 FlClash 扫码即可导入此配置。"; wrap: word-wrap; color: Theme.s.on-surface-variant; horizontal-alignment: center; }
+            Text { text: root.qr-kind == "send" ? root.qr-text : "在另一台设备上用 SeasonCat 扫码即可导入此配置。"; wrap: word-wrap; color: Theme.s.on-surface-variant; horizontal-alignment: center; }
             HorizontalLayout {
                 alignment: end;
                 TextButton { text: root.qr-kind == "send" ? "取消" : "确定"; clicked => { root.qr-open = false; root.qr-closed(); } }
