@@ -8,7 +8,7 @@ name: slint-android
 on:
   push:
     branches:
-      - slint-ui
+      - main
     tags:
       - 'v*-rs.*'
   workflow_dispatch:
