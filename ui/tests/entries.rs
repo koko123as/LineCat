@@ -83,14 +83,20 @@ fn settle() {
     }
 }
 
+/// Draws twice: the first draw builds what just opened and starts its entrance, the second
+/// shows it once that has run.
 fn frame() -> Vec<Rgb8Pixel> {
     let mut buf = vec![Rgb8Pixel::default(); (W * H) as usize];
     WINDOW.with(|c| {
         let w = c.borrow().clone().unwrap();
-        w.request_redraw();
-        w.draw_if_needed(|r| {
-            r.render(&mut buf, W as usize);
-        });
+        for _ in 0..2 {
+            w.request_redraw();
+            w.draw_if_needed(|r| {
+                r.render(&mut buf, W as usize);
+            });
+            CLOCK_MS.fetch_add(300, Ordering::SeqCst);
+            slint::platform::update_timers_and_animations();
+        }
     });
     buf
 }
