@@ -51,8 +51,12 @@ fn dash_memory(snap: &dashboard::MemorySnapshot) -> crate::DashMemory {
             String::new()
         }
     };
+    let total = size(snap.total());
+    let (total_value, total_unit) = dashboard::split_unit(&total);
     crate::DashMemory {
-        total: size(snap.total()).into(),
+        total: total.into(),
+        total_value: total_value.into(),
+        total_unit: total_unit.into(),
         app: size(snap.app).into(),
         shared: snap.core_in_process,
         core: size(snap.core_total).into(),

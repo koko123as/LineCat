@@ -248,6 +248,8 @@ export struct DashAdd {
 // `MemoryDetailSheet`'s figures, formatted.
 export struct DashMemory {
     total: string,
+    total-value: string,
+    total-unit: string,
     app: string,
     shared: bool,
     core: string,
@@ -1779,37 +1781,58 @@ component StatsDashCard inherits DashCard {
 }
 
 // `MemoryInfo`: what the app and its Core hold in memory, as a bar and its legend.
+// `_MemorySummary`: the total as a figure and its unit, the `ProportionBar` and a dot,
+// label and size per part; a phone stacks them at fixed gaps, a wide card spaces them.
 component MemoryDashCard inherits DashCard {
     in property <DashMemory> memory;
+    in property <bool> wide;
+    property <length> figure-size: (root.wide ? 22px : 28px) * Type.scale;
+    property <color> series2: Theme.s.primary.with-alpha(0.45);
     height: mem-col.preferred-height;
     mem-col := VerticalLayout {
         padding: 16px;
-        spacing: 10px;
         DashHeader { glyph: Icons.memory; title: "内存信息"; chevron: true; }
-        Text { text: root.memory.total == "" ? "—" : root.memory.total; font-size: 22px * Type.scale; font-weight: 700; color: Theme.s.on-surface; }
-        Rectangle { vertical-stretch: 1; }
+        Rectangle { height: root.wide ? 6px : 12px; }
+        HorizontalLayout {
+            alignment: start;
+            Text {
+                text: root.memory.total-value == "" ? "—" : root.memory.total-value;
+                font-size: root.figure-size;
+                font-weight: 700;
+                letter-spacing: -0.02 * root.figure-size;
+                color: Theme.s.on-surface;
+                vertical-alignment: bottom;
+            }
+            if root.memory.total-unit != "": VerticalLayout {
+                alignment: end;
+                padding-bottom: root.figure-size * 0.12;
+                Text { text: " " + root.memory.total-unit; font-size: 13px * Type.scale; font-weight: 600; color: Theme.s.on-surface-variant; }
+            }
+        }
+        Rectangle { min-height: root.wide ? 0px : 14px; vertical-stretch: 1; }
         // `ProportionBar`: the app's share, then the Core's.
         Rectangle {
             height: 8px;
             border-radius: 4px;
-            background: Theme.s.tertiary;
+            background: root.memory.core-shown ? root.series2 : Theme.s.primary;
             clip: true;
             Rectangle { x: 0; width: parent.width * root.memory.app-ratio; background: Theme.s.primary; }
         }
+        Rectangle { height: 10px; }
         HorizontalLayout {
             spacing: 16px;
             alignment: start;
             HorizontalLayout {
                 spacing: 6px;
                 VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.s.primary; } }
-                Text { text: root.memory.shared ? "应用及共享" : "应用"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; }
-                Text { text: root.memory.app; font-size: 12px * Type.scale; font-weight: 600; color: Theme.s.on-surface; }
+                Text { text: root.memory.shared ? "应用及共享" : "应用"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+                Text { text: root.memory.app == "" ? "—" : root.memory.app; font-size: 13px * Type.scale; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; }
             }
             if root.memory.core-shown: HorizontalLayout {
                 spacing: 6px;
-                VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.s.tertiary; } }
-                Text { text: "内核"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; }
-                Text { text: root.memory.core; font-size: 12px * Type.scale; font-weight: 600; color: Theme.s.on-surface; }
+                VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.series2; } }
+                Text { text: "内核"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+                Text { text: root.memory.core; font-size: 13px * Type.scale; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; }
             }
         }
     }
@@ -3089,7 +3112,7 @@ component Dashboard inherits Rectangle {
                         retry => { root.retry-services(); }
                         open => { root.open-services(); }
                     }
-                    if root.columns == 4: MemoryDashCard { width: root.cw; height: root.middle-h; memory: root.memory; tapped => { root.open-memory(); } }
+                    if root.columns == 4: MemoryDashCard { width: root.cw; height: root.middle-h; wide: true; memory: root.memory; tapped => { root.open-memory(); } }
                 }
                 if root.columns == 2: HorizontalLayout {
                     height: root.middle-h;
@@ -3107,7 +3130,7 @@ component Dashboard inherits Rectangle {
                         retry => { root.retry-services(); }
                         open => { root.open-services(); }
                     }
-                    MemoryDashCard { width: root.cw; height: root.middle-h; memory: root.memory; tapped => { root.open-memory(); } }
+                    MemoryDashCard { width: root.cw; height: root.middle-h; wide: true; memory: root.memory; tapped => { root.open-memory(); } }
                 }
                 if root.tables-fit: HorizontalLayout {
                     height: root.view-h - root.rows-h;
@@ -12793,7 +12816,7 @@ export component AppWindow inherits Window {
                 Rectangle {
                     height: 8px;
                     border-radius: 4px;
-                    background: Theme.s.tertiary;
+                    background: Theme.s.primary.with-alpha(0.45);
                     clip: true;
                     Rectangle { x: 0; width: root.mem-detail.ready ? parent.width * root.mem-detail.app-ratio : parent.width; background: Theme.s.primary; }
                 }

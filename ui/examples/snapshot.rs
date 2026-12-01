@@ -1839,6 +1839,8 @@ fn main() {
     ui.set_dash_local_ip("192.168.1.10".into());
     ui.set_dash_mem(DashMemory {
         total: "228.8 MB".into(),
+        total_value: "228.8".into(),
+        total_unit: "MB".into(),
         app: "196.4 MB".into(),
         shared: true,
         core: "32.4 MB".into(),
