@@ -113,13 +113,32 @@ object UiBridge {
         broadcast(JsonObject().apply { addProperty("ev", "start") })
     }
 
-    /** ServicePlugin.notifyStopped: a start given up, unless a newer request replaced it. */
-    fun reportStopped(failure: String) {
+    /** ServicePlugin.notifyStopped: a stop or a start given up, unless a newer request replaced it. */
+    fun reportStopped(failure: String?) {
         if (ServiceState.isRunRequested) return
         broadcast(JsonObject().apply {
             addProperty("ev", "stopped")
-            addProperty("failure", failure)
+            failure?.let { addProperty("failure", it) }
         })
+    }
+
+    private suspend fun startAfterPrompts(ticket: Long, options: VpnOptions, state: SharedState) {
+        val permitted = try {
+            awaitStartPrompts(options)
+        } finally {
+            if (waitingStart == ticket) waitingStart = 0L
+        }
+        if (ticket != startTickets.get()) {
+            reportStopped(null)
+            return
+        }
+        if (!permitted) {
+            reportStopped(StartFailure.VPN_PERMISSION.code)
+            return
+        }
+        ServiceState.syncSharedState(state)
+        persistForQuickStart(state)
+        ServiceState.requestStart()
     }
 
     private fun takeLinks(connection: Connection?): JsonArray = synchronized(pendingLinks) {
@@ -393,26 +412,11 @@ object UiBridge {
         "vpn.start" -> {
             val options = gson.fromJson(request.get("vpnOptions"), VpnOptions::class.java)
                 ?: error("vpnOptions missing")
+            val state = sharedState(request, options)
             val ticket = startTickets.incrementAndGet()
             waitingStart = ticket
-            val permitted = try {
-                awaitStartPrompts(options)
-            } finally {
-                if (waitingStart == ticket) waitingStart = 0L
-            }
-            if (ticket != startTickets.get()) {
-                ok {
-                    addProperty("state", ServiceState.runState.value.name)
-                    addProperty("cancelled", true)
-                }
-            } else {
-                if (!permitted) error("需要VPN权限")
-                val state = sharedState(request, options)
-                ServiceState.syncSharedState(state)
-                persistForQuickStart(state)
-                ServiceState.requestStart().await()
-                ok { addProperty("state", ServiceState.runState.value.name) }
-            }
+            GlobalState.launch { startAfterPrompts(ticket, options, state) }
+            ok { addProperty("state", ServiceState.runState.value.name) }
         }
 
         // FlClash's syncState: retitles the running notification without starting anything.

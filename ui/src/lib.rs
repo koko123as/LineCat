@@ -707,6 +707,9 @@ impl App {
             }
             return;
         }
+        if state != "STOPPED" {
+            self.vpn_starting.store(false, Ordering::SeqCst);
+        }
         match state {
             "STARTED" => {
                 *self.started_at.locked() = Some(crate::requests_app::now_ms());
@@ -764,7 +767,7 @@ impl App {
                 }
                 Some("pause") => app.on_pause(),
                 Some("start") => app.start_requested(),
-                Some("stopped") => app.toast(start_failure_text(event["failure"].as_str())),
+                Some("stopped") => app.service_stopped(event["failure"].as_str()),
                 _ => {}
             }
         }));
@@ -1514,12 +1517,24 @@ impl App {
         let state = profile::shared_state(&name, &settings, &self.module_network(), setup);
         let running = profile::effective_vpn(&state["vpnOptions"]);
         self.vpn_starting.store(true, Ordering::SeqCst);
-        let started = bridge.shell("vpn.start", state, Duration::from_secs(300));
-        self.vpn_starting.store(false, Ordering::SeqCst);
-        if started?.get("cancelled").and_then(Value::as_bool) != Some(true) {
-            *self.running_vpn.locked() = Some(running);
+        *self.running_vpn.locked() = Some(running);
+        if let Err(e) = bridge.shell("vpn.start", state, CALL) {
+            self.vpn_starting.store(false, Ordering::SeqCst);
+            *self.running_vpn.locked() = None;
+            return Err(e);
         }
         Ok(())
+    }
+
+    /// `onServiceStopped`: a stop or a given-up start; only a failure is shown.
+    fn service_stopped(self: &Arc<Self>, failure: Option<&str>) {
+        self.vpn_starting.store(false, Ordering::SeqCst);
+        if self.run_state.locked().as_str() != "STARTED" {
+            *self.running_vpn.locked() = None;
+        }
+        if let Some(code) = failure {
+            self.toast(start_failure_text(Some(code)));
+        }
     }
 
     fn set_mode(self: &Arc<Self>, mode: i32) {
