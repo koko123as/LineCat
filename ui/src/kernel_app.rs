@@ -38,15 +38,19 @@ fn read_body(response: ureq::http::Response<ureq::Body>, limit: u64) -> Result<S
         .map_err(|e| e.to_string())
 }
 
-/// The newest `kernel-*` release: its tag, the library's size and the parsed manifest.
-fn newest() -> Result<(String, u64, Manifest, String), String> {
-    let agent = agent();
+/// The newest `kernel-*` release's tag and the library's size, from the API, or from the
+/// `releases/latest` redirect once the API refuses (60 requests an hour per address).
+fn newest_tag(agent: &ureq::Agent) -> Result<(String, u64), String> {
     let url = format!(
         "https://api.github.com/repos/{}/releases/latest",
         kernel::REPOSITORY
     );
-    let release: Value = serde_json::from_str(&read_body(get(&agent, &url)?, 4 << 20)?)
-        .map_err(|e| e.to_string())?;
+    let response = get(agent, &url)?;
+    if response.status() != 200 {
+        return newest_tag_by_redirect(agent);
+    }
+    let release: Value =
+        serde_json::from_str(&read_body(response, 4 << 20)?).map_err(|e| e.to_string())?;
     let tag = release
         .get("tag_name")
         .and_then(Value::as_str)
@@ -61,6 +65,51 @@ fn newest() -> Result<(String, u64, Manifest, String), String> {
         .find(|a| a.get("name").and_then(Value::as_str) == Some(kernel::LIBRARY))
         .and_then(|a| a.get("size")?.as_u64())
         .ok_or("这个版本没有 arm64 内核")?;
+    Ok((tag, size))
+}
+
+fn newest_tag_by_redirect(agent: &ureq::Agent) -> Result<(String, u64), String> {
+    let head: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(20)))
+        .timeout_recv_response(Some(Duration::from_secs(30)))
+        .http_status_as_error(false)
+        .max_redirects(0)
+        .build()
+        .into();
+    let url = format!("https://github.com/{}/releases/latest", kernel::REPOSITORY);
+    let response = head
+        .head(&url)
+        .header("User-Agent", crate::profile::USER_AGENT)
+        .call()
+        .map_err(|e| e.to_string())?;
+    let tag = response
+        .headers()
+        .get("location")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|l| l.rsplit_once("/releases/tag/"))
+        .map(|(_, t)| t.to_string())
+        .filter(|t| t.starts_with("kernel-"))
+        .ok_or_else(|| format!("HTTP {}", response.status().as_u16()))?;
+    let library = agent
+        .head(&kernel::release_url(&tag, kernel::LIBRARY))
+        .header("User-Agent", crate::profile::USER_AGENT)
+        .call()
+        .map_err(|e| e.to_string())?;
+    if library.status() != 200 {
+        return Err("这个版本没有 arm64 内核".into());
+    }
+    let size = library
+        .headers()
+        .get("content-length")
+        .and_then(|v| v.to_str().ok()?.parse::<u64>().ok())
+        .unwrap_or(0);
+    Ok((tag, size))
+}
+
+/// The newest `kernel-*` release: its tag, the library's size and the parsed manifest.
+fn newest() -> Result<(String, u64, Manifest, String), String> {
+    let agent = agent();
+    let (tag, size) = newest_tag(&agent)?;
     let manifest = read_body(
         get(&agent, &kernel::release_url(&tag, kernel::MANIFEST))?,
         1 << 20,
