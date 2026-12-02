@@ -91,6 +91,7 @@ pub mod custom_profile;
 mod custom_profile_app;
 pub mod dialers;
 mod profile_more_app;
+pub mod state_sync;
 pub use profile_more_app::view as profile_more_view;
 pub mod profile_refs;
 pub mod profile_rules;
@@ -242,6 +243,8 @@ struct App {
     traffic_at: Mutex<Option<std::time::Instant>>,
     ages_minute: AtomicU64,
     debounces: Mutex<HashMap<&'static str, Arc<AtomicU64>>>,
+    groups_flush: AtomicBool,
+    state_sync: Mutex<state_sync::StateSync>,
 }
 
 /// Why a profile file could not be taken in.
@@ -727,6 +730,7 @@ impl App {
         }
         self.probe_ip();
         self.sync_foreground(&hello);
+        self.state_sync.locked().reset();
         self.open_streams(bridge)?;
         self.watch_engine(bridge)?;
         self.watch_proxies(bridge)?;
@@ -899,7 +903,16 @@ impl App {
         if let Some(host) = profile::host_settings(&settings.general) {
             params["host"] = host;
         }
-        bridge.call("config.apply", params.clone(), APPLY)?;
+        self.state_sync.locked().apply_started();
+        let applied = bridge.call("config.apply", params.clone(), APPLY);
+        if self
+            .state_sync
+            .locked()
+            .apply_ended(applied.is_ok().then(|| id.clone()))
+        {
+            self.resync_state();
+        }
+        applied?;
         self.load_warnings();
         *self.last_apply.locked() = Some(params.clone());
         self.sync_shared_state(&bridge, params);
@@ -1178,7 +1191,9 @@ impl App {
         if !self.configured.load(Ordering::SeqCst) {
             return;
         }
+        self.state_sync.locked().patch_scheduled();
         self.spawn(move |app| {
+            let token = app.state_sync.locked().patch_started();
             let r = app.bridge().and_then(|b| {
                 b.call(
                     "config.patch",
@@ -1186,6 +1201,8 @@ impl App {
                     CALL,
                 )
             });
+            let seq = r.as_ref().ok().and_then(|d| d.get("seq")?.as_u64());
+            app.state_sync.locked().patched(token, seq.unwrap_or(0));
             if let Some(params) = app.last_apply.locked().as_mut() {
                 params["overlay"]["mode"] = store::mode_name(mode).into();
             }
@@ -2536,10 +2553,14 @@ impl App {
         if !g.computed() && g.now == next {
             return;
         }
+        self.state_sync.locked().select_started(&group);
         self.spawn(move |app| {
             let r = app
                 .bridge()
                 .and_then(|b| b.call("proxy.select", json!({"group": group, "proxy": next}), CALL));
+            let seq = r.as_ref().ok().and_then(|r| r.get("seq")?.as_u64());
+            let held = app.state_sync.locked().select_ended(&group, seq);
+            app.write_state(held);
             match r {
                 Ok(r) => {
                     {
@@ -2827,6 +2848,8 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         traffic_at: Mutex::new(None),
         ages_minute: AtomicU64::new(0),
         debounces: Mutex::new(HashMap::new()),
+        groups_flush: AtomicBool::new(false),
+        state_sync: Mutex::new(state_sync::StateSync::default()),
     });
 
     app.bind_init_error(&ui);

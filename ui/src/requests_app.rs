@@ -134,18 +134,22 @@ impl App {
         let resynced = Arc::downgrade(self);
         ids.push(bridge.watch_resyncing(
             "events.watch",
-            json!({"delays": false, "state": false}),
+            json!({"delays": true, "state": true}),
             Box::new(move |event| {
                 if let Some(app) = events.upgrade() {
-                    app.core_event(&event);
+                    if !app.state_event(&event) {
+                        app.core_event(&event);
+                    }
                 }
             }),
             Box::new(move || {
                 if let Some(app) = resynced.upgrade() {
                     app.forget_geo_updates();
+                    app.events_resynced();
                 }
             }),
         )?);
+        self.resync_state();
         Ok(ids)
     }
 
@@ -640,12 +644,21 @@ impl App {
         if !self.configured.load(Ordering::SeqCst) {
             return;
         }
+        self.state_sync.locked().patch_scheduled();
         self.spawn(move |app| {
-            if let Err(e) = app
+            let token = app.state_sync.locked().patch_started();
+            match app
                 .bridge()
                 .and_then(|b| b.call("config.patch", params, CALL))
             {
-                app.toast(e);
+                Ok(done) => {
+                    let seq = done.get("seq").and_then(Value::as_u64).unwrap_or(0);
+                    app.state_sync.locked().patched(token, seq);
+                }
+                Err(e) => {
+                    app.state_sync.locked().patched(token, 0);
+                    app.toast(e);
+                }
             }
         });
     }

@@ -2,13 +2,15 @@
 
 use crate::bridge::Bridge;
 use crate::panics::LockExt;
-use crate::App;
-use serde_json::json;
+use crate::state_sync::{self, StateEvent, Write};
+use crate::{App, CALL};
+use serde_json::{json, Value};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
 const DEBOUNCE: Duration = Duration::from_millis(600);
+const RENDER_THROTTLE: Duration = Duration::from_millis(300);
 
 pub(crate) fn debounce(
     app: &Arc<App>,
@@ -52,5 +54,125 @@ impl App {
                 }),
             )
             .map(|_| ())
+    }
+}
+
+impl App {
+    pub(crate) fn publish_groups_soon(self: &Arc<Self>) {
+        if self.groups_flush.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        self.spawn(|app| {
+            std::thread::sleep(RENDER_THROTTLE);
+            app.groups_flush.store(false, Ordering::SeqCst);
+            app.publish_groups();
+        });
+    }
+
+    pub(crate) fn state_event(self: &Arc<Self>, event: &Value) -> bool {
+        if event.get("type").and_then(Value::as_str) == Some("delay") {
+            let name = event.get("name").and_then(Value::as_str).unwrap_or("");
+            let value = event.get("value").and_then(Value::as_i64).unwrap_or(0) as i32;
+            if !name.is_empty() {
+                self.delays
+                    .locked()
+                    .insert(name.to_string(), if value <= 0 { -2 } else { value });
+                self.publish_groups_soon();
+            }
+            return true;
+        }
+        let Some(change) = StateEvent::parse(event) else {
+            return false;
+        };
+        let writes = self.state_sync.locked().take(change);
+        self.write_state(writes);
+        true
+    }
+
+    pub(crate) fn events_resynced(self: &Arc<Self>) {
+        self.update_groups_debounce();
+        self.resync_state();
+    }
+
+    /// `_resyncState`: `config.general` as the baseline the events continue from. Before
+    /// the first apply the Core has none, and the baseline after that apply follows.
+    pub(crate) fn resync_state(self: &Arc<Self>) {
+        let generation = self.state_sync.locked().resync();
+        self.spawn(move |app| {
+            let Ok(state) = app
+                .bridge()
+                .and_then(|b| b.call("config.general", json!({}), CALL))
+            else {
+                return;
+            };
+            let writes = app.state_sync.locked().settle(generation, &state);
+            app.write_state(writes);
+        });
+    }
+
+    pub(crate) fn write_state(self: &Arc<Self>, writes: Vec<Write>) {
+        for write in writes {
+            match write {
+                Write::Selection { group, proxy } => self.adopt_selection(&group, &proxy),
+                Write::General(change) => self.adopt_core_general(&change),
+            }
+        }
+    }
+
+    fn adopt_selection(self: &Arc<Self>, group: &str, proxy: &str) {
+        let applied = self.state_sync.locked().profile_id();
+        let mut store = self.store.locked();
+        let Some(id) = applied.or_else(|| store.state.active.clone()) else {
+            return;
+        };
+        let active = store.state.active.as_deref() == Some(id.as_str());
+        let Some(p) = store.profile_mut(&id) else {
+            return;
+        };
+        if p.selection.get(group).map_or("", String::as_str) == proxy {
+            return;
+        }
+        if proxy.is_empty() {
+            p.selection.remove(group);
+        } else {
+            p.selection.insert(group.to_string(), proxy.to_string());
+        }
+        store.save();
+        drop(store);
+        if active {
+            if let Some(params) = self.last_apply.locked().as_mut() {
+                params["selection"][group] = proxy.into();
+            }
+        }
+    }
+
+    /// `adoptCoreGeneral`: kept so the next apply does not undo it.
+    fn adopt_core_general(self: &Arc<Self>, change: &Value) {
+        let adopted = {
+            let mut store = self.store.locked();
+            let adopted = state_sync::adopt_general(&mut store.state.settings, change);
+            if adopted.changed {
+                store.save();
+            }
+            adopted
+        };
+        if !adopted.changed {
+            return;
+        }
+        if let Some(params) = self.last_apply.locked().as_mut() {
+            for (key, value) in &adopted.overlay {
+                params["overlay"][key.as_str()] = value.clone();
+            }
+        }
+        if let Some(mode) = adopted.mode {
+            self.ui(move |ui| {
+                ui.set_mode(mode);
+                if mode == 1 {
+                    ui.set_current_group("GLOBAL".into());
+                }
+            });
+            self.publish_groups();
+        }
+        self.publish_settings();
     }
 }
