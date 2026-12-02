@@ -894,7 +894,13 @@ impl App {
                 store.state.settings.clone(),
             )
         };
-        let (path, overlay) = self.profile_params(&bridge, &id)?;
+        let (path, overlay) = match self.profile_params(&bridge, &id) {
+            Ok(built) => built,
+            Err(e) => {
+                self.apply_empty(&bridge, &settings);
+                return Err(e);
+            }
+        };
         let mut params = json!({
             "profile": profile_ref(&path),
             "overlay": overlay,
@@ -924,6 +930,37 @@ impl App {
         self.probe_ip();
         self.probe_services();
         Ok(())
+    }
+
+    /// `_setupConfig` for a profile that failed to build: the Core drops the old config.
+    fn apply_empty(self: &Arc<Self>, bridge: &Bridge, settings: &store::Settings) {
+        *self.last_apply.locked() = None;
+        let path = self.store.locked().dir.join("empty.yaml");
+        if std::fs::write(&path, "").is_err() {
+            return;
+        }
+        let mut params = json!({
+            "profile": profile_ref(&path),
+            "overlay": profile::overlay(&Value::Null, store::mode_name(settings.mode), settings),
+            "selection": {},
+            "options": profile::options(settings, http_capture::capturing(&settings.mitm)),
+        });
+        if let Some(host) = profile::host_settings(&settings.general) {
+            params["host"] = host;
+        }
+        self.state_sync.locked().apply_started();
+        let applied = bridge.call("config.apply", params.clone(), APPLY);
+        if self.state_sync.locked().apply_ended(None) {
+            self.resync_state();
+        }
+        self.load_warnings();
+        if applied.is_ok() {
+            *self.last_apply.locked() = Some(params);
+            self.configured.store(true, Ordering::SeqCst);
+            self.delays.locked().clear();
+            self.sorted_delays.locked().clear();
+            self.refresh_groups();
+        }
     }
 
     // ------------------------------------------------------------ dashboard
