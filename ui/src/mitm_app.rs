@@ -925,15 +925,9 @@ impl App {
                     app.load_certificate();
                 }
                 let cert = state().locked().cert.clone();
-                match cert {
-                    Some(Ok(Some(_))) => {}
-                    Some(Ok(None)) => {
-                        if !app.generate_certificate("生成证书") {
-                            return;
-                        }
-                    }
-                    Some(Err(e)) => return app.toast(e),
-                    None => return,
+                // `hasCertificate` reads a failed lookup as no certificate, so one is made.
+                if !matches!(cert, Some(Ok(Some(_)))) && !app.generate_certificate("生成证书") {
+                    return;
                 }
                 app.update_settings(Effect::Reapply, |s| s.mitm.enable = true);
                 app.publish_mitm_consent();
