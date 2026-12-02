@@ -436,7 +436,8 @@ object UiBridge {
                 if (!permitted) error("需要VPN权限")
                 val state = sharedState(request, options)
                 ServiceState.syncSharedState(state)
-                persistForQuickStart(state)
+                // The first apply runs beside this start; its vpn.sync saves the setup params.
+                if (state.setupParams != null) persistForQuickStart(state)
                 ServiceState.requestStart()
                 ok { addProperty("state", ServiceState.runState.value.name) }
             }

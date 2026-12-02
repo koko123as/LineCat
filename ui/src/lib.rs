@@ -1567,9 +1567,13 @@ impl App {
                 None => return Err("添加一个配置文件后即可开始使用".into()),
             }
         };
-        if !self.configured.load(Ordering::SeqCst) || self.last_apply.locked().is_none() {
-            self.apply_active()?;
-        }
+        // `_start`: the first apply runs beside the start (`preloadInvoke`); a later start
+        // only applies again, debounced, when the digest says the Core holds something else.
+        let first = !self.configured.load(Ordering::SeqCst) || self.last_apply.locked().is_none();
+        let apply = first.then(|| {
+            let app = self.clone();
+            std::thread::spawn(move || app.apply_active())
+        });
         let setup = self.last_apply.locked().clone().unwrap_or(Value::Null);
         let state = profile::shared_state(&name, &settings, &self.module_network(), setup);
         let running = profile::effective_vpn(&state["vpnOptions"]);
@@ -1578,6 +1582,16 @@ impl App {
         self.vpn_starting.store(false, Ordering::SeqCst);
         if started?.get("cancelled").and_then(Value::as_bool) != Some(true) {
             *self.running_vpn.locked() = Some(running);
+        }
+        match apply {
+            Some(apply) => {
+                let applied = apply.join().unwrap_or_else(|_| Err("应用配置失败".into()));
+                if let Err(e) = applied {
+                    let _ = bridge.shell("vpn.stop", json!({}), APPLY);
+                    return Err(e);
+                }
+            }
+            None => self.apply_debounce(),
         }
         Ok(())
     }
