@@ -364,7 +364,7 @@ impl App {
         });
         let a = self.clone();
         ui.on_dash_set_vpn(move |on| {
-            a.update_settings(Effect::Reapply, |s| s.network.vpn = on);
+            a.update_settings(Effect::None, |s| s.network.vpn = on);
             a.publish_dash_flags();
         });
         let a = self.clone();

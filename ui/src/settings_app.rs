@@ -880,7 +880,7 @@ impl App {
             ("general", "append-system-dns") => {
                 self.update_general(Effect::Reapply, |g| g.append_system_dns = on)
             }
-            ("network", id) => self.update_settings(Effect::Reapply, |s| {
+            ("network", id) => self.update_settings(Effect::None, |s| {
                 let n = &mut s.network;
                 match id {
                     "vpn" => n.vpn = on,
