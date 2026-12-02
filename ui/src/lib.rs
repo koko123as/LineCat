@@ -1365,7 +1365,8 @@ impl App {
     }
 
     fn lookup_dash_quality_seq(self: &Arc<Self>, ip: String, seq: u64, refresh: bool) {
-        let quality = dashboard::cached_quality(&ip, refresh);
+        let file = self.store.locked().dir.join(dashboard::QUALITY_FILE);
+        let quality = dashboard::cached_quality(&ip, refresh, &file);
         if self.ip_seq.load(Ordering::SeqCst) != seq {
             return;
         }

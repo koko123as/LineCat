@@ -620,7 +620,8 @@ impl App {
 
     fn lookup_sheet_quality(self: &Arc<Self>, ip: String, refresh: bool) {
         self.spawn(move |app| {
-            let quality = dashboard::cached_quality(&ip, refresh);
+            let file = app.store.locked().dir.join(dashboard::QUALITY_FILE);
+            let quality = dashboard::cached_quality(&ip, refresh, &file);
             app.ui(move |ui| {
                 if ui.get_ipq_ip().as_str() != ip {
                     return;

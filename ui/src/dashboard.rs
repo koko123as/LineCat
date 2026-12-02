@@ -367,6 +367,8 @@ fn source_label(source: &str) -> &'static str {
         .unwrap_or("")
 }
 
+const QUALITY_FLAGS: [&str; 4] = ["Tor", "滥用记录", "VPN", "代理"];
+
 #[derive(Default)]
 struct Raised {
     proxy: bool,
@@ -392,11 +394,12 @@ fn quality(
     } else {
         1
     };
+    let [tor, abuser, vpn, proxy] = QUALITY_FLAGS;
     let flags = [
-        (raised.tor, "Tor"),
-        (raised.abuser, "滥用记录"),
-        (raised.vpn, "VPN"),
-        (raised.proxy, "代理"),
+        (raised.tor, tor),
+        (raised.abuser, abuser),
+        (raised.vpn, vpn),
+        (raised.proxy, proxy),
     ]
     .into_iter()
     .filter_map(|(on, label)| on.then_some(label))
@@ -620,6 +623,7 @@ fn query_quality(agent: &ureq::Agent, source: &str, ip: &str) -> Result<Quality,
 /// one-second hedge or once the earlier ones have all answered). The first stated type
 /// wins; an inferred one only stands in when no source states a type.
 const QUALITY_MAX_AGE: u64 = 3 * 24 * 3600;
+pub const QUALITY_FILE: &str = "ip_quality.json";
 const QUALITY_FAILURE_COOLDOWN: u64 = 5 * 60;
 
 /// `ipQualityProvider`'s stored records, by address.
@@ -650,13 +654,65 @@ impl QualityCache {
         });
         self.entries.insert(ip.to_string(), (answer, now));
     }
+
+    /// `IpQualitiesDao`: the answers found, kept across runs; a failure only cools down here.
+    pub fn to_json(&self) -> Value {
+        let found = self.entries.iter().filter_map(|(ip, (answer, at))| {
+            let q = answer.as_ref().ok()?;
+            let record = serde_json::json!({
+                "org": q.org, "kind": q.kind, "level": q.level, "inferred": q.inferred,
+                "asn": q.asn, "source": q.source, "flags": q.flags, "checkedAt": at,
+            });
+            Some((ip.clone(), record))
+        });
+        Value::Object(found.collect())
+    }
+
+    pub fn from_json(json: &Value) -> QualityCache {
+        let known = |label: &str, all: &[&'static str]| {
+            all.iter().copied().find(|l| *l == label)
+        };
+        let labels: Vec<&'static str> = SOURCES.iter().map(|(_, l)| *l).collect();
+        let records = json.as_object().into_iter().flatten();
+        let entries = records.filter_map(|(ip, r)| {
+            let quality = Quality {
+                org: r.get("org")?.as_str()?.to_string(),
+                kind: r.get("kind")?.as_str()?.to_string(),
+                level: r.get("level")?.as_i64()? as i32,
+                inferred: r.get("inferred")?.as_bool()?,
+                asn: r.get("asn").and_then(Value::as_i64),
+                source: known(r.get("source")?.as_str()?, &labels).unwrap_or(""),
+                flags: r
+                    .get("flags")?
+                    .as_array()?
+                    .iter()
+                    .filter_map(|f| known(f.as_str()?, &QUALITY_FLAGS))
+                    .collect(),
+            };
+            let at = r.get("checkedAt")?.as_u64()?;
+            Some((ip.clone(), (Ok(quality), at)))
+        });
+        QualityCache {
+            entries: entries.collect(),
+        }
+    }
 }
 
 /// The quality of `ip`, from the cache unless `refresh` (an invalidate) asks the sources again.
-pub fn cached_quality(ip: &str, refresh: bool) -> Result<Quality, QualityFailures> {
+pub fn cached_quality(
+    ip: &str,
+    refresh: bool,
+    file: &std::path::Path,
+) -> Result<Quality, QualityFailures> {
     use crate::panics::LockExt;
     static CACHE: std::sync::OnceLock<std::sync::Mutex<QualityCache>> = std::sync::OnceLock::new();
-    let cache = CACHE.get_or_init(Default::default);
+    let cache = CACHE.get_or_init(|| {
+        let stored = std::fs::read(file)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .unwrap_or_default();
+        std::sync::Mutex::new(QualityCache::from_json(&stored))
+    });
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -667,7 +723,14 @@ pub fn cached_quality(ip: &str, refresh: bool) -> Result<Quality, QualityFailure
         }
     }
     let answer = lookup_quality(ip);
-    cache.locked().put(ip, answer.clone(), now);
+    let json = {
+        let mut cache = cache.locked();
+        cache.put(ip, answer.clone(), now);
+        cache.to_json()
+    };
+    if answer.is_ok() {
+        let _ = std::fs::write(file, json.to_string());
+    }
     answer
 }
 
@@ -1399,5 +1462,16 @@ mod tests {
         assert!(c.get("2.2.2.2", 100 + 299).unwrap().is_err());
         assert!(c.get("2.2.2.2", 100 + 300).is_none());
         assert!(c.get("3.3.3.3", 100).is_none());
+        let found = Quality {
+            org: "Example".into(),
+            level: 2,
+            source: SOURCES[0].1,
+            flags: vec!["VPN"],
+            ..Default::default()
+        };
+        c.put("4.4.4.4", Ok(found.clone()), 100);
+        let back = QualityCache::from_json(&c.to_json());
+        assert_eq!(back.get("4.4.4.4", 100), Some(Ok(found)));
+        assert!(back.get("2.2.2.2", 100).is_none());
     }
 }
