@@ -155,6 +155,7 @@ const MAX_APPLY_DEBOUNCE: Duration = Duration::from_secs(10);
 const SELECT_DEBOUNCE: Duration = Duration::from_millis(600);
 /// `maxConcurrentDelayTests`.
 const MAX_CONCURRENT_DELAY_TESTS: usize = 32;
+const DELAY_TEST_GUARD: Duration = Duration::from_secs(30);
 // The proxies list's measures, as app.slint lays it out.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -208,6 +209,8 @@ struct App {
     testing_groups: Mutex<HashSet<String>>,
     /// Bumped by `cancelDelayTests`: a test from before writes nothing back.
     delay_epoch: AtomicU64,
+    /// `_delayRunPool`: one `delay.run` at a time across every test.
+    delay_runs: Mutex<()>,
     icons_scheduled: AtomicBool,
     proxy_query: Mutex<String>,
     traffic_up: Mutex<VecDeque<i64>>,
@@ -3118,10 +3121,12 @@ impl App {
                 app.run_delay_test(&targets[0], timeout, epoch);
             } else {
                 for batch in proxies::by_url(targets) {
-                    if app.delay_epoch.load(Ordering::SeqCst) != epoch {
-                        return;
+                    let _turn = app.delay_runs.locked();
+                    if app.delay_epoch.load(Ordering::SeqCst) != epoch
+                        || !app.run_delay_batch(&batch, timeout, epoch)
+                    {
+                        break;
                     }
-                    app.run_delay_batch(&batch, timeout, epoch);
                 }
             }
             if app.delay_epoch.load(Ordering::SeqCst) != epoch {
@@ -3168,7 +3173,7 @@ impl App {
             b.call(
                 "delay.test",
                 json!({"proxy": t.name, "url": t.url, "timeout": timeout}),
-                Duration::from_millis(timeout + 7000),
+                DELAY_TEST_GUARD,
             )
         });
         if let Some(v) = r.ok().and_then(|r| r.get("value")?.as_i64()) {
@@ -3178,8 +3183,15 @@ impl App {
 
     /// `_runDelayGroup`: one `delay.run` on the batch's URL, at most
     /// `maxConcurrentDelayTests` at once, the page redrawn at most every render throttle.
-    fn run_delay_batch(self: &Arc<Self>, batch: &[proxies::Target], timeout: u64, epoch: u64) {
-        let Ok(bridge) = self.bridge() else { return };
+    fn run_delay_batch(
+        self: &Arc<Self>,
+        batch: &[proxies::Target],
+        timeout: u64,
+        epoch: u64,
+    ) -> bool {
+        let Ok(bridge) = self.bridge() else {
+            return false;
+        };
         let width = batch.len().min(MAX_CONCURRENT_DELAY_TESTS);
         {
             let mut delays = self.delays.locked();
@@ -3223,11 +3235,15 @@ impl App {
                 }
             }),
         );
-        let Ok(watch) = watch else { return };
+        let Ok(watch) = watch else { return true };
         let rounds = batch.len().div_ceil(width) as u64;
-        let guard = Duration::from_millis((timeout + 7000) * rounds * 2);
-        let _ = done_rx.recv_timeout(guard);
+        let guard = Duration::from_millis(timeout * rounds * 2 + 5000);
+        let finished = done_rx.recv_timeout(guard).is_ok();
         bridge.unwatch(watch);
+        if !finished {
+            self.app_log("warning", format!("Delay run on {url} ran past its guard"));
+        }
+        finished
     }
 
     fn set_proxy_style(self: &Arc<Self>, key: &str, value: i32) {
@@ -3384,6 +3400,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         sorted_delays: Mutex::new(HashMap::new()),
         testing_groups: Mutex::new(HashSet::new()),
         delay_epoch: AtomicU64::new(0),
+        delay_runs: Mutex::new(()),
         icons_scheduled: AtomicBool::new(false),
         proxy_query: Mutex::new(String::new()),
         traffic_up: Mutex::new(VecDeque::new()),
