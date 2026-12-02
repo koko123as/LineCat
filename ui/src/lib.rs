@@ -796,6 +796,7 @@ impl App {
             .map(String::from)
             .unwrap_or_else(|| self.home.to_string_lossy().into_owned());
         let sdk = hello.get("sdkInt").and_then(Value::as_i64);
+        update_app::set_download_dir(hello.get("downloadDir").and_then(Value::as_str));
         *self.core_home.locked() = PathBuf::from(&home);
         if let Some(edges) = hello.get("insets") {
             self.set_edges(edges.clone());

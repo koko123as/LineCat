@@ -19,6 +19,17 @@ const PER_PAGE: u32 = 100;
 const PAGES: u32 = 5;
 /// The installer waits on the user's confirmation.
 const INSTALL: Duration = Duration::from_secs(600);
+/// `_downloadPollInterval` and DownloadManager's statuses; the system download sends `browserUa`.
+const POLL: Duration = Duration::from_millis(500);
+const DOWNLOAD_SUCCESSFUL: i64 = 8;
+const DOWNLOAD_FAILED: i64 = 16;
+const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
+static DOWNLOAD_DIR: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
+pub(crate) fn set_download_dir(dir: Option<&str>) {
+    *DOWNLOAD_DIR.locked() = dir.filter(|d| !d.is_empty()).map(PathBuf::from);
+}
 
 #[derive(Default)]
 pub(crate) struct Download {
@@ -142,11 +153,62 @@ fn newest_listed() -> Result<(String, String), Listing> {
     Err(Listing::Missing("检查更新失败：没有可用的版本".into()))
 }
 
+/// `downloadFile` on Android: the system's DownloadManager, polled until it ends.
+fn system_download(
+    bridge: &crate::bridge::Bridge,
+    url: &str,
+    path: &Path,
+    name: &str,
+    cancel: &AtomicBool,
+    mut progress: impl FnMut(u64, u64),
+) -> Result<(), Failure> {
+    let failed = |e: String| Failure::Failed(e);
+    let id = bridge
+        .shell(
+            "download.enqueue",
+            json!({"url": url, "path": path.to_string_lossy(), "title": name, "userAgent": BROWSER_UA}),
+            crate::CALL,
+        )
+        .map_err(failed)?
+        .get("id")
+        .and_then(Value::as_i64)
+        .ok_or_else(|| failed("system download unavailable".into()))?;
+    loop {
+        std::thread::sleep(POLL);
+        if cancel.load(Ordering::SeqCst) {
+            return Err(Failure::Cancelled);
+        }
+        let state = bridge
+            .shell("download.query", json!({"id": id}), crate::CALL)
+            .map_err(failed)?;
+        if state.get("found").and_then(Value::as_bool) != Some(true) {
+            return Err(failed("system download lost".into()));
+        }
+        let number = |key: &str| state.get(key).and_then(Value::as_i64).unwrap_or(0);
+        progress(
+            number("received").max(0) as u64,
+            number("total").max(0) as u64,
+        );
+        match number("status") {
+            DOWNLOAD_SUCCESSFUL => return Ok(()),
+            DOWNLOAD_FAILED if number("reason") == 404 => return Err(Failure::Missing),
+            DOWNLOAD_FAILED => {
+                return Err(failed(format!(
+                    "system download failed: {}",
+                    number("reason")
+                )))
+            }
+            _ => {}
+        }
+    }
+}
+
 /// `downloadVerifiedRelease`: the checksums first, then the file, checked against them.
 fn download_verified(
     tag: &str,
     name: &str,
     dir: &Path,
+    bridge: Option<&crate::bridge::Bridge>,
     cancel: &AtomicBool,
     mut progress: impl FnMut(u64, u64),
 ) -> Result<PathBuf, Failure> {
@@ -170,6 +232,12 @@ fn download_verified(
     if cancel.load(Ordering::SeqCst) {
         return Err(Failure::Cancelled);
     }
+    let path = dir.join(name);
+    if let Some(bridge) = bridge {
+        let url = update::asset_url(tag, name);
+        system_download(bridge, &url, &path, name, cancel, progress)?;
+        return verified(path, &expected);
+    }
     let response = get(&agent, &update::asset_url(tag, name)).map_err(failed)?;
     match response.status().as_u16() {
         404 => return Err(Failure::Missing),
@@ -181,7 +249,6 @@ fn download_verified(
         .get("content-length")
         .and_then(|v| v.to_str().ok()?.parse::<u64>().ok())
         .unwrap_or(0);
-    let path = dir.join(name);
     let mut file = std::fs::File::create(&path).map_err(|e| failed(e.to_string()))?;
     let mut reader = response.into_body().into_reader();
     let mut buf = vec![0u8; 1 << 16];
@@ -205,7 +272,11 @@ fn download_verified(
     }
     file.sync_all().map_err(|e| failed(e.to_string()))?;
     drop(file);
-    let bytes = std::fs::read(&path).map_err(|e| failed(e.to_string()))?;
+    verified(path, &expected)
+}
+
+fn verified(path: PathBuf, expected: &str) -> Result<PathBuf, Failure> {
+    let bytes = std::fs::read(&path).map_err(|e| Failure::Failed(e.to_string()))?;
     if update::hex(&crate::mitm::sha256(&bytes)) != expected {
         return Err(Failure::NotVerified);
     }
@@ -214,12 +285,19 @@ fn download_verified(
 
 impl App {
     fn update_dir(&self) -> PathBuf {
-        self.store.locked().dir.join("update")
+        let downloads = DOWNLOAD_DIR.locked().clone();
+        downloads
+            .unwrap_or_else(|| self.store.locked().dir.clone())
+            .join("update")
     }
 
-    /// `clearUpdateDownloads`.
+    /// `clearUpdateDownloads`: the system's downloads of this app too, which removes their files.
     pub(crate) fn clear_update_downloads(&self) {
+        if let Ok(bridge) = self.bridge() {
+            let _ = bridge.shell("download.clear", json!({}), crate::CALL);
+        }
         let _ = std::fs::remove_dir_all(self.update_dir());
+        let _ = std::fs::remove_dir_all(self.store.locked().dir.join("update"));
     }
 
     fn set_update(self: &Arc<Self>, status: Option<Status>) {
@@ -343,7 +421,9 @@ impl App {
             let result = std::fs::create_dir_all(&dir)
                 .map_err(|e| Failure::Failed(e.to_string()))
                 .and_then(|_| {
-                    download_verified(&tag, &name, &dir, &cancel, |received, total| {
+                    let bridge = app.bridge().ok();
+                    let system = bridge.as_ref().filter(|_| DOWNLOAD_DIR.locked().is_some());
+                    download_verified(&tag, &name, &dir, system, &cancel, |received, total| {
                         app.set_update(Some(Status::Downloading {
                             tag: tag.clone(),
                             received: received as i64,
@@ -397,7 +477,7 @@ impl App {
             return;
         }
         self.set_update(None);
-        self.clear_update_downloads();
+        self.spawn(|app| app.clear_update_downloads());
     }
 
     /// `installUpdate` on Android: the shell commits a PackageInstaller session.

@@ -367,6 +367,8 @@ object UiBridge {
                 addProperty("home", GlobalState.application.filesDir.path)
                 addProperty("sdkInt", Build.VERSION.SDK_INT)
                 addProperty("versionName", versionName())
+                GlobalState.application.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
+                    ?.let { addProperty("downloadDir", it.path) }
                 addProperty("state", ServiceState.runState.value.name)
                 addProperty("wifi", onWifi)
                 addProperty("foreground", foreground)
@@ -694,6 +696,32 @@ object UiBridge {
             ok { addProperty("opened", opened) }
         }
 
+        "download.enqueue" -> {
+            val id = withContext(Dispatchers.IO) {
+                enqueueDownload(
+                    request.get("url")?.asString ?: error("url missing"),
+                    File(request.get("path")?.asString ?: error("path missing")),
+                    request.get("title")?.asString,
+                    request.get("userAgent")?.asString,
+                )
+            }
+            ok { addProperty("id", id) }
+        }
+
+        "download.query" -> {
+            val id = request.get("id")?.asLong ?: error("id missing")
+            val state = withContext(Dispatchers.IO) { queryDownload(id) }
+            ok {
+                addProperty("found", state != null)
+                state?.forEach { (key, value) -> addProperty(key, value) }
+            }
+        }
+
+        "download.clear" -> {
+            withContext(Dispatchers.IO) { clearDownloads() }
+            ok()
+        }
+
         // AppPlugin.installPackage: the PackageInstaller status, once the session ends.
         "update.install" -> {
             val apk = File(request.get("path")?.asString ?: error("path missing"))
@@ -705,6 +733,45 @@ object UiBridge {
     }
 
     private val installCallback = PendingCallback<Int>()
+
+    private val downloadManager: android.app.DownloadManager
+        get() = requireNotNull(GlobalState.application.getSystemService(android.app.DownloadManager::class.java))
+
+    // The system download service keeps going while this app is in the background, where its
+    // own network access may be cut off.
+    private fun enqueueDownload(url: String, destination: File, title: String?, userAgent: String?): Long {
+        destination.parentFile?.mkdirs()
+        destination.delete()
+        val request = android.app.DownloadManager.Request(android.net.Uri.parse(url))
+            .setDestinationUri(android.net.Uri.fromFile(destination))
+            .setTitle(title)
+            .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE)
+        userAgent?.let { request.addRequestHeader("User-Agent", it) }
+        return downloadManager.enqueue(request)
+    }
+
+    private fun queryDownload(id: Long): Map<String, Number>? {
+        val query = android.app.DownloadManager.Query().setFilterById(id)
+        return downloadManager.query(query)?.use { cursor ->
+            if (!cursor.moveToFirst()) return@use null
+            fun column(name: String) = cursor.getColumnIndexOrThrow(name)
+            mapOf(
+                "status" to cursor.getInt(column(android.app.DownloadManager.COLUMN_STATUS)),
+                "reason" to cursor.getInt(column(android.app.DownloadManager.COLUMN_REASON)),
+                "received" to cursor.getLong(column(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)),
+                "total" to cursor.getLong(column(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES)),
+            )
+        }
+    }
+
+    // A query only sees this app's downloads, which are all updates; removing one deletes its file.
+    private fun clearDownloads() {
+        val ids = downloadManager.query(android.app.DownloadManager.Query())?.use { cursor ->
+            val column = cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_ID)
+            buildList { while (cursor.moveToNext()) add(cursor.getLong(column)) }
+        }.orEmpty()
+        if (ids.isNotEmpty()) downloadManager.remove(*ids.toLongArray())
+    }
 
     // AppPlugin.packageChangeReceiver: an app installed or removed, not one updating in place.
     private val packageChangeReceiver = object : android.content.BroadcastReceiver() {
