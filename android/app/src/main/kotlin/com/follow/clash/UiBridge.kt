@@ -112,6 +112,15 @@ object UiBridge {
             installStatusReceiver,
             android.content.IntentFilter(installStatusAction()),
         )
+        context.applicationContext.registerReceiverCompat(
+            packageChangeReceiver,
+            android.content.IntentFilter().apply {
+                addAction(android.content.Intent.ACTION_PACKAGE_ADDED)
+                addAction(android.content.Intent.ACTION_PACKAGE_REPLACED)
+                addAction(android.content.Intent.ACTION_PACKAGE_FULLY_REMOVED)
+                addDataScheme("package")
+            },
+        )
         NetworkObserver.start()
         context.getSystemService(android.net.ConnectivityManager::class.java)?.let { connectivity ->
             DefaultNetworkWatcher(connectivity) { state ->
@@ -641,6 +650,18 @@ object UiBridge {
     }
 
     private val installCallback = PendingCallback<Int>()
+
+    // AppPlugin.packageChangeReceiver: an app installed or removed, not one updating in place.
+    private val packageChangeReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: android.content.Intent?) {
+            if (intent == null || intent.data?.schemeSpecificPart == GlobalState.application.packageName) return
+            val addedByUpdate = intent.action == android.content.Intent.ACTION_PACKAGE_ADDED &&
+                intent.getBooleanExtra(android.content.Intent.EXTRA_REPLACING, false)
+            if (addedByUpdate) return
+            packageResolver.invalidate()
+            broadcast(JsonObject().apply { addProperty("ev", "packages") })
+        }
+    }
 
     private val installStatusReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: android.content.Intent?) {

@@ -94,6 +94,16 @@ impl App {
         self.spawn(|app| app.load_packages());
     }
 
+    /// `_reloadPackages`: an app installed or removed reloads a list already read.
+    pub(crate) fn packages_changed(self: &Arc<Self>) {
+        if page().locked().packages.is_empty() {
+            return;
+        }
+        crate::core_feeds_app::debounce(self, "packages", Duration::from_secs(2), |app| {
+            app.load_packages()
+        });
+    }
+
     fn load_packages(self: &Arc<Self>) {
         let result = self
             .bridge()

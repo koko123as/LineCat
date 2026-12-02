@@ -709,6 +709,7 @@ impl App {
                 Some("insets") => app.set_edges(event),
                 Some("link") => app.on_link(event["url"].as_str().unwrap_or_default()),
                 Some("network") => app.on_network(event["wifi"].as_bool() == Some(true)),
+                Some("packages") => app.packages_changed(),
                 Some("resume") => {
                     if let Some(scale) = event.get("fontScale").and_then(Value::as_f64) {
                         app.set_system_font_scale(scale as f32);
