@@ -11,12 +11,12 @@ use serde_json::{json, Value};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// An image body larger than this shows by its bytes alone.
 const MAX_PREVIEW_PIXELS: u64 = 4 << 20;
 /// `Debouncer`'s default, which `updateConfigDebounce` uses.
-const PATCH_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(600);
+const PATCH_DEBOUNCE: Duration = Duration::from_millis(600);
 
 fn shown_body(raw: &http_body::Raw, content_type: &str) -> ShownBody {
     let content = http_body::read(raw, content_type);
@@ -168,8 +168,17 @@ impl App {
         if text("type") == "resourceUpdate" && text("kind") == "mitmModule" {
             return self.mitm_resource_event(&text("name"), &text("phase"));
         }
-        if text("type") != "resourceUpdate" {
-            return;
+        match text("type").as_str() {
+            "dialerLoop" => {
+                let name = text("name");
+                if self.throttle("dialer-loop", Duration::from_secs(3)) {
+                    self.toast(format!("经 {name} 拨号会绕回使用它的代理，连接已中止"));
+                }
+                return;
+            }
+            "scriptNotification" => return self.script_notification(event),
+            "resourceUpdate" => {}
+            _ => return,
         }
         if text("kind") != "geo" {
             if matches!(text("phase").as_str(), "updated" | "unchanged") {
@@ -192,6 +201,40 @@ impl App {
             "unchanged" if manual => self.toast(format!("{name} 已是最新版本")),
             _ => {}
         }
+    }
+
+    /// `_onScriptNotification`: while the app shows, a tap opens the notice's web link.
+    fn script_notification(self: &Arc<Self>, event: &Value) {
+        let text = |k: &str| event.get(k).and_then(Value::as_str).unwrap_or("");
+        let body: Vec<&str> = [text("title"), text("subtitle"), text("body")]
+            .into_iter()
+            .filter(|t| !t.is_empty())
+            .collect();
+        if body.is_empty()
+            || self.in_background.load(Ordering::SeqCst)
+            || !self.throttle("script-notification", Duration::from_secs(1))
+        {
+            return;
+        }
+        let message = format!("脚本 {}\n{}", text("script"), body.join("\n"));
+        match crate::requests_view::web_link(text("url")) {
+            Some(url) => {
+                *self.toast_link.locked() = url;
+                self.banner(message, "open-link");
+            }
+            None => self.toast(message),
+        }
+    }
+
+    /// `Throttler.call(fire: true)`: the first call runs, the rest within `wait` do not.
+    pub(crate) fn throttle(&self, tag: &'static str, wait: Duration) -> bool {
+        let mut last = self.throttled.locked();
+        let now = std::time::Instant::now();
+        if last.get(tag).is_some_and(|t| now.duration_since(*t) < wait) {
+            return false;
+        }
+        last.insert(tag, now);
+        true
     }
 
     /// `forgetUpdates`: an update whose end was among the lost events would never clear.

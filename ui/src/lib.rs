@@ -256,6 +256,8 @@ struct App {
     running_vpn: Mutex<Option<Value>>,
     shown_vpn: Mutex<Option<Value>>,
     toast_action: Mutex<Option<(u64, &'static str)>>,
+    toast_link: Mutex<String>,
+    throttled: Mutex<HashMap<&'static str, std::time::Instant>>,
 }
 
 /// Why a profile file could not be taken in.
@@ -510,8 +512,17 @@ impl App {
             _ => return,
         };
         self.ui(|ui| ui.set_toast("".into()));
-        if action == "restart-vpn" {
-            self.restart_vpn();
+        match action {
+            "restart-vpn" => self.restart_vpn(),
+            "open-link" => {
+                let url = std::mem::take(&mut *self.toast_link.locked());
+                self.spawn(move |app| {
+                    if let Ok(b) = app.bridge() {
+                        let _ = b.shell("url.open", json!({"url": url}), CALL);
+                    }
+                });
+            }
+            _ => {}
         }
     }
 
@@ -3172,6 +3183,8 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         running_vpn: Mutex::new(None),
         shown_vpn: Mutex::new(None),
         toast_action: Mutex::new(None),
+        toast_link: Mutex::new(String::new()),
+        throttled: Mutex::new(HashMap::new()),
     });
 
     app.bind_init_error(&ui);

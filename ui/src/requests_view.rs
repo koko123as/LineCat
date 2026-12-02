@@ -96,6 +96,16 @@ pub struct Ctx<'a> {
     pub mitm_hosts: Option<&'a [String]>,
 }
 
+/// `scriptNotificationLink`: only an http(s) link with a host opens.
+pub fn web_link(url: &str) -> Option<String> {
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))?;
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = host.rsplit('@').next().unwrap_or("");
+    (!host.is_empty() && !host.starts_with(':')).then(|| url.to_string())
+}
+
 fn s(v: impl AsRef<str>) -> SharedString {
     v.as_ref().into()
 }
@@ -1906,4 +1916,16 @@ mod tests {
     }
 
     use slint::Model;
+
+    #[test]
+    fn only_web_links_open() {
+        assert_eq!(
+            web_link("https://a.com/x").as_deref(),
+            Some("https://a.com/x")
+        );
+        assert_eq!(web_link("http://a.com"), Some("http://a.com".into()));
+        assert_eq!(web_link("https:///x"), None);
+        assert_eq!(web_link("ftp://a.com"), None);
+        assert_eq!(web_link(""), None);
+    }
 }
