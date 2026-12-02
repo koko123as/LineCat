@@ -84,6 +84,7 @@ mod theme_app;
 pub mod tun_sniffer_ntp;
 pub use theme_app::{apply as apply_theme, show_color_page};
 pub mod colors;
+mod core_feeds_app;
 pub mod custom_import;
 mod custom_import_app;
 pub mod custom_profile;
@@ -240,6 +241,7 @@ struct App {
     traffic_watch: Mutex<Option<bridge::WatchId>>,
     traffic_at: Mutex<Option<std::time::Instant>>,
     ages_minute: AtomicU64,
+    debounces: Mutex<HashMap<&'static str, Arc<AtomicU64>>>,
 }
 
 /// Why a profile file could not be taken in.
@@ -727,6 +729,7 @@ impl App {
         self.sync_foreground(&hello);
         self.open_streams(bridge)?;
         self.watch_engine(bridge)?;
+        self.watch_proxies(bridge)?;
         if engine == "configured" || engine == "running" {
             self.configured.store(true, Ordering::SeqCst);
             self.refresh_groups();
@@ -2823,6 +2826,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         traffic_watch: Mutex::new(None),
         traffic_at: Mutex::new(None),
         ages_minute: AtomicU64::new(0),
+        debounces: Mutex::new(HashMap::new()),
     });
 
     app.bind_init_error(&ui);
