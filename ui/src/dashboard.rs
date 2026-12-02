@@ -763,7 +763,8 @@ pub fn resident_memory() -> Option<i64> {
     Some(kb * 1024)
 }
 
-/// The resident parts of `/proc/self/smaps_rollup`. Concord reports only the process RSS,
+/// The resident parts of `/proc/self/status`, with PSS from `/proc/self/smaps_rollup`,
+/// which has no per-kind RSS. Concord reports only the process RSS,
 /// and in one process with the UI the app cannot tell its memory from the Core's, so the
 /// card splits the process by kind of memory instead.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -777,24 +778,26 @@ pub struct ProcessMemory {
 }
 
 impl ProcessMemory {
-    pub fn parse(rollup: &str) -> Option<ProcessMemory> {
-        let field = |name: &str| -> Option<i64> {
-            let rest = rollup.lines().find_map(|l| l.strip_prefix(name))?;
+    pub fn parse(status: &str, rollup: &str) -> Option<ProcessMemory> {
+        let field = |text: &str, name: &str| -> Option<i64> {
+            let rest = text.lines().find_map(|l| l.strip_prefix(name))?;
             let kb: i64 = rest.split_whitespace().next()?.parse().ok()?;
             Some(kb * 1024)
         };
         Some(ProcessMemory {
-            rss: field("Rss:")?,
-            pss: field("Pss:").unwrap_or(0),
-            anon: field("Rss_Anon:")?,
-            file: field("Rss_File:").unwrap_or(0),
-            shmem: field("Rss_Shmem:").unwrap_or(0),
-            swap: field("Swap:").unwrap_or(0),
+            rss: field(status, "VmRSS:")?,
+            pss: field(rollup, "Pss:").unwrap_or(0),
+            anon: field(status, "RssAnon:")?,
+            file: field(status, "RssFile:").unwrap_or(0),
+            shmem: field(status, "RssShmem:").unwrap_or(0),
+            swap: field(status, "VmSwap:").unwrap_or(0),
         })
     }
 
     pub fn read() -> Option<ProcessMemory> {
-        Self::parse(&std::fs::read_to_string("/proc/self/smaps_rollup").ok()?)
+        let status = std::fs::read_to_string("/proc/self/status").ok()?;
+        let rollup = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
+        Self::parse(&status, &rollup)
     }
 
     /// The heap, stacks and shared buffers of the app and the Core together.
@@ -1152,8 +1155,10 @@ mod tests {
 
     #[test]
     fn the_process_splits_by_kind_of_memory() {
-        let rollup = "55d0000000-7fff [rollup]\nRss:              320000 kB\nPss:              250000 kB\nPss_Anon:         150000 kB\nRss_Anon:         180000 kB\nRss_File:         100000 kB\nRss_Shmem:         40000 kB\nSwap:                  0 kB\n";
-        let m = ProcessMemory::parse(rollup).unwrap();
+        let status = "Name:\tseasoncat\nVmRSS:\t  320000 kB\nRssAnon:\t  180000 kB\nRssFile:\t  100000 kB\nRssShmem:\t   40000 kB\nVmSwap:\t       0 kB\n";
+        let rollup = "55d0000000-7fff [rollup]\nRss:              320000 kB\nPss:              250000 kB\nPss_Anon:         150000 kB\nSwap:                  0 kB\n";
+        let m = ProcessMemory::parse(status, rollup).unwrap();
+        assert_eq!(m.pss, 250000 * 1024);
         assert_eq!(
             (m.rss, m.anon, m.file, m.shmem),
             (320000 * 1024, 180000 * 1024, 100000 * 1024, 40000 * 1024)
@@ -1161,7 +1166,8 @@ mod tests {
         assert_eq!(m.working(), 220000 * 1024);
         assert_eq!(m.rows().len(), 3);
         assert!(m.estimate_text().contains("PSS"));
-        assert!(ProcessMemory::parse("Rss: 1 kB\n").is_none());
+        assert!(ProcessMemory::parse("VmRSS: 1 kB\n", "").is_none());
+        assert_eq!(ProcessMemory::parse(status, "").unwrap().pss, 0);
     }
 
     #[test]

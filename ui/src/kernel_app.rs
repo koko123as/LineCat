@@ -24,6 +24,7 @@ struct Pending {
 static OFFER: Mutex<Option<Pending>> = Mutex::new(None);
 static BUSY: Mutex<Option<String>> = Mutex::new(None);
 static CANCEL: AtomicBool = AtomicBool::new(false);
+const CANCELLED: &str = "已取消";
 
 fn read_body(response: ureq::http::Response<ureq::Body>, limit: u64) -> Result<String, String> {
     let mut response = response;
@@ -145,7 +146,7 @@ fn download(tag: &str, path: &Path, mut progress: impl FnMut(u64, u64)) -> Resul
     let mut received = 0u64;
     loop {
         if CANCEL.load(Ordering::SeqCst) {
-            return Err("已取消".into());
+            return Err(CANCELLED.into());
         }
         let n = reader.read(&mut buf).map_err(|e| e.to_string())?;
         if n == 0 {
@@ -346,7 +347,7 @@ impl App {
             app.set_kernel_busy(None);
             match (result, offer) {
                 (Ok(()), Some(p)) => app.ask_kernel_restart(&p.manifest),
-                (Err(_), _) if CANCEL.load(Ordering::SeqCst) => {}
+                (Err(e), _) if e == CANCELLED => {}
                 (Err(e), _) => app.alert("内核下载失败", e),
                 (Ok(()), None) => {}
             }
@@ -382,6 +383,10 @@ impl App {
         .inspect_err(|_| {
             let _ = std::fs::remove_dir_all(&staging);
         })?;
+        if CANCEL.load(Ordering::SeqCst) {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err(CANCELLED.into());
+        }
         let bytes = std::fs::read(&library).map_err(|e| e.to_string())?;
         if crate::update::hex(&crate::mitm::sha256(&bytes)) != manifest_sha {
             let _ = std::fs::remove_dir_all(&staging);
@@ -396,7 +401,9 @@ impl App {
         std::fs::write(staging.join(kernel::API), api).map_err(|e| e.to_string())?;
         let pending = dir.join("pending");
         let _ = std::fs::remove_dir_all(&pending);
-        std::fs::rename(&staging, &pending).map_err(|e| e.to_string())
+        std::fs::rename(&staging, &pending).map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_file(dir.join("fallback-shown"));
+        Ok(())
     }
 
     fn ask_kernel_restart(self: &Arc<Self>, manifest: &Manifest) {
@@ -452,7 +459,23 @@ impl App {
         }
         if loaded.downloaded {
             let time = loaded.manifest.as_ref().map_or(0, |m| m.time);
-            if time > 0 && kernel::bundled_time() >= time {
+            let unfit = std::fs::read_to_string(dir.join("active").join(kernel::API))
+                .ok()
+                .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+                .is_none_or(|new| {
+                    let old: Value = serde_json::from_str(kernel::BUNDLED_API).unwrap_or_default();
+                    kernel::compare(&old, &new).blocked()
+                });
+            if unfit {
+                let _ = std::fs::remove_dir_all(dir.join("active"));
+                self.confirm_labeled(
+                    "内核需要更换",
+                    "应用已更新，下载的内核与新版本不兼容，重启应用后改用自带的内核。".into(),
+                    "kernel-restart",
+                    String::new(),
+                    ("立即重启", "稍后", false),
+                );
+            } else if time > 0 && kernel::bundled_time() >= time {
                 let _ = std::fs::remove_dir_all(dir.join("active"));
             }
         }
