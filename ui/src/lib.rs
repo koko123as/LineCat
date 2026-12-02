@@ -1378,18 +1378,20 @@ impl App {
     }
 
     fn set_mode(self: &Arc<Self>, mode: i32) {
-        {
+        let changed = {
             let mut store = self.store.locked();
+            let changed = store.state.settings.mode != mode;
             store.state.settings.mode = mode;
             store.save();
-        }
+            changed
+        };
         self.ui(move |ui| {
             ui.set_mode(mode);
             if mode == 1 {
                 ui.set_current_group("GLOBAL".into());
             }
         });
-        if !self.configured.load(Ordering::SeqCst) {
+        if !changed || !self.configured.load(Ordering::SeqCst) {
             return;
         }
         self.state_sync.locked().patch_scheduled();
