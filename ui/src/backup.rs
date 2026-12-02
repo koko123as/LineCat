@@ -3,14 +3,16 @@
 //! lib/providers/actions/backup.dart, lib/common/dav_client.dart.
 //!
 //! FlClash's archive carries its database; this app keeps its state in `ui/state.json`, so
-//! the archive holds that file and the profiles beside it.
+//! the archive holds that file and the profiles beside it. A FlClash archive is read without
+//! its database: its profiles come in as local files under their ids, and of `config.json`
+//! only what [flclash_state] maps.
 
 use crate::dav_auth::{cnonce, covers_whole, Challenge};
 use crate::mitm;
 use crate::panics::LockExt;
-use crate::store::{State, Store};
+use crate::store::{Profile, State, Store};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::Path;
@@ -338,13 +340,86 @@ fn plain_name(name: &str) -> bool {
 }
 
 /// `restoreTask`: the archive read back; the errors are `BackupFailure`'s messages.
-pub fn read(bytes: &[u8]) -> Result<Restored, String> {
-    let entries = unzip(bytes).ok_or("无效备份文件")?;
-    let state = entries
+const FLCLASH_CONFIG: &str = "config.json";
+const FLCLASH_PREFIX: &str = "flclash-";
+
+/// The archive a FlClash `config.json` and its profile files make, in this app's shape.
+fn flclash_state(config: &[u8], profile_ids: &[String]) -> Option<Value> {
+    let config: Value = serde_json::from_slice(config).ok()?;
+    config.get("version")?.as_i64()?;
+    let mut state = serde_json::to_value(State::default()).ok()?;
+    let profiles: Vec<Profile> = profile_ids
         .iter()
-        .find(|(n, _)| n == STATE_ENTRY)
-        .ok_or("无效备份文件")?;
-    let mut json: Value = serde_json::from_slice(&state.1).map_err(|_| "无效备份文件")?;
+        .map(|id| Profile {
+            id: format!("{FLCLASH_PREFIX}{id}"),
+            name: format!("FlClash {id}"),
+            kind: "file".into(),
+            auto_update: false,
+            ..Default::default()
+        })
+        .collect();
+    state["profiles"] = serde_json::to_value(profiles).ok()?;
+    if let Some(id) = config.get("currentProfileId").and_then(Value::as_i64) {
+        if profile_ids.contains(&id.to_string()) {
+            state["active"] = format!("{FLCLASH_PREFIX}{id}").into();
+        }
+    }
+    let settings = &mut state["settings"];
+    if let Some(dav) = config.get("davProps").filter(|d| d.is_object()) {
+        settings["dav"] = dav.clone();
+    }
+    if let Some(access) = config.pointer("/vpnProps/accessControlProps") {
+        if serde_json::from_value::<crate::access::AccessControl>(access.clone()).is_ok() {
+            settings["access_control"] = access.clone();
+        }
+    }
+    let patch = config.get("patchClashConfig").cloned().unwrap_or_default();
+    let general = &mut settings["general"];
+    if let Some(port) = patch.get("mixed-port") {
+        general["mixed_port"] = port.clone();
+    }
+    if let Some(allow) = patch.get("allow-lan").and_then(Value::as_bool) {
+        general["allow_lan"] = allow.into();
+    }
+    if let Some(level) = patch.get("log-level").and_then(Value::as_str) {
+        general["log_level"] = level.into();
+    }
+    if let Some(find) = patch.get("find-process-mode").and_then(Value::as_str) {
+        general["find_process_always"] = (find == "always").into();
+    }
+    let mode = match patch.get("mode").and_then(Value::as_str) {
+        Some("global") => 1,
+        Some("direct") => 2,
+        _ => 0,
+    };
+    settings["mode"] = mode.into();
+    Some(json!({ "version": ARCHIVE_VERSION, "state": state }))
+}
+
+pub fn read(bytes: &[u8]) -> Result<Restored, String> {
+    let mut entries = unzip(bytes).ok_or("无效备份文件")?;
+    let mut json: Value = match entries.iter().find(|(n, _)| n == STATE_ENTRY) {
+        Some(state) => serde_json::from_slice(&state.1).map_err(|_| "无效备份文件")?,
+        None => {
+            let config = entries
+                .iter()
+                .find(|(n, _)| n == FLCLASH_CONFIG)
+                .ok_or("无效备份文件")?;
+            let ids: Vec<String> = entries
+                .iter()
+                .filter_map(|(n, _)| n.strip_prefix("profiles/")?.strip_suffix(".yaml"))
+                .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+                .map(str::to_string)
+                .collect();
+            let state = flclash_state(&config.1, &ids).ok_or("无效备份文件")?;
+            for (name, _) in entries.iter_mut() {
+                if let Some(id) = name.strip_prefix("profiles/") {
+                    *name = format!("profiles/{FLCLASH_PREFIX}{id}");
+                }
+            }
+            state
+        }
+    };
     let mixed_port_reset = reset_mixed_port(&mut json);
     let mut archive: Archive = serde_json::from_value(json).map_err(|_| "无效备份文件")?;
     archive.state.migrate();
@@ -728,8 +803,7 @@ impl DavClient {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::{Profile, Settings};
-    use serde_json::json;
+    use crate::store::Settings;
 
     #[test]
     fn zip_round_trips() {
@@ -747,6 +821,30 @@ mod tests {
         let mut bad = z.clone();
         bad[40] ^= 0xff;
         assert!(unzip(&bad).is_none() || unzip(&bad).unwrap() != entries);
+    }
+
+    #[test]
+    fn a_flclash_archive_brings_its_profiles_and_settings() {
+        let config = json!({
+            "version": 3,
+            "currentProfileId": 17,
+            "davProps": {"uri": "https://d.example", "user": "u", "password": "p"},
+            "patchClashConfig": {"mixed-port": 7893, "allow-lan": true, "mode": "global"},
+        });
+        let bytes = zip(&[
+            ("config.json".into(), config.to_string().into_bytes()),
+            ("database.sqlite".into(), b"SQLite format 3".to_vec()),
+            ("profiles/17.yaml".into(), b"proxies: []\n".to_vec()),
+        ]);
+        let restored = read(&bytes).unwrap();
+        let state = &restored.state;
+        assert_eq!(state.profiles[0].id, "flclash-17");
+        assert_eq!(state.active.as_deref(), Some("flclash-17"));
+        assert_eq!(restored.files[0].0, "flclash-17");
+        assert_eq!(state.settings.general.mixed_port, 7893);
+        assert!(state.settings.general.allow_lan);
+        assert_eq!(state.settings.mode, 1);
+        assert_eq!(state.settings.dav.as_ref().unwrap().password, "p");
     }
 
     #[test]
