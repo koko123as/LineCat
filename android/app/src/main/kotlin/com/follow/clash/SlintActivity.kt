@@ -7,7 +7,6 @@ import android.content.res.Configuration
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
-import android.os.Process
 import android.view.SurfaceView
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
@@ -123,11 +122,7 @@ class SlintActivity : NativeActivity() {
         permissionsCallback = null
         settingsCallback?.invoke(false)
         settingsCallback = null
-        val exit = isFinishing && UiBridge.isStopped
         super.onDestroy()
-        // Nothing runs once the UI is closed and the VPN is off, so the process goes with it
-        // instead of keeping the Core and the renderer resident.
-        if (exit) Process.killProcess(Process.myPid())
     }
 
     fun prepareVpn(callback: (Boolean) -> Unit) {
