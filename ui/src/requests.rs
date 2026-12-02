@@ -715,6 +715,8 @@ pub fn suggested(c: &Conn, field: &str) -> Vec<String> {
 pub struct Log {
     pub conns: HashMap<i64, Conn>,
     closed: VecDeque<i64>,
+    /// `requestCountProvider`: every connection this run opened, kept or not.
+    pub opened: usize,
 }
 
 impl Log {
@@ -756,6 +758,7 @@ impl Log {
                 held.sampled_at = at;
             }
             None => {
+                self.opened += 1;
                 self.conns.insert(c.id, c);
             }
         }
@@ -852,6 +855,7 @@ impl Log {
     pub fn forget_closed(&mut self) {
         self.conns.retain(|_, c| c.is_active());
         self.closed.clear();
+        self.opened = 0;
     }
 
     pub fn active_count(&self) -> usize {

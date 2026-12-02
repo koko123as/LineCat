@@ -27,6 +27,8 @@ type Stream = std::os::unix::net::UnixStream;
 
 pub type Handler = Box<dyn Fn(Value) + Send + Sync>;
 pub type Resynced = Box<dyn Fn() + Send + Sync>;
+/// `WatchFrame.dropped`: what the Core's queue left out of a frame.
+pub type Dropped = Box<dyn Fn(u64) + Send + Sync>;
 /// A subscription as [`Bridge::unwatch`] names it; it outlives the reopens a resync makes.
 pub type WatchId = u64;
 
@@ -40,6 +42,7 @@ struct Watch {
     params: Value,
     handler: Arc<Handler>,
     resynced: Option<Arc<Resynced>>,
+    dropped: Option<Arc<Dropped>>,
 }
 
 enum Pending {
@@ -274,8 +277,15 @@ impl Bridge {
             .subs
             .locked()
             .get(&sub)
-            .map(|w| (w.handler.clone(), w.key));
-        let (Some((handler, key)), Some(data)) = (watch, params.get("data")) else {
+            .map(|w| (w.handler.clone(), w.key, w.dropped.clone()));
+        let Some((handler, key, dropped)) = watch else {
+            return;
+        };
+        let lost = params.get("dropped").and_then(Value::as_u64).unwrap_or(0);
+        if let (Some(dropped), true) = (dropped, lost > 0) {
+            dropped(lost);
+        }
+        let Some(data) = params.get("data") else {
             return;
         };
         // A pull stream samples only on credit, so a handler that panics still returns it.
@@ -363,6 +373,7 @@ impl Bridge {
                 params,
                 handler: Arc::new(handler),
                 resynced: None,
+                dropped: None,
             },
             true,
         )
@@ -383,6 +394,28 @@ impl Bridge {
                 params,
                 handler: Arc::new(handler),
                 resynced: Some(Arc::new(resynced)),
+                dropped: None,
+            },
+            true,
+        )
+    }
+
+    /// `watch`, with `dropped` told how many events each frame left out.
+    pub fn watch_counting(
+        &self,
+        method: &str,
+        params: Value,
+        handler: Handler,
+        dropped: Dropped,
+    ) -> Result<WatchId, String> {
+        self.open(
+            Watch {
+                key: self.0.next_id.fetch_add(1, Ordering::SeqCst),
+                method: method.into(),
+                params,
+                handler: Arc::new(handler),
+                resynced: None,
+                dropped: Some(Arc::new(dropped)),
             },
             true,
         )

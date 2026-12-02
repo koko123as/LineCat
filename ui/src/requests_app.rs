@@ -123,12 +123,18 @@ impl App {
             }),
         )?];
         let dns = Arc::downgrade(self);
-        ids.push(bridge.watch(
+        let lost = Arc::downgrade(self);
+        ids.push(bridge.watch_counting(
             "dns.watch",
             json!({}),
             Box::new(move |event| {
                 if let Some(app) = dns.upgrade() {
                     app.req.locked().dns.push(&event);
+                }
+            }),
+            Box::new(move |n| {
+                if let Some(app) = lost.upgrade() {
+                    app.req.locked().dns.dropped(n);
                 }
             }),
         )?);

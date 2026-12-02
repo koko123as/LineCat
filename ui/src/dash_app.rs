@@ -1011,8 +1011,8 @@ impl App {
             let req = self.req.locked();
             DashStats {
                 connections: dashboard::count(req.conns.active_count()).into(),
-                requests: dashboard::count(req.conns.conns.len()).into(),
-                dns: dashboard::count(req.dns.queries.len()).into(),
+                requests: dashboard::count(req.conns.opened).into(),
+                dns: dashboard::count(req.dns.seen).into(),
             }
         };
         self.ui(move |ui| ui.set_dash_stats(stats));

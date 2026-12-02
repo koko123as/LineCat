@@ -154,11 +154,14 @@ impl Record for Query {
 pub struct Log {
     pub queries: VecDeque<Query>,
     next: i64,
+    /// `dnsQueryCountProvider`: every query of this run, those the Core dropped too.
+    pub seen: usize,
 }
 
 impl Log {
     pub fn push(&mut self, v: &Value) {
         if let Some(mut q) = Query::parse(v) {
+            self.seen += 1;
             self.next += 1;
             q.seq = self.next;
             self.queries.push_back(q);
@@ -166,6 +169,10 @@ impl Log {
                 self.queries.pop_front();
             }
         }
+    }
+
+    pub fn dropped(&mut self, n: u64) {
+        self.seen += n as usize;
     }
 
     pub fn by_ids(&self, ids: &[i64]) -> Vec<&Query> {
