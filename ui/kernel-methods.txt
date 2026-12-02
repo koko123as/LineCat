@@ -40,6 +40,7 @@ mitm.validate
 probe.outboundIp
 probe.services
 profile.build
+profile.clearEffect
 profile.inspect
 profile.outbounds
 provider.get

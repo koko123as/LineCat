@@ -60,6 +60,7 @@ mod override_yaml_app;
 pub mod overrides;
 pub mod panics;
 pub mod profile;
+pub mod provider_paths;
 pub mod proxies;
 pub mod reorder;
 pub mod requests;
@@ -910,8 +911,13 @@ impl App {
             ),
         };
         let lines = extend::overlay_rules(&added, &targets, &names, fallback.as_deref());
+        let mut config = inspect.get("config").cloned().unwrap_or(Value::Null);
+        if let Ok(n) = id.parse::<i64>() {
+            let moves = provider_paths::confine(&mut config, n);
+            provider_paths::migrate(&self.core_home.locked().clone(), &moves);
+        }
         let mut overlay = profile::overlay_for(
-            inspect.get("config").unwrap_or(&Value::Null),
+            &config,
             store::mode_name(settings.mode),
             &settings,
             &own,
@@ -1997,6 +2003,18 @@ impl App {
         self.refresh_profiles();
         let result = self.download_into(id, &url, &age_key);
         self.busy.locked().remove(id);
+        if !self
+            .store
+            .locked()
+            .state
+            .profiles
+            .iter()
+            .any(|p| p.id == id)
+        {
+            self.clear_effect(id);
+            self.refresh_profiles();
+            return Ok(false);
+        }
         let outcome = match result {
             Ok((name, sub)) => {
                 let active = {
@@ -2204,10 +2222,22 @@ impl App {
             store.remove(&id);
             was
         };
+        self.clear_effect(&id);
         self.refresh_profiles();
         if was_active {
             self.full_setup();
         }
+    }
+
+    /// `clearEffect`: the profile's file and the provider files the Core kept for it.
+    fn clear_effect(self: &Arc<Self>, id: &str) {
+        let _ = std::fs::remove_file(self.store.locked().profile_path(id));
+        let Ok(n) = id.parse::<i64>() else { return };
+        self.spawn(move |app| {
+            if let Ok(b) = app.bridge() {
+                let _ = b.call("profile.clearEffect", json!({"profileId": n}), CALL);
+            }
+        });
     }
 
     // Edit. FlClash: lib/views/profiles/edit.dart.
