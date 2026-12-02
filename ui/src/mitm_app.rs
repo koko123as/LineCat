@@ -1813,6 +1813,26 @@ impl App {
         }
     }
 
+    /// `clean`: the module files a restore that replaced the list left behind.
+    pub(crate) fn clean_module_files(self: &Arc<Self>) {
+        let names: Vec<String> = self
+            .mitm_settings()
+            .mitm_modules
+            .iter()
+            .map(MitmModule::file_name)
+            .collect();
+        let Ok(dir) = std::fs::read_dir(self.modules_dir()) else {
+            return;
+        };
+        for entry in dir.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let file = entry.file_type().is_ok_and(|t| t.is_file());
+            if file && !names.contains(&name) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+
     /// `autoUpdate`: with MITM on, each remote module past the update interval while
     /// resources update on their own, and any whose file is gone; one run at a time.
     pub(crate) fn auto_update_modules(self: &Arc<Self>) {

@@ -402,6 +402,7 @@ impl App {
         // `_restoreMitmModules`.
         self.spawn(|app| {
             app.recheck_module_consent();
+            app.clean_module_files();
             app.auto_update_modules();
         });
     }
