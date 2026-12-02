@@ -14,6 +14,7 @@ mod boot_guard_app;
 pub mod bridge;
 pub mod ca_trust;
 mod ca_trust_app;
+pub mod cidr;
 mod dash_app;
 pub mod dash_table;
 pub mod dashboard;

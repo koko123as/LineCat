@@ -585,9 +585,6 @@ pub fn host_settings(general: &crate::store::General) -> Option<Value> {
     })
 }
 
-/// `vpnOptionsProvider` with FlClash's defaults (VpnProps, NetworkProps, Tun). An empty
-/// route list routes everything; the private ranges stay out through the overlay's
-/// `route-exclude-address`, which the Core applies to the TUN.
 /// FlClash's `sharedStateProvider`, sent by both `vpn.start` and `vpn.sync`.
 pub fn shared_state(
     profile_name: &str,
@@ -606,6 +603,26 @@ pub fn shared_state(
     })
 }
 
+/// `vpnRouteAddress`: Android's VPN cannot exclude a route, so exclusions are cut out of the list.
+pub fn vpn_route_address(
+    network: &crate::store::Network,
+    modules: &crate::mitm_network::Network,
+) -> Vec<String> {
+    let routes = modules.vpn_route_address(&network.route_address);
+    let mut excluded = network.route_exclude_address.clone();
+    if let Some(edit) = &modules.route_exclude_address {
+        excluded.extend(edit.values());
+    }
+    if network.bypass_private_route {
+        excluded.extend(PRIVATE_ROUTES.iter().map(|r| r.to_string()));
+    }
+    if routes.is_empty() && excluded.is_empty() {
+        return Vec::new();
+    }
+    crate::cidr::subtract(&routes, &excluded, true)
+}
+
+/// `vpnOptionsProvider` with FlClash's defaults (VpnProps, NetworkProps, Tun).
 pub fn vpn_options(
     settings: &crate::store::Settings,
     modules: &crate::mitm_network::Network,
@@ -622,7 +639,7 @@ pub fn vpn_options(
         // VpnService.setHttpProxy cannot carry credentials.
         "systemProxy": n.system_proxy && !authenticated,
         "bypassDomain": n.bypass_domain,
-        "routeAddress": modules.vpn_route_address(&n.route_address),
+        "routeAddress": vpn_route_address(n, modules),
         "mtu": n.mtu,
         "congestionController": n.congestion_controller,
     })
@@ -792,6 +809,31 @@ mod tests {
             (json!(true), json!(2000))
         );
         assert_eq!(vpn_options(&settings, &Default::default())["port"], 7899);
+    }
+
+    #[test]
+    fn the_vpn_routes_leave_out_every_excluded_block() {
+        let s = |items: &[&str]| -> Vec<String> { items.iter().map(|i| i.to_string()).collect() };
+        let mut n = crate::store::Network {
+            bypass_private_route: false,
+            ..Default::default()
+        };
+        let none = crate::mitm_network::Network::default();
+        assert!(vpn_route_address(&n, &none).is_empty());
+        n.route_exclude_address = s(&["0.0.0.0/1"]);
+        assert_eq!(vpn_route_address(&n, &none), s(&["128.0.0.0/1", "::/0"]));
+        n.route_address = s(&["10.0.0.0/8"]);
+        n.route_exclude_address = s(&["10.0.0.0/9"]);
+        assert_eq!(vpn_route_address(&n, &none), s(&["10.128.0.0/9"]));
+        n.bypass_private_route = true;
+        assert!(vpn_route_address(&n, &none).is_empty());
+        n.route_address.clear();
+        n.route_exclude_address.clear();
+        let routes = vpn_route_address(&n, &none);
+        assert!(!routes
+            .iter()
+            .any(|r| r.starts_with("10.") || r.starts_with("192.168.")));
+        assert!(routes.contains(&"8.0.0.0/7".to_string()));
     }
 
     #[test]
