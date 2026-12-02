@@ -33,7 +33,9 @@ class SlintActivity : NativeActivity() {
             // Diagnostic: show why the last start failed (in its own process), so it can be reported without adb.
             val text = runCatching { crash.readText() }.getOrDefault("")
             crash.delete()
-            startActivity(Intent(this, CrashActivity::class.java).putExtra("text", text))
+            val crashed = Intent(this, CrashActivity::class.java).putExtra("text", text)
+            linkOf(intent)?.let { crashed.putExtra(CrashActivity.LINK, it) }
+            startActivity(crashed)
             super.onCreate(savedInstanceState)
             finish()
             return
@@ -83,12 +85,16 @@ class SlintActivity : NativeActivity() {
 
     // Recents relaunches an activity with the intent that first opened it.
     private fun receiveLink(intent: Intent?) {
+        linkOf(intent)?.let(UiBridge::link)
+    }
+
+    private fun linkOf(intent: Intent?): String? {
         if (intent?.action != Intent.ACTION_VIEW ||
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         ) {
-            return
+            return null
         }
-        intent.dataString?.let(UiBridge::link)
+        return intent.dataString
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
