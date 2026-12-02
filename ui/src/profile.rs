@@ -564,7 +564,7 @@ pub fn overlay_for(
             .iter()
             .map(|r| Value::from(r.as_str())),
     );
-    if network.bypass_private_route {
+    if network.bypass_private_route && !cfg!(target_os = "android") {
         excluded.extend(PRIVATE_ROUTES.iter().map(|r| Value::from(*r)));
     }
     tun.insert("route-exclude-address".into(), Value::Array(excluded));
