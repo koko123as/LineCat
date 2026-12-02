@@ -1006,7 +1006,7 @@ impl App {
     }
 
     /// `CustomProxies.put`'s rename: every custom profile follows the new name.
-    fn rename_in_profiles(&self, old: &str, new: &str) -> bool {
+    pub(crate) fn rename_in_profiles(&self, old: &str, new: &str) -> bool {
         let mut store = self.store.locked();
         let ids: Vec<String> = store
             .state

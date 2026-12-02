@@ -241,6 +241,39 @@ pub fn referenced(state: &State, profile_id: &str) -> (Vec<String>, Vec<String>)
     )
 }
 
+/// `Profiles.put`'s new label: custom profiles' `use` lists and provider options follow it.
+pub fn rename_provider(state: &mut State, old: &str, new: &str) -> bool {
+    if old.is_empty() || old == new {
+        return false;
+    }
+    let custom: Vec<String> = state
+        .profiles
+        .iter()
+        .filter(|p| p.is_custom())
+        .map(|p| p.id.clone())
+        .collect();
+    let mut changed = false;
+    for g in state
+        .proxy_groups
+        .iter_mut()
+        .filter(|g| custom.contains(&g.profile_id))
+    {
+        if let Some(list) = g.definition.get_mut("use").and_then(Value::as_array_mut) {
+            for v in list.iter_mut().filter(|v| v.as_str() == Some(old)) {
+                *v = Value::String(new.into());
+                changed = true;
+            }
+        }
+    }
+    for p in state.profiles.iter_mut().filter(|p| p.is_custom()) {
+        if let Some(v) = p.overrides.proxy_providers.remove(old) {
+            p.overrides.proxy_providers.insert(new.into(), v);
+            changed = true;
+        }
+    }
+    changed
+}
+
 /// The options kept for a provider, or none.
 pub fn options_of(state: &State, profile_id: &str, name: &str) -> Value {
     state
@@ -289,6 +322,27 @@ pub fn injected(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_label_follows_into_custom_profiles() {
+        let mut s = State::default();
+        s.profiles
+            .push(crate::custom_profile::new_profile("c".into(), "c", 1));
+        s.profiles[0]
+            .overrides
+            .proxy_providers
+            .insert("old".into(), json!({"a": 1}));
+        s.proxy_groups.push(crate::custom_profile::ProxyGroupRow {
+            id: 1,
+            profile_id: "c".into(),
+            definition: json!({"name": "g", "use": ["old", "x"]}),
+            order: None,
+        });
+        assert!(rename_provider(&mut s, "old", "new"));
+        assert_eq!(s.proxy_groups[0].definition["use"], json!(["new", "x"]));
+        assert!(s.profiles[0].overrides.proxy_providers.contains_key("new"));
+        assert!(!rename_provider(&mut s, "old", "new"));
+    }
 
     #[test]
     fn options_add_clear_and_store_without_empty_sections() {

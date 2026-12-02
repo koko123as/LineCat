@@ -194,7 +194,26 @@ impl App {
             s.list = None;
             s.pending = None;
         });
+        let before: HashMap<String, String> = self
+            .custom_proxies()
+            .iter()
+            .map(|p| (p.id.clone(), p.name()))
+            .collect();
+        let renamed: Vec<(String, String)> = proxies
+            .iter()
+            .filter_map(|p| {
+                let old = before.get(&p.id)?;
+                (!old.is_empty() && *old != p.name()).then(|| (old.clone(), p.name()))
+            })
+            .collect();
         self.update_custom_proxies(move |s| *s = proxies);
+        let mut changed = false;
+        for (old, new) in renamed {
+            changed |= self.rename_in_profiles(&old, &new);
+        }
+        if changed {
+            self.publish_custom();
+        }
         self.ui(|ui| ui.set_tools_page(LIST.into()));
     }
 

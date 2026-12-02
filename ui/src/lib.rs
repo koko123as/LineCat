@@ -1784,15 +1784,22 @@ impl App {
             Ok((name, sub)) => {
                 let active = {
                     let mut store = self.store.locked();
+                    let mut renamed = None;
                     if let Some(p) = store.profile_mut(id) {
                         p.updated = now_secs();
                         p.subscription = Some(sub);
                         if p.name.trim().is_empty() {
+                            let before = p.label();
                             p.name = name.unwrap_or_default();
+                            renamed = Some((before, p.label()));
                         }
                     }
+                    let users = renamed.is_some_and(|(old, new)| {
+                        providers::rename_provider(&mut store.state, &old, &new)
+                    });
                     store.save();
                     store.state.active.as_deref() == Some(id)
+                        || (users && active_custom(&store.state))
                 };
                 if active {
                     if let Err(e) = self.apply_active() {
@@ -2077,11 +2084,15 @@ impl App {
             }
             let active = {
                 let mut store = app.store.locked();
+                let (old, new) = (current.label(), next.label());
                 if let Some(p) = store.profile_mut(&id) {
                     *p = next;
                 }
+                let users = !current.is_custom()
+                    && providers::rename_provider(&mut store.state, &old, &new);
                 store.save();
                 store.state.active.as_deref() == Some(id.as_str())
+                    || (users && active_custom(&store.state))
             };
             app.refresh_profiles();
             app.ui(|ui| {
@@ -3011,6 +3022,14 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     });
 
     Ok((ui, app))
+}
+
+/// Whether the profile in use is a custom one, which a renamed provider reaches.
+fn active_custom(state: &store::State) -> bool {
+    state
+        .profiles
+        .iter()
+        .any(|p| Some(p.id.as_str()) == state.active.as_deref() && p.is_custom())
 }
 
 #[cfg(test)]
