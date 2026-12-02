@@ -18,6 +18,7 @@ pub mod cidr;
 mod dash_app;
 pub mod dash_table;
 pub mod dashboard;
+pub mod dav_auth;
 pub mod dns_queries;
 pub mod drag;
 pub mod edges;

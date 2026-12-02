@@ -5,12 +5,15 @@
 //! FlClash's archive carries its database; this app keeps its state in `ui/state.json`, so
 //! the archive holds that file and the profiles beside it.
 
+use crate::dav_auth::{cnonce, covers_whole, Challenge};
 use crate::mitm;
+use crate::panics::LockExt;
 use crate::store::{State, Store};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::Path;
+use std::sync::Mutex;
 use std::time::Duration;
 
 /// `sideBySideName`: the folder the backup goes in on the server.
@@ -445,6 +448,44 @@ pub fn valid_uri(uri: &str) -> bool {
 pub struct DavClient {
     dav: Dav,
     agent: ureq::Agent,
+    digest: Mutex<Option<(Challenge, u32)>>,
+}
+
+struct Answer {
+    status: u16,
+    body: Vec<u8>,
+    location: Option<String>,
+    challenges: Vec<String>,
+    content_range: Option<String>,
+}
+
+const MAX_REDIRECTS: usize = 5;
+
+fn origin(url: &str) -> &str {
+    let after = url.find("://").map_or(0, |i| i + 3);
+    let end = url[after..].find('/').map_or(url.len(), |i| after + i);
+    &url[..end]
+}
+
+/// A `Location` resolved against the URL it answered.
+fn resolve(base: &str, location: &str) -> String {
+    if location.contains("://") {
+        location.to_string()
+    } else if location.starts_with('/') {
+        format!("{}{location}", origin(base))
+    } else {
+        let dir = base.rfind('/').map_or(base, |i| &base[..=i]);
+        format!("{dir}{location}")
+    }
+}
+
+fn request_path(url: &str) -> &str {
+    let path = &url[origin(url).len()..];
+    if path.is_empty() {
+        "/"
+    } else {
+        path
+    }
 }
 
 impl DavClient {
@@ -452,6 +493,8 @@ impl DavClient {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(30)))
             .http_status_as_error(false)
+            .max_redirects(0)
+            .allow_non_standard_methods(true)
             .tls_config(
                 ureq::tls::TlsConfig::builder()
                     .disable_verification(!check_certificate)
@@ -462,6 +505,7 @@ impl DavClient {
         DavClient {
             dav: dav.clone(),
             agent,
+            digest: Mutex::new(None),
         }
     }
 
@@ -469,35 +513,101 @@ impl DavClient {
         format!("{}{}", self.dav.uri.trim_end_matches('/'), path)
     }
 
-    fn auth(&self) -> String {
-        format!(
-            "Basic {}",
-            base64(format!("{}:{}", self.dav.user, self.dav.password).as_bytes())
-        )
+    fn auth(&self, method: &str, url: &str) -> Option<String> {
+        let (user, password) = (&self.dav.user, &self.dav.password);
+        if user.is_empty() && password.is_empty() {
+            return None;
+        }
+        let mut digest = self.digest.locked();
+        Some(match digest.as_mut() {
+            Some((challenge, count)) => {
+                *count += 1;
+                let path = request_path(url);
+                challenge.authorize(user, password, method, path, *count, &cnonce())
+            }
+            None => format!("Basic {}", base64(format!("{user}:{password}").as_bytes())),
+        })
     }
 
-    fn send(&self, method: &str, path: &str, body: Vec<u8>) -> Result<(u16, Vec<u8>), String> {
-        let request = ureq::http::Request::builder()
-            .method(method)
-            .uri(self.url(path))
-            .header("Authorization", self.auth())
-            .body(body)
-            .map_err(|e| e.to_string())?;
+    fn run(&self, method: &str, url: &str, body: &[u8], creds: bool) -> Result<Answer, String> {
+        let mut builder = ureq::http::Request::builder().method(method).uri(url);
+        if let Some(auth) = creds.then(|| self.auth(method, url)).flatten() {
+            builder = builder.header("Authorization", auth);
+        }
+        let request = builder.body(body.to_vec()).map_err(|e| e.to_string())?;
         let mut response = self.agent.run(request).map_err(|e| e.to_string())?;
+        let headers = response.headers();
+        let text = |v: &ureq::http::HeaderValue| v.to_str().ok().map(str::to_string);
+        let location = headers.get("location").and_then(text);
+        let content_range = headers.get("content-range").and_then(text);
+        let challenges = headers
+            .get_all("www-authenticate")
+            .iter()
+            .filter_map(text)
+            .collect();
         let status = response.status().as_u16();
-        let bytes = response
+        let body = response
             .body_mut()
             .with_config()
             .limit(MAX_ARCHIVE_BYTES)
             .read_to_vec()
             .unwrap_or_default();
-        Ok((status, bytes))
+        Ok(Answer {
+            status,
+            body,
+            location,
+            challenges,
+            content_range,
+        })
+    }
+
+    /// `_send`: redirects followed by hand so a PUT stays a PUT, credentials only to the
+    /// server's own origin, and one retry when a 401 brings a Digest challenge.
+    fn send(&self, method: &str, path: &str, body: Vec<u8>) -> Result<Answer, String> {
+        let first = self.url(path);
+        let mut url = first.clone();
+        let mut redirects = 0;
+        let mut retried = false;
+        loop {
+            let creds = origin(&url) == origin(&first);
+            let answer = self.run(method, &url, &body, creds)?;
+            if answer.status == 401 && !retried {
+                let challenge = answer.challenges.iter().find_map(|c| Challenge::parse(c));
+                if let Some(challenge) = challenge {
+                    *self.digest.locked() = Some((challenge, 0));
+                    retried = true;
+                    continue;
+                }
+            }
+            let redirect = matches!(answer.status, 301 | 302 | 303 | 307 | 308);
+            let next = answer
+                .location
+                .as_deref()
+                .filter(|l| redirect && !l.is_empty())
+                .map(|l| resolve(&url, l));
+            match next {
+                Some(next) if redirects < MAX_REDIRECTS => {
+                    url = next;
+                    redirects += 1;
+                }
+                _ => return Ok(answer),
+            }
+        }
     }
 
     fn ok(&self, method: &str, path: &str, body: Vec<u8>) -> Result<Vec<u8>, String> {
-        match self.send(method, path, body)? {
-            (200..=299, bytes) => Ok(bytes),
-            (code, _) => Err(format!("HTTP {code}")),
+        let answer = self.send(method, path, body)?;
+        match answer.status {
+            206 => {
+                let range = answer.content_range.as_deref().unwrap_or_default();
+                if covers_whole(range, answer.body.len()) {
+                    Ok(answer.body)
+                } else {
+                    Err("HTTP 206".into())
+                }
+            }
+            200..=299 => Ok(answer.body),
+            code => Err(format!("HTTP {code}")),
         }
     }
 
