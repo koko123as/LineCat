@@ -13,7 +13,6 @@ use std::time::Duration;
 /// so subscription servers answer as they answer FlClash. FlClash: lib/common/package.dart.
 pub const USER_AGENT: &str = "FlClash/v0.9.4 clash-verge Platform/android";
 pub const DEFAULT_TEST_URL: &str = "https://www.gstatic.com/generate_204";
-const MAX_PROFILE_BYTES: u64 = 32 << 20;
 
 pub struct Download {
     pub bytes: Vec<u8>,
@@ -281,8 +280,27 @@ fn url_escape(text: &str) -> String {
         .collect()
 }
 
+/// `downloadTarget`: credentials in the URL go as a Basic authorization instead.
+pub fn download_target(url: &str) -> (String, Option<String>) {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return (url.into(), None);
+    };
+    let (authority, tail) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    let Some((info, host)) = authority.rsplit_once('@').filter(|(i, _)| !i.is_empty()) else {
+        return (url.into(), None);
+    };
+    let credentials: Vec<String> = info.split(':').map(percent_decode).collect();
+    let basic = crate::backup::base64(credentials.join(":").as_bytes());
+    (
+        format!("{scheme}://{host}{tail}"),
+        Some(format!("Basic {basic}")),
+    )
+}
+
 /// `check` off is `checkCertificate` off: the certificate goes unverified.
 pub fn download(url: &str, check: bool) -> Result<Download, String> {
+    let (url, authorization) = download_target(url);
+    let url = url.as_str();
     let route = DOWNLOAD_ROUTE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -303,7 +321,7 @@ pub fn download(url: &str, check: bool) -> Result<Download, String> {
     };
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .proxy(proxy)
-        .timeout_global(Some(Duration::from_secs(30)))
+        .timeout_global(Some(Duration::from_secs(20)))
         .tls_config(
             ureq::tls::TlsConfig::builder()
                 .disable_verification(!check)
@@ -311,11 +329,11 @@ pub fn download(url: &str, check: bool) -> Result<Download, String> {
         )
         .build()
         .into();
-    let mut response = agent
-        .get(url)
-        .header("User-Agent", user_agent)
-        .call()
-        .map_err(|e| format!("下载失败: {e}"))?;
+    let mut request = agent.get(url).header("User-Agent", user_agent);
+    if let Some(a) = &authorization {
+        request = request.header("Authorization", a);
+    }
+    let mut response = request.call().map_err(|e| format!("下载失败: {e}"))?;
     let name = response
         .headers()
         .get("content-disposition")
@@ -329,7 +347,7 @@ pub fn download(url: &str, check: bool) -> Result<Download, String> {
     let bytes = response
         .body_mut()
         .with_config()
-        .limit(MAX_PROFILE_BYTES)
+        .limit(u64::MAX)
         .read_to_vec()
         .map_err(|e| format!("下载失败: {e}"))?;
     Ok(Download {
@@ -857,6 +875,21 @@ impl ApplyTurns {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn url_credentials_become_basic_authorization() {
+        assert_eq!(
+            super::download_target("https://u%40x:p%3Aw@a.test:8443/s?t=1"),
+            (
+                "https://a.test:8443/s?t=1".to_string(),
+                Some(format!("Basic {}", crate::backup::base64(b"u@x:p:w")))
+            )
+        );
+        assert_eq!(
+            super::download_target("https://a.test/s?mail=a@b"),
+            ("https://a.test/s?mail=a@b".to_string(), None)
+        );
+    }
+
     use super::*;
 
     #[test]
