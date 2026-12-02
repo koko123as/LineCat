@@ -858,7 +858,8 @@ impl App {
                 self.update_general(Effect::None, |g| g.close_connections = on)
             }
             ("general", "only-proxy") => {
-                self.update_general(Effect::None, |g| g.only_statistics_proxy = on)
+                self.update_general(Effect::None, |g| g.only_statistics_proxy = on);
+                self.resubscribe_traffic();
             }
             ("general", "append-system-dns") => {
                 self.update_general(Effect::Reapply, |g| g.append_system_dns = on)

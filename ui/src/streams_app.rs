@@ -71,9 +71,16 @@ impl App {
 
     fn watch_traffic(self: &Arc<Self>, bridge: &Bridge) -> Result<WatchId, String> {
         let traffic = Arc::downgrade(self);
+        let only_proxy = self
+            .store
+            .locked()
+            .state
+            .settings
+            .general
+            .only_statistics_proxy;
         bridge.watch(
             "traffic.watch",
-            json!({"intervalMs": 1000, "onlyProxy": false}),
+            json!({"intervalMs": 1000, "onlyProxy": only_proxy}),
             Box::new(move |t| {
                 let Some(app) = traffic.upgrade() else { return };
                 let get = |k: &str| t.get(k).and_then(Value::as_i64).unwrap_or(0);
@@ -129,6 +136,16 @@ impl App {
                 }
             });
         }
+    }
+
+    /// `_syncTrafficFeed` on `onlyStatisticsProxy`: the open feed is replaced by one that
+    /// counts as the setting now says.
+    pub(crate) fn resubscribe_traffic(self: &Arc<Self>) {
+        self.spawn(|app| {
+            if let Ok(bridge) = app.bridge() {
+                app.reopen_traffic(&bridge);
+            }
+        });
     }
 
     fn reopen_traffic(self: &Arc<Self>, bridge: &Bridge) {
