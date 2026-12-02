@@ -3,11 +3,12 @@
 //! lib/providers/actions/backup.dart, lib/common/dav_client.dart.
 //!
 //! FlClash's archive carries its database; this app keeps its state in `ui/state.json`, so
-//! the archive holds that file and the profiles beside it. A FlClash archive is read without
-//! its database: its profiles come in as local files under their ids, and of `config.json`
-//! only what [flclash_state] maps.
+//! the archive holds that file and the profiles beside it. A FlClash archive's database is
+//! read into the same state (`flclash_db`), and of its `config.json` only what
+//! [flclash_settings] maps.
 
 use crate::dav_auth::{cnonce, covers_whole, Challenge};
+use crate::flclash_db::{self, PROFILE_PREFIX as FLCLASH_PREFIX};
 use crate::mitm;
 use crate::panics::LockExt;
 use crate::store::{Profile, State, Store};
@@ -343,31 +344,12 @@ fn plain_name(name: &str) -> bool {
     !name.is_empty() && !name.contains(['/', '\\']) && name != "." && name != ".."
 }
 
-/// `restoreTask`: the archive read back; the errors are `BackupFailure`'s messages.
 const FLCLASH_CONFIG: &str = "config.json";
-const FLCLASH_PREFIX: &str = "flclash-";
+const FLCLASH_DATABASE: &str = "database.sqlite";
 
-/// The archive a FlClash `config.json` and its profile files make, in this app's shape.
-fn flclash_state(config: &[u8], profile_ids: &[String]) -> Option<Value> {
-    let config: Value = serde_json::from_slice(config).ok()?;
-    config.get("version")?.as_i64()?;
+/// `config.json`'s settings over the defaults, in this app's shape.
+fn flclash_settings(config: &Value) -> Option<Value> {
     let mut state = serde_json::to_value(State::default()).ok()?;
-    let profiles: Vec<Profile> = profile_ids
-        .iter()
-        .map(|id| Profile {
-            id: format!("{FLCLASH_PREFIX}{id}"),
-            name: format!("FlClash {id}"),
-            kind: "file".into(),
-            auto_update: false,
-            ..Default::default()
-        })
-        .collect();
-    state["profiles"] = serde_json::to_value(profiles).ok()?;
-    if let Some(id) = config.get("currentProfileId").and_then(Value::as_i64) {
-        if profile_ids.contains(&id.to_string()) {
-            state["active"] = format!("{FLCLASH_PREFIX}{id}").into();
-        }
-    }
     let settings = &mut state["settings"];
     if let Some(dav) = config.get("davProps").filter(|d| d.is_object()) {
         settings["dav"] = dav.clone();
@@ -397,31 +379,257 @@ fn flclash_state(config: &[u8], profile_ids: &[String]) -> Option<Value> {
         _ => 0,
     };
     settings["mode"] = mode.into();
-    Some(json!({ "version": ARCHIVE_VERSION, "state": state }))
+    Some(state)
 }
 
+/// What a FlClash archive makes here: the state, its entries renamed to this app's paths and
+/// the scripts a version 0 config kept inline.
+struct FlclashImport {
+    archive: Value,
+    renames: Vec<(String, String)>,
+    scripts: Vec<(String, Vec<u8>)>,
+}
+
+fn put_tables(state: &mut Value, t: flclash_db::Tables) {
+    let settings = &mut state["settings"];
+    settings["scripts"] = t.scripts.into();
+    settings["added_rules"] = t.added_rules.into();
+    settings["rule_sets"] = t.rule_sets.into();
+    settings["custom_proxies"] = t.custom_proxies.into();
+    settings["mitm_modules"] = t.mitm_modules.into();
+    state["profiles"] = t.profiles.into();
+    state["profile_rules"] = t.profile_rules.into();
+    state["disabled_rules"] = t.disabled_rules.into();
+    state["proxy_groups"] = t.proxy_groups.into();
+    state["proxy_dialers"] = t.proxy_dialers.into();
+}
+
+/// A version 0 id, kept only when it can name a file.
+fn legacy_id(v: Option<&Value>) -> Option<String> {
+    let id = match v? {
+        Value::String(s) => s.clone(),
+        Value::Number(n) => n.to_string(),
+        _ => return None,
+    };
+    (plain_name(&id) && !id.contains('.')).then_some(id)
+}
+
+/// Rule ids for version 0's string ids, the same for the same archive.
+fn legacy_rule_id(raw: &str) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in raw.bytes() {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash & ((1 << 53) - 1)
+}
+
+/// `migrateLegacyConfig`: a version 0 config keeps its profiles, scripts and rules inline.
+fn flclash_legacy(config: &Value, state: &mut Value) -> (Vec<String>, Vec<(String, Vec<u8>)>) {
+    let items = |key: &str| -> Vec<Value> {
+        config
+            .get(key)
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let mut raw_scripts = items("scripts");
+    if raw_scripts.is_empty() {
+        raw_scripts = config
+            .pointer("/scriptProps/scripts")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+    }
+    let mut scripts = Vec::new();
+    let mut files = Vec::new();
+    for s in &raw_scripts {
+        let (Some(id), Some(content), Some(label)) = (
+            legacy_id(s.get("id")),
+            s.get("content").and_then(Value::as_str),
+            s.get("label").and_then(Value::as_str),
+        ) else {
+            continue;
+        };
+        scripts.push(json!({"id": id, "label": label, "updated": crate::now_secs() * 1000}));
+        files.push((id, content.as_bytes().to_vec()));
+    }
+    let mut added = Vec::new();
+    for r in items("rules") {
+        let Some(raw) = legacy_id(r.get("id")) else {
+            continue;
+        };
+        let value = r.get("value").and_then(Value::as_str).unwrap_or_default();
+        added.push(crate::rules::parse(value, legacy_rule_id(&raw)));
+    }
+    let (mut profiles, mut owned, mut disabled, mut ids) = (vec![], vec![], vec![], vec![]);
+    for p in items("profiles") {
+        let Some(raw) = legacy_id(p.get("id")) else {
+            continue;
+        };
+        let id = flclash_db::profile_id(&raw);
+        let url = p.get("url").and_then(Value::as_str).unwrap_or_default();
+        let overwrite = p.get("overwrite").cloned().unwrap_or_default();
+        let script = overwrite.get("type").and_then(Value::as_str) == Some("script");
+        if let Some(standard) = overwrite.get("standardOverwrite") {
+            for r in standard
+                .get("addedRules")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let Some(rule_raw) = legacy_id(r.get("id")) else {
+                    continue;
+                };
+                let value = r.get("value").and_then(Value::as_str).unwrap_or_default();
+                let rule = crate::rules::parse(value, legacy_rule_id(&rule_raw));
+                owned.push(json!({
+                    "id": rule.id, "profile_id": id, "action": rule.action,
+                    "content": if rule.action == "RULE-SET" { "" } else { rule.content.as_str() },
+                    "rule_provider": if rule.action == "RULE-SET" { rule.content.as_str() } else { "" },
+                    "target": if rule.action == "SUB-RULE" { "" } else { rule.target.as_str() },
+                    "sub_rule": if rule.action == "SUB-RULE" { rule.target.as_str() } else { "" },
+                    "no_resolve": rule.no_resolve, "src": rule.src,
+                }));
+            }
+            let off = standard.get("disabledRuleIds").and_then(Value::as_array);
+            for rule in off.into_iter().flatten().filter(|_| !script) {
+                if let Some(rule) = legacy_id(Some(rule)) {
+                    disabled.push(json!({"profile_id": id, "rule_id": legacy_rule_id(&rule)}));
+                }
+            }
+        }
+        if script {
+            for rule in &added {
+                disabled.push(json!({"profile_id": id, "rule_id": rule.id}));
+            }
+        }
+        let script_id = overwrite
+            .pointer("/scriptOverwrite/scriptId")
+            .filter(|_| script)
+            .and_then(|s| legacy_id(Some(s)));
+        let micros = p.get("autoUpdateDuration").and_then(Value::as_i64);
+        profiles.push(json!({
+            "id": id,
+            "name": p.get("label").and_then(Value::as_str).unwrap_or_default(),
+            "url": url,
+            "kind": if url.is_empty() { "file" } else { "url" },
+            "auto_update": p.get("autoUpdate").and_then(Value::as_bool).unwrap_or(true),
+            "interval_minutes": micros.map_or(crate::store::DEFAULT_UPDATE_MINUTES, |m| {
+                (m.max(0) as u64 / 60_000_000).max(1)
+            }),
+            "selection": p.get("selectedMap").filter(|m| m.is_object()).cloned().unwrap_or_default(),
+            "current_group": p.get("currentGroupName"),
+            "unfold": p.get("unfoldSet").filter(|m| m.is_array()).cloned().unwrap_or_default(),
+            "script_id": script_id,
+        }));
+        ids.push(raw);
+    }
+    state["profiles"] = profiles.into();
+    state["profile_rules"] = owned.into();
+    state["disabled_rules"] = disabled.into();
+    state["settings"]["scripts"] = scripts.into();
+    state["settings"]["added_rules"] = json!(added);
+    (ids, files)
+}
+
+/// `readBackupArchive` for an archive FlClash made: its database read when it carries one,
+/// else its profile files kept under their ids.
+fn flclash_import(entries: &[(String, Vec<u8>)]) -> Result<FlclashImport, String> {
+    let config = entries
+        .iter()
+        .find(|(n, _)| n == FLCLASH_CONFIG)
+        .ok_or("无效备份文件")?;
+    let config: Value = serde_json::from_slice(&config.1).map_err(|_| "无效备份文件")?;
+    let version = config
+        .get("version")
+        .and_then(Value::as_i64)
+        .ok_or("无效备份文件")?;
+    let mut state = flclash_settings(&config).ok_or("无效备份文件")?;
+    let database = entries.iter().find(|(n, _)| n == FLCLASH_DATABASE);
+    let mut renames = Vec::new();
+    let mut scripts = Vec::new();
+    let ids: Vec<String> = if version == 0 {
+        let (ids, files) = flclash_legacy(&config, &mut state);
+        scripts = files;
+        ids
+    } else if let Some((_, db)) = database {
+        let tables = flclash_db::read(db)?;
+        for (theirs, ours) in &tables.rule_set_files {
+            renames.push((
+                format!("{RULE_SETS_DIR}/{theirs}"),
+                format!("{RULE_SETS_DIR}/{ours}"),
+            ));
+        }
+        let ids = tables
+            .profiles
+            .iter()
+            .filter_map(|p| p["id"].as_str()?.strip_prefix(FLCLASH_PREFIX))
+            .map(str::to_string)
+            .collect();
+        put_tables(&mut state, tables);
+        ids
+    } else {
+        let ids: Vec<String> = entries
+            .iter()
+            .filter_map(|(n, _)| n.strip_prefix("profiles/")?.strip_suffix(".yaml"))
+            .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+            .map(str::to_string)
+            .collect();
+        let profiles: Vec<Profile> = ids
+            .iter()
+            .map(|id| Profile {
+                id: flclash_db::profile_id(id),
+                name: format!("FlClash {id}"),
+                kind: "file".into(),
+                auto_update: false,
+                ..Default::default()
+            })
+            .collect();
+        state["profiles"] = serde_json::to_value(profiles).map_err(|e| e.to_string())?;
+        ids
+    };
+    for id in &ids {
+        renames.push((
+            format!("profiles/{id}.yaml"),
+            format!("profiles/{}.yaml", flclash_db::profile_id(id)),
+        ));
+    }
+    let current = match config.get("currentProfileId") {
+        Some(Value::Number(n)) => Some(n.to_string()),
+        Some(Value::String(s)) => Some(s.clone()),
+        _ => None,
+    };
+    if let Some(id) = current.filter(|id| ids.contains(id)) {
+        state["active"] = flclash_db::profile_id(id).into();
+    }
+    Ok(FlclashImport {
+        archive: json!({ "version": ARCHIVE_VERSION, "state": state }),
+        renames,
+        scripts,
+    })
+}
+
+/// `restoreTask`: the archive read back; the errors are `BackupFailure`'s messages.
 pub fn read(bytes: &[u8]) -> Result<Restored, String> {
     let mut entries = unzip(bytes).ok_or("无效备份文件")?;
     let mut json: Value = match entries.iter().find(|(n, _)| n == STATE_ENTRY) {
         Some(state) => serde_json::from_slice(&state.1).map_err(|_| "无效备份文件")?,
         None => {
-            let config = entries
-                .iter()
-                .find(|(n, _)| n == FLCLASH_CONFIG)
-                .ok_or("无效备份文件")?;
-            let ids: Vec<String> = entries
-                .iter()
-                .filter_map(|(n, _)| n.strip_prefix("profiles/")?.strip_suffix(".yaml"))
-                .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
-                .map(str::to_string)
-                .collect();
-            let state = flclash_state(&config.1, &ids).ok_or("无效备份文件")?;
-            for (name, _) in entries.iter_mut() {
-                if let Some(id) = name.strip_prefix("profiles/") {
-                    *name = format!("profiles/{FLCLASH_PREFIX}{id}");
+            let import = flclash_import(&entries)?;
+            let mut kept = Vec::new();
+            for (name, data) in entries {
+                if let Some((_, to)) = import.renames.iter().find(|(from, _)| *from == name) {
+                    kept.push((to.clone(), data));
+                } else if !name.starts_with("profiles/") && !name.starts_with(RULE_SETS_DIR) {
+                    kept.push((name, data));
                 }
             }
-            state
+            for (id, content) in import.scripts {
+                kept.push((format!("{SCRIPTS_DIR}/{id}.js"), content));
+            }
+            entries = kept;
+            import.archive
         }
     };
     let mixed_port_reset = reset_mixed_port(&mut json);
@@ -486,9 +694,25 @@ fn merge<T, K: PartialEq>(here: &mut Vec<T>, backup: Vec<T>, over: bool, key: im
     }
 }
 
+fn no_rows(s: &State) -> bool {
+    let t = &s.settings;
+    s.profiles.is_empty()
+        && s.proxy_groups.is_empty()
+        && s.profile_rules.is_empty()
+        && s.proxy_dialers.is_empty()
+        && s.disabled_rules.is_empty()
+        && t.scripts.is_empty()
+        && t.rule_sets.is_empty()
+        && t.custom_proxies.is_empty()
+        && t.mitm_modules.is_empty()
+        && t.added_rules.is_empty()
+}
+
 /// `applyRestore`: FlClash's database rows join or replace under either option; `All` also
 /// brings the config, keeping a missing WebDAV binding, an empty app list and icon sets.
 pub fn apply(current: &mut State, restored: State, option: RestoreOption, override_all: bool) {
+    // `Database.restore` leaves the rows alone when the backup carries none.
+    let override_all = override_all && !no_rows(&restored);
     let mut settings = restored.settings;
     {
         let (here, backup) = (&mut current.settings, &mut settings);
@@ -552,12 +776,13 @@ pub fn apply(current: &mut State, restored: State, option: RestoreOption, overri
         }
     }
     current.profiles = profiles;
-    if restored
-        .active
-        .as_ref()
-        .is_some_and(|a| current.profiles.iter().any(|p| &p.id == a))
-        || current.active.is_none()
-    {
+    // `currentProfileId` lives in the config, which only `All` brings.
+    let switch = option == RestoreOption::All
+        && restored
+            .active
+            .as_ref()
+            .is_some_and(|a| current.profiles.iter().any(|p| &p.id == a));
+    if switch || current.active.is_none() {
         current.active = restored.active.clone();
     }
     if current
@@ -633,6 +858,23 @@ struct Answer {
 }
 
 const MAX_REDIRECTS: usize = 5;
+/// `DAVTransport`'s Dio options: connect in 8 s, and no read or write stalls 60 s.
+const DAV_CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
+const DAV_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+const TOO_LARGE: &str = "备份文件超过 256 MB，无法读取";
+
+/// A path segment as Dart's `Uri(pathSegments:)` writes it.
+fn encode_segment(segment: &str) -> String {
+    let mut out = String::new();
+    for b in segment.bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=:@".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
 
 fn origin(url: &str) -> &str {
     let after = url.find("://").map_or(0, |i| i + 3);
@@ -664,7 +906,9 @@ fn request_path(url: &str) -> &str {
 impl DavClient {
     pub fn new(dav: &Dav, check_certificate: bool) -> DavClient {
         let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(30)))
+            .timeout_connect(Some(DAV_CONNECT_TIMEOUT))
+            .timeout_per_read(Some(DAV_IDLE_TIMEOUT))
+            .timeout_per_write(Some(DAV_IDLE_TIMEOUT))
             .http_status_as_error(false)
             .max_redirects(0)
             .allow_non_standard_methods(true)
@@ -719,12 +963,24 @@ impl DavClient {
             .filter_map(text)
             .collect();
         let status = response.status().as_u16();
-        let body = response
+        let length = headers
+            .get("content-length")
+            .and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
+        let success = (200..300).contains(&status);
+        if success && length.is_some_and(|n| n > MAX_ARCHIVE_BYTES) {
+            return Err(TOO_LARGE.into());
+        }
+        let read = response
             .body_mut()
             .with_config()
             .limit(MAX_ARCHIVE_BYTES)
-            .read_to_vec()
-            .unwrap_or_default();
+            .read_to_vec();
+        let body = match read {
+            Ok(body) => body,
+            Err(ureq::Error::BodyExceedsLimit(_)) if success => return Err(TOO_LARGE.into()),
+            Err(e) if success => return Err(e.to_string()),
+            Err(_) => Vec::new(),
+        };
         Ok(Answer {
             status,
             body,
@@ -790,12 +1046,17 @@ impl DavClient {
     }
 
     fn file(&self) -> String {
-        format!("/{DAV_ROOT}/{}", self.dav.file_name)
+        format!("/{DAV_ROOT}/{}", encode_segment(&self.dav.file_name))
     }
 
     pub fn upload(&self, bytes: Vec<u8>) -> Result<(), String> {
-        // The folder may be there already (405).
-        let _ = self.send("MKCOL", &format!("/{DAV_ROOT}"), Vec::new());
+        // 405: the folder is there already.
+        let made = self
+            .send("MKCOL", &format!("/{DAV_ROOT}/"), Vec::new())
+            .map_err(|e| format!("创建备份目录失败：{e}"))?;
+        if !matches!(made.status, 200 | 201 | 204 | 405) {
+            return Err(format!("创建备份目录失败：HTTP {}", made.status));
+        }
         self.ok("PUT", &self.file(), bytes).map(|_| ())
     }
 
@@ -830,25 +1091,151 @@ mod tests {
     #[test]
     fn a_flclash_archive_brings_its_profiles_and_settings() {
         let config = json!({
-            "version": 3,
+            "version": 1,
             "currentProfileId": 17,
             "davProps": {"uri": "https://d.example", "user": "u", "password": "p"},
             "patchClashConfig": {"mixed-port": 7893, "allow-lan": true, "mode": "global"},
         });
+        let ours = crate::rule_sets::RuleSet {
+            id: "60".into(),
+            ..Default::default()
+        }
+        .file_name();
+        let theirs = crate::update::hex(&flclash_db::md5(b"60@"));
         let bytes = zip(&[
             ("config.json".into(), config.to_string().into_bytes()),
-            ("database.sqlite".into(), b"SQLite format 3".to_vec()),
+            ("database.sqlite".into(), flclash_db::tests::fixture()),
             ("profiles/17.yaml".into(), b"proxies: []\n".to_vec()),
+            (
+                "scripts/5.js".into(),
+                b"function main(c) { return c }".to_vec(),
+            ),
+            (
+                format!("{RULE_SETS_DIR}/{theirs}"),
+                b"example.org\n".to_vec(),
+            ),
+            ("mitm/modules/80.txt".into(), b"#!name=Mod".to_vec()),
         ]);
         let restored = read(&bytes).unwrap();
         let state = &restored.state;
-        assert_eq!(state.profiles[0].id, "flclash-17");
+        let ids: Vec<&str> = state.profiles.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, ["flclash-17", "flclash-18"]);
+        assert_eq!(state.profiles[0].name, "Sub");
+        assert_eq!(state.profiles[0].interval_minutes, 720);
+        assert_eq!(state.profiles[0].script_id.as_deref(), Some("5"));
+        assert!(state.profiles[1].is_custom());
         assert_eq!(state.active.as_deref(), Some("flclash-17"));
-        assert_eq!(restored.files[0].0, "flclash-17");
+        assert_eq!(
+            restored.files,
+            [("flclash-17".to_string(), b"proxies: []\n".to_vec())]
+        );
+        assert_eq!(restored.scripts[0].0, "5");
+        assert_eq!(restored.rule_sets, [(ours, b"example.org\n".to_vec())]);
+        assert_eq!(restored.mitm[0].0, "modules/80.txt");
+        assert_eq!(state.settings.added_rules[0].action, "DOMAIN-SUFFIX");
+        assert_eq!(state.settings.custom_proxies[0].id, "70");
+        assert_eq!(state.settings.mitm_modules[0].scripts, 2);
+        assert_eq!(state.proxy_groups[0].name(), "Proxy");
+        assert_eq!(state.proxy_dialers.len(), 1);
+        assert_eq!(state.disabled_rules.len(), 1);
         assert_eq!(state.settings.general.mixed_port, 7893);
         assert!(state.settings.general.allow_lan);
         assert_eq!(state.settings.mode, 1);
         assert_eq!(state.settings.dav.as_ref().unwrap().password, "p");
+
+        let mut here = State {
+            profiles: vec![profile("p0", "zero"), profile("flclash-17", "old")],
+            active: Some("p0".into()),
+            ..Default::default()
+        };
+        here.settings.scripts = vec![crate::items::Script {
+            id: "1".into(),
+            ..Default::default()
+        }];
+        apply(&mut here, state.clone(), RestoreOption::OnlyProfiles, false);
+        let names: Vec<&str> = here.profiles.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["zero", "Sub", "Mine"]);
+        assert_eq!(here.active.as_deref(), Some("p0"));
+        assert_eq!(here.settings.scripts.len(), 2);
+        assert_eq!(here.settings.general.mixed_port, 7890);
+        apply(&mut here, state.clone(), RestoreOption::All, true);
+        assert_eq!(here.profiles.len(), 2);
+        assert_eq!(here.settings.scripts.len(), 1);
+        assert_eq!(here.active.as_deref(), Some("flclash-17"));
+        assert_eq!(here.settings.general.mixed_port, 7893);
+    }
+
+    #[test]
+    fn a_flclash_archive_without_a_database_keeps_its_files() {
+        let config = json!({"version": 1, "currentProfileId": 17});
+        let bytes = zip(&[
+            ("config.json".into(), config.to_string().into_bytes()),
+            ("profiles/17.yaml".into(), b"proxies: []\n".to_vec()),
+        ]);
+        let restored = read(&bytes).unwrap();
+        assert_eq!(restored.state.profiles[0].id, "flclash-17");
+        assert_eq!(restored.state.active.as_deref(), Some("flclash-17"));
+        assert_eq!(restored.files[0].0, "flclash-17");
+        let config = json!({"version": 1});
+        let bytes = zip(&[
+            ("config.json".into(), config.to_string().into_bytes()),
+            (
+                "database.sqlite".into(),
+                b"SQLite format 3\0broken".to_vec(),
+            ),
+        ]);
+        assert!(read(&bytes).is_err());
+    }
+
+    #[test]
+    fn a_version_0_flclash_config_brings_its_inline_profiles() {
+        let config = json!({
+            "version": 0,
+            "currentProfileId": "a1",
+            "scripts": [{"id": "s1", "label": "S", "content": "main"}],
+            "rules": [{"id": "r1", "value": "DOMAIN,x.com,DIRECT"}],
+            "profiles": [{
+                "id": "a1", "label": "Old", "url": "https://o.example",
+                "autoUpdateDuration": 3_600_000_000i64, "selectedMap": {"G": "n"},
+                "overwrite": {"type": "script", "scriptOverwrite": {"scriptId": "s1"}},
+            }],
+        });
+        let bytes = zip(&[
+            ("config.json".into(), config.to_string().into_bytes()),
+            ("profiles/a1.yaml".into(), b"proxies: []\n".to_vec()),
+        ]);
+        let restored = read(&bytes).unwrap();
+        let state = &restored.state;
+        assert_eq!(state.profiles[0].id, "flclash-a1");
+        assert_eq!(state.profiles[0].interval_minutes, 60);
+        assert_eq!(state.profiles[0].script_id.as_deref(), Some("s1"));
+        assert_eq!(state.profiles[0].selection["G"], "n");
+        assert_eq!(state.active.as_deref(), Some("flclash-a1"));
+        assert_eq!(restored.files[0].0, "flclash-a1");
+        assert_eq!(restored.scripts, [("s1".to_string(), b"main".to_vec())]);
+        assert_eq!(state.settings.added_rules[0].content, "x.com");
+        assert_eq!(state.disabled_rules.len(), 1);
+    }
+
+    #[test]
+    fn an_empty_backup_replaces_nothing() {
+        let mut here = State {
+            profiles: vec![profile("p0", "zero")],
+            active: Some("p0".into()),
+            ..Default::default()
+        };
+        apply(&mut here, State::default(), RestoreOption::All, true);
+        assert_eq!(here.profiles.len(), 1);
+        assert_eq!(here.active.as_deref(), Some("p0"));
+    }
+
+    #[test]
+    fn dav_file_names_are_encoded() {
+        assert_eq!(encode_segment("backup.zip"), "backup.zip");
+        assert_eq!(
+            encode_segment("我的 备份#1?.zip"),
+            "%E6%88%91%E7%9A%84%20%E5%A4%87%E4%BB%BD%231%3F.zip"
+        );
     }
 
     #[test]
@@ -944,7 +1331,7 @@ mod tests {
         );
         assert_eq!(here.profiles.len(), 2);
         assert_eq!(here.profiles[1].name, "one");
-        assert_eq!(here.active.as_deref(), Some("p1"));
+        assert_eq!(here.active.as_deref(), Some("p0"));
         assert_eq!(
             here.settings.general.mixed_port,
             Settings::default().general.mixed_port
