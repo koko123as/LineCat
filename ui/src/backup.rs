@@ -518,9 +518,9 @@ fn flclash_legacy(config: &Value, state: &mut Value) -> (Vec<String>, Vec<(Strin
             "interval_minutes": micros.map_or(crate::store::DEFAULT_UPDATE_MINUTES, |m| {
                 (m.max(0) as u64 / 60_000_000).max(1)
             }),
-            "selection": p.get("selectedMap").filter(|m| m.is_object()).cloned().unwrap_or_default(),
+            "selection": p.get("selectedMap").filter(|m| m.is_object()).cloned().unwrap_or_else(|| json!({})),
             "current_group": p.get("currentGroupName"),
-            "unfold": p.get("unfoldSet").filter(|m| m.is_array()).cloned().unwrap_or_default(),
+            "unfold": p.get("unfoldSet").filter(|m| m.is_array()).cloned().unwrap_or_else(|| json!([])),
             "script_id": script_id,
         }));
         ids.push(raw);

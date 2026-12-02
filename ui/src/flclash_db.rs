@@ -499,10 +499,10 @@ pub(crate) mod tests {
         INSERT INTO profiles VALUES (17, 'url', 'Sub', 'Proxy', 'https://sub.example/a', NULL,
             1700000000, 'script', 5, NULL, '{"MATCH":"Proxy"}', 43200000,
             '{"upload":1,"download":2,"total":30,"expire":1800000000}', 1,
-            '{"Proxy":"HK"}', '["Proxy"]', 1,
+            '{"Proxy":"HK"}', '["Proxy"]', 0,
             '{"dns":{"enable":true,"fallback-filter":{"geoip":false}},"dns-override-keys":["enable","fallback-filter.geoip"],"proxy-providers":{"p":{"interval":60}}}');
         INSERT INTO profiles VALUES (18, 'custom', 'Mine', NULL, '', NULL, NULL, 'standard',
-            NULL, NULL, NULL, 86400000, NULL, 0, '{}', '[]', 0, NULL);
+            NULL, NULL, NULL, 86400000, NULL, 0, '{}', '[]', 1, NULL);
         INSERT INTO scripts VALUES (5, 'Tidy', 1700000001, NULL, 0);
         INSERT INTO rules VALUES (1, NULL, 'DOMAIN_SUFFIX', 'example.com', 'DIRECT', NULL, NULL,
             0, 0, 'a0', 0);
