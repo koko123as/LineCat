@@ -124,6 +124,12 @@ impl App {
     }
 
     /// One Core log entry: {"level", "time" (ms), "text"}.
+    /// `commonPrint.log`: the app's own line among the Core's, marked `[APP]`.
+    pub(crate) fn app_log(self: &Arc<Self>, level: &str, text: impl AsRef<str>) {
+        let line = format!("[APP] {}", text.as_ref());
+        self.push_log(&serde_json::json!({"level": level, "text": line, "time": now_ms()}));
+    }
+
     pub(crate) fn push_log(self: &Arc<Self>, entry: &Value) {
         let ms = entry.get("time").and_then(Value::as_i64).unwrap_or(0);
         let record = Record {

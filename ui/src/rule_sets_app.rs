@@ -754,7 +754,8 @@ impl App {
             let reloaded = app
                 .bridge()
                 .and_then(|b| b.call("provider.update", json!({"name": label}), CALL));
-            if reloaded.is_err() {
+            if let Err(e) = reloaded {
+                app.app_log("warning", format!("reload {label} failed: {e}"));
                 app.reapply();
             }
         });

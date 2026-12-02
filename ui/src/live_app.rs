@@ -149,11 +149,15 @@ impl App {
 
     /// `_loadConfigWarnings` after a config is set up.
     pub(crate) fn load_warnings(self: &Arc<Self>) {
-        let Ok(reply) = self
+        let reply = match self
             .bridge()
             .and_then(|b| b.call("core.lastWarnings", json!({}), Duration::from_secs(10)))
-        else {
-            return;
+        {
+            Ok(reply) => reply,
+            Err(e) => {
+                self.app_log("warning", format!("config warnings unavailable: {e}"));
+                return;
+            }
         };
         let reported = live_status::warnings_of(&reply);
         let open_logs = self.store.locked().state.settings.general.open_logs;
