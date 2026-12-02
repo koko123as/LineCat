@@ -2,15 +2,24 @@
 //! decoded by package name, `None` once a package turned out to have none.
 
 use slint::{Rgba8Pixel, SharedPixelBuffer};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Mutex;
 
 pub type Pixels = SharedPixelBuffer<Rgba8Pixel>;
+
+/// `_maxCachedIconBytes`, of decoded pixels; the least recently drawn go first.
+pub const MAX_BYTES: usize = 16 << 20;
 
 #[derive(Default)]
 pub struct Cache {
     icons: HashMap<String, Option<Pixels>>,
     pending: HashSet<String>,
+    order: VecDeque<String>,
+    bytes: usize,
+}
+
+fn size(icon: &Option<Pixels>) -> usize {
+    icon.as_ref().map_or(0, |p| p.as_bytes().len())
 }
 
 impl Cache {
@@ -20,7 +29,11 @@ impl Cache {
             return None;
         }
         match self.icons.get(name) {
-            Some(icon) => icon.clone(),
+            Some(icon) => {
+                let icon = icon.clone();
+                self.touch(name);
+                icon
+            }
             None => {
                 self.pending.insert(name.to_string());
                 None
@@ -40,8 +53,34 @@ impl Cache {
         !self.pending.is_empty()
     }
 
+    fn touch(&mut self, name: &str) {
+        if let Some(i) = self.order.iter().position(|n| n == name) {
+            if let Some(n) = self.order.remove(i) {
+                self.order.push_back(n);
+            }
+        }
+    }
+
     pub fn put(&mut self, name: String, icon: Option<Pixels>) {
-        self.icons.insert(name, icon);
+        if let Some(old) = self.icons.remove(&name) {
+            self.bytes -= size(&old);
+            self.order.retain(|n| *n != name);
+        }
+        let added = size(&icon);
+        if added > MAX_BYTES {
+            return;
+        }
+        self.bytes += added;
+        self.icons.insert(name.clone(), icon);
+        self.order.push_back(name);
+        while self.bytes > MAX_BYTES {
+            let Some(oldest) = self.order.pop_front() else {
+                break;
+            };
+            if let Some(gone) = self.icons.remove(&oldest) {
+                self.bytes -= size(&gone);
+            }
+        }
     }
 }
 
@@ -96,6 +135,20 @@ pub fn decode_png(bytes: &[u8]) -> Option<Pixels> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_cache_drops_the_least_recently_drawn_past_its_cap() {
+        let mut c = Cache::default();
+        let mib = || Some(Pixels::new(512, 512));
+        for i in 0..16 {
+            c.put(format!("a.p{i}"), mib());
+        }
+        assert!(c.lookup("a.p0").is_some());
+        c.put("a.p16".into(), mib());
+        assert!(c.lookup("a.p0").is_some());
+        assert!(c.lookup("a.p1").is_none());
+        assert_eq!(c.bytes, MAX_BYTES);
+    }
 
     fn encode(color: png::ColorType, data: &[u8], w: u32, h: u32) -> Vec<u8> {
         let mut out = Vec::new();
