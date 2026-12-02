@@ -1825,6 +1825,7 @@ impl App {
                 let active = {
                     let mut store = self.store.locked();
                     let mut renamed = None;
+                    let mut label = String::new();
                     if let Some(p) = store.profile_mut(id) {
                         p.updated = now_secs();
                         p.subscription = Some(sub);
@@ -1833,13 +1834,14 @@ impl App {
                             p.name = name.unwrap_or_default();
                             renamed = Some((before, p.label()));
                         }
+                        label = p.label();
                     }
-                    let users = renamed.is_some_and(|(old, new)| {
-                        providers::rename_provider(&mut store.state, &old, &new)
-                    });
+                    if let Some((old, new)) = renamed {
+                        providers::rename_provider(&mut store.state, &old, &new);
+                    }
                     store.save();
                     store.state.active.as_deref() == Some(id)
-                        || (users && active_custom(&store.state))
+                        || providers::active_uses(&store.state, &label)
                 };
                 if active {
                     if let Err(e) = self.apply_active() {

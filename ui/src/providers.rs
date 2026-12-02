@@ -241,6 +241,16 @@ pub fn referenced(state: &State, profile_id: &str) -> (Vec<String>, Vec<String>)
     )
 }
 
+/// `applyIfReferenced(ProviderKind.proxy, {label})`: the active profile is custom and one
+/// of its groups uses [label].
+pub fn active_uses(state: &State, label: &str) -> bool {
+    state
+        .profiles
+        .iter()
+        .find(|p| Some(p.id.as_str()) == state.active.as_deref() && p.is_custom())
+        .is_some_and(|p| referenced(state, &p.id).0.iter().any(|n| n == label))
+}
+
 /// `Profiles.put`'s new label: custom profiles' `use` lists and provider options follow it.
 pub fn rename_provider(state: &mut State, old: &str, new: &str) -> bool {
     if old.is_empty() || old == new {
@@ -342,6 +352,10 @@ mod tests {
         assert_eq!(s.proxy_groups[0].definition["use"], json!(["new", "x"]));
         assert!(s.profiles[0].overrides.proxy_providers.contains_key("new"));
         assert!(!rename_provider(&mut s, "old", "new"));
+        assert!(!active_uses(&s, "new"));
+        s.active = Some("c".into());
+        assert!(active_uses(&s, "new"));
+        assert!(!active_uses(&s, "old"));
     }
 
     #[test]
