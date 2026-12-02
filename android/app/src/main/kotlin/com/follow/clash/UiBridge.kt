@@ -53,6 +53,7 @@ object UiBridge {
     private const val CH_CORE = 0
     private const val CH_SHELL = 1
     private const val MAX_FRAME = 64 shl 20
+    private const val MAX_QUEUED = 4096
     private val GEO_ASSETS = listOf("GEOIP.metadb", "GEOSITE.dat")
 
     private val gson = Gson()
@@ -149,14 +150,8 @@ object UiBridge {
                 addDataScheme("package")
             },
         )
-        OnDemandHost.watchOptimizations { ignored ->
-            broadcast(JsonObject().apply {
-                addProperty("ev", "battery")
-                addProperty("ignored", ignored)
-            })
-        }
         NetworkObserver.start()
-        context.getSystemService(android.net.ConnectivityManager::class.java)?.let { connectivity ->
+        networkWatcher = context.getSystemService(android.net.ConnectivityManager::class.java)?.let { connectivity ->
             DefaultNetworkWatcher(connectivity) { state ->
                 val wifi = state["wifi"] == true
                 onWifi = wifi
@@ -165,7 +160,7 @@ object UiBridge {
                     addProperty("wifi", wifi)
                     addProperty("vpn", state["vpn"] == true)
                 })
-            }.start()
+            }
         }
         val server = runCatching { LocalServerSocket("${context.packageName}.ui") }
             .onFailure { GlobalState.log("Unable to open the UI bridge: $it") }
@@ -179,6 +174,31 @@ object UiBridge {
                 })
             }
         }
+    }
+
+    private var networkWatcher: DefaultNetworkWatcher? = null
+    private var watching = false
+
+    // BatteryPlugin.onListen and AppPlugin's watchNetwork: watched only while a UI is connected.
+    @Synchronized
+    private fun syncWatchers() {
+        val wanted = connections.isNotEmpty()
+        if (wanted == watching) return
+        watching = wanted
+        if (wanted) {
+            OnDemandHost.watchOptimizations(::reportBattery)
+            networkWatcher?.start()
+        } else {
+            OnDemandHost.unwatchOptimizations()
+            networkWatcher?.stop()
+        }
+    }
+
+    private fun reportBattery(ignored: Boolean) {
+        broadcast(JsonObject().apply {
+            addProperty("ev", "battery")
+            addProperty("ignored", ignored)
+        })
     }
 
     private fun loadCore() {
@@ -242,7 +262,8 @@ object UiBridge {
     }
 
     private class Connection(private val socket: LocalSocket) {
-        private val output = LinkedBlockingQueue<Pair<Int, ByteArray>>()
+        // A UI that stops reading is dropped, and reconnects, instead of growing this without end.
+        private val output = LinkedBlockingQueue<Pair<Int, ByteArray>>(MAX_QUEUED)
         private var session = 0L
 
         @Volatile
@@ -254,17 +275,25 @@ object UiBridge {
         fun start() {
             loadCore()
             session = NativeCore.open { frame ->
-                if (!closed) output.offer(CH_CORE to frame)
+                if (!closed) enqueue(CH_CORE, frame)
                 true
             }
             connections.add(this)
+            syncWatchers()
             Thread(::writeLoop, "ui-bridge-write").apply { isDaemon = true }.start()
             Thread(::readLoop, "ui-bridge-read").apply { isDaemon = true }.start()
         }
 
         fun send(channel: Int, message: JsonObject): Boolean {
             if (closed) return false
-            return output.offer(channel to gson.toJson(message).toByteArray())
+            return enqueue(channel, gson.toJson(message).toByteArray())
+        }
+
+        private fun enqueue(channel: Int, payload: ByteArray): Boolean {
+            if (output.offer(channel to payload)) return true
+            GlobalState.log("UI bridge: the UI fell $MAX_QUEUED frames behind")
+            Thread(::close, "ui-bridge-close").apply { isDaemon = true }.start()
+            return false
         }
 
         private fun writeLoop() {
@@ -310,6 +339,8 @@ object UiBridge {
             if (closed) return
             closed = true
             connections.remove(this)
+            syncWatchers()
+            output.clear()
             output.offer(-1 to ByteArray(0))
             val ended = session
             session = 0L
