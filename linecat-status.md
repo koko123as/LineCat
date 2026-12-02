@@ -320,7 +320,14 @@ method it calls is one the Flutter UI's `rpc_core_api.dart` calls too. 修前 is
 - v0.9.5-rs.15 (2026-12-02, owner asked for a release): versionCode 2026122108: 内核版本 and 添加覆写项 open as
   anchored menus out of their row, as 延迟测试超时 does, instead of bottom sheets; so do the custom proxy,
   group, provider and rule forms' choices and 拨号代理.
-- Next release: bump `appVersionName` and `appVersionCode` (above 2026122108) in `android/app/build.gradle.kts`, add
+- v0.9.5-rs.16 (2026-12-02): versionCode 2026122109: the chosen font applies everywhere, dashboard numbers no
+  longer hide their unit, case-insensitive option values on import.
+- v0.9.5-rs.17 (2026-12-03, owner asked for a release): versionCode 2026122110: the FlClash rs alignment rows M47–M70
+  (vpn.start returns at once, normal stop, notification language, quick start and tile, singleTop, process kept on
+  window close, DownloadManager updates, import concurrency, auto update rounds, keep-alive settings, DNS log cap,
+  WebDAV Digest / redirects / 206, masked password, restore rollback and mixed port, FlClash backups, MITM orphan
+  cleanup, IP quality on disk, icon cache cap, 清除数据 scope, certificate check everywhere).
+- Next release: bump `appVersionName` and `appVersionCode` (above 2026122110) in `android/app/build.gradle.kts`, add
   `release-notes/<tag>.md`, push, wait for green, tag.
 
 ## Remaining
