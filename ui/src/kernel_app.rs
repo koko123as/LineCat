@@ -199,12 +199,10 @@ impl App {
             busy
         } else if let Some(p) = &pending {
             format!("{} 已下载，重启后生效", kernel::short(&p.upstream))
-        } else if loaded.downloaded {
-            "应用内更新".to_string()
         } else if loaded.fallback.is_some() {
-            "应用自带，下载的内核未能启动".to_string()
+            "下载的内核未能启动".to_string()
         } else {
-            "应用自带".to_string()
+            String::new()
         };
         let title = format!("内核版本 {}", kernel::short(&commit));
         let mut rows = vec![crate::settings_view::open_row("kernel", &title, &subtitle)];
