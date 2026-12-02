@@ -108,7 +108,7 @@ impl Groups {
                 n.get("type").and_then(Value::as_str),
             ) {
                 kinds.entry(name.into()).or_insert_with(|| kind.into());
-                if let Some(p) = n.get("provider-name").and_then(Value::as_str) {
+                if let Some(p) = n.get("provider").and_then(Value::as_str) {
                     providers.insert(name.to_string(), p.to_string());
                 }
             }
@@ -388,7 +388,7 @@ mod tests {
             ],
             "nodes": [
                 {"name": "香港", "type": "Shadowsocks"}, {"name": "日本", "type": "Trojan"},
-                {"name": "美国", "type": "VMess"}, {"name": "DIRECT", "type": "Direct"}
+                {"name": "美国", "type": "VMess", "provider": "订阅"}, {"name": "DIRECT", "type": "Direct"}
             ]
         }))
     }
@@ -437,6 +437,13 @@ mod tests {
         assert_eq!(g.groups["自动"].icon, "auto");
         assert_eq!(g.groups["自动"].picture(), "");
         assert_eq!(g.groups["GLOBAL"].picture(), "");
+    }
+
+    #[test]
+    fn a_node_keeps_its_provider() {
+        let g = sample();
+        assert_eq!(g.providers.get("美国").map(String::as_str), Some("订阅"));
+        assert!(!g.providers.contains_key("香港"));
     }
 
     #[test]
