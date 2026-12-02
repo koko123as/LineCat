@@ -9,9 +9,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
-/// `productName` and the version stay FlClash's v0.9.4, not the app's (Gradle's versionName),
-/// so subscription servers answer as they answer FlClash. FlClash: lib/common/package.dart.
-pub const USER_AGENT: &str = "FlClash/v0.9.4 clash-verge Platform/android";
+/// `PackageInfo.ua`: FlClash's product name with the app's `versionName`, so subscription
+/// servers answer as they answer FlClash. FlClash: lib/common/package.dart.
+pub const USER_AGENT: &str = concat!(
+    "FlClash/v",
+    env!("APP_VERSION_NAME"),
+    " clash-verge Platform/android"
+);
 pub const DEFAULT_TEST_URL: &str = "https://www.gstatic.com/generate_204";
 
 pub struct Download {
@@ -1305,6 +1309,16 @@ mod tests {
         keep_patch(&mut params, &config_patch(&s, false));
         assert_eq!(params["host"]["secret"], "");
         assert_eq!(params["host"]["externalController"], "");
+    }
+
+    #[test]
+    fn the_user_agent_carries_the_app_version() {
+        let version = env!("APP_VERSION_NAME");
+        assert!(!version.is_empty() && !version.starts_with('v'));
+        assert_eq!(
+            USER_AGENT,
+            format!("FlClash/v{version} clash-verge Platform/android")
+        );
     }
 
     #[test]

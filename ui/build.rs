@@ -18,7 +18,22 @@ fn bundled_kernel() -> (String, String) {
     )
 }
 
+/// Gradle's `appVersionName`, the `versionName` the APK installs as.
+fn app_version() -> String {
+    std::fs::read_to_string("../android/app/build.gradle.kts")
+        .ok()
+        .and_then(|gradle| {
+            let line = gradle
+                .lines()
+                .find(|l| l.trim_start().starts_with("val appVersionName"))?;
+            Some(line.split('"').nth(1)?.to_string())
+        })
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string())
+}
+
 fn main() {
+    println!("cargo:rustc-env=APP_VERSION_NAME={}", app_version());
+    println!("cargo:rerun-if-changed=../android/app/build.gradle.kts");
     let (commit, time) = bundled_kernel();
     println!("cargo:rustc-env=CONCORD_COMMIT={commit}");
     println!("cargo:rustc-env=CONCORD_COMMIT_TIME={time}");
