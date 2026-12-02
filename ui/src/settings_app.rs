@@ -406,6 +406,7 @@ impl App {
 
     /// The tools list and the open settings page, from the settings as they are.
     pub(crate) fn publish_settings(self: &Arc<Self>) {
+        self.sync_download_route();
         let settings = self.store.locked().state.settings.clone();
         let app = self.clone();
         self.ui(move |ui| {

@@ -240,9 +240,69 @@ pub fn share_link_proxies(
     Ok((proxies, label))
 }
 
+/// What `Request._clashDio` needs to reach the web the way FlClash does.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DownloadRoute {
+    pub running: bool,
+    pub mixed_port: i64,
+    /// `user:password` the mixed port asks for, if any.
+    pub credential: String,
+    pub user_agent: String,
+}
+
+static DOWNLOAD_ROUTE: std::sync::Mutex<Option<DownloadRoute>> = std::sync::Mutex::new(None);
+
+pub fn set_download_route(route: DownloadRoute) {
+    *DOWNLOAD_ROUTE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(route);
+}
+
+/// `findProxyForReader`: through the mixed port while a run is on and not suspended.
+pub fn download_proxy(route: &DownloadRoute, parked: bool, host: &str) -> Option<String> {
+    if !route.running || parked || host == "localhost" || route.mixed_port <= 0 {
+        return None;
+    }
+    let user = match route.credential.split_once(':') {
+        Some((name, pass)) => format!("{}:{}@", url_escape(name), url_escape(pass)),
+        None => String::new(),
+    };
+    Some(format!("http://{user}127.0.0.1:{}", route.mixed_port))
+}
+
+fn url_escape(text: &str) -> String {
+    text.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
 /// `check` off is `checkCertificate` off: the certificate goes unverified.
 pub fn download(url: &str, check: bool) -> Result<Download, String> {
+    let route = DOWNLOAD_ROUTE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+        .unwrap_or_default();
+    let host = url
+        .split_once("://")
+        .map_or(url, |(_, rest)| rest)
+        .split(['/', ':', '?', '#'])
+        .next()
+        .unwrap_or("");
+    let proxy = download_proxy(&route, crate::on_demand_app::parked(), host)
+        .and_then(|p| ureq::Proxy::new(&p).ok());
+    let user_agent = if route.user_agent.is_empty() {
+        USER_AGENT
+    } else {
+        route.user_agent.as_str()
+    };
     let agent: ureq::Agent = ureq::Agent::config_builder()
+        .proxy(proxy)
         .timeout_global(Some(Duration::from_secs(30)))
         .tls_config(
             ureq::tls::TlsConfig::builder()
@@ -253,7 +313,7 @@ pub fn download(url: &str, check: bool) -> Result<Download, String> {
         .into();
     let mut response = agent
         .get(url)
-        .header("User-Agent", USER_AGENT)
+        .header("User-Agent", user_agent)
         .call()
         .map_err(|e| format!("下载失败: {e}"))?;
     let name = response
@@ -809,6 +869,28 @@ mod tests {
             (json!(true), json!(2000))
         );
         assert_eq!(vpn_options(&settings, &Default::default())["port"], 7899);
+    }
+
+    #[test]
+    fn downloads_go_through_the_mixed_port_while_running() {
+        let mut route = DownloadRoute {
+            running: true,
+            mixed_port: 7890,
+            ..Default::default()
+        };
+        assert_eq!(
+            download_proxy(&route, false, "a.test").as_deref(),
+            Some("http://127.0.0.1:7890")
+        );
+        assert!(download_proxy(&route, true, "a.test").is_none());
+        assert!(download_proxy(&route, false, "localhost").is_none());
+        route.credential = "me:p@ss".into();
+        assert_eq!(
+            download_proxy(&route, false, "a.test").as_deref(),
+            Some("http://me:p%40ss@127.0.0.1:7890")
+        );
+        route.running = false;
+        assert!(download_proxy(&route, false, "a.test").is_none());
     }
 
     #[test]

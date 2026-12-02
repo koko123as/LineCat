@@ -621,6 +621,7 @@ impl App {
         let previous = std::mem::replace(&mut *self.run_state.locked(), state.to_string());
         let s: SharedString = state.into();
         self.ui(move |ui| ui.set_run_state(s));
+        self.sync_download_route();
         if previous == state {
             if service == "STARTED" {
                 self.sync_suspend();
@@ -1158,6 +1159,19 @@ impl App {
         if let Err(e) = bridge.shell("vpn.sync", state, CALL) {
             self.toast(e);
         }
+    }
+
+    fn sync_download_route(&self) {
+        let general = self.store.locked().state.settings.general.clone();
+        profile::set_download_route(profile::DownloadRoute {
+            running: self.run_state.locked().as_str() == "STARTED",
+            mixed_port: general.mixed_port,
+            credential: profile::authentication(&general)
+                .into_iter()
+                .next()
+                .unwrap_or_default(),
+            user_agent: general.global_ua.clone().unwrap_or_default(),
+        });
     }
 
     fn start_vpn(self: &Arc<Self>) -> Result<(), String> {
