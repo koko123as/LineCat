@@ -130,8 +130,8 @@ impl Groups {
         }
     }
 
-    /// The groups the page lists in a mode: Global only GLOBAL, Rule every visible group
-    /// but GLOBAL, Direct none.
+    /// `currentGroupsState`: Global lists every group, Rule every visible group but
+    /// GLOBAL, Direct none.
     pub fn visible(&self, mode: i32) -> Vec<&Group> {
         if mode == 2 {
             return vec![];
@@ -141,7 +141,7 @@ impl Groups {
             .filter_map(|n| self.groups.get(n))
             .filter(|g| {
                 if mode == 1 {
-                    g.name == "GLOBAL"
+                    true
                 } else {
                     g.name != "GLOBAL" && !g.hidden
                 }
@@ -449,7 +449,7 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(names(0), ["节点选择", "自动"]);
-        assert_eq!(names(1), ["GLOBAL"]);
+        assert_eq!(names(1), ["GLOBAL", "节点选择", "自动", "隐藏"]);
         assert!(names(2).is_empty());
     }
 

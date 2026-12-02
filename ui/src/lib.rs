@@ -1187,7 +1187,12 @@ impl App {
             store.state.settings.mode = mode;
             store.save();
         }
-        self.ui(move |ui| ui.set_mode(mode));
+        self.ui(move |ui| {
+            ui.set_mode(mode);
+            if mode == 1 {
+                ui.set_current_group("GLOBAL".into());
+            }
+        });
         if !self.configured.load(Ordering::SeqCst) {
             return;
         }
