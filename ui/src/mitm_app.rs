@@ -1290,7 +1290,11 @@ impl App {
     // -------------------------------------------------------------- modules
 
     fn update_modules(self: &Arc<Self>, f: impl FnOnce(&mut Vec<MitmModule>)) {
-        self.update_settings(Effect::Reapply, |s| f(&mut s.mitm_modules));
+        let effect = match self.store.locked().state.settings.mitm.enable {
+            true => Effect::Reapply,
+            false => Effect::None,
+        };
+        self.update_settings(effect, |s| f(&mut s.mitm_modules));
         self.ui(|ui| ui.set_meta_rev(ui.get_meta_rev() + 1));
         self.publish_mitm_consent();
     }
