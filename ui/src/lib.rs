@@ -2051,7 +2051,8 @@ impl App {
 
     /// `autoUpdateProfiles`, checked every minute.
     fn auto_update_loop(self: Arc<Self>) {
-        // A failed profile waits its interval before the next try, not a minute.
+        const RETRY_SECS: u64 = 20 * 60;
+        // A failed profile is tried again on the next 20-minute round, as FlClash's timer does.
         let mut failed: HashMap<String, u64> = HashMap::new();
         // `_autoUpdateProfilesTask` updates the resources and the MITM modules at start and
         // every 20 minutes.
@@ -2064,17 +2065,17 @@ impl App {
                     self.auto_update_modules();
                 }
                 let now = now_secs();
-                let due: Vec<(String, u64)> = self
+                let due: Vec<String> = self
                     .store
                     .locked()
                     .state
                     .profiles
                     .iter()
                     .filter(|p| p.due(now))
-                    .map(|p| (p.id.clone(), p.interval_minutes.max(1) * 60))
+                    .map(|p| p.id.clone())
                     .collect();
-                for (id, interval) in due {
-                    if failed.get(&id).is_some_and(|at| at + interval > now) {
+                for id in due {
+                    if failed.get(&id).is_some_and(|at| at + RETRY_SECS > now) {
                         continue;
                     }
                     match self.update_one(&id) {
