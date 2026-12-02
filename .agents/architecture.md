@@ -118,9 +118,16 @@ of client hold sessions, independently:
   the notification (a `traffic.watch`) and the memory callbacks reach the Core through `Core.kt`'s typed calls on it,
   so none of them needs the UI.
 
-The JNI surface is the five entries of `Mobile` (`openSession`, `sendFrame`, `closeSession`, `setPlatformHost`,
-`adoptFd`). Loading `Mobile` runs `System.loadLibrary("core_jni")`, which loads `libconcord.so` with it; the glue's
-`JNI_OnLoad` starts the Core with `concord_start` and attaches every Core thread to the JVM. `PlatformHost` (`protect`,
+The JNI surface is the six entries of `Mobile` (`startCore`, `openSession`, `sendFrame`, `closeSession`,
+`setPlatformHost`, `adoptFd`). Loading `Mobile` runs `System.loadLibrary("core_jni")` and then `KernelLoader.start`,
+which picks the library: `files/kernel/active/libconcord.so` from the in-app kernel update (a verified download in
+`pending/` is moved there first), else the APK's own. `startCore` opens it with `dlopen`, resolves the C ABI with
+`dlsym` (a missing function is refused) and starts it with `concord_start`, attaching every Core thread to the JVM. A
+downloaded kernel that fails to load, fails to start, or leaves two starts in a row unsettled (the `boot` count is
+cleared 15 s after a start) is deleted and the APK's is used; `loaded.json` tells the UI which one runs. The UI side
+(`kernel.rs`, `kernel_app.rs`, 设置 → 常规 → 内核) checks `koko123as/concord-kite`'s latest release, compares its
+`api.json` with the APK's schema for the methods in `ui/kernel-methods.txt`, downloads and verifies the library
+against `kernel.json`, and restarts the process through `RestartActivity` (UiBridge `app.restart`). `PlatformHost` (`protect`,
 `resolveUid`, `resolvePackage`) is registered beside `tun.start` and cleared after `stopTun` or a failed start.
 
 ### Build

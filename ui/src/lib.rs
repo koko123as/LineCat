@@ -42,6 +42,8 @@ mod icon_sets_app;
 pub use icon_sets_app::sections as icon_sets_sections;
 pub mod items;
 mod items_app;
+pub mod kernel;
+mod kernel_app;
 pub mod leftovers;
 pub mod live_app;
 pub mod live_status;
@@ -193,7 +195,9 @@ struct App {
     traffic_up: Mutex<VecDeque<i64>>,
     traffic_down: Mutex<VecDeque<i64>>,
     peaks: Mutex<(i64, i64)>,
-    started_at: Mutex<Option<std::time::Instant>>,
+    /// When the running VPN started, in wall-clock milliseconds: a monotonic clock stops
+    /// while the phone sleeps, which made 运行时间 fall behind.
+    started_at: Mutex<Option<i64>>,
     ip_seq: AtomicU64,
     busy: Mutex<HashSet<String>>,
     pending_logs: Mutex<Vec<logs::Record>>,
@@ -619,7 +623,7 @@ impl App {
         }
         match state {
             "STARTED" => {
-                *self.started_at.locked() = Some(std::time::Instant::now());
+                *self.started_at.locked() = Some(crate::requests_app::now_ms());
                 self.sync_run_time();
                 self.probe_ip();
                 self.probe_services();
@@ -659,6 +663,9 @@ impl App {
                     }
                     app.on_foreground();
                     app.on_resume();
+                    if app.started_at.locked().is_some() {
+                        app.sync_run_time();
+                    }
                     app.trust_resumed();
                 }
                 Some("pause") => app.on_pause(),
@@ -728,6 +735,7 @@ impl App {
         }
         self.on_connected(&hello);
         self.on_demand_connected(&hello);
+        self.kernel_connected();
         Ok(())
     }
 
@@ -2370,6 +2378,7 @@ impl App {
             ("icon-record-delete", true) => self.delete_icon_record(&arg),
             (a, _) if a.starts_with("mitm-") => self.mitm_confirmed(a, &arg, yes),
             (a, _) if a.starts_with("update-") => self.update_confirmed(a, &arg, yes),
+            (a, _) if a.starts_with("kernel-") => self.kernel_confirmed(a, yes),
             ("ua-delete", true) => self.delete_user_agent(&arg),
             ("access-save", _) => self.access_save_answer(yes),
             ("app-settings" | "location-settings", true) => self.open_app_settings(),

@@ -315,6 +315,16 @@ object UiBridge {
             ok { addProperty("startedAt", startedAt) }
         }
 
+        // A downloaded kernel loads only in a new process: the VPN stops first so its
+        // notification and tunnel close cleanly, then RestartActivity opens the app again.
+        "app.restart" -> {
+            if (ServiceState.runState.value != RunState.STOPPED) {
+                runCatching { ServiceState.requestStop().await() }
+            }
+            RestartActivity.restart(GlobalState.application)
+            ok()
+        }
+
         "vpn.start" -> {
             val options = gson.fromJson(request.get("vpnOptions"), VpnOptions::class.java)
                 ?: error("vpnOptions missing")

@@ -255,6 +255,8 @@ export struct DashMemory {
     core: string,
     core-shown: bool,
     app-ratio: float,
+    app-label: string,
+    core-label: string,
 }
 
 // `MemoryDetailSheet` from `core.stats`: `core-shown` false leaves 内核 out, and
@@ -272,6 +274,9 @@ export struct MemoryDetail {
     shared: bool,
     app-ratio: float,
     estimate: string,
+    app-row: string,
+    app-label: string,
+    core-label: string,
     core-shown: bool,
     core-running: bool,
     core-total: string,
@@ -1825,14 +1830,14 @@ component MemoryDashCard inherits DashCard {
             HorizontalLayout {
                 spacing: 6px;
                 VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.s.primary; } }
-                Text { text: root.memory.shared ? "应用及共享" : "应用"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
-                Text { text: root.memory.app == "" ? "—" : root.memory.app; font-size: 13px * Type.scale; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; }
+                Text { text: root.memory.app-label; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+                Text { text: root.memory.app == "" ? "—" : root.memory.app; font-size: 13px * Type.scale; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; min-width: max(self.preferred-width, self.text.character-count * 13px * Type.scale * 0.62) * 1.1; }
             }
             if root.memory.core-shown: HorizontalLayout {
                 spacing: 6px;
                 VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.series2; } }
-                Text { text: "内核"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
-                Text { text: root.memory.core; font-size: 13px * Type.scale; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; }
+                Text { text: root.memory.core-label; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+                Text { text: root.memory.core; font-size: 13px * Type.scale; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; min-width: max(self.preferred-width, self.text.character-count * 13px * Type.scale * 0.62) * 1.1; }
             }
         }
     }
@@ -10505,7 +10510,7 @@ export component AppWindow inherits Window {
     in property <MemoryDetail> mem-detail;
     property <string> mem-total: root.mem-detail.ready ? root.mem-detail.total : root.dash-mem.total;
     property <string> mem-app: root.mem-detail.ready ? root.mem-detail.app : root.dash-mem.app;
-    property <bool> mem-shared: root.mem-detail.ready ? root.mem-detail.shared : root.dash-mem.shared;
+    property <string> mem-app-label: root.mem-detail.ready ? root.mem-detail.app-label : root.dash-mem.app-label;
     callback memory-shown(bool);
     changed mem-sheet-open => { root.memory-shown(self.mem-sheet-open); }
     in property <DashMemory> dash-mem;
@@ -12824,8 +12829,8 @@ export component AppWindow inherits Window {
                     spacing: 6px;
                     alignment: start;
                     VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.s.primary; } }
-                    Text { text: root.mem-shared ? "应用及共享" : "应用"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; }
-                    Text { text: root.mem-app; font-size: 12px * Type.scale; font-weight: 600; color: Theme.s.on-surface; }
+                    Text { text: root.mem-app-label; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; }
+                    Text { text: root.mem-app; font-size: 12px * Type.scale; font-weight: 600; color: Theme.s.on-surface; min-width: max(self.preferred-width, self.text.character-count * 12px * Type.scale * 0.62) * 1.1; }
                 }
                 Text { text: root.mem-detail.ready ? root.mem-detail.estimate : "基于进程常驻内存估算，可能与系统显示的数值不同。"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
             }
@@ -12833,7 +12838,7 @@ export component AppWindow inherits Window {
             HorizontalLayout {
                 padding-left: 4px;
                 padding-right: 4px;
-                Text { text: root.mem-shared ? "应用及共享" : "应用"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; horizontal-stretch: 1; }
+                Text { text: root.mem-app-label; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; horizontal-stretch: 1; }
                 Text { text: root.mem-app; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; }
             }
             Rectangle {
@@ -12844,7 +12849,7 @@ export component AppWindow inherits Window {
                     padding-left: 16px;
                     padding-right: 16px;
                     padding-bottom: 12px;
-                    SheetRow { label: "常驻内存"; value: root.mem-app; }
+                    SheetRow { label: root.mem-detail.ready ? root.mem-detail.app-row : "常驻内存"; value: root.mem-app; }
                     Rectangle { height: 4px; border-radius: 2px; background: Theme.s.primary; }
                 }
             }
@@ -12852,7 +12857,7 @@ export component AppWindow inherits Window {
             if root.mem-detail.ready && root.mem-detail.core-shown: HorizontalLayout {
                 padding-left: 4px;
                 padding-right: 4px;
-                Text { text: "内核"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; horizontal-stretch: 1; }
+                Text { text: root.mem-detail.core-label; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; horizontal-stretch: 1; }
                 Text { text: root.mem-detail.core-total; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; }
             }
             if root.mem-detail.ready && root.mem-detail.core-shown: Rectangle {

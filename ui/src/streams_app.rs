@@ -107,7 +107,8 @@ impl App {
     fn tick_dashboard(self: &Arc<Self>, ui: &AppWindow) {
         let started = *self.started_at.locked();
         if let Some(t) = started {
-            ui.set_dash_run_time(crate::dashboard::run_time(t.elapsed().as_secs()).into());
+            let secs = (crate::requests_app::now_ms() - t).max(0) / 1000;
+            ui.set_dash_run_time(crate::dashboard::run_time(secs as u64).into());
         }
         if ui.get_tab() != 0 {
             return;

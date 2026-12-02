@@ -42,7 +42,35 @@ static MEMORY_SHOWN: AtomicBool = AtomicBool::new(false);
 static MEMORY_BUSY: AtomicBool = AtomicBool::new(false);
 static MEMORY_POLLED: Mutex<Option<Instant>> = Mutex::new(None);
 
-fn dash_memory(snap: &dashboard::MemorySnapshot) -> crate::DashMemory {
+/// Whether the card splits the process by kind of memory: the Core shares the process and
+/// reports nothing that is its own.
+fn by_kind(
+    snap: &dashboard::MemorySnapshot,
+    process: Option<dashboard::ProcessMemory>,
+) -> Option<dashboard::ProcessMemory> {
+    process.filter(|p| snap.core_in_process && snap.core_total == 0 && p.rss > 0)
+}
+
+fn dash_memory(
+    snap: &dashboard::MemorySnapshot,
+    process: Option<dashboard::ProcessMemory>,
+) -> crate::DashMemory {
+    if let Some(p) = by_kind(snap, process) {
+        let total = crate::size(p.rss);
+        let (total_value, total_unit) = dashboard::split_unit(&total);
+        return crate::DashMemory {
+            total: total.clone().into(),
+            total_value: total_value.into(),
+            total_unit: total_unit.into(),
+            app: crate::size(p.working()).into(),
+            shared: true,
+            core: crate::size(p.file).into(),
+            core_shown: p.file > 0,
+            app_ratio: (p.working() as f64 / p.rss as f64).clamp(0.0, 1.0) as f32,
+            app_label: "应用与内核".into(),
+            core_label: "代码与资源".into(),
+        };
+    }
     let (core_shown, app_ratio) = snap.summary_parts();
     let size = |bytes: i64| {
         if snap.total() > 0 {
@@ -62,10 +90,46 @@ fn dash_memory(snap: &dashboard::MemorySnapshot) -> crate::DashMemory {
         core: size(snap.core_total).into(),
         core_shown,
         app_ratio,
+        app_label: if snap.core_in_process {
+            "应用及共享"
+        } else {
+            "应用"
+        }
+        .into(),
+        core_label: "内核".into(),
     }
 }
 
-fn memory_detail(snap: &dashboard::MemorySnapshot) -> MemoryDetail {
+fn memory_detail(
+    snap: &dashboard::MemorySnapshot,
+    process: Option<dashboard::ProcessMemory>,
+) -> MemoryDetail {
+    if let Some(p) = by_kind(snap, process) {
+        let rows: Vec<MemoryRow> = p
+            .rows()
+            .into_iter()
+            .map(|(label, bytes)| MemoryRow {
+                label: label.into(),
+                value: crate::size(bytes).into(),
+                ratio: (bytes as f64 / p.rss as f64).clamp(0.0, 1.0) as f32,
+            })
+            .collect();
+        return MemoryDetail {
+            total: crate::size(p.rss).into(),
+            app: crate::size(p.working()).into(),
+            shared: true,
+            app_ratio: (p.working() as f64 / p.rss as f64).clamp(0.0, 1.0) as f32,
+            estimate: p.estimate_text().into(),
+            app_row: "堆、栈与共享内存".into(),
+            app_label: "应用与内核".into(),
+            core_label: "按类型".into(),
+            core_shown: true,
+            core_running: true,
+            core_total: crate::size(p.rss).into(),
+            core_rows: ModelRc::new(VecModel::from(rows)),
+            ready: true,
+        };
+    }
     let total = snap.total();
     let ratio = |bytes: i64| {
         if total > 0 {
@@ -96,6 +160,14 @@ fn memory_detail(snap: &dashboard::MemorySnapshot) -> MemoryDetail {
         shared: snap.core_in_process,
         app_ratio: ratio(snap.app),
         estimate: snap.estimate_text().into(),
+        app_row: "常驻内存".into(),
+        app_label: if snap.core_in_process {
+            "应用及共享"
+        } else {
+            "应用"
+        }
+        .into(),
+        core_label: "内核".into(),
         core_shown: core_rows.as_ref().is_none_or(|r| !r.is_empty()),
         core_running: core_rows.is_some(),
         core_total: crate::size(core_total).into(),
@@ -363,14 +435,15 @@ impl App {
             MEMORY_BUSY.store(false, Ordering::SeqCst);
             let rss = dashboard::resident_memory().unwrap_or(0);
             let snap = dashboard::MemorySnapshot::resolve(rss, core.flatten(), true);
-            let card = dash_memory(&snap);
+            let process = dashboard::ProcessMemory::read();
+            let card = dash_memory(&snap, process);
             let detail = core
                 .filter(|_| MEMORY_SHOWN.load(Ordering::SeqCst))
                 .map(|_| snap);
             app.ui(move |ui| {
                 ui.set_dash_mem(card);
                 if let Some(snap) = detail {
-                    ui.set_mem_detail(memory_detail(&snap));
+                    ui.set_mem_detail(memory_detail(&snap, process));
                 }
             });
         });
@@ -385,11 +458,12 @@ impl App {
             else {
                 return;
             };
-            let since = answer
+            let now = crate::requests_app::now_ms();
+            let Some(at) = answer
                 .get("startedAt")
                 .and_then(Value::as_i64)
-                .and_then(|ms| dashboard::run_elapsed(ms, crate::requests_app::now_ms()));
-            let Some(at) = since.and_then(|d| Instant::now().checked_sub(d)) else {
+                .filter(|&ms| dashboard::run_elapsed(ms, now).is_some())
+            else {
                 return;
             };
             let mut started = app.started_at.locked();

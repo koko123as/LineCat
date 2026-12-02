@@ -417,7 +417,7 @@ impl App {
             ui.set_pure_black(settings.pure_black);
             let page = ui.get_tools_page();
             let sections = match page.as_str() {
-                "general" => settings_view::general(&settings),
+                "general" => settings_view::general_with(&settings, app.kernel_rows()),
                 "developer" => {
                     settings_view::developer(&settings, crate::update::self_update_arch().is_some())
                 }
@@ -750,6 +750,8 @@ impl App {
                 }
             }
             ("general", "hosts") => self.open_map("hosts", "general"),
+            ("general", "kernel") => self.kernel_tapped(),
+            ("general", "kernel-restore") => self.kernel_restore_tapped(),
             ("map", "add") => {
                 let key = targets().locked().map.0.clone();
                 self.open_input_with(&format!("map:{key}\t"), "添加", "键", "", "值", "", false)
