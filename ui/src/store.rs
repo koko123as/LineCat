@@ -746,6 +746,16 @@ impl Store {
         self.state.profiles.iter().find(|p| &p.id == id)
     }
 
+    /// `recoverMissingProfile`: a current id no profile has moves to the first profile.
+    pub fn recover_missing_profile(&mut self) -> bool {
+        let missing = self.state.active.is_some() && self.active().is_none();
+        let Some(first) = self.state.profiles.first().filter(|_| missing) else {
+            return false;
+        };
+        self.state.active = Some(first.id.clone());
+        true
+    }
+
     pub fn profile_mut(&mut self, id: &str) -> Option<&mut Profile> {
         self.state.profiles.iter_mut().find(|p| p.id == id)
     }
@@ -784,6 +794,29 @@ mod tests {
         assert_eq!(again.state.settings.geo_update_interval, 24);
         assert_eq!(again.state, store.state);
         assert_eq!(again.active().unwrap().name, "a");
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn a_missing_current_profile_falls_back_to_the_first() {
+        let home = std::env::temp_dir().join(format!("sc-store-recover-{}", std::process::id()));
+        let mut store = Store::open(&home);
+        store.state.active = Some("gone".into());
+        assert!(!store.recover_missing_profile());
+        assert_eq!(store.state.active.as_deref(), Some("gone"));
+        for id in ["a", "b"] {
+            store.state.profiles.push(Profile {
+                id: id.into(),
+                ..Default::default()
+            });
+        }
+        assert!(store.recover_missing_profile());
+        assert_eq!(store.active().unwrap().id, "a");
+        store.state.active = Some("b".into());
+        assert!(!store.recover_missing_profile());
+        store.state.active = None;
+        assert!(!store.recover_missing_profile());
+        assert_eq!(store.state.active, None);
         let _ = std::fs::remove_dir_all(home);
     }
 

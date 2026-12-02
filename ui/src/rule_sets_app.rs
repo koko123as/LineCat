@@ -548,7 +548,7 @@ impl App {
                 if reread && unchanged {
                     self.reload_if_rule_set_named(&label);
                 } else {
-                    self.apply_if_rule_set_named(&labels);
+                    self.apply_if_rule_set_named(&labels, reread);
                 }
                 true
             }
@@ -602,7 +602,7 @@ impl App {
                 *x = next;
             }
         });
-        self.apply_if_rule_set_named(&[label]);
+        self.apply_if_rule_set_named(&[label], true);
     }
 
     fn compile_rule_set(
@@ -737,9 +737,15 @@ impl App {
         self.update_rule_sets(move |sets| sets.retain(|x| x.id != id));
     }
 
-    /// `applyIfReferenced`: the active custom profile applied again when it names a set.
-    fn apply_if_rule_set_named(self: &Arc<Self>, labels: &[String]) {
-        if self.active_uses_rule_set(labels) {
+    /// `applyIfReferenced`: the active custom profile applied again when it names a set;
+    /// `force` when the set's content changed under the same path.
+    fn apply_if_rule_set_named(self: &Arc<Self>, labels: &[String], force: bool) {
+        if !self.active_uses_rule_set(labels) {
+            return;
+        }
+        if force {
+            self.reapply_forced();
+        } else {
             self.reapply();
         }
     }
@@ -756,7 +762,7 @@ impl App {
                 .and_then(|b| b.call("provider.update", json!({"name": label}), CALL));
             if let Err(e) = reloaded {
                 app.app_log("warning", format!("reload {label} failed: {e}"));
-                app.reapply();
+                app.reapply_forced();
             }
         });
     }

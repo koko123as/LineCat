@@ -1334,7 +1334,6 @@ impl App {
                 && !running
                 && !self.kernel_resume_pending()
                 && !self.boot_degraded()
-                && self.store.locked().active().is_some()
             {
                 self.toggle_vpn();
             }

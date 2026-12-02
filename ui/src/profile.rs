@@ -301,9 +301,23 @@ pub fn download_target(url: &str) -> (String, Option<String>) {
     )
 }
 
+/// `Uri.parse`: what a URL cannot carry as it is goes percent-escaped; an escape stays.
+pub fn escape_url(url: &str) -> String {
+    let mut out = String::with_capacity(url.len());
+    for b in url.trim().bytes() {
+        if b > 0x20 && b < 0x7f && !b"\"<>\\^`{|}".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
 /// `check` off is `checkCertificate` off: the certificate goes unverified.
 pub fn download(url: &str, check: bool) -> Result<Download, String> {
     let (url, authorization) = download_target(url);
+    let url = escape_url(&url);
     let url = url.as_str();
     let route = DOWNLOAD_ROUTE
         .lock()
@@ -325,6 +339,7 @@ pub fn download(url: &str, check: bool) -> Result<Download, String> {
     };
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .proxy(proxy)
+        .redirect_auth_headers(ureq::config::RedirectAuthHeaders::SameHost)
         .timeout_global(Some(Duration::from_secs(20)))
         .tls_config(
             ureq::tls::TlsConfig::builder()
@@ -1125,6 +1140,15 @@ mod tests {
             json!({"enable": false})
         );
         assert!(before["enable"] == true);
+    }
+
+    #[test]
+    fn urls_are_escaped_as_uri_parse_does() {
+        assert_eq!(
+            escape_url("https://h.example/订阅 1?a=b%20c"),
+            "https://h.example/%E8%AE%A2%E9%98%85%201?a=b%20c"
+        );
+        assert_eq!(escape_url(" https://h/x|y "), "https://h/x%7Cy");
     }
 
     #[test]

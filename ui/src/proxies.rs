@@ -133,6 +133,20 @@ impl Groups {
         }
     }
 
+    /// `getCurrentSelectedName`: the saved pick while still a member, else the Core's `now`.
+    pub fn with_selection(
+        mut self,
+        selection: &std::collections::BTreeMap<String, String>,
+    ) -> Self {
+        for g in self.groups.values_mut().filter(|g| !g.computed()) {
+            let saved = selection.get(&g.name).filter(|p| !p.is_empty());
+            if let Some(pick) = saved.filter(|p| g.all.is_empty() || g.all.contains(p)) {
+                g.now = pick.clone();
+            }
+        }
+        self
+    }
+
     /// `currentGroupsState`: Global lists every group, Rule those not hidden, Direct none.
     pub fn visible(&self, mode: i32) -> Vec<&Group> {
         if mode == 2 {
@@ -234,6 +248,11 @@ pub fn matches(query: &str, name: &str) -> bool {
         .all(|w| name.contains(&w.to_lowercase()))
 }
 
+/// No test is under way, so the delays can be what sorting reads.
+pub fn settled(delays: &HashMap<String, i32>) -> bool {
+    !delays.values().any(|d| *d <= DELAY_RUNNING)
+}
+
 fn priority(delay: i32) -> i32 {
     match delay {
         d if d > 0 => 0,
@@ -283,7 +302,11 @@ impl View<'_> {
                         return true;
                     }
                     let kind = self.groups.kinds.get(*n).map(String::as_str).unwrap_or("");
-                    UNPROBEABLE.contains(&kind) || delay_of(self.sorted_by, n) >= 0
+                    let tested = self
+                        .groups
+                        .delay_target(n, &url)
+                        .and_then(|(key, _)| self.sorted_by.get(&key).copied());
+                    UNPROBEABLE.contains(&kind) || tested.is_none_or(|d| d > 0)
                 });
                 if names.is_empty() {
                     names = all;
@@ -620,6 +643,36 @@ mod tests {
     }
 
     #[test]
+    fn a_saved_pick_shows_while_it_is_a_member() {
+        let g = Groups::parse(&json!({"groups": [
+            {"name": "S", "type": "Selector", "now": "a", "all": ["a", "b"]},
+            {"name": "U", "type": "URLTest", "now": "a", "all": ["a", "b"]},
+        ]}));
+        let picks = std::collections::BTreeMap::from([
+            ("S".to_string(), "b".to_string()),
+            ("U".to_string(), "b".to_string()),
+        ]);
+        let g = g.with_selection(&picks);
+        assert_eq!(
+            (g.groups["S"].now.as_str(), g.groups["U"].now.as_str()),
+            ("b", "a")
+        );
+        let gone = std::collections::BTreeMap::from([("S".to_string(), "z".to_string())]);
+        let g = g.with_selection(&gone);
+        assert_eq!(g.groups["S"].now, "b");
+    }
+
+    #[test]
+    fn delays_settle_once_no_test_runs() {
+        let mut d = HashMap::from([("a".to_string(), 80), ("b".to_string(), -1)]);
+        assert!(settled(&d));
+        d.insert("c".into(), DELAY_QUEUED);
+        assert!(!settled(&d));
+        d.insert("c".into(), DELAY_RUNNING);
+        assert!(!settled(&d));
+    }
+
+    #[test]
     fn search_sort_and_hide() {
         let g = sample();
         let d = HashMap::from([
@@ -639,6 +692,10 @@ mod tests {
         s.hide_timeout = true;
         let v = view(&g, &d, &s, "", &t);
         assert_eq!(names(&v[0]), ["日本", "自动", "香港"]);
+        let mut failed = d.clone();
+        failed.insert(k(DEF, "香港"), 0);
+        let v = view(&g, &failed, &s, "", &t);
+        assert_eq!(names(&v[0]), ["日本", "自动"]);
         let v = view(&g, &d, &ProxiesStyle::default(), "香", &t);
         assert_eq!(v.len(), 2);
         assert_eq!(names(&v[0]), ["香港"]);
