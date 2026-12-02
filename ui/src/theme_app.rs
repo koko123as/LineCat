@@ -83,7 +83,9 @@ pub fn apply(ui: &AppWindow, settings: &store::Settings) {
     let scale = fonts::effective_scale(text.enable, text.scale, font_scale);
     let typ = ui.global::<Type>();
     typ.set_scale(scale);
-    typ.set_family(settings.font_family.clone().unwrap_or_default().into());
+    let family = settings.font_family.as_deref().map(fonts::resolve);
+    typ.set_family(family.unwrap_or_default().into());
+    typ.set_mono(fonts::mono().into());
     ui.set_text_scale_enable(text.enable);
     ui.set_text_scale(scale);
     let seeds = colors::seeds(settings.primary_color, system);
