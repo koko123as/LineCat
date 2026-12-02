@@ -162,8 +162,8 @@ impl Challenge {
     }
 }
 
-pub fn cnonce() -> String {
-    let mut bytes = [0u8; 8];
+pub fn random_bytes<const N: usize>() -> [u8; N] {
+    let mut bytes = [0u8; N];
     let read = std::fs::File::open("/dev/urandom")
         .and_then(|mut f| f.read_exact(&mut bytes));
     if read.is_err() {
@@ -171,9 +171,15 @@ pub fn cnonce() -> String {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or_default();
-        bytes = (nanos as u64).to_le_bytes();
+        for (i, b) in bytes.iter_mut().enumerate() {
+            *b = (nanos >> (8 * (i % 16))) as u8;
+        }
     }
-    hex(&bytes)
+    bytes
+}
+
+pub fn cnonce() -> String {
+    hex(&random_bytes::<8>())
 }
 
 /// `Content-Range` of a 206 that spans the whole body, which some servers send a plain GET.

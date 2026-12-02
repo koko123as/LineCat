@@ -33,8 +33,84 @@ pub const RULE_SETS_DIR: &str = "providers/rules";
 pub struct Dav {
     pub uri: String,
     pub user: String,
+    #[serde(serialize_with = "hide_password", deserialize_with = "show_password")]
     pub password: String,
     pub file_name: String,
+}
+
+const PASSWORD_FORMAT: &str = "v1";
+const PASSWORD_MASK: [u8; 16] = [
+    0x9d, 0x42, 0xe7, 0x1b, 0x68, 0xb4, 0x35, 0xca, 0x7f, 0x20, 0xd1, 0x56, 0x83, 0xfa, 0x0c, 0xa9,
+];
+
+fn mask(bytes: &[u8], nonce: &[u8]) -> Vec<u8> {
+    let masks = nonce.iter().zip(PASSWORD_MASK.iter()).map(|(n, m)| n ^ m);
+    bytes.iter().zip(masks.cycle()).map(|(b, m)| b ^ m).collect()
+}
+
+fn base64_url(input: &[u8]) -> String {
+    base64(input).replace('+', "-").replace('/', "_")
+}
+
+fn unbase64_url(text: &str) -> Option<Vec<u8>> {
+    let mut bits = 0u32;
+    let mut held = 0;
+    let mut out = Vec::new();
+    for c in text.trim_end_matches('=').bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'-' | b'+' => 62,
+            b'_' | b'/' => 63,
+            _ => return None,
+        };
+        bits = bits << 6 | v as u32;
+        held += 6;
+        if held >= 8 {
+            held -= 8;
+            out.push((bits >> held) as u8);
+        }
+    }
+    Some(out)
+}
+
+/// `_encodeDavPassword`: kept out of plain sight in the state file and the archive, not
+/// secured against anyone who can read this code.
+pub fn encode_password(password: &str) -> String {
+    if password.is_empty() {
+        return String::new();
+    }
+    let nonce = crate::dav_auth::random_bytes::<16>();
+    let hidden = mask(password.as_bytes(), &nonce);
+    format!(
+        "{PASSWORD_FORMAT}.{}.{}",
+        base64_url(&nonce),
+        base64_url(&hidden)
+    )
+}
+
+/// `_decodeDavPassword`: a value in another shape is a password saved before it was hidden.
+pub fn decode_password(value: &str) -> String {
+    let parts: Vec<&str> = value.split('.').collect();
+    let [PASSWORD_FORMAT, nonce, hidden] = parts[..] else {
+        return value.to_string();
+    };
+    match (unbase64_url(nonce), unbase64_url(hidden)) {
+        (Some(nonce), Some(hidden)) if nonce.len() == PASSWORD_MASK.len() => {
+            String::from_utf8(mask(&hidden, &nonce)).unwrap_or_default()
+        }
+        _ => String::new(),
+    }
+}
+
+fn hide_password<S: serde::Serializer>(password: &str, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_str(&encode_password(password))
+}
+
+fn show_password<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let value = Option::<String>::deserialize(d)?;
+    Ok(decode_password(value.as_deref().unwrap_or_default()))
 }
 
 impl Default for Dav {
@@ -652,6 +728,21 @@ mod tests {
         let mut bad = z.clone();
         bad[40] ^= 0xff;
         assert!(unzip(&bad).is_none() || unzip(&bad).unwrap() != entries);
+    }
+
+    #[test]
+    fn dav_passwords_are_hidden_and_read_back() {
+        let dav = Dav {
+            password: "pässword".into(),
+            ..Dav::default()
+        };
+        let json = serde_json::to_value(&dav).unwrap();
+        let stored = json["password"].as_str().unwrap();
+        assert!(stored.starts_with("v1.") && !stored.contains("pässword"));
+        assert_eq!(serde_json::from_value::<Dav>(json).unwrap(), dav);
+        assert_eq!(decode_password("plain"), "plain");
+        assert_eq!(decode_password(""), "");
+        assert_eq!(decode_password("v1.AAAA.AAAA"), "");
     }
 
     #[test]
