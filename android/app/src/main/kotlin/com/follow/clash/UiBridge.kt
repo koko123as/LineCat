@@ -891,6 +891,7 @@ object UiBridge {
         setupParams = request.get("setupParams")?.takeIf { it.isJsonObject }?.asJsonObject,
         onlyStatisticsProxy = request.get("onlyStatisticsProxy")?.asBoolean ?: false,
         showStopAction = request.get("showStopAction")?.asBoolean ?: true,
+        mitm = request.get("mitm")?.asBoolean ?: false,
     )
 
     private suspend fun requestNotificationPermission() {
