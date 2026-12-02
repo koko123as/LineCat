@@ -269,7 +269,7 @@ mod tests {
         assert_eq!(log.queries[0].domain, "3.com");
         log.hold(true);
         for i in 0..(2 * MAX_QUERIES) {
-            log.push(&q(&format!("{i}.net"), "NOERROR", false));
+            log.push(&q(&format!("{i}.net"), "NOERROR", i % 2 == 1));
         }
         assert_eq!(log.queries.len(), HELD_MAX_QUERIES);
         assert!(log.hold(false));
