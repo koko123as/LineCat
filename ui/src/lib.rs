@@ -249,6 +249,7 @@ struct App {
     logo_taps: Mutex<(u32, Option<std::time::Instant>)>,
     /// Auto run and the update check go once per process, not on every reconnect.
     started_once: AtomicBool,
+    vpn_starting: AtomicBool,
     boot: Mutex<boot_guard::Decision>,
     boot_pending: Mutex<Option<(Option<boot_guard::Record>, i64)>>,
     /// The connection whose setup failed, kept for the start failure page's copy and exit.
@@ -1385,8 +1386,10 @@ impl App {
         if state == "STARTED" && self.unpark_instead_of_stop() {
             return;
         }
-        // `toggleRunning` flips the wanted state: a start still under way is stopped.
-        let running = state == "STARTED" || state == "STARTING";
+        // `toggleRunning` flips the wanted state: a start still under way is stopped,
+        // one waiting on the VPN consent included.
+        let running =
+            state == "STARTED" || state == "STARTING" || self.vpn_starting.load(Ordering::SeqCst);
         if !running && self.park_instead_of_start() {
             return;
         }
@@ -1487,8 +1490,12 @@ impl App {
         let setup = self.last_apply.locked().clone().unwrap_or(Value::Null);
         let state = profile::shared_state(&name, &settings, &self.module_network(), setup);
         let running = profile::effective_vpn(&state["vpnOptions"]);
-        bridge.shell("vpn.start", state, Duration::from_secs(300))?;
-        *self.running_vpn.locked() = Some(running);
+        self.vpn_starting.store(true, Ordering::SeqCst);
+        let started = bridge.shell("vpn.start", state, Duration::from_secs(300));
+        self.vpn_starting.store(false, Ordering::SeqCst);
+        if started?.get("cancelled").and_then(Value::as_bool) != Some(true) {
+            *self.running_vpn.locked() = Some(running);
+        }
         Ok(())
     }
 
@@ -3431,6 +3438,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         app_version: Mutex::new(String::new()),
         logo_taps: Mutex::new((0, None)),
         started_once: AtomicBool::new(false),
+        vpn_starting: AtomicBool::new(false),
         boot: Mutex::new(boot_guard::Decision::default()),
         boot_pending: Mutex::new(None),
         init_bridge: Mutex::new(None),

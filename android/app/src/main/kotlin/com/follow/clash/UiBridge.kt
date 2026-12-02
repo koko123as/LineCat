@@ -36,6 +36,8 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 
 /**
@@ -73,6 +75,23 @@ object UiBridge {
     var activity: SlintActivity? = null
 
     private val pendingLinks = mutableListOf<String>()
+
+    // A stop while a start still waits on the VPN consent drops that start, as
+    // ServiceStateMachine.abandonVpnPreparation does for FlClash's own prompt.
+    private val startTickets = AtomicLong()
+
+    @Volatile
+    private var waitingStart = 0L
+
+    @Volatile
+    private var abandonVpnPreparation: (() -> Unit)? = null
+
+    fun cancelPendingStart(): Boolean {
+        val waiting = waitingStart != 0L && waitingStart == startTickets.get()
+        startTickets.incrementAndGet()
+        abandonVpnPreparation?.invoke()
+        return waiting
+    }
 
     /** Held until a UI's hello takes them, as LinkPlugin's `takeLinks`, also when no UI is up. */
     fun link(url: String) {
@@ -374,16 +393,26 @@ object UiBridge {
         "vpn.start" -> {
             val options = gson.fromJson(request.get("vpnOptions"), VpnOptions::class.java)
                 ?: error("vpnOptions missing")
-            if (options.enable && !prepareVpn()) {
-                error("需要VPN权限")
+            val ticket = startTickets.incrementAndGet()
+            waitingStart = ticket
+            val permitted = try {
+                awaitStartPrompts(options)
+            } finally {
+                if (waitingStart == ticket) waitingStart = 0L
             }
-            requestNotificationPermission()
-            requestLocalNetworkPermission()
-            val state = sharedState(request, options)
-            ServiceState.syncSharedState(state)
-            persistForQuickStart(state)
-            ServiceState.requestStart().await()
-            ok { addProperty("state", ServiceState.runState.value.name) }
+            if (ticket != startTickets.get()) {
+                ok {
+                    addProperty("state", ServiceState.runState.value.name)
+                    addProperty("cancelled", true)
+                }
+            } else {
+                if (!permitted) error("需要VPN权限")
+                val state = sharedState(request, options)
+                ServiceState.syncSharedState(state)
+                persistForQuickStart(state)
+                ServiceState.requestStart().await()
+                ok { addProperty("state", ServiceState.runState.value.name) }
+            }
         }
 
         // FlClash's syncState: retitles the running notification without starting anything.
@@ -922,13 +951,26 @@ object UiBridge {
         }
     }
 
+    private suspend fun awaitStartPrompts(options: VpnOptions): Boolean {
+        if (options.enable && !prepareVpn()) return false
+        requestNotificationPermission()
+        requestLocalNetworkPermission()
+        return true
+    }
+
     private suspend fun prepareVpn(): Boolean {
         val host = activity
         if (android.net.VpnService.prepare(GlobalState.application) == null) return true
         if (host == null) return false
         return withContext(Dispatchers.Main) {
             suspendCancellableCoroutine { continuation ->
-                host.prepareVpn { granted -> if (continuation.isActive) continuation.resume(granted) }
+                val answered = AtomicBoolean(false)
+                val answer: (Boolean) -> Unit = { granted ->
+                    abandonVpnPreparation = null
+                    if (answered.compareAndSet(false, true)) continuation.resume(granted)
+                }
+                abandonVpnPreparation = { answer(false) }
+                host.prepareVpn(answer)
             }
         }
     }

@@ -11,11 +11,17 @@ object ServiceState {
     val isRunRequested: Boolean
         get() = machine.isRunRequested
 
-    suspend fun handleToggleAction() = machine.handleToggleAction()
+    suspend fun handleToggleAction() {
+        if (UiBridge.cancelPendingStart()) return
+        machine.handleToggleAction()
+    }
 
     suspend fun handleStartAction() = machine.handleStartAction()
 
-    suspend fun handleStopAction() = machine.handleStopAction()
+    suspend fun handleStopAction() {
+        UiBridge.cancelPendingStart()
+        machine.handleStopAction()
+    }
 
     suspend fun handleVpnRevokeAction() = machine.handleVpnRevokeAction()
 
@@ -23,7 +29,10 @@ object ServiceState {
 
     fun requestStart(): Deferred<Boolean> = machine.requestStart()
 
-    fun requestStop(): Deferred<Boolean> = machine.requestStop()
+    fun requestStop(): Deferred<Boolean> {
+        UiBridge.cancelPendingStart()
+        return machine.requestStop()
+    }
 
     fun syncSharedState(state: SharedState) = machine.syncSharedState(state)
 
