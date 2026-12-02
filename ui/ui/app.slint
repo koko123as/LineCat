@@ -11414,7 +11414,9 @@ export component AppWindow inherits Window {
     changed height => { root.window-resized(); }
     property <length> top-inset: root.insets-known ? root.inset-top : max(root.safe-area-insets.top, 0px);
     property <length> bottom-inset: root.insets-known ? root.inset-bottom : max(root.safe-area-insets.bottom, 0px);
-    property <length> keyboard: root.virtual-keyboard-size.height > 0 ? root.virtual-keyboard-size.height : 0px;
+    // `WindowEdges.kt`: Android TV's floating keyboard covers about the lower half and reports no inset.
+    in property <bool> floating-keyboard;
+    property <length> keyboard: root.virtual-keyboard-size.height > 0 ? root.virtual-keyboard-size.height : root.floating-keyboard ? root.height * 0.5 : 0px;
 
     forward-focus: keys;
     keys := FocusScope {

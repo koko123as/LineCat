@@ -7,11 +7,14 @@ import com.google.gson.JsonObject
 
 /** The window's own bars, plus the bottom the system hides without a keyboard (Flyme's small window). */
 object WindowEdges {
-    fun of(view: View): JsonObject? {
+    fun of(view: View, tv: Boolean): JsonObject? {
         val raw = view.rootWindowInsets ?: return null
         val insets = WindowInsetsCompat.toWindowInsetsCompat(raw, view)
         val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
         var bottom = bars.bottom
+        val ime = WindowInsetsCompat.Type.ime()
+        // A TV keyboard floats over the window and reports a zero-height IME inset.
+        val floatingIme = tv && insets.isVisible(ime) && insets.getInsets(ime).bottom == 0
         if (!insets.isVisible(WindowInsetsCompat.Type.ime()) && view.height > 0) {
             val visible = Rect()
             view.getWindowVisibleDisplayFrame(visible)
@@ -26,6 +29,7 @@ object WindowEdges {
             addProperty("bottom", bottom)
             addProperty("left", bars.left)
             addProperty("right", bars.right)
+            addProperty("floatingIme", floatingIme)
         }
     }
 }

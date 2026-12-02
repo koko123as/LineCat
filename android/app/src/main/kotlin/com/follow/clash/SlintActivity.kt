@@ -88,7 +88,7 @@ class SlintActivity : NativeActivity() {
     }
 
     private fun reportEdges() {
-        WindowEdges.of(window.decorView)?.let(UiBridge::reportEdges)
+        WindowEdges.of(window.decorView, UiBridge.isTelevision)?.let(UiBridge::reportEdges)
     }
 
     override fun onResume() {

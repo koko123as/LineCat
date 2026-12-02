@@ -842,8 +842,12 @@ impl App {
     /// `WindowEdges.kt`: the window's insets, scaled again whenever Slint resizes the window.
     fn set_edges(self: &Arc<Self>, edges: Value) {
         *self.edges.locked() = Some(edges::Insets::from_json(&edges));
+        let floating = edges.get("floatingIme").and_then(Value::as_bool) == Some(true);
         let app = self.clone();
-        self.ui(move |ui| app.fit_edges(&ui));
+        self.ui(move |ui| {
+            ui.set_floating_keyboard(floating);
+            app.fit_edges(&ui);
+        });
     }
 
     fn fit_edges(&self, ui: &AppWindow) {

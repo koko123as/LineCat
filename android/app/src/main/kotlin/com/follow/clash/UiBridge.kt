@@ -890,7 +890,7 @@ object UiBridge {
     }
 
     @Suppress("DEPRECATION")
-    private val isTelevision by lazy {
+    val isTelevision by lazy {
         val packageManager = GlobalState.application.packageManager
         packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEVISION) ||
             packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
