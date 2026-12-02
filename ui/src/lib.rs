@@ -146,7 +146,8 @@ use store::Store;
 
 const CALL: Duration = Duration::from_secs(30);
 const APPLY: Duration = Duration::from_secs(120);
-const DELAY_WORKERS: usize = 8;
+/// `maxConcurrentDelayTests`.
+const MAX_CONCURRENT_DELAY_TESTS: usize = 32;
 // The proxies list's measures, as app.slint lays it out.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -2583,12 +2584,13 @@ impl App {
     }
 
     fn publish_groups(self: &Arc<Self>) {
-        let (mode, style, custom_profile) = {
+        let (mode, style, custom_profile, test_url) = {
             let store = self.store.locked();
             (
                 store.state.settings.mode,
                 store.state.settings.proxies.clone(),
                 store.active().is_some_and(|p| p.is_custom()),
+                profile::test_url(&store.state.settings),
             )
         };
         let groups = self.groups.locked().clone();
@@ -2608,6 +2610,7 @@ impl App {
                 mode,
                 delays: &delays,
                 sorted_by: &sorted_by,
+                test_url: &test_url,
                 style: &style,
                 query: &query,
                 testing: &testing,
@@ -2647,7 +2650,10 @@ impl App {
             let timed_out = groups
                 .visible(mode)
                 .iter()
-                .filter(|g| matches!(delays.get(&groups.real(&g.name)), Some(-1 | -2)))
+                .filter(|g| {
+                    let url = groups.test_url(&g.name, &test_url);
+                    matches!(groups.delay(&delays, &g.name, &url), -1 | -2)
+                })
                 .count();
             ui.set_dash_groups_timed_out(timed_out as i32);
             ui.set_proxies_hint(hint.into());
@@ -2734,36 +2740,38 @@ impl App {
         if !self.testing_groups.locked().insert(group.clone()) {
             return;
         }
-        let (targets, url) = {
+        let targets = {
             let groups = proxies::Groups::parse(&self.groups.locked());
             let query = self.proxy_query.locked().clone();
-            (
-                proxies::targets(&groups, &group, &query),
-                groups.test_url(&group),
-            )
+            let fallback = profile::test_url(&self.store.locked().state.settings);
+            proxies::targets(&groups, &group, &query, &fallback)
         };
-        self.run_delays(targets, url, Some(group));
+        self.run_delays(targets, Some(group));
     }
 
     /// `proxyDelayTest`: the one card's delay.
     fn test_node(self: &Arc<Self>, group: String, node: String) {
-        let (target, url) = {
+        let targets = {
             let groups = proxies::Groups::parse(&self.groups.locked());
-            (groups.real(&node), groups.test_url(&group))
+            let fallback = profile::test_url(&self.store.locked().state.settings);
+            proxies::resolve(&groups, &[node], &groups.test_url(&group, &fallback))
         };
-        if target.is_empty() {
-            return;
-        }
-        self.run_delays(vec![target], url, None);
+        self.run_delays(targets, None);
     }
 
-    fn run_delays(self: &Arc<Self>, names: Vec<String>, url: String, group: Option<String>) {
-        {
+    /// `_runDelayTests`: one proxy by `delay.test`, more by `delay.run` per URL in turn.
+    /// A test that fails or is cut off leaves the delay it had.
+    fn run_delays(self: &Arc<Self>, targets: Vec<proxies::Target>, group: Option<String>) {
+        let before: HashMap<String, Option<i32>> = {
             let mut delays = self.delays.locked();
-            for n in &names {
-                delays.insert(n.clone(), proxies::DELAY_QUEUED);
-            }
-        }
+            targets
+                .iter()
+                .map(|t| {
+                    let old = delays.insert(t.key.clone(), proxies::DELAY_QUEUED);
+                    (t.key.clone(), old.filter(|d| *d > proxies::DELAY_RUNNING))
+                })
+                .collect()
+        };
         self.publish_groups();
         let timeout = self
             .store
@@ -2773,50 +2781,112 @@ impl App {
             .general
             .delay_test_timeout
             .max(1) as u64;
-        let workers = DELAY_WORKERS.min(names.len()).max(1);
-        let queue = Arc::new(Mutex::new(VecDeque::from(names)));
-        let left = Arc::new(AtomicU64::new(workers as u64));
-        let group = Arc::new(group);
-        for _ in 0..workers {
-            let (queue, left, url, group) =
-                (queue.clone(), left.clone(), url.clone(), group.clone());
-            self.spawn(move |app| {
-                loop {
-                    let Some(name) = queue.locked().pop_front() else {
-                        break;
-                    };
-                    app.delays
-                        .locked()
-                        .insert(name.clone(), proxies::DELAY_RUNNING);
-                    app.publish_groups();
-                    let value = app
-                        .bridge()
-                        .and_then(|b| {
-                            b.call(
-                                "delay.test",
-                                json!({"proxy": name, "url": url, "timeout": timeout}),
-                                Duration::from_millis(timeout + 7000),
-                            )
-                        })
-                        .ok()
-                        .and_then(|r| r.get("value").and_then(Value::as_i64))
-                        .unwrap_or(-2) as i32;
-                    app.delays
-                        .locked()
-                        .insert(name, if value == 0 { -2 } else { value });
-                    app.publish_groups();
+        self.spawn(move |app| {
+            if targets.len() == 1 {
+                app.run_delay_test(&targets[0], timeout);
+            } else {
+                for batch in proxies::by_url(targets) {
+                    app.run_delay_batch(&batch, timeout);
                 }
-                if left.fetch_sub(1, Ordering::SeqCst) == 1 {
-                    // `sortNum`: sorting by delay moves the cards once the test is done.
-                    let snapshot = app.delays.locked().clone();
-                    *app.sorted_delays.locked() = snapshot;
-                    if let Some(g) = group.as_ref() {
-                        app.testing_groups.locked().remove(g);
+            }
+            {
+                let mut delays = app.delays.locked();
+                for (key, old) in before {
+                    if delays
+                        .get(&key)
+                        .is_some_and(|d| *d <= proxies::DELAY_RUNNING)
+                    {
+                        match old {
+                            Some(d) => delays.insert(key, d),
+                            None => delays.remove(&key),
+                        };
                     }
-                    app.publish_groups();
                 }
-            });
+            }
+            if let Some(g) = group {
+                // `sortNum`: sorting by delay moves the cards once a group's test is done.
+                let snapshot = app.delays.locked().clone();
+                *app.sorted_delays.locked() = snapshot;
+                app.testing_groups.locked().remove(&g);
+            }
+            app.publish_groups();
+        });
+    }
+
+    fn set_delay(&self, key: String, value: i64) {
+        let value = if value == 0 { -2 } else { value as i32 };
+        self.delays.locked().insert(key, value);
+    }
+
+    fn run_delay_test(self: &Arc<Self>, t: &proxies::Target, timeout: u64) {
+        self.delays
+            .locked()
+            .insert(t.key.clone(), proxies::DELAY_RUNNING);
+        self.publish_groups();
+        let r = self.bridge().and_then(|b| {
+            b.call(
+                "delay.test",
+                json!({"proxy": t.name, "url": t.url, "timeout": timeout}),
+                Duration::from_millis(timeout + 7000),
+            )
+        });
+        if let Some(v) = r.ok().and_then(|r| r.get("value")?.as_i64()) {
+            self.set_delay(t.key.clone(), v);
         }
+    }
+
+    /// `_runDelayGroup`: one `delay.run` on the batch's URL, at most
+    /// `maxConcurrentDelayTests` at once, the page redrawn at most every render throttle.
+    fn run_delay_batch(self: &Arc<Self>, batch: &[proxies::Target], timeout: u64) {
+        let Ok(bridge) = self.bridge() else { return };
+        let width = batch.len().min(MAX_CONCURRENT_DELAY_TESTS);
+        {
+            let mut delays = self.delays.locked();
+            for t in &batch[..width] {
+                delays.insert(t.key.clone(), proxies::DELAY_RUNNING);
+            }
+        }
+        self.publish_groups_soon();
+        let url = batch[0].url.clone();
+        let queued: Arc<Mutex<VecDeque<String>>> = Arc::new(Mutex::new(
+            batch[width..].iter().map(|t| t.key.clone()).collect(),
+        ));
+        let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+        let done_tx = Mutex::new(done_tx);
+        let weak = Arc::downgrade(self);
+        let key_url = url.clone();
+        let watch = bridge.watch(
+            "delay.run",
+            json!({
+                "proxies": batch.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+                "url": url,
+                "timeout": timeout,
+                "concurrency": width,
+            }),
+            Box::new(move |e| {
+                let Some(app) = weak.upgrade() else { return };
+                match e.get("type").and_then(Value::as_str) {
+                    Some("result") => {
+                        let name = e.get("name").and_then(Value::as_str).unwrap_or("");
+                        let value = e.get("value").and_then(Value::as_i64).unwrap_or(-2);
+                        app.set_delay(proxies::delay_key(&key_url, name), value);
+                        if let Some(next) = queued.locked().pop_front() {
+                            app.delays.locked().insert(next, proxies::DELAY_RUNNING);
+                        }
+                        app.publish_groups_soon();
+                    }
+                    Some("done") => {
+                        let _ = done_tx.locked().send(());
+                    }
+                    _ => {}
+                }
+            }),
+        );
+        let Ok(watch) = watch else { return };
+        let rounds = batch.len().div_ceil(width) as u64;
+        let guard = Duration::from_millis((timeout + 7000) * rounds * 2);
+        let _ = done_rx.recv_timeout(guard);
+        bridge.unwatch(watch);
     }
 
     fn set_proxy_style(self: &Arc<Self>, key: &str, value: i32) {

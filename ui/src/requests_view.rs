@@ -91,6 +91,7 @@ pub struct Ctx<'a> {
     pub capturing: bool,
     pub groups: &'a Groups,
     pub delays: &'a HashMap<String, i32>,
+    pub test_url: &'a str,
     /// The MITM hostnames while decryption is on.
     pub mitm_hosts: Option<&'a [String]>,
 }
@@ -914,7 +915,10 @@ impl ReqState {
                 Some(g) => ("策略组", g.kind.clone(), String::new()),
                 None => {
                     let kind = cx.groups.kinds.get(*name).cloned().unwrap_or_default();
-                    let delay = cx.delays.get(*name).copied().filter(|d| *d > 0);
+                    // `_ProxyNodeHop`: measured with the URL of the group that picked it.
+                    let picker = step.checked_sub(1).map(|i| hops[i].as_str()).unwrap_or("");
+                    let url = cx.groups.test_url(picker, cx.test_url);
+                    let delay = Some(cx.groups.delay(cx.delays, name, &url)).filter(|d| *d > 0);
                     (
                         "节点",
                         kind,
@@ -1711,6 +1715,7 @@ mod tests {
             capturing: false,
             groups,
             delays,
+            test_url: "https://d.example/",
             mitm_hosts: None,
         }
     }
@@ -1863,7 +1868,10 @@ mod tests {
         let groups = Groups::parse(
             &json!({"groups": [{"name": "节点选择", "type": "Selector"}], "nodes": [{"name": "香港 01", "type": "Trojan"}]}),
         );
-        let delays = HashMap::from([("香港 01".to_string(), 88)]);
+        let delays = HashMap::from([(
+            crate::proxies::delay_key("https://d.example/", "香港 01"),
+            88,
+        )]);
         let d = st.detail(&cx(&groups, &delays));
         assert!(d.has && d.closable);
         assert_eq!(d.tabs.row_count(), 2);

@@ -163,13 +163,55 @@ impl Groups {
         current
     }
 
-    pub fn test_url(&self, group: &str) -> String {
+    pub fn test_url(&self, group: &str, fallback: &str) -> String {
         self.groups
             .get(group)
             .map(|g| g.test_url.clone())
             .filter(|u| !u.is_empty())
-            .unwrap_or_else(|| crate::profile::DEFAULT_TEST_URL.to_string())
+            .unwrap_or_else(|| fallback.to_string())
     }
+
+    /// `getRealSelectedProxyState`, with the test URL of the last group on the way.
+    pub fn real_state(&self, name: &str) -> (String, String) {
+        let mut current = name.to_string();
+        let mut url = String::new();
+        for _ in 0..16 {
+            match self.groups.get(&current) {
+                Some(g) if !g.now.is_empty() && g.now != current => {
+                    url = g.test_url.clone();
+                    current = g.now.clone();
+                }
+                Some(_) => return (String::new(), url),
+                None => return (current, url),
+            }
+        }
+        (current, url)
+    }
+
+    pub fn delay_target(&self, name: &str, group_url: &str) -> Option<(String, String)> {
+        let (real, url) = self.real_state(name);
+        if real.is_empty() {
+            return None;
+        }
+        let url = if url.is_empty() { group_url } else { &url };
+        Some((delay_key(url, &real), url.to_string()))
+    }
+
+    /// `delayProvider`.
+    pub fn delay(&self, delays: &HashMap<String, i32>, name: &str, group_url: &str) -> i32 {
+        self.delay_target(name, group_url)
+            .and_then(|(key, _)| delays.get(&key).copied())
+            .unwrap_or(0)
+    }
+}
+
+/// `delayTestKey`: delays are kept per test URL, as a group may test with its own.
+pub fn delay_key(url: &str, name: &str) -> String {
+    format!("{url}\u{0}{name}")
+}
+
+pub fn key_name(key: &str) -> &str {
+    key.split_once('\u{0}').map_or(key, |(_, n)| n)
 }
 
 /// `SearchQuery.matches`: every word, case-insensitive.
@@ -198,6 +240,7 @@ pub struct View<'a> {
     /// The delays as the last finished test left them, which sorting reads so the
     /// cards do not jump while a test runs (`delaysAtLastTestBatch`).
     pub sorted_by: &'a HashMap<String, i32>,
+    pub test_url: &'a str,
     pub style: &'a ProxiesStyle,
     pub query: &'a str,
     pub testing: &'a HashSet<String>,
@@ -205,18 +248,12 @@ pub struct View<'a> {
 }
 
 impl View<'_> {
-    fn delay_of(&self, map: &HashMap<String, i32>, name: &str) -> i32 {
-        let real = self.groups.real(name);
-        if real.is_empty() {
-            return 0;
-        }
-        map.get(&real).copied().unwrap_or(0)
-    }
-
     pub fn build(&self) -> Vec<ProxyGroup> {
         let searching = !self.query.trim().is_empty();
         let mut out = Vec::new();
         for g in self.groups.visible(self.mode) {
+            let url = self.groups.test_url(&g.name, self.test_url);
+            let delay_of = |map, n: &str| self.groups.delay(map, n, &url);
             let mut names: Vec<&String> = g
                 .all
                 .iter()
@@ -231,12 +268,12 @@ impl View<'_> {
                         return true;
                     }
                     let kind = self.groups.kinds.get(*n).map(String::as_str).unwrap_or("");
-                    UNPROBEABLE.contains(&kind) || self.delay_of(self.sorted_by, n) >= 0
+                    UNPROBEABLE.contains(&kind) || delay_of(self.sorted_by, n) >= 0
                 });
             }
             match self.style.sort {
                 1 => names.sort_by_key(|n| {
-                    let d = self.delay_of(self.sorted_by, n);
+                    let d = delay_of(self.sorted_by, n);
                     (priority(d), d, !self.groups.groups.contains_key(*n))
                 }),
                 2 => names.sort(),
@@ -257,7 +294,7 @@ impl View<'_> {
                     NodeItem {
                         name: n.as_str().into(),
                         kind: desc.into(),
-                        delay: self.delay_of(self.delays, n),
+                        delay: delay_of(self.delays, n),
                         selected: **n == g.now,
                         pinned: g.computed() && **n == g.fixed,
                         addable: addable_to_local(self.groups, n, self.custom_profile),
@@ -297,19 +334,51 @@ pub fn addable_to_local(groups: &Groups, name: &str, custom_profile: bool) -> bo
         && !GROUP_TYPES.contains(&kind)
 }
 
-/// The proxies a group's delay test measures: its nodes (only the ones the search shows),
-/// each as the proxy it stands for, once.
-pub fn targets(groups: &Groups, group: &str, query: &str) -> Vec<String> {
+#[derive(Clone, Debug, PartialEq)]
+pub struct Target {
+    pub name: String,
+    pub url: String,
+    pub key: String,
+}
+
+/// `_resolveDelayTestTargets`: each name as the proxy it stands for, once per URL.
+pub fn resolve(groups: &Groups, names: &[String], group_url: &str) -> Vec<Target> {
+    let mut seen = HashSet::new();
+    names
+        .iter()
+        .filter_map(|n| {
+            let (key, url) = groups.delay_target(n, group_url)?;
+            seen.insert(key.clone()).then(|| Target {
+                name: key_name(&key).to_string(),
+                url,
+                key,
+            })
+        })
+        .collect()
+}
+
+pub fn targets(groups: &Groups, group: &str, query: &str, fallback: &str) -> Vec<Target> {
     let Some(g) = groups.groups.get(group) else {
         return vec![];
     };
-    let mut seen = HashSet::new();
-    g.all
+    let names: Vec<String> = g
+        .all
         .iter()
         .filter(|n| query.trim().is_empty() || matches(query, n))
-        .map(|n| groups.real(n))
-        .filter(|r| !r.is_empty() && seen.insert(r.clone()))
-        .collect()
+        .cloned()
+        .collect();
+    resolve(groups, &names, &groups.test_url(group, fallback))
+}
+
+pub fn by_url(targets: Vec<Target>) -> Vec<Vec<Target>> {
+    let mut out: Vec<Vec<Target>> = Vec::new();
+    for t in targets {
+        match out.iter_mut().find(|b| b[0].url == t.url) {
+            Some(b) => b.push(t),
+            None => out.push(vec![t]),
+        }
+    }
+    out
 }
 
 /// `getProxiesColumns` for a view this wide, in logical pixels.
@@ -377,6 +446,16 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    const DEF: &str = "https://d.example/";
+
+    fn k(url: &str, name: &str) -> String {
+        delay_key(url, name)
+    }
+
+    fn names_of(t: &[Target]) -> Vec<&str> {
+        t.iter().map(|t| t.name.as_str()).collect()
+    }
+
     fn sample() -> Groups {
         Groups::parse(&json!({
             "order": ["GLOBAL", "节点选择", "自动", "隐藏"],
@@ -405,6 +484,7 @@ mod tests {
             mode: 0,
             delays: d,
             sorted_by: d,
+            test_url: DEF,
             style: s,
             query: q,
             testing: t,
@@ -465,7 +545,7 @@ mod tests {
         let g = sample();
         assert_eq!(g.real("节点选择"), "日本");
         assert_eq!(g.real("香港"), "香港");
-        let d = HashMap::from([("日本".to_string(), 120)]);
+        let d = HashMap::from([(k("https://t.example/", "日本"), 120)]);
         let s = ProxiesStyle::default();
         let t = HashSet::new();
         let v = view(&g, &d, &s, "", &t);
@@ -477,16 +557,27 @@ mod tests {
         assert!(first.selected);
         let auto = v[1].nodes.row_data(1).unwrap();
         assert!(auto.pinned && auto.selected);
-        assert_eq!(targets(&g, "节点选择", ""), ["日本", "香港", "美国"]);
+        let t = targets(&g, "节点选择", "", DEF);
+        assert_eq!(names_of(&t), ["日本", "香港", "美国"]);
+        assert_eq!(t[0].url, "https://t.example/");
+        assert_eq!(t[1].url, DEF);
+        let batches = by_url(t);
+        assert_eq!(batches.len(), 2);
+        assert_eq!(names_of(&batches[1]), ["香港", "美国"]);
+        assert_eq!(
+            g.real_state("GLOBAL"),
+            ("日本".into(), "https://t.example/".into())
+        );
     }
 
     #[test]
     fn search_sort_and_hide() {
         let g = sample();
         let d = HashMap::from([
-            ("香港".to_string(), 300),
-            ("日本".to_string(), 80),
-            ("美国".to_string(), -1),
+            (k(DEF, "香港"), 300),
+            (k(DEF, "日本"), 80),
+            (k("https://t.example/", "日本"), 80),
+            (k(DEF, "美国"), -1),
         ]);
         let t = HashSet::new();
         let mut s = ProxiesStyle {
@@ -502,7 +593,7 @@ mod tests {
         let v = view(&g, &d, &ProxiesStyle::default(), "香", &t);
         assert_eq!(v.len(), 2);
         assert_eq!(names(&v[0]), ["香港"]);
-        assert_eq!(targets(&g, "节点选择", "日"), ["日本"]);
+        assert_eq!(names_of(&targets(&g, "节点选择", "日", DEF)), ["日本"]);
     }
 
     #[test]

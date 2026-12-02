@@ -252,6 +252,7 @@ impl App {
         let shows_http = http_capture::capturing(&mitm);
         let groups = proxies::Groups::parse(&self.groups.locked());
         let delays = self.delays.locked().clone();
+        let test_url = crate::profile::test_url(&self.store.locked().state.settings);
         let now = now_ms();
         let cx = Ctx {
             now,
@@ -259,6 +260,7 @@ impl App {
             capturing: shows_http,
             groups: &groups,
             delays: &delays,
+            test_url: &test_url,
             mitm_hosts: mitm.enable.then_some(mitm.hostname.as_slice()),
         };
         let mut req = self.req.locked();

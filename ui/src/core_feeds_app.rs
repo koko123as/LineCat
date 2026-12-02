@@ -72,11 +72,13 @@ impl App {
     pub(crate) fn state_event(self: &Arc<Self>, event: &Value) -> bool {
         if event.get("type").and_then(Value::as_str) == Some("delay") {
             let name = event.get("name").and_then(Value::as_str).unwrap_or("");
+            let url = event.get("url").and_then(Value::as_str).unwrap_or("");
             let value = event.get("value").and_then(Value::as_i64).unwrap_or(0) as i32;
             if !name.is_empty() {
-                self.delays
-                    .locked()
-                    .insert(name.to_string(), if value <= 0 { -2 } else { value });
+                self.delays.locked().insert(
+                    crate::proxies::delay_key(url, name),
+                    if value <= 0 { -2 } else { value },
+                );
                 self.publish_groups_soon();
             }
             return true;
