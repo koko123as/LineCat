@@ -127,16 +127,11 @@ object OnDemandHost {
             forgetGrantedDenials()
             return@withContext PERMISSION_GRANTED
         }
-        val foreground = !hasForegroundLocation()
-        var rationale = if (foreground) {
-            ask(host, foregroundPermissions())
-        } else {
+        // WifiSsidPlugin: one prompt a call; background location waits for the next one.
+        val rationale = if (hasForegroundLocation()) {
             ask(host, arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
-        }
-        // R+ dialogs never offer "Allow all the time"; asking for it alone opens Settings.
-        val needsBackground = hasForegroundLocation() && !hasBackgroundLocation()
-        if (foreground && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && needsBackground) {
-            rationale = ask(host, arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
+        } else {
+            ask(host, foregroundPermissions())
         }
         refreshWifiCallback()
         forgetGrantedDenials()
