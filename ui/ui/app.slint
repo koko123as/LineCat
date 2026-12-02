@@ -25,6 +25,8 @@ export struct Scheme {
 export global Type {
     in property <float> scale: 1;
     in property <string> family;
+    // The fixed-width face, for the hex dump's columns.
+    in property <string> mono;
 }
 
 export global Theme {
@@ -1202,7 +1204,7 @@ component StatusCard inherits DashCard {
                 VerticalLayout {
                     spacing: 2px;
                     Text { text: "运行时长"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; }
-                    Text { text: root.run-time; font-size: 15px * Type.scale; font-weight: 600; color: Theme.s.on-surface; }
+                    Text { text: root.run-time; font-size: 15px * Type.scale; font-weight: 600; color: Theme.s.on-surface; min-width: max(self.preferred-width, self.text.character-count * 15px * Type.scale * 0.6); }
                 }
                 VerticalLayout {
                     spacing: 2px;
@@ -1798,20 +1800,26 @@ component MemoryDashCard inherits DashCard {
         padding: 16px;
         DashHeader { glyph: Icons.memory; title: "内存信息"; chevron: true; }
         Rectangle { height: root.wide ? 6px : 12px; }
-        HorizontalLayout {
-            alignment: start;
-            Text {
+        // The unit sits 6px after the figure. Its width is the measured one, or the digits'
+        // own when a device draws bold digits wider than it measures (as `SpeedTile`).
+        Rectangle {
+            height: total.preferred-height;
+            total := Text {
+                width: max(self.preferred-width, self.text.character-count * root.figure-size * 0.6);
+                x: 0;
+                y: 0;
                 text: root.memory.total-value == "" ? "—" : root.memory.total-value;
                 font-size: root.figure-size;
                 font-weight: 700;
-                letter-spacing: -0.02 * root.figure-size;
                 color: Theme.s.on-surface;
-                vertical-alignment: bottom;
             }
-            if root.memory.total-unit != "": VerticalLayout {
-                alignment: end;
-                padding-bottom: root.figure-size * 0.12;
-                Text { text: " " + root.memory.total-unit; font-size: 13px * Type.scale; font-weight: 600; color: Theme.s.on-surface-variant; }
+            if root.memory.total-unit != "": Text {
+                x: total.width + 6px;
+                y: total.preferred-height - self.preferred-height - root.figure-size * 0.12;
+                text: root.memory.total-unit;
+                font-size: 13px * Type.scale;
+                font-weight: 600;
+                color: Theme.s.on-surface-variant;
             }
         }
         Rectangle { min-height: root.wide ? 0px : 14px; vertical-stretch: 1; }
@@ -4902,7 +4910,7 @@ component SetRowView inherits Rectangle {
     callback clicked(string);
     callback toggled(string, bool);
     property <bool> pictured: root.item.image != "";
-    // A MITM hostname row (`kind` "host-select") is monospace and selectable.
+    // A MITM hostname row (`kind` "host-select") is selectable.
     property <bool> mono: root.item.kind == "host" || root.item.kind == "host-select";
     property <bool> selectable: root.item.kind == "select" || root.item.kind == "host-select";
     property <bool> eye: root.item.kind == "value" && (root.item.glyph == "eye" || root.item.glyph == "eye-off");
@@ -4969,8 +4977,8 @@ component SetRowView inherits Rectangle {
             HorizontalLayout {
                 spacing: 6px;
                 if !root.mono: Text { text: root.item.title; font-size: 16px * Type.scale; color: root.item.kind == "danger" ? Theme.s.error : root.item.lead == "add" ? Theme.s.primary : Theme.s.on-surface; overflow: elide; horizontal-stretch: root.item.chip == "" ? 1 : 0; }
-                // A MITM host (`MitmHostRowItem`), in the monospaced face.
-                if root.mono: Text { text: root.item.title; font-size: 16px * Type.scale; font-family: "monospace"; color: Theme.s.on-surface; overflow: elide; horizontal-stretch: 1; }
+                // A MITM host (`MitmHostRowItem`).
+                if root.mono: Text { text: root.item.title; font-size: 16px * Type.scale; color: Theme.s.on-surface; overflow: elide; horizontal-stretch: 1; }
                 if root.item.chip != "": VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
@@ -4990,8 +4998,8 @@ component SetRowView inherits Rectangle {
             if root.item.subtitle != "" && root.exit: Text { text: root.item.subtitle; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
         }
         if root.item.trailing != "" && !root.exit: Text { text: root.item.trailing; font-size: (root.item.kind == "options" ? 16px : 13px) * Type.scale; color: root.mono ? Theme.warning : Theme.s.on-surface-variant; vertical-alignment: center; }
-        // The target in monospace, red once it names nothing the profile has.
-        if root.exit: Text { text: root.item.trailing; font-size: 15px * Type.scale; font-family: "monospace"; color: root.item.invalid ? Theme.s.error : Theme.s.tertiary; vertical-alignment: center; }
+        // The target, red once it names nothing the profile has.
+        if root.exit: Text { text: root.item.trailing; font-size: 15px * Type.scale; color: root.item.invalid ? Theme.s.error : Theme.s.tertiary; vertical-alignment: center; }
         if root.item.invalid && !root.exit && root.item.kind != "issue" && root.item.kind != "resource": VerticalLayout {
             alignment: center;
             Icon { glyph: Icons.error; size: 20px; tint: Theme.s.error; }
@@ -5870,7 +5878,7 @@ component MemberPickerPage inherits Rectangle {
                                             spacing: 2px;
                                             horizontal-stretch: 1;
                                             Text { text: r.title; font-size: 16px * Type.scale; color: Theme.s.on-surface; overflow: elide; }
-                                            if r.subtitle != "": Text { text: r.subtitle; font-size: 13px * Type.scale; font-family: r.mono ? "monospace" : Type.family; color: r.mono ? Theme.s.primary : Theme.s.on-surface-variant; overflow: elide; }
+                                            if r.subtitle != "": Text { text: r.subtitle; font-size: 13px * Type.scale; color: r.mono ? Theme.s.primary : Theme.s.on-surface-variant; overflow: elide; }
                                         }
                                         if r.selected: VerticalLayout { alignment: center; Icon { glyph: Icons.check; size: 20px; tint: Theme.s.primary; } }
                                     }
@@ -6158,8 +6166,8 @@ component RuleRowView inherits Rectangle {
                 alignment: center;
                 spacing: 2px;
                 horizontal-stretch: 1;
-                Text { text: root.item.name; font-family: "monospace"; font-size: 14px * Type.scale; color: Theme.s.on-surface; overflow: elide; }
-                if root.item.content != "": Text { text: root.item.content; font-family: "monospace"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; overflow: elide; }
+                Text { text: root.item.name; font-size: 14px * Type.scale; color: Theme.s.on-surface; overflow: elide; }
+                if root.item.content != "": Text { text: root.item.content; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; overflow: elide; }
             }
             HorizontalLayout {
                 horizontal-stretch: 0;
@@ -6172,7 +6180,6 @@ component RuleRowView inherits Rectangle {
                 }
                 Text {
                     text: root.item.target;
-                    font-family: "monospace";
                     font-size: 14px * Type.scale;
                     color: root.item.tone == 1 ? Theme.success : root.item.tone == 2 ? Theme.warning : root.item.tone == 3 ? Theme.s.tertiary : root.item.tone == 4 ? Theme.s.error : Theme.s.on-surface;
                     vertical-alignment: center;
@@ -8689,7 +8696,7 @@ component DetailRowView inherits Rectangle {
         }
         if root.item.kind == "code": HorizontalLayout {
             padding: 12px;
-            Text { text: root.item.value; font-family: "monospace"; font-size: 12px * Type.scale; color: Theme.s.on-surface; wrap: word-wrap; }
+            Text { text: root.item.value; font-size: 12px * Type.scale; color: Theme.s.on-surface; wrap: word-wrap; }
         }
         if root.item.kind == "image": Rectangle {
             height: min(240px, root.item.image.height * 1px) + 24px;
@@ -8739,7 +8746,7 @@ component HexPage inherits Rectangle {
     changed cols => { root.columns(root.cols); }
     init => { root.columns(root.cols); }
     background: Theme.s.page;
-    probe := Text { visible: false; text: "0000000000"; font-family: "monospace"; font-size: 12px * Type.scale; }
+    probe := Text { visible: false; text: "0000000000"; font-family: Type.mono; font-size: 12px * Type.scale; }
     VerticalLayout {
         AppBar {
             title: root.title;
@@ -8759,7 +8766,7 @@ component HexPage inherits Rectangle {
                 height: probe.preferred-height + 4px;
                 padding-left: root.margin;
                 padding-right: root.margin;
-                Text { text: line; font-family: "monospace"; font-size: 12px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; overflow: clip; }
+                Text { text: line; font-family: Type.mono; font-size: 12px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; overflow: clip; }
             }
         }
         Rectangle { height: Dock.pad; }
@@ -10164,7 +10171,6 @@ component EditorPage inherits Rectangle {
                         read-only: root.readonly;
                         single-line: false;
                         wrap: EditorKit.wrap ? TextWrap.word-wrap : TextWrap.no-wrap;
-                        font-family: "monospace";
                         font-size: EditorKit.font-px * Type.scale;
                         color: Theme.s.on-surface;
                         selection-background-color: Theme.s.primary-container;
@@ -10220,7 +10226,6 @@ component EditorPage inherits Rectangle {
                                     spacing: 16px;
                                     Text {
                                         text: s.label;
-                                        font-family: "monospace";
                                         font-size: editor.font-size;
                                         color: Theme.s.on-surface;
                                         vertical-alignment: center;
@@ -10229,7 +10234,6 @@ component EditorPage inherits Rectangle {
                                     }
                                     if s.detail != "": Text {
                                         text: s.detail;
-                                        font-family: "monospace";
                                         font-size: editor.font-size * 0.85;
                                         color: Theme.s.on-surface-variant;
                                         vertical-alignment: center;
