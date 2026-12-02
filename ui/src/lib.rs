@@ -146,6 +146,8 @@ use store::Store;
 
 const CALL: Duration = Duration::from_secs(30);
 const APPLY: Duration = Duration::from_secs(120);
+/// `Debouncer`'s default, which `changeProxyDebounce` uses.
+const SELECT_DEBOUNCE: Duration = Duration::from_millis(600);
 /// `maxConcurrentDelayTests`.
 const MAX_CONCURRENT_DELAY_TESTS: usize = 32;
 // The proxies list's measures, as app.slint lays it out.
@@ -191,6 +193,8 @@ struct App {
     applies: profile::ApplyTurns,
     run_state: Mutex<String>,
     groups: Mutex<Value>,
+    /// Per group: the debounced pick's sequence and the selection to roll back to.
+    picks: Mutex<HashMap<String, (u64, Option<String>)>>,
     delays: Mutex<HashMap<String, i32>>,
     sorted_delays: Mutex<HashMap<String, i32>>,
     testing_groups: Mutex<HashSet<String>>,
@@ -2693,45 +2697,106 @@ impl App {
         if !g.computed() && g.now == next {
             return;
         }
-        self.state_sync.locked().select_started(&group);
+        let rollback = self.set_selection(&group, Some(next.clone()));
+        let mine = {
+            let mut picks = self.picks.locked();
+            let pick = picks.entry(group.clone()).or_insert((0, rollback));
+            pick.0 += 1;
+            pick.0
+        };
+        self.show_pick(&group, &next);
         self.spawn(move |app| {
-            let r = app
-                .bridge()
-                .and_then(|b| b.call("proxy.select", json!({"group": group, "proxy": next}), CALL));
-            let seq = r.as_ref().ok().and_then(|r| r.get("seq")?.as_u64());
-            let held = app.state_sync.locked().select_ended(&group, seq);
-            app.write_state(held);
-            match r {
-                Ok(r) => {
-                    {
-                        let mut store = app.store.locked();
-                        if let Some(id) = store.state.active.clone() {
-                            if let Some(p) = store.profile_mut(&id) {
-                                p.selection.insert(group.clone(), next.clone());
-                            }
-                            store.save();
-                        }
-                    }
-                    if let Some(params) = app.last_apply.locked().as_mut() {
-                        params["selection"][group.as_str()] = next.into();
-                    }
-                    app.sync_shared_state_soon();
-                    app.update_groups_debounce();
-                    if r.get("changed").and_then(Value::as_bool) != Some(true) {
-                        return;
-                    }
-                    let close = app.store.locked().state.settings.general.close_connections;
-                    if let Ok(b) = app.bridge() {
-                        let _ = match close {
-                            true => b.call("connection.close", json!({"all": true}), CALL),
-                            false => b.call("network.reset", json!({}), CALL),
-                        };
-                    }
-                    app.probe_ip();
+            std::thread::sleep(SELECT_DEBOUNCE);
+            let rollback = {
+                let mut picks = app.picks.locked();
+                if picks.get(&group).map(|p| p.0) != Some(mine) {
+                    return;
                 }
-                Err(_) => app.toast("切换代理失败，已恢复上一次的选择"),
-            }
+                picks.remove(&group).and_then(|p| p.1)
+            };
+            app.change_proxy(group, next, rollback);
         });
+    }
+
+    /// `updateCurrentSelectedMap`: the profile's pick, and the one a later start replays.
+    fn set_selection(&self, group: &str, pick: Option<String>) -> Option<String> {
+        let old = {
+            let mut store = self.store.locked();
+            let Some(id) = store.state.active.clone() else {
+                return None;
+            };
+            let Some(p) = store.profile_mut(&id) else {
+                return None;
+            };
+            let old = match &pick {
+                Some(v) => p.selection.insert(group.to_string(), v.clone()),
+                None => p.selection.remove(group),
+            };
+            store.save();
+            old
+        };
+        if let Some(params) = self.last_apply.locked().as_mut() {
+            match pick {
+                Some(v) => params["selection"][group] = v.into(),
+                None => {
+                    if let Some(m) = params["selection"].as_object_mut() {
+                        m.remove(group);
+                    }
+                }
+            }
+        }
+        old
+    }
+
+    /// The tapped pick shows at once, before the Core takes it.
+    fn show_pick(self: &Arc<Self>, group: &str, pick: &str) {
+        {
+            let mut groups = self.groups.locked();
+            let Some(list) = groups.get_mut("groups").and_then(Value::as_array_mut) else {
+                return;
+            };
+            let Some(g) = list.iter_mut().find(|g| g["name"] == group) else {
+                return;
+            };
+            if g.get("fixed").is_some() {
+                g["fixed"] = pick.into();
+            }
+            if !pick.is_empty() {
+                g["now"] = pick.into();
+            }
+        }
+        self.publish_groups();
+    }
+
+    /// `changeProxy`: a failed pick goes back to the one before the taps.
+    fn change_proxy(self: &Arc<Self>, group: String, next: String, rollback: Option<String>) {
+        self.state_sync.locked().select_started(&group);
+        let r = self
+            .bridge()
+            .and_then(|b| b.call("proxy.select", json!({"group": group, "proxy": next}), CALL));
+        let seq = r.as_ref().ok().and_then(|r| r.get("seq")?.as_u64());
+        let held = self.state_sync.locked().select_ended(&group, seq);
+        self.write_state(held);
+        self.sync_shared_state_soon();
+        self.update_groups_debounce();
+        let r = match r {
+            Ok(r) => r,
+            Err(_) => {
+                self.set_selection(&group, rollback);
+                return self.toast("切换代理失败，已恢复上一次的选择");
+            }
+        };
+        if r.get("changed").and_then(Value::as_bool) != Some(true) {
+            return;
+        }
+        let close = self.store.locked().state.settings.general.close_connections;
+        if let Ok(b) = self.bridge() {
+            let _ = match close {
+                true => b.call("connection.close", json!({"all": true}), CALL),
+                false => b.call("network.reset", json!({}), CALL),
+            };
+        }
+        self.probe_ip();
     }
 
     /// `delayTestPageGroup`: the group's nodes the search shows, each measured once as
@@ -3015,6 +3080,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         applies: profile::ApplyTurns::default(),
         run_state: Mutex::new("OFFLINE".into()),
         groups: Mutex::new(Value::Null),
+        picks: Mutex::new(HashMap::new()),
         delays: Mutex::new(HashMap::new()),
         sorted_delays: Mutex::new(HashMap::new()),
         testing_groups: Mutex::new(HashSet::new()),
