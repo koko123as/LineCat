@@ -1289,7 +1289,14 @@ impl App {
             if auto_check {
                 self.check_update(false);
             }
-            self.show_boot_tip();
+            let trouble = self.store.locked().trouble.clone();
+            match trouble {
+                Some(trouble) => {
+                    let (title, text) = trouble.tip();
+                    self.alert(title, text);
+                }
+                None => self.show_boot_tip(),
+            }
             let running = self.run_state.locked().as_str() == "STARTED";
             if general.auto_run
                 && !running

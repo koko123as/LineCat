@@ -505,9 +505,13 @@ pub fn host_of(url: &str) -> Option<String> {
     (!host.is_empty()).then_some(host)
 }
 
+/// `Migration.currentVersion` for `state.json`: a file with a higher one is a newer app's.
+pub const STATE_VERSION: i64 = 1;
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct State {
+    pub version: i64,
     pub settings: Settings,
     pub profiles: Vec<Profile>,
     pub active: Option<String>,
@@ -545,9 +549,67 @@ impl State {
     }
 }
 
+/// Why `state.json` could not be taken as it was.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    /// Unreadable; `kept` when it was moved to `state.json.broken` before anything is saved.
+    Broken {
+        kept: bool,
+    },
+    Newer(i64),
+}
+
+impl Trouble {
+    pub fn tip(&self) -> (&'static str, String) {
+        match self {
+            Trouble::Broken { kept: true } => (
+                "数据已损坏",
+                "无法读取保存的设置和配置列表，已改用默认设置。原文件已另存为 state.json.broken。"
+                    .into(),
+            ),
+            Trouble::Broken { kept: false } => (
+                "数据已损坏",
+                "无法读取保存的设置和配置列表，也未能另存原文件。为免覆盖原文件，本次的改动不会保存。"
+                    .into(),
+            ),
+            Trouble::Newer(version) => (
+                "数据来自更新的版本",
+                format!(
+                    "保存的数据由更新版本的应用写入（数据版本 {version}，当前为 {STATE_VERSION}）。为免损坏，本次的改动不会保存，请更新应用。"
+                ),
+            ),
+        }
+    }
+}
+
+/// `state.json` as read, and why it could not be taken as it was.
+fn read_state(dir: &Path) -> (State, Option<Trouble>) {
+    let path = dir.join("state.json");
+    let Ok(bytes) = std::fs::read(&path) else {
+        return (State::default(), None);
+    };
+    let version = serde_json::from_slice::<serde_json::Value>(&bytes)
+        .ok()
+        .and_then(|v| v.get("version")?.as_i64())
+        .unwrap_or(0);
+    if version > STATE_VERSION {
+        let state = serde_json::from_slice(&bytes).unwrap_or_default();
+        return (state, Some(Trouble::Newer(version)));
+    }
+    match serde_json::from_slice(&bytes) {
+        Ok(state) => (state, None),
+        Err(_) => {
+            let kept = std::fs::rename(&path, dir.join("state.json.broken")).is_ok();
+            (State::default(), Some(Trouble::Broken { kept }))
+        }
+    }
+}
+
 pub struct Store {
     pub dir: PathBuf,
     pub state: State,
+    pub trouble: Option<Trouble>,
+    read_only: bool,
     generation: AtomicU64,
     written: Arc<Mutex<u64>>,
     writer: OnceLock<Sender<Snapshot>>,
@@ -587,14 +649,20 @@ impl Store {
     pub fn open(home: &Path) -> Store {
         let dir = home.join("ui");
         let _ = std::fs::create_dir_all(dir.join("profiles"));
-        let mut state: State = std::fs::read(dir.join("state.json"))
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default();
+        let (mut state, trouble) = read_state(&dir);
+        let read_only = matches!(
+            trouble,
+            Some(Trouble::Newer(_) | Trouble::Broken { kept: false })
+        );
         state.migrate();
+        if !read_only {
+            state.version = STATE_VERSION;
+        }
         Store {
             dir,
             state,
+            trouble,
+            read_only,
             generation: AtomicU64::new(0),
             written: Arc::default(),
             writer: OnceLock::new(),
@@ -602,6 +670,9 @@ impl Store {
     }
 
     fn snapshot(&self) -> Option<Snapshot> {
+        if self.read_only {
+            return None;
+        }
         let bytes = serde_json::to_vec_pretty(&self.state).ok()?;
         Some((self.generation.fetch_add(1, Ordering::SeqCst) + 1, bytes))
     }
@@ -682,6 +753,34 @@ mod tests {
         assert_eq!(again.state.settings.geo_update_interval, 24);
         assert_eq!(again.state, store.state);
         assert_eq!(again.active().unwrap().name, "a");
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn a_broken_or_newer_state_is_not_written_over() {
+        let home = std::env::temp_dir().join(format!("sc-store-trouble-{}", std::process::id()));
+        let dir = home.join("ui");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("state.json"), b"{\"profiles\": 3").unwrap();
+        let store = Store::open(&home);
+        assert_eq!(store.trouble, Some(Trouble::Broken { kept: true }));
+        assert_eq!(
+            std::fs::read(dir.join("state.json.broken")).unwrap(),
+            b"{\"profiles\": 3"
+        );
+        store.save();
+        assert_eq!(Store::open(&home).trouble, None);
+        let newer = format!(r#"{{"version": {}, "active": "9"}}"#, STATE_VERSION + 1);
+        std::fs::write(dir.join("state.json"), &newer).unwrap();
+        let mut store = Store::open(&home);
+        assert_eq!(store.trouble, Some(Trouble::Newer(STATE_VERSION + 1)));
+        assert_eq!(store.state.active.as_deref(), Some("9"));
+        store.state.active = None;
+        store.save();
+        assert_eq!(
+            std::fs::read_to_string(dir.join("state.json")).unwrap(),
+            newer
+        );
         let _ = std::fs::remove_dir_all(home);
     }
 
