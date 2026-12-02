@@ -710,9 +710,9 @@ mod tests {
         };
         store.state.settings.scripts = vec![script("s1", "new")];
         store.state.settings.rule_sets = vec![set("r1", ""), set("r2", "https://x/r")];
-        std::fs::create_dir_all(dir.join(SCRIPTS_DIR)).unwrap();
+        std::fs::create_dir_all(store.dir.join(SCRIPTS_DIR)).unwrap();
         std::fs::create_dir_all(dir.join(RULE_SETS_DIR)).unwrap();
-        std::fs::write(dir.join("scripts/s1.js"), b"main").unwrap();
+        std::fs::write(store.dir.join("scripts/s1.js"), b"main").unwrap();
         let local = set("r1", "").file_name();
         let remote = set("r2", "https://x/r").file_name();
         std::fs::write(dir.join(RULE_SETS_DIR).join(&local), b"a").unwrap();
