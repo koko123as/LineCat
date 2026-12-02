@@ -2337,46 +2337,40 @@ impl App {
     }
 
     /// `autoUpdateProfiles`, checked every minute.
+    /// `_initApp`'s updates once the Core answers, then `_autoUpdateProfilesTask`: a round
+    /// 20 minutes after the last one ended.
     fn auto_update_loop(self: Arc<Self>) {
-        const RETRY_SECS: u64 = 20 * 60;
-        // A failed profile is tried again on the next 20-minute round, as FlClash's timer does.
-        let mut failed: HashMap<String, u64> = HashMap::new();
-        // `_autoUpdateProfilesTask` updates the resources and the MITM modules at start and
-        // every 20 minutes.
-        let mut modules_at: Option<std::time::Instant> = None;
-        while self.alive.load(Ordering::SeqCst) {
-            if self.bridge().is_ok() {
-                if modules_at.is_none_or(|t| t.elapsed() >= Duration::from_secs(20 * 60)) {
-                    modules_at = Some(std::time::Instant::now());
-                    self.auto_update_resources();
-                    self.auto_update_modules();
+        const ROUND: Duration = Duration::from_secs(20 * 60);
+        let mut wait = Duration::ZERO;
+        loop {
+            let deadline = std::time::Instant::now() + wait;
+            while std::time::Instant::now() < deadline || self.bridge().is_err() {
+                if !self.alive.load(Ordering::SeqCst) {
+                    return;
                 }
-                let now = now_secs();
-                let due: Vec<String> = self
-                    .store
-                    .locked()
-                    .state
-                    .profiles
-                    .iter()
-                    .filter(|p| p.due(now))
-                    .map(|p| p.id.clone())
-                    .collect();
-                for id in due {
-                    if failed.get(&id).is_some_and(|at| at + RETRY_SECS > now) {
-                        continue;
-                    }
-                    match self.update_one(&id) {
-                        Ok(()) => {
-                            failed.remove(&id);
-                        }
-                        Err(e) => {
-                            failed.insert(id.clone(), now);
-                            self.push_log(&json!({"level": "warning", "time": now as i64 * 1000, "text": format!("{}: {e}", self.label_of(&id))}));
-                        }
-                    }
+                std::thread::sleep(Duration::from_secs(5));
+            }
+            wait = ROUND;
+            let now = now_secs();
+            let due: Vec<String> = self
+                .store
+                .locked()
+                .state
+                .profiles
+                .iter()
+                .filter(|p| p.due(now))
+                .map(|p| p.id.clone())
+                .collect();
+            for id in due {
+                if let Err(e) = self.update_one(&id) {
+                    let text = format!("{}: {e}", self.label_of(&id));
+                    self.push_log(
+                        &json!({"level": "warning", "time": now as i64 * 1000, "text": text}),
+                    );
                 }
             }
-            std::thread::sleep(Duration::from_secs(60));
+            self.auto_update_resources();
+            self.auto_update_modules();
         }
     }
 
