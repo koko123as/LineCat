@@ -130,8 +130,7 @@ impl Groups {
         }
     }
 
-    /// `currentGroupsState`: Global lists every group, Rule every visible group but
-    /// GLOBAL, Direct none.
+    /// `currentGroupsState`: Global lists every group, Rule those not hidden, Direct none.
     pub fn visible(&self, mode: i32) -> Vec<&Group> {
         if mode == 2 {
             return vec![];
@@ -139,13 +138,7 @@ impl Groups {
         self.order
             .iter()
             .filter_map(|n| self.groups.get(n))
-            .filter(|g| {
-                if mode == 1 {
-                    true
-                } else {
-                    g.name != "GLOBAL" && !g.hidden
-                }
-            })
+            .filter(|g| if mode == 1 { true } else { !g.hidden })
             .collect()
     }
 
@@ -195,6 +188,11 @@ impl Groups {
         }
         let url = if url.is_empty() { group_url } else { &url };
         Some((delay_key(url, &real), url.to_string()))
+    }
+
+    pub fn matches(&self, query: &str, name: &str) -> bool {
+        let kind = self.kinds.get(name).map(String::as_str).unwrap_or("");
+        matches(query, &format!("{name}\n{kind}"))
     }
 
     /// `delayProvider`.
@@ -257,12 +255,13 @@ impl View<'_> {
             let mut names: Vec<&String> = g
                 .all
                 .iter()
-                .filter(|n| !searching || matches(self.query, n))
+                .filter(|n| !searching || self.groups.matches(self.query, n))
                 .collect();
             if searching && names.is_empty() {
                 continue;
             }
             if self.style.hide_timeout {
+                let all = names.clone();
                 names.retain(|n| {
                     if **n == g.now || self.groups.groups.contains_key(*n) {
                         return true;
@@ -270,6 +269,9 @@ impl View<'_> {
                     let kind = self.groups.kinds.get(*n).map(String::as_str).unwrap_or("");
                     UNPROBEABLE.contains(&kind) || delay_of(self.sorted_by, n) >= 0
                 });
+                if names.is_empty() {
+                    names = all;
+                }
             }
             match self.style.sort {
                 1 => names.sort_by_key(|n| {
@@ -364,7 +366,7 @@ pub fn targets(groups: &Groups, group: &str, query: &str, fallback: &str) -> Vec
     let names: Vec<String> = g
         .all
         .iter()
-        .filter(|n| query.trim().is_empty() || matches(query, n))
+        .filter(|n| query.trim().is_empty() || groups.matches(query, n))
         .cloned()
         .collect();
     resolve(groups, &names, &groups.test_url(group, fallback))
@@ -460,7 +462,7 @@ mod tests {
         Groups::parse(&json!({
             "order": ["GLOBAL", "节点选择", "自动", "隐藏"],
             "groups": [
-                {"name": "GLOBAL", "type": "Selector", "now": "节点选择", "all": ["节点选择", "DIRECT"], "testUrl": "", "hidden": false},
+                {"name": "GLOBAL", "type": "Selector", "now": "节点选择", "all": ["节点选择", "DIRECT"], "testUrl": "", "hidden": true},
                 {"name": "节点选择", "type": "Selector", "now": "自动", "all": ["自动", "香港", "日本", "美国"], "testUrl": "", "hidden": false, "icon": "https://a.test/select.png"},
                 {"name": "自动", "type": "URLTest", "now": "日本", "fixed": "日本", "all": ["香港", "日本"], "testUrl": "https://t.example/", "hidden": false, "icon": "auto"},
                 {"name": "隐藏", "type": "Selector", "now": "香港", "all": ["香港"], "testUrl": "", "hidden": true}
@@ -595,6 +597,14 @@ mod tests {
         assert_eq!(v.len(), 2);
         assert_eq!(names(&v[0]), ["香港"]);
         assert_eq!(names_of(&targets(&g, "节点选择", "日", DEF)), ["日本"]);
+        let v = view(&g, &d, &ProxiesStyle::default(), "trojan", &t);
+        assert_eq!(names(&v[0]), ["日本"]);
+        let s = ProxiesStyle {
+            hide_timeout: true,
+            ..Default::default()
+        };
+        let v = view(&g, &d, &s, "美国", &t);
+        assert_eq!(names(&v[0]), ["美国"]);
     }
 
     #[test]
