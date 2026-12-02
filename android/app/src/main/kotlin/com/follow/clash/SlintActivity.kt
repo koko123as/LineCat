@@ -1,6 +1,5 @@
 package com.follow.clash
 
-import android.Manifest
 import android.app.NativeActivity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -157,15 +156,6 @@ class SlintActivity : NativeActivity() {
             }
     }
 
-    fun requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
-        val preferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
-        if (preferences.getBoolean(NOTIFICATION_ASKED, false)) return
-        preferences.edit().putBoolean(NOTIFICATION_ASKED, true).apply()
-        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_REQUEST)
-    }
-
     /** A runtime permission prompt; [callback] gets whether it was granted. */
     fun requestPermission(permission: String, callback: (Boolean) -> Unit) {
         permissionCallback?.invoke(false)
@@ -237,12 +227,9 @@ class SlintActivity : NativeActivity() {
 
     private companion object {
         const val VPN_REQUEST = 0x5643
-        const val NOTIFICATION_REQUEST = 0x4e54
         const val DOCUMENT_REQUEST = 0x4443
         const val PERMISSION_REQUEST = 0x5052
         const val PERMISSIONS_REQUEST = 0x5053
         const val SETTINGS_REQUEST = 0x5354
-        const val PREFERENCES = "seasoncat_shell"
-        const val NOTIFICATION_ASKED = "notification_asked"
     }
 }

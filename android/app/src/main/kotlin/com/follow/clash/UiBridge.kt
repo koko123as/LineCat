@@ -65,6 +65,10 @@ object UiBridge {
     @Volatile
     private var localNetworkAsked = false
 
+    // AppPlugin.skipNotificationPermissionRequest: asked once per process, answered before starting.
+    @Volatile
+    private var notificationAsked = false
+
     @Volatile
     var activity: SlintActivity? = null
 
@@ -941,8 +945,13 @@ object UiBridge {
     }
 
     private suspend fun requestNotificationPermission() {
-        val host = activity ?: return
-        withContext(Dispatchers.Main) { host.requestNotificationPermission() }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || notificationAsked) return
+        val permission = android.Manifest.permission.POST_NOTIFICATIONS
+        val app = GlobalState.application
+        if (app.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        if (activity == null) return
+        notificationAsked = true
+        requestPermission(permission)
     }
 
     // The tile and quick actions start from these preferences when no UI is attached; the
