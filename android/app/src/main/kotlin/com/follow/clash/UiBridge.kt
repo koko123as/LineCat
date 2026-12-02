@@ -74,25 +74,20 @@ object UiBridge {
 
     private val pendingLinks = mutableListOf<String>()
 
-    @Volatile
-    private var greeted = false
-
-    /** Held until the UI's hello takes them, as LinkPlugin's `takeLinks`. */
+    /** Held until a UI's hello takes them, as LinkPlugin's `takeLinks`, also when no UI is up. */
     fun link(url: String) {
-        synchronized(pendingLinks) {
-            if (!greeted) {
-                pendingLinks.add(url)
-                return
-            }
-        }
-        broadcast(JsonObject().apply {
+        val message = JsonObject().apply {
             addProperty("ev", "link")
             addProperty("url", url)
-        })
+        }
+        synchronized(pendingLinks) {
+            val delivered = connections.filter { it.greeted }.count { it.send(CH_SHELL, message) }
+            if (delivered == 0) pendingLinks.add(url)
+        }
     }
 
     val hasUi: Boolean
-        get() = greeted && connections.isNotEmpty()
+        get() = connections.any { it.greeted }
 
     /** TilePlugin.handleStart: a UI that is up starts with its latest config and prompts. */
     fun requestStart() {
@@ -108,8 +103,8 @@ object UiBridge {
         })
     }
 
-    private fun takeLinks(): JsonArray = synchronized(pendingLinks) {
-        greeted = true
+    private fun takeLinks(connection: Connection?): JsonArray = synchronized(pendingLinks) {
+        connection?.greeted = true
         JsonArray().also { links ->
             pendingLinks.forEach(links::add)
             pendingLinks.clear()
@@ -238,6 +233,9 @@ object UiBridge {
         @Volatile
         private var closed = false
 
+        @Volatile
+        var greeted = false
+
         fun start() {
             loadCore()
             session = NativeCore.open { frame ->
@@ -249,8 +247,9 @@ object UiBridge {
             Thread(::readLoop, "ui-bridge-read").apply { isDaemon = true }.start()
         }
 
-        fun send(channel: Int, message: JsonObject) {
-            if (!closed) output.offer(channel to gson.toJson(message).toByteArray())
+        fun send(channel: Int, message: JsonObject): Boolean {
+            if (closed) return false
+            return output.offer(channel to gson.toJson(message).toByteArray())
         }
 
         private fun writeLoop() {
@@ -307,7 +306,7 @@ object UiBridge {
             val request = runCatching { JsonParser.parseString(String(payload)).asJsonObject }.getOrNull() ?: return
             val id = request.get("id")
             GlobalState.launch {
-                val answer = runCatching { command(request) }.getOrElse { error ->
+                val answer = runCatching { command(request, this@Connection) }.getOrElse { error ->
                     JsonObject().apply {
                         addProperty("ok", false)
                         addProperty("error", error.message ?: error.toString())
@@ -324,7 +323,7 @@ object UiBridge {
         block()
     }
 
-    private suspend fun command(request: JsonObject): JsonObject = when (request.get("op")?.asString) {
+    private suspend fun command(request: JsonObject, from: Connection?): JsonObject = when (request.get("op")?.asString) {
         "hello" -> {
             val lastExit = withContext(Dispatchers.IO) {
                 extractGeoAssets()
@@ -341,7 +340,7 @@ object UiBridge {
                 systemSeeds()?.let { add("seeds", it) }
                 addProperty("fontScale", fontScale())
                 addProperty("isTelevision", isTelevision)
-                add("links", takeLinks())
+                add("links", takeLinks(from))
                 lastExit?.let { add("lastExit", gson.toJsonTree(it)) }
             }
         }
