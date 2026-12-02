@@ -719,6 +719,13 @@ impl App {
             }
             closing
         };
+        {
+            let mut store = self.store.locked();
+            store
+                .state
+                .proxy_dialers
+                .retain(|d| !ids.contains(&d.proxy_id));
+        }
         self.update_custom_proxies(move |s| s.retain(|p| !ids.contains(&p.id)));
         if closing {
             self.ui(|ui| ui.set_tools_page(LIST.into()));
