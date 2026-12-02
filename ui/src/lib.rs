@@ -1645,9 +1645,10 @@ impl App {
 
     /// Adds the profile and makes it current when there was none; true then, and the caller
     /// applies it.
-    fn insert_new(self: &Arc<Self>, p: store::Profile) -> bool {
+    fn insert_new(self: &Arc<Self>, mut p: store::Profile) -> bool {
         let first = {
             let mut store = self.store.locked();
+            p.name = store.state.unique_profile_name(&p.id, &p.name, &p.url);
             let first = store.state.active.is_none();
             if first {
                 store.state.active = Some(p.id.clone());
@@ -1963,11 +1964,23 @@ impl App {
                         p.updated = now_secs();
                         p.subscription = Some(sub);
                         if p.name.trim().is_empty() {
-                            let before = p.label();
-                            p.name = name.unwrap_or_default();
-                            renamed = Some((before, p.label()));
+                            renamed = Some((p.label(), name.unwrap_or_default()));
                         }
                         label = p.label();
+                    }
+                    if let Some((_, name)) = renamed.as_mut() {
+                        let url = store
+                            .state
+                            .profiles
+                            .iter()
+                            .find(|p| p.id == id)
+                            .map(|p| p.url.clone())
+                            .unwrap_or_default();
+                        *name = store.state.unique_profile_name(id, name, &url);
+                        if let Some(p) = store.profile_mut(id) {
+                            p.name = name.clone();
+                            label = p.label();
+                        }
                     }
                     if let Some((old, new)) = renamed {
                         providers::rename_provider(&mut store.state, &old, &new);
@@ -2288,6 +2301,7 @@ impl App {
             }
             let active = {
                 let mut store = app.store.locked();
+                next.name = store.state.unique_profile_name(&id, &next.name, &next.url);
                 let (old, new) = (current.label(), next.label());
                 if let Some(p) = store.profile_mut(&id) {
                     *p = next;

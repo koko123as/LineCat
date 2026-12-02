@@ -509,6 +509,18 @@ pub struct State {
     pub icon_records: Vec<crate::icon_picker::IconRecord>,
 }
 
+impl State {
+    /// `optimizeLabel`: the name, else the default label, with a `(n)` suffix when taken.
+    pub fn unique_profile_name(&self, id: &str, name: &str, url: &str) -> String {
+        let fallback = host_of(url).unwrap_or_else(|| id.to_string());
+        crate::rule_sets::unique_label(name, &fallback, |label| {
+            self.profiles
+                .iter()
+                .any(|p| p.id != id && p.name.trim() == label)
+        })
+    }
+}
+
 pub struct Store {
     pub dir: PathBuf,
     pub state: State,
@@ -738,6 +750,25 @@ mod tests {
         assert_eq!(p.interval_minutes, DEFAULT_UPDATE_MINUTES);
         assert_eq!(p.label(), "a.example.com");
         assert_eq!(p.export_name(), "a.example.com.yaml");
+    }
+
+    #[test]
+    fn profile_names_stay_unique() {
+        let mut s = State::default();
+        s.profiles.push(Profile {
+            id: "1".into(),
+            name: "a".into(),
+            ..Default::default()
+        });
+        assert_eq!(s.unique_profile_name("2", " a ", ""), "a(1)");
+        assert_eq!(s.unique_profile_name("1", "a", ""), "a");
+        assert_eq!(
+            s.unique_profile_name("2", "", "https://h.example/x"),
+            "h.example"
+        );
+        assert_eq!(s.unique_profile_name("2", "", ""), "2");
+        s.profiles[0].name = "a(1)".into();
+        assert_eq!(s.unique_profile_name("2", "a(1)", ""), "a(2)");
     }
 
     #[test]
