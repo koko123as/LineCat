@@ -5,7 +5,7 @@
 use crate::store::MitmSettings;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 /// `MitmList`: each key with its label.
 pub const LISTS: &[(&str, &str)] = &[
@@ -273,6 +273,14 @@ pub fn core_json(m: &MitmSettings, modules: &[MitmModule], language: &str) -> Va
                 if !attachments.is_empty() {
                     o.insert("attachments".into(), json!(attachments));
                 }
+                let adopted: BTreeMap<&String, &String> = module
+                    .resources
+                    .iter()
+                    .filter(|(k, _)| is_resource_url(k))
+                    .collect();
+                if !adopted.is_empty() {
+                    o.insert("adopt-resources".into(), json!(adopted));
+                }
                 Value::Object(o)
             })
             .collect();
@@ -280,6 +288,23 @@ pub fn core_json(m: &MitmSettings, modules: &[MitmModule], language: &str) -> Va
         c.insert("module-language".into(), language.into());
     }
     Value::Object(c)
+}
+
+/// `mitmModuleSourceOf`'s `enabled: read != null`: a module that cannot be read goes to the
+/// Core turned off, so the Core keeps its files without loading it.
+pub fn turn_off_unread(overlay: &mut Value, read: &HashSet<String>) {
+    let Some(list) = overlay
+        .pointer_mut("/mitm/modules")
+        .and_then(Value::as_array_mut)
+    else {
+        return;
+    };
+    for o in list.iter_mut().filter_map(Value::as_object_mut) {
+        let id = o.get("name").and_then(Value::as_str).unwrap_or_default();
+        if !read.contains(id) {
+            o.insert("enabled".into(), false.into());
+        }
+    }
 }
 
 /// `Platform.localeName` as the Core takes it; the UI is Chinese only.
@@ -1347,6 +1372,29 @@ mod tests {
         let read = read_module(SOURCE, &ua).with_refused(&refused);
         assert_eq!(read.rules[0].text, "USER-AGENT,Foo*,DIRECT");
         assert!(read.rules[0].refused.is_empty());
+    }
+
+    #[test]
+    fn modules_hand_over_their_url_files_and_go_off_when_unread() {
+        let m = MitmSettings {
+            enable: true,
+            ..Default::default()
+        };
+        let mut module = MitmModule {
+            id: "7".into(),
+            ..Default::default()
+        };
+        module
+            .resources
+            .insert("https://a.example/x.js".into(), "h.js".into());
+        module.resources.insert("local.js".into(), "l.js".into());
+        let mut overlay = json!({"mitm": core_json(&m, &[module], "zh-CN")});
+        assert_eq!(
+            overlay["mitm"]["modules"][0]["adopt-resources"],
+            json!({"https://a.example/x.js": "h.js"})
+        );
+        turn_off_unread(&mut overlay, &HashSet::new());
+        assert_eq!(overlay["mitm"]["modules"][0]["enabled"], false);
     }
 
     #[test]

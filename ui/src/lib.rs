@@ -934,6 +934,12 @@ impl App {
             lines,
             &self.module_network(),
         );
+        let read: HashSet<String> = self
+            .enabled_module_reads()
+            .into_iter()
+            .map(|(m, _)| m.id)
+            .collect();
+        mitm::turn_off_unread(&mut overlay, &read);
         if !policies.is_empty() {
             if let Some(m) = overlay.get_mut("mitm").and_then(Value::as_object_mut) {
                 m.insert(
