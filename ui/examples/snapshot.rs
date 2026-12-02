@@ -2266,6 +2266,7 @@ fn main() {
         ("tools-wide", 3, "", "", 1, ""),
         ("dashboard", 0, "", "", 1, ""),
         ("dashboard-412x2000", 0, "", "", 1, ""),
+        ("dash-cards-412x2000", 0, "", "", 1, "cards"),
         ("popt", 1, "节点选择", "", 1, "options"),
         ("popt-small", 1, "节点选择", "", 1, "options"),
         ("popt-wide", 1, "节点选择", "", 1, "options"),
