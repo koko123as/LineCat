@@ -251,6 +251,9 @@ struct App {
     /// The traffic stream among them, and when it last sent or was opened.
     traffic_watch: Mutex<Option<bridge::WatchId>>,
     log_watch: Mutex<Option<bridge::WatchId>>,
+    /// `_feeds['counters']`, open while a page shows connection traffic.
+    counters_watch: Mutex<Option<bridge::WatchId>>,
+    counters_wanted: AtomicBool,
     events_watch: Mutex<Option<bridge::WatchId>>,
     routes: Mutex<route_app::RouteProbes>,
     traffic_at: Mutex<Option<std::time::Instant>>,
@@ -694,12 +697,14 @@ impl App {
             "STARTED" => {
                 *self.started_at.locked() = Some(crate::requests_app::now_ms());
                 self.sync_run_time();
+                self.sync_traffic_feed();
                 self.probe_ip();
                 self.probe_services();
             }
             "STOPPED" => {
                 *self.started_at.locked() = None;
                 *self.running_vpn.locked() = None;
+                self.sync_traffic_feed();
                 self.ui(|ui| ui.set_dash_run_time("00:00:00".into()));
                 if dashboard::stop_resets_traffic(&previous) {
                     self.reset_traffic();
@@ -3371,6 +3376,8 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         in_background: AtomicBool::new(false),
         traffic_watch: Mutex::new(None),
         log_watch: Mutex::new(None),
+        counters_watch: Mutex::new(None),
+        counters_wanted: AtomicBool::new(false),
         events_watch: Mutex::new(None),
         routes: Mutex::new(Default::default()),
         traffic_at: Mutex::new(None),

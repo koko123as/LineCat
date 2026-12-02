@@ -44,9 +44,11 @@ impl App {
         let (traffic, logs, ids) = self.stream_ids(bridge)?;
         let stale = {
             let mut streams = self.streams.locked();
-            *self.traffic_watch.locked() = Some(traffic);
+            *self.traffic_watch.locked() = traffic;
             *self.log_watch.locked() = logs;
-            *self.traffic_at.locked() = Some(Instant::now());
+            *self.counters_watch.locked() = None;
+            self.counters_wanted.store(false, Ordering::SeqCst);
+            *self.traffic_at.locked() = traffic.map(|_| Instant::now());
             std::mem::replace(&mut *streams, ids)
         };
         for id in stale {
@@ -83,9 +85,13 @@ impl App {
     fn stream_ids(
         self: &Arc<Self>,
         bridge: &Bridge,
-    ) -> Result<(WatchId, Option<WatchId>, Vec<WatchId>), String> {
-        let traffic = self.watch_traffic(bridge)?;
-        let mut ids = vec![traffic];
+    ) -> Result<(Option<WatchId>, Option<WatchId>, Vec<WatchId>), String> {
+        let traffic = if self.traffic_wanted() {
+            Some(self.watch_traffic(bridge)?)
+        } else {
+            None
+        };
+        let mut ids: Vec<WatchId> = traffic.into_iter().collect();
         let logs = if self.store.locked().state.settings.general.open_logs {
             let id = self.watch_logs(bridge)?;
             ids.push(id);
@@ -154,7 +160,7 @@ impl App {
             let kept = {
                 let mut streams = app.streams.locked();
                 let mut current = app.log_watch.locked();
-                let live = app.traffic_watch.locked().is_some();
+                let live = !streams.is_empty();
                 if live && current.is_none() && !app.in_background.load(Ordering::SeqCst) {
                     *current = Some(id);
                     streams.push(id);
@@ -228,6 +234,54 @@ impl App {
             Some(Some(old)) => bridge.unwatch(old),
             Some(None) => {}
         }
+    }
+
+    /// `_trafficFeed`: samples only while the service runs, so a stopped one costs nothing.
+    fn traffic_wanted(&self) -> bool {
+        self.started_at.locked().is_some()
+    }
+
+    /// `setTrafficFeed` on a run state change.
+    pub(crate) fn sync_traffic_feed(self: &Arc<Self>) {
+        self.spawn(|app| {
+            let Ok(bridge) = app.bridge() else { return };
+            let wanted = app.traffic_wanted();
+            if !wanted {
+                let old = {
+                    let mut streams = app.streams.locked();
+                    let old = app.traffic_watch.locked().take();
+                    streams.retain(|s| Some(*s) != old);
+                    old
+                };
+                *app.traffic_at.locked() = None;
+                if let Some(id) = old {
+                    bridge.unwatch(id);
+                }
+                return;
+            }
+            if app.traffic_watch.locked().is_some() {
+                return;
+            }
+            let Ok(id) = app.watch_traffic(&bridge) else {
+                return;
+            };
+            let kept = {
+                let mut streams = app.streams.locked();
+                let mut current = app.traffic_watch.locked();
+                let open = !streams.is_empty() && !app.in_background.load(Ordering::SeqCst);
+                if open && current.is_none() && app.traffic_wanted() {
+                    *current = Some(id);
+                    streams.push(id);
+                    *app.traffic_at.locked() = Some(Instant::now());
+                    true
+                } else {
+                    false
+                }
+            };
+            if !kept {
+                bridge.unwatch(id);
+            }
+        });
     }
 
     /// A resume the shell sent while no connection was open, from `hello`'s `foreground`.

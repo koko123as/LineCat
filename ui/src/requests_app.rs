@@ -113,7 +113,7 @@ impl App {
         let conns = Arc::downgrade(self);
         let mut ids = vec![bridge.watch(
             "connection.watch",
-            json!({}),
+            json!({"counters": false, "maxBatchMs": 250}),
             Box::new(move |event| {
                 if let Some(app) = conns.upgrade() {
                     let mut req = app.req.locked();
@@ -252,6 +252,7 @@ impl App {
 
     /// One tick of the requests page while it shows: the HTTP pass, then the page.
     pub(crate) fn tick_requests(self: &Arc<Self>, ui: &AppWindow) {
+        self.sync_counters(ui);
         if ui.get_req_visible() {
             let reading_http =
                 self.req.locked().segment == HTTP && http_capture::capturing(&self.mitm());
@@ -265,6 +266,66 @@ impl App {
         }
         if ui.get_tab() == 3 && ui.get_tools_page() == "resources" {
             self.publish_resources(ui);
+        }
+    }
+
+    /// `ConnectionCountersMixin`: the requests page, or the dashboard's table of connections
+    /// or requests, holds the counters on.
+    fn sync_counters(self: &Arc<Self>, ui: &AppWindow) {
+        let table = {
+            let t = self.dash_table.locked();
+            t.shown && t.feed != crate::dash_table::Feed::Dns
+        };
+        let wanted = ui.get_req_visible() || (ui.get_tab() == 0 && table);
+        if wanted == self.counters_wanted.swap(wanted, Ordering::SeqCst) {
+            return;
+        }
+        self.spawn(|app| app.apply_counters_demand());
+    }
+
+    fn apply_counters_demand(self: &Arc<Self>) {
+        let Ok(bridge) = self.bridge() else { return };
+        if !self.counters_wanted.load(Ordering::SeqCst) {
+            let old = {
+                let mut streams = self.streams.locked();
+                let old = self.counters_watch.locked().take();
+                streams.retain(|s| Some(*s) != old);
+                old
+            };
+            if let Some(id) = old {
+                bridge.unwatch(id);
+            }
+            return;
+        }
+        if self.counters_watch.locked().is_some() {
+            return;
+        }
+        let conns = Arc::downgrade(self);
+        let Ok(id) = bridge.watch(
+            "connection.watch",
+            json!({"counters": true, "maxBatchMs": 250}),
+            Box::new(move |event| {
+                if let Some(app) = conns.upgrade() {
+                    app.req.locked().conns.take_counters(&event, now_ms());
+                }
+            }),
+        ) else {
+            return;
+        };
+        let kept = {
+            let mut streams = self.streams.locked();
+            let mut current = self.counters_watch.locked();
+            let open = !streams.is_empty() && !self.in_background.load(Ordering::SeqCst);
+            if open && current.is_none() && self.counters_wanted.load(Ordering::SeqCst) {
+                *current = Some(id);
+                streams.push(id);
+                true
+            } else {
+                false
+            }
+        };
+        if !kept {
+            bridge.unwatch(id);
         }
     }
 

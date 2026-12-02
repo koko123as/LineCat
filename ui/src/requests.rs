@@ -797,6 +797,27 @@ impl Log {
                 c.end = Some((text(e, "reason"), int(e, "endedAt"), text(e, "message")));
             }
         }
+        self.counters(d, now);
+        for id in d
+            .get("closed")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_i64)
+        {
+            self.close(id, now);
+        }
+    }
+
+    /// One event of `connection.watch`: the snapshot or a delta.
+    /// `countersOf`: the counters watch moves the byte counts of what the main watch opened.
+    pub fn take_counters(&mut self, event: &Value, now: i64) {
+        if event.get("connections").is_none() {
+            self.counters(event, now);
+        }
+    }
+
+    fn counters(&mut self, d: &Value, now: i64) {
         for k in d
             .get("counters")
             .and_then(Value::as_array)
@@ -813,18 +834,8 @@ impl Log {
                 c.sampled_at = now;
             }
         }
-        for id in d
-            .get("closed")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_i64)
-        {
-            self.close(id, now);
-        }
     }
 
-    /// One event of `connection.watch`: the snapshot or a delta.
     pub fn take(&mut self, event: &Value, now: i64) {
         match event.get("connections").and_then(Value::as_array) {
             Some(list) => self.snapshot(list, now),
