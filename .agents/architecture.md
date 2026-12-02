@@ -102,7 +102,7 @@ Quick Settings, shortcuts, quick actions, revoke and Always-on VPN converge on t
 
 ## The Core
 
-`concord/` is the Rust core, its own repository (`chen08209/concord`) checked out as a submodule. It reads Clash YAML
+`concord/` is the Rust core, its own repository (`concord-net/concord`) checked out as a submodule from the mirror `koko123as/concord-kite`, whose `main` follows upstream unchanged and whose `kite` branch publishes the kernel releases. It reads Clash YAML
 and speaks JSON-RPC 2.0, described by `concord/schema/api.json`. Its internals are documented in the Concord repository,
 from `concord/AGENTS.md`; this section keeps only how the app builds, hosts and talks to it.
 
