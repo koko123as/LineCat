@@ -1229,11 +1229,13 @@ impl App {
         if state == "STARTED" && self.unpark_instead_of_stop() {
             return;
         }
-        if state != "STARTED" && self.park_instead_of_start() {
+        // `toggleRunning` flips the wanted state: a start still under way is stopped.
+        let running = state == "STARTED" || state == "STARTING";
+        if !running && self.park_instead_of_start() {
             return;
         }
         self.spawn(move |app| {
-            let result = if state == "STARTED" {
+            let result = if running {
                 app.bridge()
                     .and_then(|b| b.shell("vpn.stop", json!({}), APPLY))
                     .map(|_| ())
