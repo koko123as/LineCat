@@ -6,6 +6,7 @@ use crate::panics::LockExt;
 use crate::{ActionItem, App, AppWindow, SetRow, SetSection};
 use serde_json::{json, Value};
 use slint::{ModelRc, VecModel};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -309,7 +310,7 @@ impl App {
     pub(crate) fn run_restore(self: &Arc<Self>, option: RestoreOption) {
         let remote = *restore_remote().locked();
         self.spawn(move |app| {
-            let result = (|| -> Result<bool, String> {
+            let result = (|| -> Result<Option<Restore>, String> {
                 let bytes = if remote {
                     app.dav_client()?.download()?
                 } else {
@@ -320,7 +321,7 @@ impl App {
                         Duration::from_secs(3600),
                     )?;
                     if r.get("cancelled").and_then(Value::as_bool) == Some(true) {
-                        return Ok(false);
+                        return Ok(None);
                     }
                     let bytes = std::fs::read(&path).map_err(|e| e.to_string());
                     let _ = std::fs::remove_file(&path);
@@ -328,15 +329,18 @@ impl App {
                 };
                 let restored = backup::read(&bytes)?;
                 let mut store = app.store.locked();
-                for (id, data) in &restored.files {
-                    std::fs::write(store.profile_path(id), data).map_err(|e| e.to_string())?;
-                }
                 let core_home = app.core_home.locked().clone();
                 let rule_dir = core_home.join(backup::RULE_SETS_DIR);
                 let files = restored
-                    .mitm
+                    .files
                     .iter()
-                    .map(|(p, d)| (core_home.join("mitm").join(p), d))
+                    .map(|(id, d)| (store.profile_path(id), d))
+                    .chain(
+                        restored
+                            .mitm
+                            .iter()
+                            .map(|(p, d)| (core_home.join("mitm").join(p), d)),
+                    )
                     .chain(restored.scripts.iter().map(|(id, d)| {
                         let name = format!("{id}.js");
                         (store.dir.join(backup::SCRIPTS_DIR).join(name), d)
@@ -347,12 +351,7 @@ impl App {
                             .iter()
                             .map(|(n, d)| (rule_dir.join(n), d)),
                     );
-                for (target, data) in files {
-                    if let Some(parent) = target.parent() {
-                        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-                    }
-                    std::fs::write(target, data).map_err(|e| e.to_string())?;
-                }
+                put_files(files.collect())?;
                 for (name, _) in &restored.rule_sets {
                     let _ = std::fs::remove_file(rule_dir.join(format!("{name}.mrs")));
                 }
@@ -370,14 +369,21 @@ impl App {
                     let _ = std::fs::remove_file(rule_dir.join(format!("{file}.mrs")));
                 }
                 store.save();
-                Ok(true)
+                let port = store.state.settings.general.mixed_port;
+                let reset = (option == RestoreOption::All)
+                    .then_some(restored.mixed_port_reset)
+                    .flatten();
+                Ok(Some(Restore { reset, port }))
             })();
             match result {
-                Ok(true) => {
+                Ok(Some(Restore { reset, port })) => {
                     app.toast("恢复成功");
+                    if let Some(value) = reset {
+                        app.alert("恢复", format!("混合端口不能是 {value}，已恢复为 {port}"));
+                    }
                     app.after_restore();
                 }
-                Ok(false) => {}
+                Ok(None) => {}
                 Err(e) => app.alert("恢复", e),
             }
         });
@@ -399,6 +405,34 @@ impl App {
             app.auto_update_modules();
         });
     }
+}
+
+struct Restore {
+    reset: Option<String>,
+    port: i64,
+}
+
+/// `_copyStagedFiles`: every file goes in, or a failed one puts back what the others replaced.
+fn put_files(files: Vec<(PathBuf, &Vec<u8>)>) -> Result<(), String> {
+    let mut written: Vec<(&Path, Option<Vec<u8>>)> = Vec::new();
+    for (target, data) in &files {
+        let before = std::fs::read(target).ok();
+        let put = target
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|_| std::fs::write(target, data));
+        written.push((target.as_path(), before));
+        if let Err(e) = put {
+            for (path, before) in written.into_iter().rev() {
+                let _ = match before {
+                    Some(bytes) => std::fs::write(path, bytes),
+                    None => std::fs::remove_file(path),
+                };
+            }
+            return Err(e.to_string());
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

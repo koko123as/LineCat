@@ -10,6 +10,7 @@ use crate::mitm;
 use crate::panics::LockExt;
 use crate::store::{State, Store};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::Path;
@@ -316,6 +317,20 @@ pub struct Restored {
     pub mitm: Vec<(String, Vec<u8>)>,
     pub scripts: Vec<(String, Vec<u8>)>,
     pub rule_sets: Vec<(String, Vec<u8>)>,
+    /// `unusableMixedPort`: the archive's mixed port, as written, when it was no port.
+    pub mixed_port_reset: Option<String>,
+}
+
+fn reset_mixed_port(archive: &mut Value) -> Option<String> {
+    let general = archive.pointer_mut("/state/settings/general")?;
+    let raw = general.get("mixed_port")?;
+    let usable = raw.as_i64().is_some_and(|p| (1..=65535).contains(&p));
+    if usable {
+        return None;
+    }
+    let shown = raw.as_str().map_or_else(|| raw.to_string(), str::to_string);
+    general["mixed_port"] = crate::store::General::default().mixed_port.into();
+    Some(shown)
 }
 
 fn plain_name(name: &str) -> bool {
@@ -329,7 +344,9 @@ pub fn read(bytes: &[u8]) -> Result<Restored, String> {
         .iter()
         .find(|(n, _)| n == STATE_ENTRY)
         .ok_or("无效备份文件")?;
-    let mut archive: Archive = serde_json::from_slice(&state.1).map_err(|_| "无效备份文件")?;
+    let mut json: Value = serde_json::from_slice(&state.1).map_err(|_| "无效备份文件")?;
+    let mixed_port_reset = reset_mixed_port(&mut json);
+    let mut archive: Archive = serde_json::from_value(json).map_err(|_| "无效备份文件")?;
     archive.state.migrate();
     if archive.version > ARCHIVE_VERSION {
         return Err("备份来自更新的版本".into());
@@ -372,6 +389,7 @@ pub fn read(bytes: &[u8]) -> Result<Restored, String> {
         mitm,
         scripts,
         rule_sets,
+        mixed_port_reset,
     })
 }
 
@@ -711,6 +729,7 @@ impl DavClient {
 mod tests {
     use super::*;
     use crate::store::{Profile, Settings};
+    use serde_json::json;
 
     #[test]
     fn zip_round_trips() {
@@ -835,6 +854,10 @@ mod tests {
         assert_eq!(here.settings.access_control.reject_list, ["com.a"]);
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(read(&zip(&[])).err().as_deref(), Some("无效备份文件"));
+        let mut json = json!({"state": {"settings": {"general": {"mixed_port": 70000}}}});
+        assert_eq!(reset_mixed_port(&mut json).as_deref(), Some("70000"));
+        assert_eq!(json["state"]["settings"]["general"]["mixed_port"], 7890);
+        assert_eq!(reset_mixed_port(&mut json), None);
     }
 
     #[test]
