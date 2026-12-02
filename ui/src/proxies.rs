@@ -6,6 +6,7 @@ use crate::{NodeItem, ProxyGroup};
 use serde_json::Value;
 use slint::{ModelRc, VecModel};
 use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 
 /// Delay states kept beside the measured values (`DelayTestPhase`).
 pub const DELAY_RUNNING: i32 = -3;
@@ -443,6 +444,35 @@ pub fn locate(
     y + HEADER + GAP + row(&groups[at])
 }
 
+/// `updateGroups`' `retry`: an empty or failed answer is asked again, three times in all.
+pub const GROUPS_ATTEMPTS: usize = 3;
+pub const GROUPS_RETRY: Duration = Duration::from_millis(200);
+
+pub fn no_groups(answer: &Result<Value, String>) -> bool {
+    answer.as_ref().map_or(true, |v| {
+        v.get("groups")
+            .and_then(Value::as_array)
+            .is_none_or(|g| g.is_empty())
+    })
+}
+
+pub fn retry<T>(
+    attempts: usize,
+    delay: Duration,
+    mut task: impl FnMut() -> T,
+    again: impl Fn(&T) -> bool,
+) -> T {
+    let mut n = 1;
+    loop {
+        let res = task();
+        if n >= attempts || !again(&res) {
+            return res;
+        }
+        n += 1;
+        std::thread::sleep(delay);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -636,5 +666,36 @@ mod tests {
         assert_eq!(locate(&groups, "d", false, 2, 2, 76.0), 8.0 + 74.0 + 72.0);
         assert_eq!(locate(&groups, "c", true, 2, 2, 76.0), 8.0 + 84.0);
         assert_eq!(locate(&groups, "zz", false, 2, 2, 76.0), 0.0);
+    }
+
+    #[test]
+    fn empty_groups_are_asked_again_three_times_in_all() {
+        let mut calls = 0;
+        let res = retry(
+            GROUPS_ATTEMPTS,
+            Duration::ZERO,
+            || {
+                calls += 1;
+                Ok(json!({"groups": []}))
+            },
+            no_groups,
+        );
+        assert_eq!(calls, 3);
+        assert!(no_groups(&res));
+        let mut calls = 0;
+        let res = retry(
+            GROUPS_ATTEMPTS,
+            Duration::ZERO,
+            || {
+                calls += 1;
+                match calls {
+                    1 => Err("down".to_string()),
+                    _ => Ok(json!({"groups": [{"name": "a"}]})),
+                }
+            },
+            no_groups,
+        );
+        assert_eq!(calls, 2);
+        assert!(!no_groups(&res));
     }
 }

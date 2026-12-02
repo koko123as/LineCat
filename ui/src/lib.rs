@@ -2718,7 +2718,13 @@ impl App {
 
     fn refresh_groups(self: &Arc<Self>) {
         let Ok(bridge) = self.bridge() else { return };
-        match bridge.call("proxy.groups", json!({}), CALL) {
+        let answer = proxies::retry(
+            proxies::GROUPS_ATTEMPTS,
+            proxies::GROUPS_RETRY,
+            || bridge.call("proxy.groups", json!({}), CALL),
+            proxies::no_groups,
+        );
+        match answer {
             Ok(groups) => {
                 *self.groups.locked() = groups;
                 self.publish_groups();
