@@ -17,6 +17,7 @@ const ASK: Duration = Duration::from_secs(600);
 #[derive(Default)]
 struct State {
     on_wifi: bool,
+    vpn: Option<bool>,
     ssid: Option<String>,
     ssid_seq: u64,
     permission: Permission,
@@ -75,9 +76,22 @@ impl App {
         self.update_ssid();
     }
 
-    pub(crate) fn on_network(self: &Arc<Self>, wifi: bool) {
-        state().locked().on_wifi = wifi;
+    /// `_handleConnectivityChanged`: the LAN address is read again, and a new network under
+    /// the same VPN state probes the outbound IP and the services again.
+    pub(crate) fn on_network(self: &Arc<Self>, wifi: bool, vpn: Option<bool>) {
+        let same_vpn = {
+            let mut st = state().locked();
+            st.on_wifi = wifi;
+            let same = vpn.is_some() && st.vpn == vpn;
+            st.vpn = vpn;
+            same
+        };
         self.update_ssid();
+        self.publish_local_ip();
+        if same_vpn {
+            self.probe_ip();
+            self.probe_services();
+        }
     }
 
     /// `didChangeAppLifecycleState(resumed)`, and the battery stream's next answer.

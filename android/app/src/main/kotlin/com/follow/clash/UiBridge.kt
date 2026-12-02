@@ -129,6 +129,7 @@ object UiBridge {
                 broadcast(JsonObject().apply {
                     addProperty("ev", "network")
                     addProperty("wifi", wifi)
+                    addProperty("vpn", state["vpn"] == true)
                 })
             }.start()
         }

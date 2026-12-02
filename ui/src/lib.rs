@@ -708,7 +708,10 @@ impl App {
                 }
                 Some("insets") => app.set_edges(event),
                 Some("link") => app.on_link(event["url"].as_str().unwrap_or_default()),
-                Some("network") => app.on_network(event["wifi"].as_bool() == Some(true)),
+                Some("network") => app.on_network(
+                    event["wifi"].as_bool() == Some(true),
+                    event["vpn"].as_bool(),
+                ),
                 Some("packages") => app.packages_changed(),
                 Some("resume") => {
                     if let Some(scale) = event.get("fontScale").and_then(Value::as_f64) {
@@ -1073,7 +1076,7 @@ impl App {
 
     /// `OutboundIpProbe`: where traffic leaves right now, through the rules while running
     /// and directly otherwise, then what kind of address it is.
-    fn probe_ip(self: &Arc<Self>) {
+    pub(crate) fn probe_ip(self: &Arc<Self>) {
         self.probe_outbound_ip(false);
     }
 
@@ -1157,6 +1160,11 @@ impl App {
     pub(crate) fn lookup_dash_quality(self: &Arc<Self>, ip: String) {
         let seq = self.ip_seq.load(Ordering::SeqCst);
         self.spawn(move |app| app.lookup_dash_quality_seq(ip, seq));
+    }
+
+    pub(crate) fn publish_local_ip(self: &Arc<Self>) {
+        let ip = dashboard::local_ip().unwrap_or_default();
+        self.ui(move |ui| ui.set_dash_local_ip(ip.into()));
     }
 
     fn publish_dashboard_widgets(self: &Arc<Self>) {
