@@ -942,7 +942,7 @@ impl App {
                     .iter()
                     .map(|(v, n)| check_item(format!("pg-type:{v}"), n, *v == kind))
                     .collect();
-                self.show_menu("代理类型", items);
+                self.show_choice("代理类型", items);
             }
             "pg-f:icon" => self.open_icon_picker(&d),
             "pg-members-add" => self.open_member_picker(&d),
@@ -963,7 +963,7 @@ impl App {
                         }
                     })
                     .collect();
-                self.show_menu("添加设置项", items);
+                self.show_choice("添加设置项", items);
             }
             "pg-delete" => {
                 if let Some(pid) = crate::custom_profile_app::page_id() {
@@ -989,7 +989,7 @@ impl App {
                     .iter()
                     .map(|s| check_item(format!("pg-pick:strategy\t{s}"), s, *s == current))
                     .collect();
-                self.show_menu("策略", items);
+                self.show_choice("策略", items);
             }
             Opt::EmptyFallback => {
                 let current = o.shown(&d.def);
@@ -1013,7 +1013,7 @@ impl App {
                     }
                     items.push(it);
                 }
-                self.show_menu("空组兜底", items);
+                self.show_choice("空组兜底", items);
             }
             Opt::DefaultSelected => {
                 let current = pg::text(&d.def, "default-selected");
@@ -1030,7 +1030,7 @@ impl App {
                     }
                     items.push(it);
                 }
-                self.show_menu("默认选中", items);
+                self.show_choice("默认选中", items);
             }
             _ => {
                 self.open_input(&key, o.label(), "", &pg::text(&d.def, o.key()));
@@ -1063,7 +1063,7 @@ impl App {
                     }
                 })
                 .collect();
-            return self.show_menu("添加设置项", items);
+            return self.show_choice("添加设置项", items);
         }
         if let Some(o) = id.strip_prefix("remove:pv-o:").and_then(POpt::of) {
             return self.edit_group_draft(move |d| {
@@ -1081,7 +1081,7 @@ impl App {
                     .iter()
                     .map(|v| check_item(format!("pv-ip:{v}"), v, *v == current))
                     .collect();
-                self.show_menu(o.label(), items);
+                self.show_choice(o.label(), items);
             }
             PKind::Toggle => {}
             kind => {

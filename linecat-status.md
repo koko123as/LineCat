@@ -222,8 +222,7 @@ method it calls is one the Flutter UI's `rpc_core_api.dart` calls too. 修前 is
 - v0.9.5-rs.14 (2026-12-02, owner approved): versionCode 2026122107: kernel check falls back to the
   releases/latest redirect on API 403, kernel row shows the version in its title, real fallback to the APK's kernel.
 - v0.9.5-rs.15 (2026-12-02, owner asked for a release): versionCode 2026122108: 内核版本 and 添加覆写项 open as
-  anchored menus out of their row, as 延迟测试超时 does, instead of bottom sheets; so do the custom proxy,
-  group, provider and rule forms' choices and 拨号代理.
+  anchored menus out of their row, as 延迟测试超时 does, instead of bottom sheets.
 - Next release: bump `appVersionName` and `appVersionCode` (above 2026122108) in `android/app/build.gradle.kts`, add
   `release-notes/<tag>.md`, push, wait for green, tag.
 
