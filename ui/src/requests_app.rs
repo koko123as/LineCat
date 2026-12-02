@@ -113,7 +113,7 @@ impl App {
         let conns = Arc::downgrade(self);
         let mut ids = vec![bridge.watch(
             "connection.watch",
-            json!({"counters": false, "maxBatchMs": 250}),
+            json!({"counters": false, "maxBatchMs": 0}),
             Box::new(move |event| {
                 if let Some(app) = conns.upgrade() {
                     let mut req = app.req.locked();
@@ -309,7 +309,7 @@ impl App {
         let conns = Arc::downgrade(self);
         let Ok(id) = bridge.watch(
             "connection.watch",
-            json!({"counters": true, "maxBatchMs": 250}),
+            json!({"counters": true, "maxBatchMs": 100}),
             Box::new(move |event| {
                 if let Some(app) = conns.upgrade() {
                     app.req.locked().conns.take_counters(&event, now_ms());
