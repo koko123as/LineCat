@@ -183,6 +183,10 @@ pub struct General {
     pub open_logs: bool,
     /// `logLevel`, as `LogLevel.name`.
     pub log_level: String,
+    /// `keepAliveInterval` and `keepAliveIdle`, in seconds.
+    pub keep_alive_interval: i64,
+    pub keep_alive_idle: i64,
+    pub disable_keep_alive: bool,
 }
 
 impl Default for General {
@@ -213,6 +217,9 @@ impl Default for General {
             append_system_dns: false,
             open_logs: false,
             log_level: "error".into(),
+            keep_alive_interval: 30,
+            keep_alive_idle: 15,
+            disable_keep_alive: false,
         }
     }
 }

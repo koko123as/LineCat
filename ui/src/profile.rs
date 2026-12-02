@@ -479,6 +479,14 @@ pub fn overlay_for(
     ] {
         c.insert(key.into(), "".into());
     }
+    let spaced_inbound = c
+        .get("iptables")
+        .and_then(|t| t.get("inbound-interface"))
+        .and_then(Value::as_str)
+        .is_some_and(|i| i.contains(' '));
+    if spaced_inbound {
+        c.insert("iptables".into(), json!({ "enable": false }));
+    }
     let set = |c: &mut Map<String, Value>, k: &str, v: Value| {
         c.insert(k.into(), v);
     };
@@ -487,11 +495,19 @@ pub fn overlay_for(
         "log-level",
         settings.general.log_level.as_str().into(),
     );
-    set(&mut c, "keep-alive-interval", 30.into());
-    set(&mut c, "keep-alive-idle", 15.into());
-    set(&mut c, "disable-keep-alive", false.into());
-    set(&mut c, "routing-mark", 0.into());
     let general = &settings.general;
+    set(
+        &mut c,
+        "keep-alive-interval",
+        general.keep_alive_interval.into(),
+    );
+    set(&mut c, "keep-alive-idle", general.keep_alive_idle.into());
+    set(
+        &mut c,
+        "disable-keep-alive",
+        general.disable_keep_alive.into(),
+    );
+    set(&mut c, "routing-mark", 0.into());
     set(&mut c, "mixed-port", general.mixed_port.into());
     set(&mut c, "port", general.http_port.into());
     set(&mut c, "socks-port", general.socks_port.into());
@@ -631,6 +647,7 @@ pub fn options(settings: &crate::store::Settings, mitm_capture: bool) -> Value {
 pub fn config_patch(settings: &crate::store::Settings, mitm_capture: bool) -> Value {
     let g = &settings.general;
     let mut patch = json!({
+        "tun": { "enable": false, "device": "FlClash", "autoRoute": true },
         "allowLan": g.allow_lan,
         "mixedPort": g.mixed_port,
         "findProcessMode": if g.find_process_always { "always" } else { "strict" },
