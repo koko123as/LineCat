@@ -196,8 +196,9 @@ object UiBridge {
     /** `Configuration.fontScale`, which text follows unless the theme sets its own scale. */
     private fun fontScale(): Float = GlobalState.application.resources.configuration.fontScale
 
+    // A start the tile asked for may not have left STOPPED yet.
     val isStopped: Boolean
-        get() = ServiceState.runState.value == RunState.STOPPED
+        get() = ServiceState.runState.value == RunState.STOPPED && !ServiceState.isRunRequested
 
     private fun accept(server: LocalServerSocket) {
         while (true) {
