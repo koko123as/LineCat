@@ -146,6 +146,7 @@ impl App {
                 if let Some(app) = resynced.upgrade() {
                     app.forget_geo_updates();
                     app.events_resynced();
+                    app.spawn(|app| app.sync_providers());
                 }
             }),
         )?);
@@ -165,7 +166,14 @@ impl App {
         if text("type") == "resourceUpdate" && text("kind") == "mitmModule" {
             return self.mitm_resource_event(&text("name"), &text("phase"));
         }
-        if text("type") != "resourceUpdate" || text("kind") != "geo" {
+        if text("type") != "resourceUpdate" {
+            return;
+        }
+        if text("kind") != "geo" {
+            if matches!(text("phase").as_str(), "updated" | "unchanged") {
+                let name = text("name");
+                self.spawn(move |app| app.provider_loaded(&name));
+            }
             return;
         }
         let name = text("name").to_uppercase();

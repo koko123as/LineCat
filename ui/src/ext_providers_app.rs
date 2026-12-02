@@ -203,6 +203,28 @@ impl App {
         }
     }
 
+    /// `CoreManager._onLoaded`; `sync_providers` is `syncProviders` after a resync.
+    pub(crate) fn provider_loaded(self: &Arc<Self>, name: &str) {
+        if self.ext_provider(name).is_some() {
+            self.refresh_provider(name);
+            self.publish_ext_providers();
+        }
+    }
+
+    pub(crate) fn sync_providers(self: &Arc<Self>) {
+        if shown().locked().providers.is_empty() {
+            return;
+        }
+        let list = self
+            .bridge()
+            .and_then(|b| b.call("provider.list", json!({}), CALL))
+            .ok()
+            .and_then(|r| r.get("providers").and_then(Value::as_array).cloned());
+        if let Some(list) = list {
+            self.set_ext_providers(&list);
+        }
+    }
+
     /// `ProxiesAction.updateProvider`: an app rule set downloads again through its own page,
     /// anything else is the Core's `provider.update`.
     fn update_provider(self: &Arc<Self>, name: &str) -> Result<(), String> {
