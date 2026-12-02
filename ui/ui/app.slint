@@ -1584,43 +1584,58 @@ component IpDashCard inherits DashCard {
     in property <bool> allow-lan;
     in property <string> port;
     in property <bool> fill;
+    in property <bool> compact;
     callback copy(string);
     callback set-lan(bool);
     property <string> address: root.ip == "" ? "" : root.allow-lan ? root.ip + ":" + root.port : root.ip;
+    property <length> figure: (root.fill ? 22px : 28px) * Type.scale;
+    property <length> figure-top: !root.fill ? 12px : root.compact ? 8px : 10px;
+    // `_LanRowMetrics`: compact 8/6 padding, radius 16 and a 32 badge; else 10/10/12, 20, 38.
+    property <length> row-pad-x: root.compact ? 8px : 10px;
+    property <length> row-pad-r: root.compact ? 8px : 12px;
+    property <length> row-pad-y: root.compact ? 6px : 10px;
+    property <length> row-icon: root.compact ? 32px : 38px;
+    property <length> row-start: root.compact ? 12px : 14px;
+    // `DashboardSwitchRow.iconFits`: the badge goes before the title would be cut.
+    property <bool> show-icon: self.width - 32px - root.row-pad-x - root.row-pad-r - root.row-icon - 24px - 52px >= lan-measure.preferred-width;
+    // `DashboardFitText`: shrink down to 0.75, then cut short.
+    property <float> fit: ip-measure.preferred-width <= 0 ? 1 : max(0.75, min(1, (self.width - 32px) / ip-measure.preferred-width));
     height: root.fill ? 176px : ipc-col.preferred-height;
+    ip-measure := Text { visible: false; text: root.address; font-size: root.figure; font-weight: 700; }
+    lan-measure := Text { visible: false; text: "局域网代理"; font-size: 14px * Type.scale; }
     ipc-col := VerticalLayout {
         padding: 16px;
-        spacing: 10px;
         DashHeader {
             glyph: Icons.devices;
             title: "内网 IP";
             VerticalLayout { alignment: center; IconButton { width: 30px; height: 30px; glyph: Icons.copy; enabled: root.address != ""; clicked => { root.copy(root.address); } } }
         }
+        Rectangle { height: root.figure-top; }
         Text {
             text: root.address == "" ? "无网络" : root.address;
-            font-size: 22px * Type.scale;
+            font-size: root.address == "" ? root.figure : root.figure * root.fit;
             font-weight: 700;
             color: root.address == "" ? Theme.s.on-surface-variant : Theme.s.on-surface;
             overflow: elide;
         }
-        if root.fill: Rectangle { vertical-stretch: 1; }
+        Rectangle { min-height: root.fill ? 0px : 14px; vertical-stretch: root.fill ? 1 : 0; }
         // `DashboardSwitchRow`: the whole row toggles; the badge fills while the LAN may connect.
         Rectangle {
-            border-radius: 20px;
+            border-radius: root.compact ? 16px : 20px;
             background: Theme.s.block;
             TouchArea { clicked => { root.set-lan(!root.allow-lan); } }
             HorizontalLayout {
-                padding-left: 10px;
-                padding-right: 12px;
-                padding-top: 10px;
-                padding-bottom: 10px;
+                padding-left: root.show-icon ? root.row-pad-x : root.row-start;
+                padding-right: root.row-pad-r;
+                padding-top: root.row-pad-y;
+                padding-bottom: root.row-pad-y;
                 spacing: 12px;
-                Rectangle {
-                    width: 38px;
-                    height: 38px;
+                if root.show-icon: Rectangle {
+                    width: root.row-icon;
+                    height: root.row-icon;
                     border-radius: self.width / 2;
                     background: root.allow-lan ? Theme.s.primary : Theme.s.card;
-                    Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; glyph: Icons.wifi; size: 19px; tint: root.allow-lan ? Theme.s.on-primary : Theme.s.on-surface-variant; }
+                    Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; glyph: Icons.wifi; size: root.row-icon / 2; tint: root.allow-lan ? Theme.s.on-primary : Theme.s.on-surface-variant; }
                 }
                 VerticalLayout {
                     alignment: center;
@@ -1793,6 +1808,7 @@ component StatsDashCard inherits DashCard {
 component MemoryDashCard inherits DashCard {
     in property <DashMemory> memory;
     in property <bool> wide;
+    in property <bool> compact;
     property <length> figure-size: (root.wide ? 22px : 28px) * Type.scale;
     property <color> series2: Theme.s.primary.with-alpha(0.45);
     height: mem-col.preferred-height;
@@ -1831,17 +1847,26 @@ component MemoryDashCard inherits DashCard {
             clip: true;
             Rectangle { x: 0; width: parent.width * root.memory.app-ratio; background: Theme.s.primary; }
         }
-        Rectangle { height: 10px; }
-        HorizontalLayout {
-            spacing: 16px;
-            alignment: start;
-            HorizontalLayout {
+        Rectangle { height: root.compact ? 8px : 10px; }
+        // `Wrap(spacing: 16, runSpacing: 4)`: the Core's part moves under the app's when both
+        // do not fit on one line.
+        legend := Rectangle {
+            property <bool> wrap: root.memory.core-shown && app-part.preferred-width + 16px + core-part.preferred-width > self.width;
+            height: !root.memory.core-shown ? app-part.preferred-height : self.wrap ? app-part.preferred-height + 4px + core-part.preferred-height : max(app-part.preferred-height, core-part.preferred-height);
+            app-part := HorizontalLayout {
+                x: 0;
+                y: 0;
+                width: self.preferred-width;
                 spacing: 6px;
                 VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.s.primary; } }
                 Text { text: root.memory.app-label; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
                 Text { text: root.memory.app == "" ? "—" : root.memory.app; font-size: 13px * Type.scale; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; min-width: max(self.preferred-width, self.text.character-count * 13px * Type.scale * 0.62) * 1.1; }
             }
-            if root.memory.core-shown: HorizontalLayout {
+            core-part := HorizontalLayout {
+                x: legend.wrap ? 0 : app-part.preferred-width + 16px;
+                y: legend.wrap ? app-part.preferred-height + 4px : 0;
+                width: self.preferred-width;
+                visible: root.memory.core-shown;
                 spacing: 6px;
                 VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.series2; } }
                 Text { text: root.memory.core-label; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
@@ -2827,27 +2852,30 @@ component Dashboard inherits Rectangle {
     callback table-reset();
     property <length> view-h;
     property <length> rows-h: 28px + root.top-h + root.control-h + root.middle-h + root.gap * 3;
-    property <length> table-min: 20px + (root.compact ? 16px : 18px) + 12px + 32px + (root.compact ? 32px : 34px) * 3;
+    property <length> table-min: (20px + (root.compact ? 16px : 18px) + 12px + 32px + (root.compact ? 32px : 34px) * 3) * root.ds;
     property <bool> tables-fit: root.wide && root.columns == 4 && root.view-h >= root.rows-h + root.table-min;
     changed tables-fit => { root.table-shown(self.tables-fit); }
     // `DashboardDensity`: a phone column under 640, else the fixed grid of 2 or 4 columns,
     // compact under 1040 with four columns or under 824 high.
-    property <bool> wide: self.width >= 640px;
-    property <int> columns: self.width < 860px ? 2 : 4;
-    property <bool> compact: (root.columns == 4 && self.width < 1040px) || self.height < 824px;
+    // `DashboardDensityScope.scale`: the size is read in unscaled pixels, and every fixed
+    // height below grows by the text scale so its text fits.
+    property <float> ds: max(1, Type.scale);
+    property <bool> wide: self.width / root.ds >= 640px;
+    property <int> columns: self.width / root.ds < 860px ? 2 : 4;
+    property <bool> compact: (root.columns == 4 && self.width / root.ds < 1040px) || self.height / root.ds < 824px;
     property <length> gap: self.width < 600px ? 8px : self.width < 840px ? 12px : 16px;
     property <length> side: max(16px, (self.width - 560px) / 2);
-    property <length> cw: min((self.width - 40px - gap * (columns - 1)) / columns, 440px);
+    property <length> cw: min((self.width - 40px - gap * (columns - 1)) / columns, 440px * root.ds);
     property <length> inset: (self.width - 40px - gap * (columns - 1) - cw * columns) / 2;
     // `_DesktopDashboard`'s rows: 208/64/176, compact 176/56/152; the summaries 120/112.
-    property <length> top-h: root.compact ? 176px : 208px;
-    property <length> control-h: root.compact ? 56px : 64px;
-    property <length> middle-h: root.compact ? 152px : 176px;
-    property <length> summary-h: root.compact ? 112px : 120px;
+    property <length> top-h: (root.compact ? 176px : 208px) * root.ds;
+    property <length> control-h: (root.compact ? 56px : 64px) * root.ds;
+    property <length> middle-h: (root.compact ? 152px : 176px) * root.ds;
+    property <length> summary-h: (root.compact ? 112px : 120px) * root.ds;
     in property <bool> widgets-has-service;
     property <bool> shows-service: root.wide || root.widgets-has-service;
     // `ServiceStatusCard.columns`: one beside another card, two when a column is wide enough.
-    property <int> service-columns: !root.wide ? 2 : root.columns == 4 && root.cw >= 290px ? 2 : 1;
+    property <int> service-columns: !root.wide ? 2 : root.columns == 4 && root.cw >= 290px * root.ds ? 2 : 1;
     changed wide => { root.layout(root.wide, root.service-columns, root.shows-service); }
     changed service-columns => { root.layout(root.wide, root.service-columns, root.shows-service); }
     changed shows-service => { root.layout(root.wide, root.service-columns, root.shows-service); }
@@ -3097,6 +3125,7 @@ component Dashboard inherits Rectangle {
                     IpDashCard {
                         width: root.cw;
                         fill: true;
+                        compact: root.compact;
                         height: root.middle-h;
                         ip: root.local-ip;
                         allow-lan: root.allow-lan;
@@ -3125,7 +3154,7 @@ component Dashboard inherits Rectangle {
                         retry => { root.retry-services(); }
                         open => { root.open-services(); }
                     }
-                    if root.columns == 4: MemoryDashCard { width: root.cw; height: root.middle-h; wide: true; memory: root.memory; tapped => { root.open-memory(); } }
+                    if root.columns == 4: MemoryDashCard { width: root.cw; height: root.middle-h; wide: true; compact: root.compact; memory: root.memory; tapped => { root.open-memory(); } }
                 }
                 if root.columns == 2: HorizontalLayout {
                     height: root.middle-h;
@@ -3143,7 +3172,7 @@ component Dashboard inherits Rectangle {
                         retry => { root.retry-services(); }
                         open => { root.open-services(); }
                     }
-                    MemoryDashCard { width: root.cw; height: root.middle-h; wide: true; memory: root.memory; tapped => { root.open-memory(); } }
+                    MemoryDashCard { width: root.cw; height: root.middle-h; wide: true; compact: root.compact; memory: root.memory; tapped => { root.open-memory(); } }
                 }
                 if root.tables-fit: HorizontalLayout {
                     height: root.view-h - root.rows-h;
