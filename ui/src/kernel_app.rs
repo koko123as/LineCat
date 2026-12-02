@@ -200,17 +200,14 @@ impl App {
         } else if let Some(p) = &pending {
             format!("{} 已下载，重启后生效", kernel::short(&p.upstream))
         } else if loaded.downloaded {
-            format!("{}（应用内更新）", kernel::short(&commit))
+            "应用内更新".to_string()
         } else if loaded.fallback.is_some() {
-            format!("{}（应用自带，下载的内核未能启动）", kernel::short(&commit))
+            "应用自带，下载的内核未能启动".to_string()
         } else {
-            format!("{}（应用自带）", kernel::short(&commit))
+            "应用自带".to_string()
         };
-        let mut rows = vec![crate::settings_view::open_row(
-            "kernel",
-            "内核版本",
-            &subtitle,
-        )];
+        let title = format!("内核版本 {}", kernel::short(&commit));
+        let mut rows = vec![crate::settings_view::open_row("kernel", &title, &subtitle)];
         if loaded.downloaded || pending.is_some() {
             rows.push(crate::settings_view::open_row(
                 "kernel-restore",
