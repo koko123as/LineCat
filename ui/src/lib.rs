@@ -198,6 +198,8 @@ struct App {
     delays: Mutex<HashMap<String, i32>>,
     sorted_delays: Mutex<HashMap<String, i32>>,
     testing_groups: Mutex<HashSet<String>>,
+    /// Bumped by `cancelDelayTests`: a test from before writes nothing back.
+    delay_epoch: AtomicU64,
     icons_scheduled: AtomicBool,
     proxy_query: Mutex<String>,
     traffic_up: Mutex<VecDeque<i64>>,
@@ -956,8 +958,6 @@ impl App {
         *self.last_apply.locked() = Some(params.clone());
         self.sync_shared_state_soon();
         self.configured.store(true, Ordering::SeqCst);
-        self.delays.locked().clear();
-        self.sorted_delays.locked().clear();
         self.refresh_groups();
         self.probe_ip();
         self.probe_services();
@@ -989,8 +989,6 @@ impl App {
         if applied.is_ok() {
             *self.last_apply.locked() = Some(params);
             self.configured.store(true, Ordering::SeqCst);
-            self.delays.locked().clear();
-            self.sorted_delays.locked().clear();
             self.refresh_groups();
         }
     }
@@ -2074,7 +2072,40 @@ impl App {
             store.save();
         }
         self.refresh_profiles();
+        self.full_setup();
+    }
+
+    /// `fullSetup`; with no profile left the Core runs the empty config.
+    fn full_setup(self: &Arc<Self>) {
+        self.delay_epoch.fetch_add(1, Ordering::SeqCst);
+        self.delays.locked().clear();
+        self.sorted_delays.locked().clear();
+        self.testing_groups.locked().clear();
+        self.logs.locked().records.clear();
+        self.pending_logs.locked().clear();
+        {
+            let mut req = self.req.locked();
+            req.conns.forget_closed();
+            req.dns = Default::default();
+        }
+        self.publish_logs();
+        self.publish_groups();
         self.spawn(|app| {
+            let settings = {
+                let store = app.store.locked();
+                store
+                    .active()
+                    .is_none()
+                    .then(|| store.state.settings.clone())
+            };
+            if let Some(settings) = settings {
+                if app.configured.load(Ordering::SeqCst) {
+                    if let Ok(bridge) = app.bridge() {
+                        app.apply_empty(&bridge, &settings);
+                    }
+                }
+                return;
+            }
             if let Err(e) = app.apply_active() {
                 app.toast(e);
             }
@@ -2102,15 +2133,11 @@ impl App {
             let mut store = self.store.locked();
             let was = store.state.active.as_deref() == Some(id.as_str());
             store.remove(&id);
-            was && store.active().is_some()
+            was
         };
         self.refresh_profiles();
         if was_active {
-            self.spawn(|app| {
-                if let Err(e) = app.apply_active() {
-                    app.toast(e);
-                }
-            });
+            self.full_setup();
         }
     }
 
@@ -2846,13 +2873,20 @@ impl App {
             .general
             .delay_test_timeout
             .max(1) as u64;
+        let epoch = self.delay_epoch.load(Ordering::SeqCst);
         self.spawn(move |app| {
             if targets.len() == 1 {
-                app.run_delay_test(&targets[0], timeout);
+                app.run_delay_test(&targets[0], timeout, epoch);
             } else {
                 for batch in proxies::by_url(targets) {
-                    app.run_delay_batch(&batch, timeout);
+                    if app.delay_epoch.load(Ordering::SeqCst) != epoch {
+                        return;
+                    }
+                    app.run_delay_batch(&batch, timeout, epoch);
                 }
+            }
+            if app.delay_epoch.load(Ordering::SeqCst) != epoch {
+                return;
             }
             {
                 let mut delays = app.delays.locked();
@@ -2878,12 +2912,15 @@ impl App {
         });
     }
 
-    fn set_delay(&self, key: String, value: i64) {
+    fn set_delay(&self, key: String, value: i64, epoch: u64) {
         let value = if value == 0 { -2 } else { value as i32 };
-        self.delays.locked().insert(key, value);
+        let mut delays = self.delays.locked();
+        if self.delay_epoch.load(Ordering::SeqCst) == epoch {
+            delays.insert(key, value);
+        }
     }
 
-    fn run_delay_test(self: &Arc<Self>, t: &proxies::Target, timeout: u64) {
+    fn run_delay_test(self: &Arc<Self>, t: &proxies::Target, timeout: u64, epoch: u64) {
         self.delays
             .locked()
             .insert(t.key.clone(), proxies::DELAY_RUNNING);
@@ -2896,13 +2933,13 @@ impl App {
             )
         });
         if let Some(v) = r.ok().and_then(|r| r.get("value")?.as_i64()) {
-            self.set_delay(t.key.clone(), v);
+            self.set_delay(t.key.clone(), v, epoch);
         }
     }
 
     /// `_runDelayGroup`: one `delay.run` on the batch's URL, at most
     /// `maxConcurrentDelayTests` at once, the page redrawn at most every render throttle.
-    fn run_delay_batch(self: &Arc<Self>, batch: &[proxies::Target], timeout: u64) {
+    fn run_delay_batch(self: &Arc<Self>, batch: &[proxies::Target], timeout: u64, epoch: u64) {
         let Ok(bridge) = self.bridge() else { return };
         let width = batch.len().min(MAX_CONCURRENT_DELAY_TESTS);
         {
@@ -2934,9 +2971,9 @@ impl App {
                     Some("result") => {
                         let name = e.get("name").and_then(Value::as_str).unwrap_or("");
                         let value = e.get("value").and_then(Value::as_i64).unwrap_or(-2);
-                        app.set_delay(proxies::delay_key(&key_url, name), value);
+                        app.set_delay(proxies::delay_key(&key_url, name), value, epoch);
                         if let Some(next) = queued.locked().pop_front() {
-                            app.delays.locked().insert(next, proxies::DELAY_RUNNING);
+                            app.set_delay(next, proxies::DELAY_RUNNING.into(), epoch);
                         }
                         app.publish_groups_soon();
                     }
@@ -3084,6 +3121,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         delays: Mutex::new(HashMap::new()),
         sorted_delays: Mutex::new(HashMap::new()),
         testing_groups: Mutex::new(HashSet::new()),
+        delay_epoch: AtomicU64::new(0),
         icons_scheduled: AtomicBool::new(false),
         proxy_query: Mutex::new(String::new()),
         traffic_up: Mutex::new(VecDeque::new()),

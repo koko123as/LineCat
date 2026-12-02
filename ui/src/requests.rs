@@ -837,6 +837,12 @@ impl Log {
         self.closed.clear();
     }
 
+    /// `fullSetup` starts the requests afresh; the open connections stay.
+    pub fn forget_closed(&mut self) {
+        self.conns.retain(|_, c| c.is_active());
+        self.closed.clear();
+    }
+
     pub fn active_count(&self) -> usize {
         self.conns.values().filter(|c| c.is_active()).count()
     }
