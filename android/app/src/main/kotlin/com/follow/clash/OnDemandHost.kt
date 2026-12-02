@@ -22,11 +22,12 @@ import androidx.core.net.toUri
 import com.follow.clash.common.GlobalState
 import com.follow.clash.common.registerReceiverCompat
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.resume
 
 /** WifiSsidPlugin's SSID and location permission and BatteryPlugin's exemption, for the Slint UI. */
@@ -48,6 +49,7 @@ object OnDemandHost {
     private val connectivity by lazy { context.getSystemService(ConnectivityManager::class.java) }
     private val wifiInfoByNetwork = ConcurrentHashMap<Network, WifiInfo>()
     private var wifiCallback: ConnectivityManager.NetworkCallback? = null
+    private val ssidWaiters = CopyOnWriteArrayList<CompletableDeferred<String>>()
 
     suspend fun ssid(): String? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
@@ -57,15 +59,15 @@ object OnDemandHost {
         }
         if (!hasForegroundLocation()) return null
         currentSsid()?.let { return it }
-        if (!withContext(Dispatchers.Main) { registerWifiCallback() }) return null
-        return withTimeoutOrNull(SSID_TIMEOUT_MILLIS) {
-            var ssid = currentSsid()
-            while (ssid == null) {
-                delay(100)
-                ssid = currentSsid()
-            }
-            ssid
-        } ?: currentSsid()
+        val waiter = CompletableDeferred<String>()
+        ssidWaiters.add(waiter)
+        try {
+            if (!withContext(Dispatchers.Main) { registerWifiCallback() }) return null
+            currentSsid()?.let { return it }
+            return withTimeoutOrNull(SSID_TIMEOUT_MILLIS) { waiter.await() } ?: currentSsid()
+        } finally {
+            ssidWaiters.remove(waiter)
+        }
     }
 
     private fun currentSsid(): String? {
@@ -91,6 +93,8 @@ object OnDemandHost {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                 val info = capabilities.transportInfo as? WifiInfo
                 if (info == null) wifiInfoByNetwork.remove(network) else wifiInfoByNetwork[network] = info
+                if (ssidWaiters.isEmpty()) return
+                currentSsid()?.let { ssid -> ssidWaiters.forEach { it.complete(ssid) } }
             }
 
             override fun onLost(network: Network) {
@@ -201,34 +205,48 @@ object OnDemandHost {
 
     @Volatile
     private var lastIgnoring: Boolean? = null
+    private var optimizationReceiver: android.content.BroadcastReceiver? = null
+    private var optimizationObserver: android.database.ContentObserver? = null
 
     /**
-     * BatteryPlugin's stream: [onChange] gets the answer whenever the allowlist, or Xiaomi's
-     * "No restrictions" list, changes it.
+     * BatteryPlugin's stream: while [onChange] is set it gets the answer at once and whenever the
+     * allowlist, or Xiaomi's "No restrictions" list, changes it; null stops listening.
      */
-    fun watchOptimizations(onChange: (Boolean) -> Unit) {
+    @Synchronized
+    fun watchOptimizations(onChange: ((Boolean) -> Unit)?) {
         val context = GlobalState.application
-        lastIgnoring = ignoringOptimizations()
+        if (onChange == null) {
+            optimizationReceiver?.let { runCatching { context.unregisterReceiver(it) } }
+            optimizationObserver?.let { context.contentResolver.unregisterContentObserver(it) }
+            optimizationReceiver = null
+            optimizationObserver = null
+            return
+        }
+        if (optimizationReceiver != null) return
+        val ignoring = ignoringOptimizations()
+        lastIgnoring = ignoring
+        onChange(ignoring)
         val publish = {
-            val ignoring = ignoringOptimizations()
-            if (ignoring != lastIgnoring) {
-                lastIgnoring = ignoring
-                onChange(ignoring)
+            val now = ignoringOptimizations()
+            if (now != lastIgnoring) {
+                lastIgnoring = now
+                onChange(now)
             }
         }
-        context.registerReceiverCompat(
-            object : android.content.BroadcastReceiver() {
-                override fun onReceive(context: Context?, intent: Intent?) = publish()
-            },
-            android.content.IntentFilter(ACTION_POWER_SAVE_WHITELIST_CHANGED),
-        )
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) = publish()
+        }
+        val observer = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) = publish()
+        }
+        context.registerReceiverCompat(receiver, android.content.IntentFilter(ACTION_POWER_SAVE_WHITELIST_CHANGED))
         context.contentResolver.registerContentObserver(
             Settings.System.getUriFor(MILLET_NO_RESTRICT_APP),
             false,
-            object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
-                override fun onChange(selfChange: Boolean) = publish()
-            },
+            observer,
         )
+        optimizationReceiver = receiver
+        optimizationObserver = observer
     }
 
     // On Xiaomi the battery saver's "No restrictions" is what counts, as BatteryPlugin reads it.

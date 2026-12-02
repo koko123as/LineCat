@@ -53,6 +53,7 @@ object UiBridge {
     private const val CH_CORE = 0
     private const val CH_SHELL = 1
     private const val MAX_FRAME = 64 shl 20
+    private const val MAX_QUEUED = 4096
     private val GEO_ASSETS = listOf("GEOIP.metadb", "GEOSITE.dat")
 
     private val gson = Gson()
@@ -168,14 +169,8 @@ object UiBridge {
                 addDataScheme("package")
             },
         )
-        OnDemandHost.watchOptimizations { ignored ->
-            broadcast(JsonObject().apply {
-                addProperty("ev", "battery")
-                addProperty("ignored", ignored)
-            })
-        }
         NetworkObserver.start()
-        context.getSystemService(android.net.ConnectivityManager::class.java)?.let { connectivity ->
+        networkWatcher = context.getSystemService(android.net.ConnectivityManager::class.java)?.let { connectivity ->
             DefaultNetworkWatcher(connectivity) { state ->
                 val wifi = state["wifi"] == true
                 onWifi = wifi
@@ -184,7 +179,7 @@ object UiBridge {
                     addProperty("wifi", wifi)
                     addProperty("vpn", state["vpn"] == true)
                 })
-            }.start()
+            }
         }
         val server = runCatching { LocalServerSocket("${context.packageName}.ui") }
             .onFailure { GlobalState.log("Unable to open the UI bridge: $it") }
@@ -206,6 +201,23 @@ object UiBridge {
 
     @Volatile
     private var onWifi = false
+
+    private var networkWatcher: DefaultNetworkWatcher? = null
+
+    @Synchronized
+    private fun syncWatchers() {
+        val open = connections.isNotEmpty()
+        networkWatcher?.let { if (open) it.start() else it.stop() }
+        val battery = connections.any { it.watchBattery }
+        OnDemandHost.watchOptimizations(if (battery) ::reportBattery else null)
+    }
+
+    private fun reportBattery(ignored: Boolean) {
+        broadcast(JsonObject().apply {
+            addProperty("ev", "battery")
+            addProperty("ignored", ignored)
+        })
+    }
 
     /** Whether the activity is on screen, for a UI connection that missed the last resume. */
     @Volatile
@@ -261,7 +273,7 @@ object UiBridge {
     }
 
     private class Connection(private val socket: LocalSocket) {
-        private val output = LinkedBlockingQueue<Pair<Int, ByteArray>>()
+        private val output = LinkedBlockingQueue<Pair<Int, ByteArray>>(MAX_QUEUED)
         private var session = 0L
 
         @Volatile
@@ -270,20 +282,36 @@ object UiBridge {
         @Volatile
         var greeted = false
 
+        @Volatile
+        var watchBattery = false
+
+        private val overflowed = AtomicBoolean(false)
+
         fun start() {
             loadCore()
             session = NativeCore.open { frame ->
-                if (!closed) output.offer(CH_CORE to frame)
+                if (!closed) queue(CH_CORE, frame)
                 true
             }
             connections.add(this)
+            syncWatchers()
             Thread(::writeLoop, "ui-bridge-write").apply { isDaemon = true }.start()
             Thread(::readLoop, "ui-bridge-read").apply { isDaemon = true }.start()
         }
 
         fun send(channel: Int, message: JsonObject): Boolean {
             if (closed) return false
-            return output.offer(channel to gson.toJson(message).toByteArray())
+            return queue(channel, gson.toJson(message).toByteArray())
+        }
+
+        // Closed off the Core's callback thread, which must not block.
+        private fun queue(channel: Int, payload: ByteArray): Boolean {
+            if (output.offer(channel to payload)) return true
+            if (overflowed.compareAndSet(false, true)) {
+                GlobalState.log("UI bridge: the UI fell $MAX_QUEUED frames behind, closing it")
+                GlobalState.launch { close() }
+            }
+            return false
         }
 
         private fun writeLoop() {
@@ -329,6 +357,8 @@ object UiBridge {
             if (closed) return
             closed = true
             connections.remove(this)
+            syncWatchers()
+            output.clear()
             output.offer(-1 to ByteArray(0))
             val ended = session
             session = 0L
@@ -656,6 +686,12 @@ object UiBridge {
         }
 
         "battery.ignored" -> ok { addProperty("ignored", OnDemandHost.ignoringOptimizations()) }
+
+        "battery.watch" -> {
+            from?.watchBattery = request.get("on")?.asBoolean ?: false
+            syncWatchers()
+            ok()
+        }
 
         "battery.request" -> {
             val host = activity ?: error("界面未就绪")

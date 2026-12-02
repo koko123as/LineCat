@@ -31,6 +31,8 @@ struct State {
     parked: bool,
     resuming: bool,
     selected: BTreeSet<String>,
+    /// `batteryOptimizationIgnoredProvider` is listened to only while the page shows it.
+    watching_battery: bool,
 }
 
 fn state() -> &'static Mutex<State> {
@@ -72,6 +74,9 @@ impl App {
 
     pub(crate) fn on_demand_connected(self: &Arc<Self>, hello: &Value) {
         state().locked().on_wifi = hello.get("wifi").and_then(Value::as_bool) == Some(true);
+        if state().locked().watching_battery {
+            self.watch_battery(true);
+        }
         self.refresh_location();
         self.update_ssid();
     }
@@ -316,6 +321,21 @@ impl App {
         }
         self.set_run_state(&service);
         true
+    }
+
+    pub(crate) fn on_demand_page_shown(self: &Arc<Self>, page: &str) {
+        let on = page == "on-demand";
+        if std::mem::replace(&mut state().locked().watching_battery, on) != on {
+            self.watch_battery(on);
+        }
+    }
+
+    fn watch_battery(self: &Arc<Self>, on: bool) {
+        self.spawn(move |app| {
+            if let Ok(b) = app.bridge() {
+                let _ = b.shell("battery.watch", json!({"on": on}), CALL);
+            }
+        });
     }
 
     pub(crate) fn open_on_demand(self: &Arc<Self>) {

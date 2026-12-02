@@ -257,6 +257,7 @@ impl App {
                 a.custom_proxies_page_shown(&page);
                 a.mitm_page_shown(&page);
                 a.items_page_shown(&page);
+                a.on_demand_page_shown(&page);
                 if page != "editor" {
                     a.override_yaml_left(true);
                 }
