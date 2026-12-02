@@ -22,10 +22,15 @@ object KernelLoader {
     @Volatile
     var dir: File? = null
 
+    // The APK's own library by its path: a downloaded one that opened but did not start
+    // still answers to the bare name `libconcord.so`.
+    @Volatile
+    var bundled: String? = null
+
     fun start() {
         val root = dir
         if (root == null) {
-            Mobile.startCore(null)
+            Mobile.startCore(bundled)
             return
         }
         runCatching { root.mkdirs() }
@@ -56,7 +61,7 @@ object KernelLoader {
                 active.deleteRecursively()
                 boot.delete()
             }
-            code = Mobile.startCore(null)
+            code = Mobile.startCore(bundled)
         }
         writeLoaded(root, chosen != null, active, fallback, code)
         if (chosen != null) settleLater(boot)

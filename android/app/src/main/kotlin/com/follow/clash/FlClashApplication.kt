@@ -11,5 +11,8 @@ class FlClashApplication : Application() {
         super.attachBaseContext(base)
         GlobalState.init(this)
         KernelLoader.dir = File(filesDir, "kernel")
+        KernelLoader.bundled = base?.applicationInfo?.nativeLibraryDir?.let {
+            File(it, "libconcord.so").takeIf { f -> f.isFile }?.absolutePath
+        }
     }
 }

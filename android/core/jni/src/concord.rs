@@ -73,11 +73,8 @@ pub enum LoadError {
 }
 
 /// Opens `library` (a path, or the bare name for the APK's copy) and resolves every
-/// function of the ABI. The first library that resolves stays for the life of the process.
-pub fn load(library: &CStr) -> Result<&'static Api, LoadError> {
-    if let Some(api) = API.get() {
-        return Ok(api);
-    }
+/// function of the ABI. Nothing is kept until [keep] takes the library that started.
+pub fn load(library: &CStr) -> Result<Api, LoadError> {
     let handle = unsafe { dlopen(library.as_ptr(), RTLD_NOW) };
     if handle.is_null() {
         return Err(LoadError::Open(last_error()));
@@ -104,5 +101,10 @@ pub fn load(library: &CStr) -> Result<&'static Api, LoadError> {
             adopt_fd: std::mem::transmute::<*mut c_void, AdoptFd>(find(c"concord_adopt_fd")?),
         }
     };
-    Ok(API.get_or_init(|| api))
+    Ok(api)
+}
+
+/// Keeps the library whose start succeeded for the life of the process.
+pub fn keep(api: Api) {
+    let _ = API.set(api);
 }

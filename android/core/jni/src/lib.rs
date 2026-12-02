@@ -187,7 +187,8 @@ pub extern "system" fn JNI_OnLoad(vm: *mut jni::sys::JavaVM, _reserved: *mut c_v
 
 /// Loads the Core from `path`, or the APK's `libconcord.so` when it is null, and starts it:
 /// 0 once it runs, 1 when the library does not open, 2 when it lacks a function of the ABI,
-/// 3 when its start fails. Only the first library that opens is ever used in a process.
+/// 3 when its start fails. Only a library that started is kept, so a failed download leaves
+/// the next call free to start another; once one runs, later calls return 0.
 #[jni_mangle("com.follow.clash.core.mobile.Mobile")]
 pub fn start_core<'local>(
     mut env: EnvUnowned<'local>,
@@ -195,6 +196,9 @@ pub fn start_core<'local>(
     path: JString<'local>,
 ) -> jint {
     env.with_env(|env| -> Result<jint, Error> {
+        if concord::api().is_some() {
+            return Ok(0);
+        }
         let library = if path.is_null() {
             "libconcord.so".to_string()
         } else {
@@ -221,6 +225,7 @@ pub fn start_core<'local>(
             logcat::error("the Concord core did not start");
             return Ok(3);
         }
+        concord::keep(api);
         Ok(0)
     })
     .resolve::<Logcat>()
