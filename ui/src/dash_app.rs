@@ -773,6 +773,19 @@ impl App {
                                 .and_then(Value::as_str)
                                 .unwrap_or("")
                                 .to_string();
+                            let status = text("status");
+                            let failed = matches!(status.as_str(), "timeout" | "failed" | "");
+                            let verdict = app.route_answer(
+                                &text("name"),
+                                item,
+                                "hits",
+                                failed,
+                                status == "timeout",
+                            );
+                            if !verdict.show {
+                                s.probing.insert(text("name"));
+                                continue;
+                            }
                             s.checks.insert(
                                 text("name"),
                                 ServiceState {
@@ -791,6 +804,10 @@ impl App {
                     }
                     Err(_) => {
                         for n in &names {
+                            if !app.route_answer(n, &Value::Null, "hits", true, false).show {
+                                s.probing.insert(n.clone());
+                                continue;
+                            }
                             let e = s.checks.entry(n.clone()).or_default();
                             e.failed = true;
                             e.status = None;

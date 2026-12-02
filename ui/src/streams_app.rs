@@ -94,6 +94,7 @@ impl App {
             None
         };
         ids.extend(self.watch_requests(bridge)?);
+        ids.extend(self.watch_route(bridge));
         Ok((traffic, logs, ids))
     }
 
@@ -288,6 +289,7 @@ impl App {
                 }
             }
             app.retry_ip_probe();
+            app.route_resumed();
         });
     }
 }

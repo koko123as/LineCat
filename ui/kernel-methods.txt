@@ -50,6 +50,8 @@ provider.update
 proxy.definition
 !proxy.groups
 !proxy.select
+route.check
+route.watch
 traffic.reset
 traffic.watch
 !tun.start

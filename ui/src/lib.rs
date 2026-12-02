@@ -64,6 +64,8 @@ pub mod provider_paths;
 pub mod proxies;
 pub mod reorder;
 pub mod requests;
+mod route_app;
+pub mod route_probe;
 pub mod rules;
 mod rules_app;
 pub mod script;
@@ -250,6 +252,7 @@ struct App {
     traffic_watch: Mutex<Option<bridge::WatchId>>,
     log_watch: Mutex<Option<bridge::WatchId>>,
     events_watch: Mutex<Option<bridge::WatchId>>,
+    routes: Mutex<route_app::RouteProbes>,
     traffic_at: Mutex<Option<std::time::Instant>>,
     ages_minute: AtomicU64,
     debounces: Mutex<HashMap<&'static str, Arc<AtomicU64>>>,
@@ -1124,12 +1127,19 @@ impl App {
                     Duration::from_secs(12),
                 )
             });
-            let found = result.ok().and_then(|r| {
+            let found = result.as_ref().ok().and_then(|r| {
                 let url = r.get("url").and_then(Value::as_str).unwrap_or("");
                 let body = r.get("body").and_then(Value::as_str).unwrap_or("");
                 dashboard::parse_ip(url, body)
             });
             if app.ip_seq.load(Ordering::SeqCst) != seq {
+                return;
+            }
+            let answer = result.as_ref().ok().cloned().unwrap_or(Value::Null);
+            let timed_out = answer.get("error").and_then(Value::as_str) == Some("timeout");
+            let verdict =
+                app.route_answer(route_app::IP, &answer, "hits", found.is_none(), timed_out);
+            if found.is_none() && !verdict.show && !tapped {
                 return;
             }
             let Some((ip, cc)) = found else {
@@ -2924,6 +2934,7 @@ impl App {
                 false => b.call("network.reset", json!({}), CALL),
             };
         }
+        self.route_picked();
         self.probe_ip();
     }
 
@@ -3261,6 +3272,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         traffic_watch: Mutex::new(None),
         log_watch: Mutex::new(None),
         events_watch: Mutex::new(None),
+        routes: Mutex::new(Default::default()),
         traffic_at: Mutex::new(None),
         ages_minute: AtomicU64::new(0),
         debounces: Mutex::new(HashMap::new()),
