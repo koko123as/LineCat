@@ -35,6 +35,8 @@ pub struct Manifest {
     pub protocol: i64,
     pub library_sha256: String,
     pub api_sha256: String,
+    /// The APK's own kernel when this one was downloaded, which the app adds to the copy it keeps.
+    pub bundled: Option<String>,
 }
 
 impl Manifest {
@@ -47,6 +49,7 @@ impl Manifest {
             protocol: v.get("protocol").and_then(Value::as_i64).unwrap_or(0),
             library_sha256: sha(LIBRARY)?,
             api_sha256: sha(API)?,
+            bundled: v.get("bundled").and_then(Value::as_str).map(str::to_string),
         })
     }
 }
@@ -83,12 +86,52 @@ impl Loaded {
     }
 }
 
-/// Whether a published kernel is worth offering over the running one.
-pub fn is_newer(release: &Manifest, running: &(String, i64)) -> bool {
-    if release.upstream == running.0 {
-        return false;
+/// How a published kernel stands against the one that would run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    Current,
+    Newer,
+    Other,
+}
+
+fn same_commit(a: &str, b: &str) -> bool {
+    !a.is_empty() && !b.is_empty() && (a.starts_with(b) || b.starts_with(a))
+}
+
+/// `ahead`: GitHub's `ahead_by` from the running kernel, when it could compare. Commit times
+/// alone mislead: the APK's kernel is a branch commit made after newer upstream commits.
+pub fn verdict(release: &Manifest, running: &(String, i64), ahead: Option<u64>) -> Verdict {
+    if release.upstream.is_empty() || same_commit(&release.upstream, &running.0) {
+        return Verdict::Current;
     }
-    release.time == 0 || running.1 == 0 || release.time > running.1
+    match ahead {
+        Some(0) => Verdict::Current,
+        Some(_) => Verdict::Newer,
+        None if release.time == 0 || running.1 == 0 || release.time > running.1 => Verdict::Newer,
+        None => Verdict::Other,
+    }
+}
+
+pub fn ahead_by(compare: &Value) -> Option<u64> {
+    let status = compare.get("status")?.as_str()?;
+    matches!(status, "ahead" | "behind" | "diverged" | "identical")
+        .then(|| compare.get("ahead_by")?.as_u64())
+        .flatten()
+}
+
+pub fn superseded(m: &Manifest, bundled: (&str, i64)) -> bool {
+    if same_commit(&m.upstream, bundled.0) {
+        return true;
+    }
+    let apk_changed = m.bundled.as_deref().is_none_or(|b| b != bundled.0);
+    apk_changed && m.time > 0 && bundled.1 >= m.time
+}
+
+pub fn pending_stale(manifest: Option<&Manifest>, has_library: bool, running: &str) -> bool {
+    match manifest {
+        Some(m) => !has_library || same_commit(&m.upstream, running),
+        None => true,
+    }
 }
 
 /// What a kernel changed in a method the app calls, from least to most serious.
@@ -498,16 +541,75 @@ mod tests {
         assert!(compare(&a, &b).blocked());
     }
 
-    #[test]
-    fn newer_kernels_are_by_commit_time() {
-        let m = |c: &str, t: i64| Manifest {
+    fn m(c: &str, t: i64) -> Manifest {
+        Manifest {
             upstream: c.into(),
             time: t,
             ..Manifest::default()
-        };
-        assert!(is_newer(&m("b", 20), &("a".into(), 10)));
-        assert!(!is_newer(&m("b", 5), &("a".into(), 10)));
-        assert!(!is_newer(&m("a", 20), &("a".into(), 10)));
+        }
+    }
+
+    #[test]
+    fn a_release_ahead_of_the_running_kernel_is_offered_whatever_its_commit_time() {
+        let running = ("16c8f0ebd4b9".to_string(), 1_796_229_828);
+        let release = m("9f05d4eadfce", 1_796_204_706);
+        assert_eq!(verdict(&release, &running, Some(53)), Verdict::Newer);
+        assert_eq!(verdict(&release, &running, Some(0)), Verdict::Current);
+        assert_eq!(verdict(&release, &running, None), Verdict::Other);
+        assert_eq!(
+            verdict(&m("b", 20), &("a".into(), 10), None),
+            Verdict::Newer
+        );
+        assert_eq!(
+            verdict(&m("a", 20), &("a".into(), 10), Some(3)),
+            Verdict::Current
+        );
+        let short = ("16c8f0e".to_string(), 0);
+        let same = m("16c8f0ebd4b9c9284dd4976af32a1cd04d68c5f8", 1);
+        assert_eq!(verdict(&same, &short, None), Verdict::Current);
+        assert_eq!(verdict(&m("", 1), &short, Some(4)), Verdict::Current);
+    }
+
+    #[test]
+    fn compare_answers_give_the_commits_ahead() {
+        let answer = json!({"status": "diverged", "ahead_by": 53, "behind_by": 2});
+        assert_eq!(ahead_by(&answer), Some(53));
+        assert_eq!(
+            ahead_by(&json!({"status": "behind", "ahead_by": 0})),
+            Some(0)
+        );
+        assert_eq!(
+            ahead_by(&json!({"message": "Not Found", "status": "404"})),
+            None
+        );
+    }
+
+    #[test]
+    fn a_downloaded_kernel_stays_until_the_apk_catches_up() {
+        let mut d = m("9f05d4e", 100);
+        d.bundled = Some("16c8f0e".into());
+        assert!(!superseded(&d, ("16c8f0e", 200)));
+        assert!(superseded(&d, ("aaaaaaa", 200)));
+        assert!(!superseded(&d, ("aaaaaaa", 50)));
+        assert!(superseded(&d, ("9f05d4eadf", 10)));
+        d.bundled = None;
+        assert!(superseded(&d, ("16c8f0e", 200)));
+    }
+
+    #[test]
+    fn a_stale_pending_kernel_is_cleared() {
+        let p = m("9f05d4e", 1);
+        assert!(!pending_stale(Some(&p), true, "16c8f0e"));
+        assert!(pending_stale(Some(&p), false, "16c8f0e"));
+        assert!(pending_stale(Some(&p), true, "9f05d4eadfce"));
+        assert!(pending_stale(None, true, "16c8f0e"));
+    }
+
+    #[test]
+    fn the_kept_manifest_names_the_apks_kernel() {
+        let v = json!({"upstream": "a", "time": 1, "bundled": "b",
+            "files": {"libconcord-arm64.so": "x", "api.json": "y"}});
+        assert_eq!(Manifest::parse(&v).unwrap().bundled.as_deref(), Some("b"));
     }
 
     #[test]

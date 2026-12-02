@@ -2,7 +2,7 @@
 //! its schema with the APK's, downloads and verifies it into `files/kernel/pending`, and
 //! restarts the app so KernelLoader (android/core) loads it.
 
-use crate::kernel::{self, Loaded, Manifest, Report};
+use crate::kernel::{self, Loaded, Manifest, Report, Verdict};
 use crate::panics::LockExt;
 use crate::update_app::{agent, get};
 use crate::{ActionItem, App, SetRow};
@@ -109,6 +109,19 @@ fn newest_tag_by_redirect(agent: &ureq::Agent) -> Result<(String, u64), String> 
     Ok((tag, size))
 }
 
+/// How many commits `head` has that `base` lacks, from GitHub's compare; None when it cannot say.
+fn ahead_by(agent: &ureq::Agent, base: &str, head: &str) -> Option<u64> {
+    if base.is_empty() || head.is_empty() {
+        return None;
+    }
+    let url = format!(
+        "https://api.github.com/repos/{}/compare/{base}...{head}?per_page=1",
+        kernel::REPOSITORY
+    );
+    let body = read_body(get(agent, &url).ok()?, 16 << 20).ok()?;
+    kernel::ahead_by(&serde_json::from_str(&body).ok()?)
+}
+
 /// The newest `kernel-*` release: its tag, the library's size and the parsed manifest.
 fn newest() -> Result<(String, u64, Manifest, String), String> {
     let agent = agent();
@@ -179,13 +192,38 @@ impl App {
             .unwrap_or_default()
     }
 
-    fn kernel_pending(&self) -> Option<Manifest> {
+    fn kernel_pending_manifest(&self) -> Option<Manifest> {
         let text =
             std::fs::read_to_string(self.kernel_dir().join("pending").join(kernel::MANIFEST));
         serde_json::from_str::<Value>(&text.ok()?)
             .ok()
             .as_ref()
             .and_then(Manifest::parse)
+    }
+
+    fn kernel_pending(&self) -> Option<Manifest> {
+        let library = self.kernel_dir().join("pending").join("libconcord.so");
+        library
+            .is_file()
+            .then(|| self.kernel_pending_manifest())
+            .flatten()
+    }
+
+    /// The pending kernel, once a half-written one or the kernel already running is cleared.
+    fn kernel_pending_checked(self: &Arc<Self>) -> Option<Manifest> {
+        let dir = self.kernel_dir().join("pending");
+        if !dir.exists() {
+            return None;
+        }
+        let manifest = self.kernel_pending_manifest();
+        let library = dir.join("libconcord.so").is_file();
+        let running = self.kernel_loaded().running().0;
+        if kernel::pending_stale(manifest.as_ref(), library, &running) {
+            let _ = std::fs::remove_dir_all(&dir);
+            self.publish_settings();
+            return None;
+        }
+        manifest
     }
 
     fn set_kernel_busy(self: &Arc<Self>, text: Option<String>) {
@@ -271,23 +309,37 @@ impl App {
     }
 
     fn kernel_check(self: &Arc<Self>) {
-        if let Some(p) = self.kernel_pending() {
-            self.ask_kernel_restart(&p);
-            return;
-        }
+        let pending = self.kernel_pending_checked();
         self.set_kernel_busy(Some("正在检查…".into()));
-        self.spawn(|app| {
+        self.spawn(move |app| {
             let found = newest();
-            app.set_kernel_busy(None);
             let (tag, size, manifest, api) = match found {
                 Ok(found) => found,
                 Err(e) => {
-                    app.toast(format!("检查内核更新失败：{e}"));
+                    app.set_kernel_busy(None);
+                    match &pending {
+                        Some(p) => app.ask_kernel_restart(p),
+                        None => app.toast(format!("检查内核更新失败：{e}")),
+                    }
                     return;
                 }
             };
-            if !kernel::is_newer(&manifest, &app.kernel_after_restart()) {
-                app.toast("内核已是最新");
+            let base = match &pending {
+                Some(p) => (p.upstream.clone(), p.time),
+                None => app.kernel_after_restart(),
+            };
+            let ahead = if base.0 == manifest.upstream {
+                None
+            } else {
+                ahead_by(&agent(), &base.0, &manifest.upstream)
+            };
+            app.set_kernel_busy(None);
+            let verdict = kernel::verdict(&manifest, &base, ahead);
+            if verdict == Verdict::Current {
+                match &pending {
+                    Some(p) => app.ask_kernel_restart(p),
+                    None => app.toast("内核已是最新"),
+                }
                 return;
             }
             let report = match serde_json::from_str::<Value>(&api) {
@@ -300,7 +352,7 @@ impl App {
                     return;
                 }
             };
-            app.offer_kernel(tag, size, manifest, api, &report);
+            app.offer_kernel(tag, size, manifest, api, &report, verdict);
         });
     }
 
@@ -311,6 +363,7 @@ impl App {
         manifest: Manifest,
         api: String,
         report: &Report,
+        verdict: Verdict,
     ) {
         let head = format!(
             "{} → {}，约 {}。",
@@ -328,9 +381,13 @@ impl App {
             api,
             size,
         });
+        let (title, note) = match verdict {
+            Verdict::Other => ("可切换内核", "无法确认它是否比当前内核新。\n"),
+            _ => ("发现新内核", ""),
+        };
         self.confirm_labeled(
-            "发现新内核",
-            format!("{head}\n\n{}", report.text()),
+            title,
+            format!("{head}\n\n{note}{}", report.text()),
             "kernel-download",
             String::new(),
             ("更新", "取消", false),
@@ -505,7 +562,11 @@ impl App {
         }
         let active = dir.join("active");
         if loaded.downloaded && active.join("libconcord.so").is_file() {
-            let time = loaded.manifest.as_ref().map_or(0, |m| m.time);
+            let bundled = (kernel::BUNDLED_COMMIT, kernel::bundled_time());
+            let superseded = loaded
+                .manifest
+                .as_ref()
+                .is_some_and(|m| kernel::superseded(m, bundled));
             let unfit = std::fs::read_to_string(active.join(kernel::API))
                 .ok()
                 .and_then(|t| serde_json::from_str::<Value>(&t).ok())
@@ -522,7 +583,7 @@ impl App {
                     String::new(),
                     ("立即重启", "稍后", false),
                 );
-            } else if time > 0 && kernel::bundled_time() >= time {
+            } else if superseded {
                 let _ = std::fs::remove_dir_all(&active);
             }
         }
@@ -557,6 +618,7 @@ fn manifest_json(m: &Manifest) -> String {
         "upstream": m.upstream,
         "time": m.time,
         "protocol": m.protocol,
+        "bundled": kernel::BUNDLED_COMMIT,
         "files": files,
     })
     .to_string()
