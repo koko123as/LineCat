@@ -776,7 +776,10 @@ pub fn vpn_options(
         "allowBypass": n.allow_bypass,
         // VpnService.setHttpProxy cannot carry credentials.
         "systemProxy": n.system_proxy && !authenticated,
-        "bypassDomain": n.bypass_domain,
+        "bypassDomain": modules
+            .bypass_domain
+            .as_ref()
+            .map_or_else(|| n.bypass_domain.clone(), |e| e.apply_to(&n.bypass_domain)),
         "routeAddress": vpn_route_address(n, modules),
         "mtu": n.mtu,
         "congestionController": n.congestion_controller,
@@ -973,6 +976,28 @@ mod tests {
             (json!(true), json!(2000))
         );
         assert_eq!(vpn_options(&settings, &Default::default())["port"], 7899);
+    }
+
+    #[test]
+    fn module_bypass_domains_edit_the_vpn_list() {
+        let mut settings = crate::store::Settings::default();
+        settings.network.bypass_domain = vec!["a.test".into()];
+        let modules = crate::mitm_network::Network {
+            bypass_domain: Some(crate::mitm_network::ListEdit {
+                replace: false,
+                before: vec![],
+                after: vec!["b.test".into()],
+            }),
+            ..Default::default()
+        };
+        assert_eq!(
+            vpn_options(&settings, &modules)["bypassDomain"],
+            json!(["a.test", "b.test"])
+        );
+        assert_eq!(
+            vpn_options(&settings, &Default::default())["bypassDomain"],
+            json!(["a.test"])
+        );
     }
 
     #[test]
