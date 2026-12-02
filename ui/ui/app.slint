@@ -10883,6 +10883,8 @@ export component AppWindow inherits Window {
     callback search-proxies(string);
     callback locate(string) -> length;
     in-out property <string> current-group;
+    callback group-opened(string);
+    changed current-group => { root.group-opened(self.current-group); }
     in property <bool> testing;
     in property <string> proxies-hint: "暂无数据";
     callback open-group(string);

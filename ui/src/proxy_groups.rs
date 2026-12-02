@@ -1004,8 +1004,12 @@ pub fn rename_proxy(
             })
             .collect();
     }
-    if group && state.active.as_deref() == Some(profile_id) {
-        for u in state.settings.proxies.unfold.iter_mut() {
+    if let Some(p) = state
+        .profiles
+        .iter_mut()
+        .find(|p| group && p.id == profile_id)
+    {
+        for u in p.unfold.iter_mut().chain(p.current_group.as_mut()) {
             if u == old {
                 *u = new.into();
             }

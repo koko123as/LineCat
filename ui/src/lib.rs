@@ -2734,13 +2734,16 @@ impl App {
     }
 
     fn publish_groups(self: &Arc<Self>) {
-        let (mode, style, custom_profile, test_url) = {
+        let (mode, style, custom_profile, test_url, unfold, opened) = {
             let store = self.store.locked();
+            let active = store.active();
             (
                 store.state.settings.mode,
                 store.state.settings.proxies.clone(),
-                store.active().is_some_and(|p| p.is_custom()),
+                active.is_some_and(|p| p.is_custom()),
                 profile::test_url(&store.state.settings),
+                active.map(|p| p.unfold.clone()).unwrap_or_default(),
+                active.and_then(|p| p.current_group.clone()),
             )
         };
         let groups = self.groups.locked().clone();
@@ -2765,11 +2768,17 @@ impl App {
                 query: &query,
                 testing: &testing,
                 custom_profile,
+                unfold: &unfold,
             }
             .build();
-            // The tab style shows one group at a time: keep the open group while it is
-            // listed, else open the first.
-            let mut current = ui.get_current_group().to_string();
+            // The tab style shows one group at a time: the profile's open group while it is
+            // listed, else the first.
+            let mut current = opened.unwrap_or_else(|| ui.get_current_group().to_string());
+            if current != ui.get_current_group().as_str()
+                && list.iter().any(|g| g.name.as_str() == current)
+            {
+                ui.set_current_group(current.clone().into());
+            }
             if !list.iter().any(|g| g.name.as_str() == current) {
                 current = list.first().map(|g| g.name.to_string()).unwrap_or_default();
                 ui.set_current_group(current.clone().into());
@@ -2802,7 +2811,7 @@ impl App {
                 .iter()
                 .filter(|g| {
                     let url = groups.test_url(&g.name, &test_url);
-                    matches!(groups.delay(&delays, &g.name, &url), -1 | -2)
+                    matches!(groups.shown_delay(&delays, &g.name, &url), -1 | -2)
                 })
                 .count();
             ui.set_dash_groups_timed_out(timed_out as i32);
@@ -3033,7 +3042,7 @@ impl App {
     }
 
     fn set_delay(&self, key: String, value: i64, epoch: u64) {
-        let value = if value == 0 { -2 } else { value as i32 };
+        let value = value as i32;
         let mut delays = self.delays.locked();
         if self.delay_epoch.load(Ordering::SeqCst) == epoch {
             delays.insert(key, value);
@@ -3133,15 +3142,36 @@ impl App {
     fn toggle_group(self: &Arc<Self>, group: String) {
         {
             let mut store = self.store.locked();
-            let unfold = &mut store.state.settings.proxies.unfold;
-            if let Some(i) = unfold.iter().position(|g| *g == group) {
-                unfold.remove(i);
+            let Some(id) = store.state.active.clone() else {
+                return;
+            };
+            let Some(p) = store.profile_mut(&id) else {
+                return;
+            };
+            if let Some(i) = p.unfold.iter().position(|g| *g == group) {
+                p.unfold.remove(i);
             } else {
-                unfold.push(group);
+                p.unfold.push(group);
             }
             store.save();
         }
         self.publish_groups();
+    }
+
+    /// `updateCurrentGroupName`: the open tab is kept with the profile.
+    fn group_opened(self: &Arc<Self>, group: String) {
+        let mut store = self.store.locked();
+        let Some(id) = store.state.active.clone() else {
+            return;
+        };
+        let Some(p) = store.profile_mut(&id) else {
+            return;
+        };
+        if group.is_empty() || p.current_group.as_deref() == Some(group.as_str()) {
+            return;
+        }
+        p.current_group = Some(group);
+        store.save_later();
     }
 
     fn search_proxies(self: &Arc<Self>, query: String) {
@@ -3451,6 +3481,8 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     ui.on_test_node(move |g, n| a.test_node(g.into(), n.into()));
     let a = app.clone();
     ui.on_toggle_group(move |g| a.toggle_group(g.into()));
+    let a = app.clone();
+    ui.on_group_opened(move |g| a.group_opened(g.into()));
     let a = app.clone();
     ui.on_proxy_style_changed(move |k, v| a.set_proxy_style(&k, v));
     let a = app.clone();

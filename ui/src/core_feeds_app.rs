@@ -75,10 +75,9 @@ impl App {
             let url = event.get("url").and_then(Value::as_str).unwrap_or("");
             let value = event.get("value").and_then(Value::as_i64).unwrap_or(0) as i32;
             if !name.is_empty() {
-                self.delays.locked().insert(
-                    crate::proxies::delay_key(url, name),
-                    if value <= 0 { -2 } else { value },
-                );
+                self.delays
+                    .locked()
+                    .insert(crate::proxies::delay_key(url, name), value);
                 self.publish_groups_soon();
             }
             return true;

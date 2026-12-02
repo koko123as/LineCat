@@ -11,6 +11,8 @@ use std::time::Duration;
 /// Delay states kept beside the measured values (`DelayTestPhase`).
 pub const DELAY_RUNNING: i32 = -3;
 pub const DELAY_QUEUED: i32 = -4;
+/// What a card shows for a test the Core answered with 0 (`delayFailureText`).
+const DELAY_FAILED: i32 = -2;
 
 /// Built-in adapters whose delay probe always fails, so a timeout says nothing.
 const UNPROBEABLE: &[&str] = &[
@@ -202,6 +204,17 @@ impl Groups {
             .and_then(|(key, _)| delays.get(&key).copied())
             .unwrap_or(0)
     }
+
+    /// The card's figure: an absent delay is 0, so an answered 0 shows as 失败.
+    pub fn shown_delay(&self, delays: &HashMap<String, i32>, name: &str, group_url: &str) -> i32 {
+        match self
+            .delay_target(name, group_url)
+            .and_then(|(key, _)| delays.get(&key).copied())
+        {
+            Some(0) => DELAY_FAILED,
+            d => d.unwrap_or(0),
+        }
+    }
 }
 
 /// `delayTestKey`: delays are kept per test URL, as a group may test with its own.
@@ -244,6 +257,8 @@ pub struct View<'a> {
     pub query: &'a str,
     pub testing: &'a HashSet<String>,
     pub custom_profile: bool,
+    /// The current profile's `unfoldSet`.
+    pub unfold: &'a [String],
 }
 
 impl View<'_> {
@@ -297,7 +312,7 @@ impl View<'_> {
                     NodeItem {
                         name: n.as_str().into(),
                         kind: desc.into(),
-                        delay: delay_of(self.delays, n),
+                        delay: self.groups.shown_delay(self.delays, n, &url),
                         selected: **n == g.now,
                         pinned: g.computed() && **n == g.fixed,
                         addable: addable_to_local(self.groups, n, self.custom_profile),
@@ -312,7 +327,7 @@ impl View<'_> {
                 count: g.all.len() as i32,
                 monogram: first.into(),
                 icon: g.picture().into(),
-                expanded: self.style.unfold.iter().any(|u| u == &g.name),
+                expanded: self.unfold.iter().any(|u| u == &g.name),
                 testing: self.testing.contains(&g.name),
                 nodes: ModelRc::new(VecModel::from(nodes)),
             });
@@ -521,6 +536,7 @@ mod tests {
             query: q,
             testing: t,
             custom_profile: false,
+            unfold: &[],
         }
         .build()
     }

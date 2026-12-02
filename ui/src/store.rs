@@ -332,8 +332,9 @@ pub struct ProxiesStyle {
     /// 0 filled, 1 plain, 2 hidden.
     pub icon: i32,
     pub hide_timeout: bool,
-    /// The groups unfolded in the list style (`unfoldSet`).
-    pub unfold: Vec<String>,
+    /// Where releases up to rs.15 kept the unfolded groups, for every profile at once.
+    #[serde(rename = "unfold", skip_serializing)]
+    pub legacy_unfold: Vec<String>,
 }
 
 impl Default for ProxiesStyle {
@@ -345,7 +346,7 @@ impl Default for ProxiesStyle {
             card: 1,
             icon: 0,
             hide_timeout: false,
-            unfold: Vec::new(),
+            legacy_unfold: Vec::new(),
         }
     }
 }
@@ -428,6 +429,12 @@ pub struct Profile {
     /// `scriptId`: the script run over the profile before it is applied; never on a custom one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub script_id: Option<String>,
+    /// `currentGroupName`: the tab open on the proxies page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub current_group: Option<String>,
+    /// `unfoldSet`: the groups unfolded in the list style.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unfold: Vec<String>,
 }
 
 impl Default for Profile {
@@ -446,6 +453,8 @@ impl Default for Profile {
             overrides: Default::default(),
             exit_targets: BTreeMap::new(),
             script_id: None,
+            current_group: None,
+            unfold: Vec::new(),
         }
     }
 }
@@ -510,6 +519,21 @@ pub struct State {
 }
 
 impl State {
+    pub fn migrate(&mut self) {
+        self.settings.migrate();
+        let unfold = std::mem::take(&mut self.settings.proxies.legacy_unfold);
+        let active = self.active.as_deref();
+        if let Some(p) = self
+            .profiles
+            .iter_mut()
+            .find(|p| Some(p.id.as_str()) == active)
+        {
+            if p.unfold.is_empty() {
+                p.unfold = unfold;
+            }
+        }
+    }
+
     /// `optimizeLabel`: the name, else the default label, with a `(n)` suffix when taken.
     pub fn unique_profile_name(&self, id: &str, name: &str, url: &str) -> String {
         let fallback = host_of(url).unwrap_or_else(|| id.to_string());
@@ -567,7 +591,7 @@ impl Store {
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
-        state.settings.migrate();
+        state.migrate();
         Store {
             dir,
             state,
