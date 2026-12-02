@@ -1538,11 +1538,43 @@ impl App {
                 None => return Err("添加一个配置文件后即可开始使用".into()),
             }
         };
-        if !self.configured.load(Ordering::SeqCst) || self.last_apply.locked().is_none() {
-            self.apply_active()?;
+        let initialize =
+            !self.configured.load(Ordering::SeqCst) || self.last_apply.locked().is_none();
+        if !initialize {
+            self.send_start(&bridge, &name, &settings)?;
+            self.apply_debounce();
+            return Ok(());
         }
+        // `_start(initialize)`: the first apply and the start go together (`preloadInvoke`).
+        let app = self.clone();
+        let applying = std::thread::Builder::new()
+            .name("ui-apply".into())
+            .spawn(move || app.apply_active())
+            .map_err(|e| e.to_string())?;
+        let started = self.send_start(&bridge, &name, &settings);
+        let applied = applying
+            .join()
+            .unwrap_or_else(|_| Err("应用配置失败".into()));
+        if let Err(e) = applied {
+            if started.is_ok() {
+                let _ = bridge.shell("vpn.stop", json!({}), APPLY);
+            }
+            return Err(e);
+        }
+        if started.is_ok() {
+            self.sync_shared_state_soon();
+        }
+        started
+    }
+
+    fn send_start(
+        self: &Arc<Self>,
+        bridge: &Bridge,
+        name: &str,
+        settings: &store::Settings,
+    ) -> Result<(), String> {
         let setup = self.last_apply.locked().clone().unwrap_or(Value::Null);
-        let state = profile::shared_state(&name, &settings, &self.module_network(), setup);
+        let state = profile::shared_state(name, settings, &self.module_network(), setup);
         let running = profile::effective_vpn(&state["vpnOptions"]);
         self.vpn_starting.store(true, Ordering::SeqCst);
         *self.running_vpn.locked() = Some(running);
