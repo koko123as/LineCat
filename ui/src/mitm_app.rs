@@ -1789,6 +1789,25 @@ impl App {
         result
     }
 
+    /// `recheckConsent`: each module read again, one that cannot be read asking for consent.
+    pub(crate) fn recheck_module_consent(self: &Arc<Self>) {
+        for m in self.mitm_settings().mitm_modules {
+            let read = std::fs::read_to_string(self.module_path(&m))
+                .map_err(|e| e.to_string())
+                .and_then(|text| self.read_text(&text, &m.arguments, &m.attachments()));
+            let checked = match &read {
+                Ok(read) => mitm::with_read(m.clone(), read),
+                Err(_) => MitmModule {
+                    asks_consent: true,
+                    ..m.clone()
+                },
+            };
+            if checked != m {
+                self.put_module(checked, false);
+            }
+        }
+    }
+
     /// `autoUpdate`: with MITM on, each remote module past the update interval while
     /// resources update on their own, and any whose file is gone; one run at a time.
     pub(crate) fn auto_update_modules(self: &Arc<Self>) {

@@ -393,6 +393,11 @@ impl App {
             ui.set_mode(settings.mode);
         });
         self.reapply();
+        // `_restoreMitmModules`.
+        self.spawn(|app| {
+            app.recheck_module_consent();
+            app.auto_update_modules();
+        });
     }
 }
 
