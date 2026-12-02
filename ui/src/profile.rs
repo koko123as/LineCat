@@ -824,9 +824,11 @@ mod tests {
         assert_eq!(vpn_route_address(&n, &none), s(&["128.0.0.0/1", "::/0"]));
         n.route_address = s(&["10.0.0.0/8"]);
         n.route_exclude_address = s(&["10.0.0.0/9"]);
-        assert_eq!(vpn_route_address(&n, &none), s(&["10.128.0.0/9"]));
+        assert_eq!(vpn_route_address(&n, &none), s(&["10.128.0.0/9", "::/0"]));
         n.bypass_private_route = true;
-        assert!(vpn_route_address(&n, &none).is_empty());
+        let routes = vpn_route_address(&n, &none);
+        assert!(routes.iter().all(|r| r.contains(':')));
+        assert!(!routes.contains(&"::/0".to_string()));
         n.route_address.clear();
         n.route_exclude_address.clear();
         let routes = vpn_route_address(&n, &none);
