@@ -873,12 +873,14 @@ impl ApplyTurns {
     }
 }
 
-/// What `lastConfigMd5` stands for: the apply's parameters with the profile file they name.
-/// FNV-1a, since it only has to tell one config from the next.
+/// What `lastConfigMd5` stands for: the profile file and the overlay built over it, as
+/// FlClash hashes the yaml alone. The selection, the options and the host settings reach the
+/// Core without an apply. FNV-1a, since it only has to tell one config from the next.
 pub fn config_digest(params: &Value, profile: &std::path::Path) -> String {
     let file = std::fs::read(profile).unwrap_or_default();
+    let config = json!({"profile": params["profile"], "overlay": params["overlay"]});
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in params.to_string().bytes().chain([0]).chain(file) {
+    for b in config.to_string().bytes().chain([0]).chain(file) {
         hash ^= u64::from(b);
         hash = hash.wrapping_mul(0x0100_0000_01b3);
     }
@@ -1306,15 +1308,19 @@ mod tests {
     }
 
     #[test]
-    fn the_config_digest_follows_the_params_and_the_file() {
+    fn the_config_digest_follows_the_overlay_and_the_file() {
         let dir = std::env::temp_dir().join(format!("digest-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("p.yaml");
         std::fs::write(&file, "a: 1").unwrap();
-        let params = json!({"mode": "rule"});
+        let params = json!({"overlay": {"mode": "rule"}, "selection": {"g": "a"}});
         let first = config_digest(&params, &file);
-        assert_eq!(first, config_digest(&params, &file));
-        assert_ne!(first, config_digest(&json!({"mode": "global"}), &file));
+        let picked = json!({"overlay": {"mode": "rule"}, "selection": {"g": "b"}, "host": {}});
+        assert_eq!(first, config_digest(&picked, &file));
+        assert_ne!(
+            first,
+            config_digest(&json!({"overlay": {"mode": "global"}}), &file)
+        );
         std::fs::write(&file, "a: 2").unwrap();
         assert_ne!(first, config_digest(&params, &file));
         let _ = std::fs::remove_dir_all(dir);

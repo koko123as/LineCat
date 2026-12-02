@@ -46,7 +46,7 @@ struct Watch {
 }
 
 enum Pending {
-    Call(Sender<Result<Value, String>>),
+    Call(Sender<Result<Value, CoreError>>),
     Watch(Watch),
 }
 
@@ -180,7 +180,7 @@ impl Bridge {
         let pending: Vec<_> = self.0.pending.locked().drain().collect();
         for (_, p) in pending {
             if let Pending::Call(tx) = p {
-                let _ = tx.send(Err(why.to_string()));
+                let _ = tx.send(Err(CoreError::local(why)));
             }
         }
         self.0.shell_pending.locked().clear();
@@ -219,7 +219,7 @@ impl Bridge {
                 return;
             };
             let result = match message.get("error") {
-                Some(error) => Err(error_text(error)),
+                Some(error) => Err(CoreError::of(error)),
                 None => Ok(message.get("result").cloned().unwrap_or(Value::Null)),
             };
             match entry {
@@ -345,21 +345,31 @@ impl Bridge {
 
     /// A Core call; blocks the calling thread, so never call it on the UI thread.
     pub fn call(&self, method: &str, params: Value, timeout: Duration) -> Result<Value, String> {
+        self.call_coded(method, params, timeout)
+            .map_err(|e| e.message)
+    }
+
+    pub fn call_coded(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Value, CoreError> {
         if self.is_closed() {
-            return Err("未连接到内核".into());
+            return Err(CoreError::local("未连接到内核"));
         }
         let id = self.0.next_id.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = channel();
         self.0.pending.locked().insert(id, Pending::Call(tx));
         if let Err(e) = self.send(CH_CORE, &Self::envelope(id, method, params)) {
             self.0.pending.locked().remove(&id);
-            return Err(e);
+            return Err(CoreError::local(e));
         }
         match rx.recv_timeout(timeout) {
             Ok(r) => r,
             Err(_) => {
                 self.0.pending.locked().remove(&id);
-                Err(format!("{method} 超时"))
+                Err(CoreError::local(format!("{method} 超时")))
             }
         }
     }
@@ -488,6 +498,43 @@ impl Bridge {
     }
 }
 
+/// `CoreMethodException`: `kind` and `reason` are empty for a failure on this side.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CoreError {
+    pub kind: String,
+    pub reason: String,
+    pub message: String,
+}
+
+impl CoreError {
+    pub fn of(error: &Value) -> CoreError {
+        let field = |key: &str| {
+            error
+                .pointer(&format!("/data/{key}"))
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string()
+        };
+        CoreError {
+            kind: field("kind"),
+            reason: field("reason"),
+            message: error_text(error),
+        }
+    }
+
+    pub fn local(message: impl Into<String>) -> CoreError {
+        CoreError {
+            kind: String::new(),
+            reason: String::new(),
+            message: message.into(),
+        }
+    }
+
+    pub fn is_rejected(&self) -> bool {
+        self.kind == "rejected"
+    }
+}
+
 /// The Core's error object as one line: the first issue's message, else the message.
 pub fn error_text(error: &Value) -> String {
     error
@@ -529,6 +576,14 @@ mod tests {
     fn core_error_prefers_the_issue() {
         let e = json!({"code": 1, "message": "invalid", "data": {"kind": "invalid", "issues": [{"message": "bad proxy"}]}});
         assert_eq!(error_text(&e), "bad proxy");
+        assert!(!CoreError::of(&e).is_rejected());
+        let r = json!({"code": -32011, "message": "m", "data": {"kind": "rejected", "reason": "rule_set_empty"}});
+        let r = CoreError::of(&r);
+        assert!(r.is_rejected());
+        assert_eq!(
+            (r.reason.as_str(), r.message.as_str()),
+            ("rule_set_empty", "m")
+        );
     }
 
     #[cfg(target_os = "linux")]

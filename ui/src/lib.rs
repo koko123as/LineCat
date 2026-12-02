@@ -149,6 +149,8 @@ use store::Store;
 
 const CALL: Duration = Duration::from_secs(30);
 const APPLY: Duration = Duration::from_secs(120);
+const MIN_APPLY_DEBOUNCE: Duration = Duration::from_secs(2);
+const MAX_APPLY_DEBOUNCE: Duration = Duration::from_secs(10);
 /// `Debouncer`'s default, which `changeProxyDebounce` uses.
 const SELECT_DEBOUNCE: Duration = Duration::from_millis(600);
 /// `maxConcurrentDelayTests`.
@@ -193,6 +195,9 @@ struct App {
     alive: AtomicBool,
     configured: AtomicBool,
     last_apply: Mutex<Option<Value>>,
+    /// `lastConfigMd5`: the digest of the config the Core holds, see `profile::config_digest`.
+    applied_digest: Mutex<Option<String>>,
+    last_push: Mutex<Duration>,
     applies: profile::ApplyTurns,
     run_state: Mutex<String>,
     groups: Mutex<Value>,
@@ -983,18 +988,26 @@ impl App {
 
     fn apply_active(self: &Arc<Self>) -> Result<(), String> {
         let ticket = self.applies.ticket();
-        self.applies.run(ticket, || self.apply_current())
+        self.applies.run(ticket, || self.apply_profile(false))
     }
 
-    /// A UI that reconnects to a configured Core pushes only when the config it builds
-    /// differs from the one applied last (`saveAppliedConfigMd5`).
-    fn replay_active(self: &Arc<Self>) -> Result<(), String> {
+    fn apply_forced(self: &Arc<Self>) -> Result<(), String> {
         let ticket = self.applies.ticket();
         self.applies.run(ticket, || self.apply_profile(true))
     }
 
-    fn apply_current(self: &Arc<Self>) -> Result<(), String> {
-        self.apply_profile(false)
+    fn replay_active(self: &Arc<Self>) -> Result<(), String> {
+        *self.applied_digest.locked() = std::fs::read_to_string(self.applied_digest_path()).ok();
+        self.apply_active()
+    }
+
+    pub(crate) fn apply_debounce(self: &Arc<Self>) {
+        let wait = (*self.last_push.locked()).clamp(MIN_APPLY_DEBOUNCE, MAX_APPLY_DEBOUNCE);
+        core_feeds_app::debounce(self, "apply-profile", wait, |app| {
+            if let Err(e) = app.apply_active() {
+                app.toast(e);
+            }
+        });
     }
 
     fn applied_digest_path(&self) -> PathBuf {
@@ -1008,10 +1021,25 @@ impl App {
 
     /// Kept for `replay_active` once the Core holds these params.
     pub(crate) fn remember_applied(&self, params: &Value) {
-        let _ = std::fs::write(self.applied_digest_path(), Self::applied_digest(params));
+        let digest = Self::applied_digest(params);
+        let _ = std::fs::write(self.applied_digest_path(), &digest);
+        *self.applied_digest.locked() = Some(digest);
     }
 
-    fn apply_profile(self: &Arc<Self>, replay: bool) -> Result<(), String> {
+    fn forget_applied(&self) {
+        *self.applied_digest.locked() = None;
+        let _ = std::fs::remove_file(self.applied_digest_path());
+    }
+
+    fn patch_host(self: &Arc<Self>, bridge: &Bridge, params: &Value) {
+        let mut host = params["host"].clone();
+        host["options"] = params["options"].clone();
+        if let Err(e) = bridge.call("config.patch", host, CALL) {
+            self.app_log("warning", format!("host settings: {e}"));
+        }
+    }
+
+    fn apply_profile(self: &Arc<Self>, force: bool) -> Result<(), String> {
         let bridge = self.bridge()?;
         let (id, selection, settings) = {
             let store = self.store.locked();
@@ -1033,6 +1061,7 @@ impl App {
                 self.show_failures(vec![(self.label_of(&id), e)]);
             }
         }
+        let pushed = std::time::Instant::now();
         let (path, overlay) = match self.profile_params(&bridge, &id) {
             Ok(built) => built,
             Err(e) => {
@@ -1048,18 +1077,19 @@ impl App {
         });
         params["host"] = profile::host_settings(&settings.general);
         let digest = Self::applied_digest(&params);
-        let digest_path = self.applied_digest_path();
-        if replay && std::fs::read_to_string(&digest_path).ok().as_deref() == Some(&digest) {
+        let same = self.applied_digest.locked().as_deref() == Some(digest.as_str());
+        if same && !force && self.configured.load(Ordering::SeqCst) {
             self.load_warnings();
+            self.patch_host(&bridge, &params);
             *self.last_apply.locked() = Some(params);
             self.sync_shared_state_soon();
-            self.configured.store(true, Ordering::SeqCst);
             self.refresh_groups();
             return Ok(());
         }
-        let _ = std::fs::remove_file(&digest_path);
+        self.forget_applied();
         self.state_sync.locked().apply_started();
-        let applied = bridge.call("config.apply", params.clone(), APPLY);
+        let applied = bridge.call_coded("config.apply", params.clone(), APPLY);
+        *self.last_push.locked() = pushed.elapsed();
         if self
             .state_sync
             .locked()
@@ -1068,11 +1098,13 @@ impl App {
             self.resync_state();
         }
         if let Err(e) = applied {
-            // `config_rejected`: the Core now runs its default, with its own warnings and groups.
             *self.last_apply.locked() = None;
-            self.load_warnings();
-            self.refresh_groups();
-            return Err(e);
+            // A rejected config leaves the Core on its default, with its own warnings and groups.
+            if e.is_rejected() {
+                self.load_warnings();
+                self.refresh_groups();
+            }
+            return Err(e.message);
         }
         self.remember_applied(&params);
         self.load_warnings();
@@ -1088,7 +1120,7 @@ impl App {
     /// `_setupConfig` for a profile that failed to build: the Core drops the old config.
     fn apply_empty(self: &Arc<Self>, bridge: &Bridge, settings: &store::Settings) {
         *self.last_apply.locked() = None;
-        let _ = std::fs::remove_file(self.applied_digest_path());
+        self.forget_applied();
         let path = self.store.locked().dir.join("empty.yaml");
         if std::fs::write(&path, "").is_err() {
             return;
@@ -2070,9 +2102,7 @@ impl App {
     /// `updateProfile`: edits and deletes made while it downloads win.
     fn update_one(self: &Arc<Self>, id: &str) -> Result<(), String> {
         if self.download_profile(id)? {
-            if let Err(e) = self.apply_active() {
-                self.toast(e);
-            }
+            self.apply_debounce();
         }
         Ok(())
     }
@@ -2286,7 +2316,7 @@ impl App {
                 }
                 return;
             }
-            if let Err(e) = app.apply_active() {
+            if let Err(e) = app.apply_forced() {
                 app.toast(e);
             }
         });
@@ -3344,6 +3374,8 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         alive: AtomicBool::new(true),
         configured: AtomicBool::new(false),
         last_apply: Mutex::new(None),
+        applied_digest: Mutex::new(None),
+        last_push: Mutex::new(Duration::ZERO),
         applies: profile::ApplyTurns::default(),
         run_state: Mutex::new("OFFLINE".into()),
         groups: Mutex::new(Value::Null),

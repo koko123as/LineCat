@@ -812,11 +812,7 @@ impl App {
         if !self.configured.load(Ordering::SeqCst) {
             return;
         }
-        self.spawn(|app| {
-            if let Err(e) = app.apply_active() {
-                app.toast(e);
-            }
-        });
+        self.apply_debounce();
     }
 
     fn patch_geo(self: &Arc<Self>) {
