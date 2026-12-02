@@ -940,6 +940,15 @@ impl App {
                 store.state.settings.clone(),
             )
         };
+        let missing = {
+            let store = self.store.locked();
+            store.active().is_some_and(|p| p.is_url()) && !store.profile_path(&id).exists()
+        };
+        if missing {
+            if let Err(e) = self.download_profile(&id) {
+                self.show_failures(vec![(self.label_of(&id), e)]);
+            }
+        }
         let (path, overlay) = match self.profile_params(&bridge, &id) {
             Ok(built) => built,
             Err(e) => {
@@ -1938,6 +1947,16 @@ impl App {
 
     /// `updateProfile`: edits and deletes made while it downloads win.
     fn update_one(self: &Arc<Self>, id: &str) -> Result<(), String> {
+        if self.download_profile(id)? {
+            if let Err(e) = self.apply_active() {
+                self.toast(e);
+            }
+        }
+        Ok(())
+    }
+
+    /// The download half of `update_one`; true when the result is in what the Core runs.
+    fn download_profile(self: &Arc<Self>, id: &str) -> Result<bool, String> {
         let Some((url, age_key)) = ({
             let store = self.store.locked();
             store
@@ -1947,10 +1966,10 @@ impl App {
                 .find(|p| p.id == id && p.is_url())
                 .map(|p| (p.url.clone(), p.age_key.clone()))
         }) else {
-            return Ok(());
+            return Ok(false);
         };
         if !self.busy.locked().insert(id.to_string()) {
-            return Ok(());
+            return Ok(false);
         }
         self.refresh_profiles();
         let result = self.download_into(id, &url, &age_key);
@@ -1990,12 +2009,7 @@ impl App {
                     store.state.active.as_deref() == Some(id)
                         || providers::active_uses(&store.state, &label)
                 };
-                if active {
-                    if let Err(e) = self.apply_active() {
-                        self.toast(e);
-                    }
-                }
-                Ok(())
+                Ok(active)
             }
             Err(e) => Err(e.text()),
         };
