@@ -327,7 +327,12 @@ method it calls is one the Flutter UI's `rpc_core_api.dart` calls too. 修前 is
   window close, DownloadManager updates, import concurrency, auto update rounds, keep-alive settings, DNS log cap,
   WebDAV Digest / redirects / 206, masked password, restore rollback and mixed port, FlClash backups, MITM orphan
   cleanup, IP quality on disk, icon cache cap, 清除数据 scope, certificate check everywhere).
-- Next release: bump `appVersionName` and `appVersionCode` (above 2026122110) in `android/app/build.gradle.kts`, add
+- v0.9.5-rs.18 (2026-12-03, owner asked for a release): versionCode 2026122111: FlClash backups read from their
+  database.sqlite, kernel updates judged by commits ahead, start without a profile, forced reapply for referenced
+  providers, mixed-port recovery, delay sort and saved picks, per-service probes, 180 s calls, WebDAV encoding and
+  timeouts, 仅恢复配置 keeps the current profile, VPN-only switches offer a VPN restart, the tile shows 启动中…, and a
+  clash:// link survives the crash page.
+- Next release: bump `appVersionName` and `appVersionCode` (above 2026122111) in `android/app/build.gradle.kts`, add
   `release-notes/<tag>.md`, push, wait for green, tag.
 
 ## Remaining
