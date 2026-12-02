@@ -6,7 +6,7 @@ use serde_json::Value;
 use std::collections::VecDeque;
 
 /// `maxDnsQueriesLength`.
-pub const MAX_QUERIES: usize = 3000;
+pub const MAX_QUERIES: usize = 1024;
 
 /// `DnsField`.
 pub const FIELDS: &[(&str, &str)] = &[
