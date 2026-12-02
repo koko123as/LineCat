@@ -163,7 +163,14 @@ pub fn family_of(table: &[u8]) -> Option<String> {
     let mut records = Vec::with_capacity(count);
     for i in 0..count {
         let field = |o: usize| be16(table, 6 + 12 * i + o);
-        records.push([field(0)?, field(2)?, field(4)?, field(6)?, field(8)?, field(10)?]);
+        records.push([
+            field(0)?,
+            field(2)?,
+            field(4)?,
+            field(6)?,
+            field(8)?,
+            field(10)?,
+        ]);
     }
     let decode = |r: &[u16; 6]| -> Option<String> {
         let start = strings + usize::from(r[5]);
@@ -286,7 +293,14 @@ mod tests {
             } else {
                 text.encode_utf16().flat_map(u16::to_be_bytes).collect()
             };
-            for v in [platform, 1, language, id, bytes.len() as u16, strings.len() as u16] {
+            for v in [
+                platform,
+                1,
+                language,
+                id,
+                bytes.len() as u16,
+                strings.len() as u16,
+            ] {
                 head.extend(v.to_be_bytes());
             }
             strings.extend(bytes);
