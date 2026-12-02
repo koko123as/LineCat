@@ -156,6 +156,8 @@ const MAX_APPLY_DEBOUNCE: Duration = Duration::from_secs(10);
 const SELECT_DEBOUNCE: Duration = Duration::from_millis(600);
 /// `maxConcurrentDelayTests`.
 const MAX_CONCURRENT_DELAY_TESTS: usize = 32;
+/// `maxConcurrentImports`.
+const MAX_CONCURRENT_IMPORTS: usize = 4;
 const DELAY_TEST_GUARD: Duration = Duration::from_secs(30);
 // The proxies list's measures, as app.slint lays it out.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -2084,31 +2086,55 @@ impl App {
                 .filter(|l| profile::is_share_link(l))
                 .cloned()
                 .collect();
+            // Ids are taken up front and the profiles put in the links' order once all are in.
+            let items: Vec<(String, Option<String>)> = lines
+                .iter()
+                .filter(|l| !profile::is_share_link(l) || Some(*l) == shares.first())
+                .map(|l| {
+                    (
+                        l.clone(),
+                        (!profile::is_share_link(l)).then(|| app.new_id()),
+                    )
+                })
+                .collect();
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            let done: Vec<Mutex<Option<Result<Option<store::Profile>, String>>>> =
+                items.iter().map(|_| Mutex::new(None)).collect();
+            std::thread::scope(|scope| {
+                for _ in 0..MAX_CONCURRENT_IMPORTS.min(items.len()) {
+                    scope.spawn(|| loop {
+                        let i = next.fetch_add(1, Ordering::SeqCst);
+                        let Some((line, id)) = items.get(i) else {
+                            break;
+                        };
+                        let result = match id {
+                            None => app
+                                .from_share_links(String::new(), shares.clone())
+                                .map(|_| None),
+                            Some(id) => app.download_into(id, line, "").map_err(Ingest::text).map(
+                                |(name, sub)| {
+                                    Some(store::Profile {
+                                        id: id.clone(),
+                                        name: name.unwrap_or_default(),
+                                        url: line.clone(),
+                                        kind: "url".into(),
+                                        updated: now_secs(),
+                                        subscription: Some(sub),
+                                        ..Default::default()
+                                    })
+                                },
+                            ),
+                        };
+                        *done[i].locked() = Some(result);
+                    });
+                }
+            });
             let mut failures = Vec::new();
-            for line in &lines {
-                let result = if profile::is_share_link(line) {
-                    if Some(line) != shares.first() {
-                        continue;
-                    }
-                    app.from_share_links(String::new(), shares.clone())
-                } else {
-                    let id = app.new_id();
-                    app.download_into(&id, line, "")
-                        .map_err(Ingest::text)
-                        .map(|(name, sub)| {
-                            app.put_new(store::Profile {
-                                id,
-                                name: name.unwrap_or_default(),
-                                url: line.clone(),
-                                kind: "url".into(),
-                                updated: now_secs(),
-                                subscription: Some(sub),
-                                ..Default::default()
-                            })
-                        })
-                };
-                if let Err(e) = result {
-                    failures.push((line.clone(), e));
+            for ((line, _), result) in items.iter().zip(done) {
+                match result.into_inner().unwrap_or_else(|e| e.into_inner()) {
+                    Some(Ok(Some(p))) => app.put_new(p),
+                    Some(Err(e)) => failures.push((line.clone(), e)),
+                    _ => {}
                 }
             }
             app.ui(|ui| ui.set_adding(false));
