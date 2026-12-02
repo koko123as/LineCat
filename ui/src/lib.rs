@@ -764,7 +764,7 @@ impl App {
                 }
                 Some("pause") => app.on_pause(),
                 Some("start") => app.start_requested(),
-                Some("stopped") => app.toast(start_failure_text(event["failure"].as_str())),
+                Some("stopped") => app.service_stopped(event["failure"].as_str()),
                 _ => {}
             }
         }));
@@ -1402,6 +1402,14 @@ impl App {
                 app.toast(e);
             }
         });
+    }
+
+    /// `AndroidManager.onServiceStopped`: the run ends here too, and only a failure is told.
+    fn service_stopped(self: &Arc<Self>, failure: Option<&str>) {
+        self.set_run_state("STOPPED");
+        if failure.is_some() {
+            self.toast(start_failure_text(failure));
+        }
     }
 
     fn toggle_vpn(self: &Arc<Self>) {

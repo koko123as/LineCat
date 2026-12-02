@@ -113,12 +113,12 @@ object UiBridge {
         broadcast(JsonObject().apply { addProperty("ev", "start") })
     }
 
-    /** ServicePlugin.notifyStopped: a start given up, unless a newer request replaced it. */
-    fun reportStopped(failure: String) {
+    /** ServicePlugin.notifyStopped: a stop or a start given up, unless a newer request replaced it. */
+    fun reportStopped(failure: String?) {
         if (ServiceState.isRunRequested) return
         broadcast(JsonObject().apply {
             addProperty("ev", "stopped")
-            addProperty("failure", failure)
+            failure?.let { addProperty("failure", it) }
         })
     }
 
@@ -410,7 +410,7 @@ object UiBridge {
                 val state = sharedState(request, options)
                 ServiceState.syncSharedState(state)
                 persistForQuickStart(state)
-                ServiceState.requestStart().await()
+                ServiceState.requestStart()
                 ok { addProperty("state", ServiceState.runState.value.name) }
             }
         }

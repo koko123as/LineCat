@@ -100,7 +100,7 @@ internal object AndroidServiceStateHost : ServiceStateHost {
     override fun app(): AppGateway? = null
 
     override fun notifyStopped(failure: StartFailure?) {
-        if (failure != null) UiBridge.reportStopped(failure.code)
+        UiBridge.reportStopped(failure?.code)
     }
 
     override suspend fun quickSetup(initParams: String, setupParams: String): Result<String> =
