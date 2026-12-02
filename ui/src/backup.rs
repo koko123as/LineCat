@@ -48,7 +48,11 @@ const PASSWORD_MASK: [u8; 16] = [
 
 fn mask(bytes: &[u8], nonce: &[u8]) -> Vec<u8> {
     let masks = nonce.iter().zip(PASSWORD_MASK.iter()).map(|(n, m)| n ^ m);
-    bytes.iter().zip(masks.cycle()).map(|(b, m)| b ^ m).collect()
+    bytes
+        .iter()
+        .zip(masks.cycle())
+        .map(|(b, m)| b ^ m)
+        .collect()
 }
 
 fn base64_url(input: &[u8]) -> String {

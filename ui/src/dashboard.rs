@@ -669,9 +669,7 @@ impl QualityCache {
     }
 
     pub fn from_json(json: &Value) -> QualityCache {
-        let known = |label: &str, all: &[&'static str]| {
-            all.iter().copied().find(|l| *l == label)
-        };
+        let known = |label: &str, all: &[&'static str]| all.iter().copied().find(|l| *l == label);
         let labels: Vec<&'static str> = SOURCES.iter().map(|(_, l)| *l).collect();
         let records = json.as_object().into_iter().flatten();
         let entries = records.filter_map(|(ip, r)| {

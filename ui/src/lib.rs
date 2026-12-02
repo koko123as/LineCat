@@ -1538,7 +1538,9 @@ impl App {
     fn sync_shared_state(self: &Arc<Self>, bridge: &Bridge, setup: Value) {
         let (name, settings) = {
             let store = self.store.locked();
-            let name = store.active().map_or("SeasonCat".into(), |p| p.name.clone());
+            let name = store
+                .active()
+                .map_or("SeasonCat".into(), |p| p.name.clone());
             (name, store.state.settings.clone())
         };
         let state = profile::shared_state(&name, &settings, &self.module_network(), setup);

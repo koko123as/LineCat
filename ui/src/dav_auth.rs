@@ -2,7 +2,12 @@
 
 use std::io::Read;
 
-const S: [[u32; 4]; 4] = [[7, 12, 17, 22], [5, 9, 14, 20], [4, 11, 16, 23], [6, 10, 15, 21]];
+const S: [[u32; 4]; 4] = [
+    [7, 12, 17, 22],
+    [5, 9, 14, 20],
+    [4, 11, 16, 23],
+    [6, 10, 15, 21],
+];
 
 pub fn md5(input: &[u8]) -> [u8; 16] {
     let k: Vec<u32> = (0..64)
@@ -164,8 +169,7 @@ impl Challenge {
 
 pub fn random_bytes<const N: usize>() -> [u8; N] {
     let mut bytes = [0u8; N];
-    let read = std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut bytes));
+    let read = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes));
     if read.is_err() {
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
