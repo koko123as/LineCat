@@ -21,6 +21,8 @@ const STATE_ENTRY: &str = "seasoncat.json";
 const ARCHIVE_VERSION: i64 = 1;
 const MAX_ARCHIVE_BYTES: u64 = 256 << 20;
 const MODULES_DIR: &str = "modules";
+pub const SCRIPTS_DIR: &str = "scripts";
+pub const RULE_SETS_DIR: &str = "providers/rules";
 
 /// `DAVProps`.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -172,9 +174,9 @@ struct Archive {
     state: State,
 }
 
-/// `_createArchive`: the state, every profile's file, and each local module with its
-/// attachments from `mitm_dir` (a remote module downloads again, `BackupFiles.of`).
-pub fn create(store: &Store, mitm_dir: &Path) -> Result<Vec<u8>, String> {
+/// `_createArchive` with `BackupEntries.of`: a remote rule set or module downloads again.
+pub fn create(store: &Store, core_home: &Path) -> Result<Vec<u8>, String> {
+    let mitm_dir = core_home.join("mitm");
     let archive = Archive {
         version: ARCHIVE_VERSION,
         state: store.state.clone(),
@@ -186,6 +188,19 @@ pub fn create(store: &Store, mitm_dir: &Path) -> Result<Vec<u8>, String> {
     for p in &store.state.profiles {
         if let Ok(bytes) = std::fs::read(store.profile_path(&p.id)) {
             entries.push((format!("profiles/{}.yaml", p.id), bytes));
+        }
+    }
+    let settings = &store.state.settings;
+    for sc in &settings.scripts {
+        if let Ok(bytes) = std::fs::read(store.dir.join(SCRIPTS_DIR).join(format!("{}.js", sc.id)))
+        {
+            entries.push((format!("{SCRIPTS_DIR}/{}.js", sc.id), bytes));
+        }
+    }
+    for r in settings.rule_sets.iter().filter(|r| !r.is_remote()) {
+        let file = r.file_name();
+        if let Ok(bytes) = std::fs::read(core_home.join(RULE_SETS_DIR).join(&file)) {
+            entries.push((format!("{RULE_SETS_DIR}/{file}"), bytes));
         }
     }
     let local = store
@@ -220,6 +235,12 @@ pub struct Restored {
     pub files: Vec<(String, Vec<u8>)>,
     /// Module files and attachments by their path under the Core's `mitm` directory.
     pub mitm: Vec<(String, Vec<u8>)>,
+    pub scripts: Vec<(String, Vec<u8>)>,
+    pub rule_sets: Vec<(String, Vec<u8>)>,
+}
+
+fn plain_name(name: &str) -> bool {
+    !name.is_empty() && !name.contains(['/', '\\']) && name != "." && name != ".."
 }
 
 /// `restoreTask`: the archive read back; the errors are `BackupFailure`'s messages.
@@ -242,6 +263,23 @@ pub fn read(bytes: &[u8]) -> Result<Restored, String> {
             (known && mitm::is_resource_name(name)).then(|| (format!("{dir}/{name}"), d.clone()))
         })
         .collect();
+    let in_dir = |dir: &str| -> Vec<(String, Vec<u8>)> {
+        entries
+            .iter()
+            .filter_map(|(n, d)| {
+                let name = n.strip_prefix(dir)?.strip_prefix('/')?;
+                plain_name(name).then(|| (name.to_string(), d.clone()))
+            })
+            .collect()
+    };
+    let scripts = in_dir(SCRIPTS_DIR)
+        .into_iter()
+        .filter_map(|(n, d)| {
+            let id = n.strip_suffix(".js")?;
+            (!id.is_empty() && !id.contains('.')).then(|| (id.to_string(), d))
+        })
+        .collect();
+    let rule_sets = in_dir(RULE_SETS_DIR);
     let files = entries
         .into_iter()
         .filter_map(|(n, d)| {
@@ -253,13 +291,55 @@ pub fn read(bytes: &[u8]) -> Result<Restored, String> {
         state: archive.state,
         files,
         mitm,
+        scripts,
+        rule_sets,
     })
 }
 
-/// `applyRestore`: the profiles join (compatible) or replace (override) the ones there are;
-/// with `All` the settings come back too, keeping this device's WebDAV binding when the
-/// backup has none and its app list when the backup's is empty.
+/// `Database.restore`: `putAll` by id, or `setAll` on override.
+fn merge<T, K: PartialEq>(here: &mut Vec<T>, backup: Vec<T>, over: bool, key: impl Fn(&T) -> K) {
+    if over {
+        *here = backup;
+        return;
+    }
+    for item in backup {
+        match here.iter_mut().find(|h| key(h) == key(&item)) {
+            Some(h) => *h = item,
+            None => here.push(item),
+        }
+    }
+}
+
+/// `applyRestore`: FlClash's database rows join or replace under either option; `All` also
+/// brings the config, keeping a missing WebDAV binding, an empty app list and icon sets.
 pub fn apply(current: &mut State, restored: State, option: RestoreOption, override_all: bool) {
+    let mut settings = restored.settings;
+    {
+        let (here, backup) = (&mut current.settings, &mut settings);
+        let over = override_all;
+        merge(
+            &mut here.scripts,
+            std::mem::take(&mut backup.scripts),
+            over,
+            |s| s.id.clone(),
+        );
+        merge(
+            &mut here.rule_sets,
+            std::mem::take(&mut backup.rule_sets),
+            over,
+            |s| s.id.clone(),
+        );
+        let proxies = std::mem::take(&mut backup.custom_proxies);
+        merge(&mut here.custom_proxies, proxies, over, |p| p.id.clone());
+        let modules = std::mem::take(&mut backup.mitm_modules);
+        merge(&mut here.mitm_modules, modules, over, |m| m.id.clone());
+        merge(
+            &mut here.added_rules,
+            std::mem::take(&mut backup.added_rules),
+            over,
+            |r| r.id,
+        );
+    }
     let mut profiles = if override_all {
         Vec::new()
     } else {
@@ -312,7 +392,13 @@ pub fn apply(current: &mut State, restored: State, option: RestoreOption, overri
         current.active = current.profiles.first().map(|p| p.id.clone());
     }
     if option == RestoreOption::All {
-        let mut settings = restored.settings;
+        let kept = &current.settings;
+        settings.scripts = kept.scripts.clone();
+        settings.rule_sets = kept.rule_sets.clone();
+        settings.custom_proxies = kept.custom_proxies.clone();
+        settings.mitm_modules = kept.mitm_modules.clone();
+        settings.added_rules = kept.added_rules.clone();
+        settings.icon_sets = kept.icon_sets.clone();
         if settings.dav.is_none() {
             settings.dav = current.settings.dav.clone();
         }
@@ -504,7 +590,7 @@ mod tests {
         std::fs::write(mitm_dir.join("modules/m2.txt"), b"#!name=b").unwrap();
         std::fs::write(mitm_dir.join("resources/h.js"), b"1").unwrap();
         store.state.settings.mitm_modules = vec![local, remote];
-        let bytes = create(&store, &mitm_dir).unwrap();
+        let bytes = create(&store, &dir).unwrap();
         let restored = read(&bytes).unwrap();
         assert_eq!(
             restored.mitm,
@@ -604,5 +690,62 @@ mod tests {
         apply(&mut here, restored, RestoreOption::OnlyProfiles, true);
         let ids: Vec<u64> = here.proxy_groups.iter().map(|g| g.id).collect();
         assert_eq!(ids, [3]);
+    }
+
+    #[test]
+    fn scripts_and_rule_sets_travel_and_merge() {
+        use crate::items::Script;
+        use crate::rule_sets::RuleSet;
+        let dir = std::env::temp_dir().join(format!("sc-backup-rs-{}", std::process::id()));
+        let mut store = Store::open(&dir);
+        let script = |id: &str, label: &str| Script {
+            id: id.into(),
+            label: label.into(),
+            ..Default::default()
+        };
+        let set = |id: &str, url: &str| RuleSet {
+            id: id.into(),
+            url: url.into(),
+            ..Default::default()
+        };
+        store.state.settings.scripts = vec![script("s1", "new")];
+        store.state.settings.rule_sets = vec![set("r1", ""), set("r2", "https://x/r")];
+        std::fs::create_dir_all(dir.join(SCRIPTS_DIR)).unwrap();
+        std::fs::create_dir_all(dir.join(RULE_SETS_DIR)).unwrap();
+        std::fs::write(dir.join("scripts/s1.js"), b"main").unwrap();
+        let local = set("r1", "").file_name();
+        let remote = set("r2", "https://x/r").file_name();
+        std::fs::write(dir.join(RULE_SETS_DIR).join(&local), b"a").unwrap();
+        std::fs::write(dir.join(RULE_SETS_DIR).join(&remote), b"b").unwrap();
+        let mut entries = unzip(&create(&store, &dir).unwrap()).unwrap();
+        entries.push((format!("{RULE_SETS_DIR}/../x"), vec![]));
+        let restored = read(&zip(&entries)).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(restored.scripts, [("s1".to_string(), b"main".to_vec())]);
+        assert_eq!(restored.rule_sets, [(local, b"a".to_vec())]);
+
+        let mut here = State::default();
+        here.settings.scripts = vec![script("s0", "mine"), script("s1", "old")];
+        here.settings.icon_sets = vec![Default::default()];
+        let backup = restored.state;
+        apply(
+            &mut here,
+            backup.clone(),
+            RestoreOption::OnlyProfiles,
+            false,
+        );
+        let labels: Vec<&str> = here
+            .settings
+            .scripts
+            .iter()
+            .map(|s| s.label.as_str())
+            .collect();
+        assert_eq!(labels, ["mine", "new"]);
+        assert_eq!(here.settings.rule_sets.len(), 2);
+        apply(&mut here, backup.clone(), RestoreOption::All, false);
+        assert_eq!(here.settings.scripts.len(), 2);
+        assert_eq!(here.settings.icon_sets.len(), 1);
+        apply(&mut here, backup, RestoreOption::All, true);
+        assert_eq!(here.settings.scripts.len(), 1);
     }
 }

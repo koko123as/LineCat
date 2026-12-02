@@ -275,8 +275,8 @@ impl App {
     fn run_backup(self: &Arc<Self>, remote: bool) {
         self.spawn(move |app| {
             let result = (|| -> Result<bool, String> {
-                let mitm_dir = app.core_home.locked().join("mitm");
-                let bytes = backup::create(&app.store.locked(), &mitm_dir)?;
+                let core_home = app.core_home.locked().clone();
+                let bytes = backup::create(&app.store.locked(), &core_home)?;
                 if remote {
                     app.dav_client()?.upload(bytes)?;
                     return Ok(true);
@@ -331,16 +331,44 @@ impl App {
                 for (id, data) in &restored.files {
                     std::fs::write(store.profile_path(id), data).map_err(|e| e.to_string())?;
                 }
-                let mitm_dir = app.core_home.locked().join("mitm");
-                for (path, data) in &restored.mitm {
-                    let target = mitm_dir.join(path);
+                let core_home = app.core_home.locked().clone();
+                let rule_dir = core_home.join(backup::RULE_SETS_DIR);
+                let files = restored
+                    .mitm
+                    .iter()
+                    .map(|(p, d)| (core_home.join("mitm").join(p), d))
+                    .chain(restored.scripts.iter().map(|(id, d)| {
+                        let name = format!("{id}.js");
+                        (store.dir.join(backup::SCRIPTS_DIR).join(name), d)
+                    }))
+                    .chain(
+                        restored
+                            .rule_sets
+                            .iter()
+                            .map(|(n, d)| (rule_dir.join(n), d)),
+                    );
+                for (target, data) in files {
                     if let Some(parent) = target.parent() {
                         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
                     }
                     std::fs::write(target, data).map_err(|e| e.to_string())?;
                 }
+                for (name, _) in &restored.rule_sets {
+                    let _ = std::fs::remove_file(rule_dir.join(format!("{name}.mrs")));
+                }
+                let previous = store.state.settings.rule_sets.clone();
                 let over = store.state.settings.restore_override;
                 backup::apply(&mut store.state, restored.state, option, over);
+                // `_clearReplacedProviderCaches`.
+                let kept = &store.state.settings.rule_sets;
+                for gone in previous
+                    .iter()
+                    .filter(|p| !kept.iter().any(|k| k.file_name() == p.file_name()))
+                {
+                    let file = gone.file_name();
+                    let _ = std::fs::remove_file(rule_dir.join(&file));
+                    let _ = std::fs::remove_file(rule_dir.join(format!("{file}.mrs")));
+                }
                 store.save();
                 Ok(true)
             })();
