@@ -362,6 +362,28 @@ impl Failure {
     }
 }
 
+/// `queryDownload`: `STATUS_SUCCESSFUL` 8, `STATUS_FAILED` 16 with the HTTP status as reason.
+pub enum SystemDownload {
+    Running,
+    Done,
+    Failed(Failure),
+}
+
+pub fn system_download(state: &Value) -> SystemDownload {
+    match state.get("status").and_then(Value::as_i64) {
+        Some(8) => SystemDownload::Done,
+        Some(16) => match state.get("reason").and_then(Value::as_i64) {
+            Some(404) => SystemDownload::Failed(Failure::Missing),
+            reason => {
+                let text = format!("system download failed: {}", reason.unwrap_or(0));
+                SystemDownload::Failed(Failure::Failed(text))
+            }
+        },
+        Some(_) => SystemDownload::Running,
+        None => SystemDownload::Failed(Failure::Failed("system download gone".into())),
+    }
+}
+
 pub fn hex(digest: &[u8]) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -472,6 +494,22 @@ mod tests {
         let plain = "x\n<!-- flclash:changelog:begin -->\n- one\n  - two \n-three\n<!-- flclash:changelog:end -->\n- out";
         assert_eq!(release_text("v2", plain), "v2\n\n- one\n- two");
         assert_eq!(release_body_items("- a\n- b"), vec!["a", "b"]);
+    }
+
+    #[test]
+    fn system_downloads_end_on_success_or_failure() {
+        let at = |v: Value| system_download(&v);
+        assert!(matches!(at(json!({"status": 2})), SystemDownload::Running));
+        assert!(matches!(at(json!({"status": 8})), SystemDownload::Done));
+        assert!(matches!(
+            at(json!({"status": 16, "reason": 404})),
+            SystemDownload::Failed(Failure::Missing)
+        ));
+        assert!(matches!(
+            at(json!({"status": 16, "reason": 1001})),
+            SystemDownload::Failed(Failure::Failed(_))
+        ));
+        assert!(matches!(at(json!({})), SystemDownload::Failed(_)));
     }
 
     #[test]

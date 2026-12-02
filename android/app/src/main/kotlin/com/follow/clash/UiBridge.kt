@@ -697,7 +697,73 @@ object UiBridge {
             ok { addProperty("status", status) }
         }
 
+        // AppPlugin.enqueueDownload: the system keeps downloading while this app's network is cut.
+        "update.download" -> {
+            val name = request.get("name")?.asString ?: error("name missing")
+            val queued = withContext(Dispatchers.IO) {
+                clearDownloads()
+                val dir = File(
+                    GlobalState.application.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
+                        ?: error("无法写入下载目录"),
+                    "update",
+                )
+                dir.mkdirs()
+                val destination = File(dir, name).apply { delete() }
+                val download = android.app.DownloadManager.Request(
+                    android.net.Uri.parse(request.get("url")?.asString ?: error("url missing")),
+                )
+                    .setDestinationUri(android.net.Uri.fromFile(destination))
+                    .setTitle(name)
+                    .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE)
+                request.get("userAgent")?.asString?.let { download.addRequestHeader("User-Agent", it) }
+                downloadManager.enqueue(download) to destination.path
+            }
+            ok {
+                addProperty("id", queued.first)
+                addProperty("path", queued.second)
+            }
+        }
+
+        "update.query" -> {
+            val id = request.get("id")?.asLong ?: error("id missing")
+            val query = android.app.DownloadManager.Query().setFilterById(id)
+            val state = withContext(Dispatchers.IO) {
+                downloadManager.query(query)?.use { cursor ->
+                    if (!cursor.moveToFirst()) return@use null
+                    fun column(name: String) = cursor.getColumnIndexOrThrow(name)
+                    JsonObject().apply {
+                        addProperty("status", cursor.getInt(column(android.app.DownloadManager.COLUMN_STATUS)))
+                        addProperty("reason", cursor.getInt(column(android.app.DownloadManager.COLUMN_REASON)))
+                        addProperty(
+                            "received",
+                            cursor.getLong(column(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)),
+                        )
+                        addProperty("total", cursor.getLong(column(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES)))
+                    }
+                }
+            }
+            ok { state?.entrySet()?.forEach { (key, value) -> add(key, value) } }
+        }
+
+        "update.clear" -> {
+            withContext(Dispatchers.IO) { clearDownloads() }
+            ok()
+        }
+
         else -> error("unknown op")
+    }
+
+    private val downloadManager: android.app.DownloadManager
+        get() = requireNotNull(
+            GlobalState.application.getSystemService(android.app.DownloadManager::class.java),
+        )
+
+    private fun clearDownloads() {
+        val ids = downloadManager.query(android.app.DownloadManager.Query())?.use { cursor ->
+            val column = cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_ID)
+            buildList { while (cursor.moveToNext()) add(cursor.getLong(column)) }
+        }.orEmpty()
+        if (ids.isNotEmpty()) downloadManager.remove(*ids.toLongArray())
     }
 
     private val installCallback = PendingCallback<Int>()

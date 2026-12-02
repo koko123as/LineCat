@@ -2,14 +2,14 @@
 //! `testUpdateDownload`, `_downloadUpdate`, `cancelUpdateDownload`, `discardUpdate` and
 //! `installUpdate`, with the download's state shown on the live status deck.
 
+use crate::bridge::Bridge;
 use crate::live_status::Status;
 use crate::panics::LockExt;
 use crate::settings_app::Effect;
 use crate::update::{self, Failure, Version};
 use crate::{profile, App};
 use serde_json::{json, Value};
-use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,6 +19,7 @@ const PER_PAGE: u32 = 100;
 const PAGES: u32 = 5;
 /// The installer waits on the user's confirmation.
 const INSTALL: Duration = Duration::from_secs(600);
+const DOWNLOAD_POLL: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
 pub(crate) struct Download {
@@ -142,11 +143,12 @@ fn newest_listed() -> Result<(String, String), Listing> {
     Err(Listing::Missing("检查更新失败：没有可用的版本".into()))
 }
 
-/// `downloadVerifiedRelease`: the checksums first, then the file, checked against them.
+/// `downloadVerifiedRelease` through the system download service, which cannot skip
+/// certificate checks.
 fn download_verified(
+    bridge: &Bridge,
     tag: &str,
     name: &str,
-    dir: &Path,
     cancel: &AtomicBool,
     mut progress: impl FnMut(u64, u64),
 ) -> Result<PathBuf, Failure> {
@@ -170,41 +172,42 @@ fn download_verified(
     if cancel.load(Ordering::SeqCst) {
         return Err(Failure::Cancelled);
     }
-    let response = get(&agent, &update::asset_url(tag, name)).map_err(failed)?;
-    match response.status().as_u16() {
-        404 => return Err(Failure::Missing),
-        200 => {}
-        code => return Err(Failure::Failed(format!("HTTP {code}"))),
-    }
-    let total = response
-        .headers()
-        .get("content-length")
-        .and_then(|v| v.to_str().ok()?.parse::<u64>().ok())
-        .unwrap_or(0);
-    let path = dir.join(name);
-    let mut file = std::fs::File::create(&path).map_err(|e| failed(e.to_string()))?;
-    let mut reader = response.into_body().into_reader();
-    let mut buf = vec![0u8; 1 << 16];
-    let (mut received, mut shown) = (0u64, 0u64);
-    let step = update::progress_step(total);
+    let queued = bridge
+        .shell(
+            "update.download",
+            json!({
+                "url": update::asset_url(tag, name),
+                "name": name,
+                "userAgent": profile::USER_AGENT,
+            }),
+            crate::CALL,
+        )
+        .map_err(failed)?;
+    let id = queued["id"]
+        .as_i64()
+        .ok_or_else(|| failed("no download id".into()))?;
+    let path = PathBuf::from(queued["path"].as_str().unwrap_or_default());
+    let mut shown = 0u64;
     loop {
+        std::thread::sleep(DOWNLOAD_POLL);
         if cancel.load(Ordering::SeqCst) {
             return Err(Failure::Cancelled);
         }
-        let n = reader.read(&mut buf).map_err(|e| failed(e.to_string()))?;
-        if n == 0 {
-            break;
-        }
-        file.write_all(&buf[..n])
-            .map_err(|e| failed(e.to_string()))?;
-        received += n as u64;
-        if received - shown >= step || received == total {
+        let state = bridge
+            .shell("update.query", json!({"id": id}), crate::CALL)
+            .map_err(failed)?;
+        let received = state["received"].as_u64().unwrap_or(0);
+        let total = state["total"].as_u64().unwrap_or(0);
+        if received.saturating_sub(shown) >= update::progress_step(total) {
             shown = received;
             progress(received, total);
         }
+        match update::system_download(&state) {
+            update::SystemDownload::Running => {}
+            update::SystemDownload::Done => break,
+            update::SystemDownload::Failed(reason) => return Err(reason),
+        }
     }
-    file.sync_all().map_err(|e| failed(e.to_string()))?;
-    drop(file);
     let bytes = std::fs::read(&path).map_err(|e| failed(e.to_string()))?;
     if update::hex(&crate::mitm::sha256(&bytes)) != expected {
         return Err(Failure::NotVerified);
@@ -220,6 +223,11 @@ impl App {
     /// `clearUpdateDownloads`.
     pub(crate) fn clear_update_downloads(&self) {
         let _ = std::fs::remove_dir_all(self.update_dir());
+        if let Ok(bridge) = self.bridge() {
+            std::thread::spawn(move || {
+                let _ = bridge.shell("update.clear", json!({}), crate::CALL);
+            });
+        }
     }
 
     fn set_update(self: &Arc<Self>, status: Option<Status>) {
@@ -338,19 +346,17 @@ impl App {
         self.publish_live();
         self.toast(update::STARTED);
         self.spawn(move |app| {
-            let dir = app.update_dir();
-            app.clear_update_downloads();
-            let result = std::fs::create_dir_all(&dir)
-                .map_err(|e| Failure::Failed(e.to_string()))
-                .and_then(|_| {
-                    download_verified(&tag, &name, &dir, &cancel, |received, total| {
-                        app.set_update(Some(Status::Downloading {
-                            tag: tag.clone(),
-                            received: received as i64,
-                            total: total as i64,
-                        }));
-                    })
-                });
+            let _ = std::fs::remove_dir_all(app.update_dir());
+            let bridge = app.bridge().map_err(Failure::Failed);
+            let result = bridge.and_then(|bridge| {
+                download_verified(&bridge, &tag, &name, &cancel, |received, total| {
+                    app.set_update(Some(Status::Downloading {
+                        tag: tag.clone(),
+                        received: received as i64,
+                        total: total as i64,
+                    }));
+                })
+            });
             {
                 let mut d = app.update.locked();
                 if d.cancel.as_ref().is_some_and(|c| Arc::ptr_eq(c, &cancel)) {
