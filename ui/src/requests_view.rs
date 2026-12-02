@@ -839,7 +839,8 @@ impl ReqState {
 
     fn timeline_section(&self, c: &Conn, cx: &Ctx) -> DetailSection {
         let queries = self.dns.by_ids(&c.dns_queries);
-        let steps = requests::timeline(c, &queries, cx.now, crate::size);
+        let rule_index = crate::core_caps::standing_rule(c.rule_index, &c.rule, &c.rule_payload);
+        let steps = requests::timeline(c, &queries, rule_index, cx.now, crate::size);
         let timed = c.timing.is_some();
         let mut shown_second = None;
         let last = steps.len().saturating_sub(1);

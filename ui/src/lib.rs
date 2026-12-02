@@ -87,6 +87,7 @@ mod theme_app;
 pub mod tun_sniffer_ntp;
 pub use theme_app::{apply as apply_theme, show_color_page};
 pub mod colors;
+pub mod core_caps;
 mod core_feeds_app;
 pub mod custom_import;
 mod custom_import_app;
@@ -814,6 +815,7 @@ impl App {
         if engine == "created" || engine == "failed" {
             bridge.call("core.init", json!({"home": home, "sdkInt": sdk}), CALL)?;
         }
+        Self::load_capabilities(bridge);
         if let Some(s) = hello.get("state").and_then(Value::as_str) {
             self.set_run_state(s);
         }
@@ -842,6 +844,7 @@ impl App {
         {
             self.apply_active()?;
         }
+        self.load_rules_soon();
         self.on_connected(&hello);
         self.on_demand_connected(&hello);
         self.kernel_connected();
@@ -1108,6 +1111,7 @@ impl App {
             if e.is_rejected() {
                 self.load_warnings();
                 self.refresh_groups();
+                self.load_rules_soon();
             }
             return Err(e.message);
         }
@@ -1117,9 +1121,26 @@ impl App {
         self.sync_shared_state_soon();
         self.configured.store(true, Ordering::SeqCst);
         self.refresh_groups();
+        self.load_rules_soon();
         self.probe_ip();
         self.probe_services();
         Ok(())
+    }
+
+    /// `_loadCapabilities`: a Core that does not answer keeps every choice offered.
+    fn load_capabilities(bridge: &Bridge) {
+        let answer = bridge.call("core.capabilities", json!({}), CALL).ok();
+        core_caps::set_capabilities(answer.as_ref().and_then(core_caps::Capabilities::of));
+    }
+
+    fn load_rules_soon(self: &Arc<Self>) {
+        self.spawn(|app| {
+            let answer = app
+                .bridge()
+                .and_then(|b| b.call("rule.list", json!({}), CALL))
+                .ok();
+            core_caps::set_rules(answer.as_ref().and_then(core_caps::RuleTable::of));
+        });
     }
 
     /// `_setupConfig` for a profile that failed to build: the Core drops the old config.
@@ -1147,6 +1168,7 @@ impl App {
             *self.last_apply.locked() = Some(params);
             self.configured.store(true, Ordering::SeqCst);
             self.refresh_groups();
+            self.load_rules_soon();
         }
     }
 

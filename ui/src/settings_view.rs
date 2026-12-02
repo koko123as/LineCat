@@ -480,6 +480,10 @@ pub fn choices(settings: &Settings, key: &str) -> Vec<(String, String, bool)> {
             .collect(),
         "congestion" => crate::store::CONGESTION_CONTROLLERS
             .iter()
+            .filter(|c| {
+                **c == settings.network.congestion_controller
+                    || crate::core_caps::supports(|k| k.congestion(c))
+            })
             .map(|c| {
                 let on = *c == settings.network.congestion_controller;
                 (c.to_string(), c.to_string(), on)

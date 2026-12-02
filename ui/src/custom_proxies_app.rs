@@ -766,6 +766,7 @@ impl App {
                 let kind = p.kind();
                 let items = cp::TYPES
                     .iter()
+                    .filter(|t| crate::core_caps::supports(|c| c.proxy_type(t)))
                     .map(|t| check_item(format!("cp-type:{t}"), t, *t == kind))
                     .collect();
                 self.show_menu("代理类型", items);
@@ -821,6 +822,7 @@ impl App {
                 let items = p
                     .choices(f)
                     .into_iter()
+                    .filter(|c| supported_choice(f.name, c))
                     .map(|c| check_item(format!("cp-choice:{}\t{c}", f.name), c, c == text))
                     .collect();
                 self.show_menu(f.label, items);
@@ -1041,6 +1043,15 @@ fn check_item(id: String, label: &str, checked: bool) -> ActionItem {
         checked,
         enabled: true,
         ..Default::default()
+    }
+}
+
+/// `CoreCapabilities.supportedChoices`: transports and SS plugins the Core does not build.
+fn supported_choice(field: &str, choice: &str) -> bool {
+    match field {
+        "network" => crate::core_caps::supports(|c| c.network(choice)),
+        "plugin" => crate::core_caps::supports(|c| c.ss_plugin(choice)),
+        _ => true,
     }
 }
 

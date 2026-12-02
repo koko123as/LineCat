@@ -1036,6 +1036,7 @@ fn notes(parts: Vec<String>) -> Vec<(String, i32)> {
 pub fn timeline(
     c: &Conn,
     queries: &[&crate::dns_queries::Query],
+    rule_index: Option<i64>,
     now: i64,
     size: fn(i64) -> String,
 ) -> Vec<Step> {
@@ -1091,7 +1092,7 @@ pub fn timeline(
         });
     }
     let mut note = Vec::new();
-    if let Some(i) = c.rule_index {
+    if let Some(i) = rule_index {
         note.push(format!("第 {} 条", i + 1));
     }
     if let Some(last) = c.chains.last() {
@@ -1313,7 +1314,7 @@ mod tests {
     #[test]
     fn timeline_notes_are_labels() {
         let c = Conn::parse(&conn(1, "a.com", "chrome")).unwrap();
-        let steps = timeline(&c, &[], 5_000, |n| format!("{n} B"));
+        let steps = timeline(&c, &[], c.rule_index, 5_000, |n| format!("{n} B"));
         let state = steps.last().unwrap();
         assert_eq!(state.kind, "状态");
         assert_eq!(
