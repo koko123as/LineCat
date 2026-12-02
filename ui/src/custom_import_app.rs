@@ -4,7 +4,7 @@
 //! once agreed to.
 
 use crate::custom_import::{self as ci, AppSide, Import};
-use crate::custom_profile::ProxyDialer;
+use crate::custom_profile::{ProfileRule, ProxyDialer};
 use crate::panics::LockExt;
 use crate::{App, PendingKey, CALL};
 use serde_json::{json, Value};
@@ -278,16 +278,33 @@ impl App {
             let mut store = self.store.locked();
             let s = &mut store.state;
             let mut proxy_ids = std::collections::HashMap::new();
+            let mut added = Vec::new();
             for d in import.proxies {
                 let proxy = crate::custom_proxies::CustomProxy::new(next().to_string(), d);
+                added.push(proxy.name());
                 s.settings.custom_proxies.push(proxy);
             }
             for p in &s.settings.custom_proxies {
                 proxy_ids.insert(p.name(), p.id.clone());
             }
+            let mut groups = import.groups;
+            let mut rules: Vec<ProfileRule> = import.rules;
+            // Nodes alone would leave the profile empty (and dropped on leaving it), so they get
+            // a group to pick from and a rule sending everything there.
+            if groups.is_empty() && rules.is_empty() && !added.is_empty() {
+                let mut taken: std::collections::HashSet<String> =
+                    proxy_ids.keys().cloned().collect();
+                let name = crate::profile::free_proxy_name("节点选择", &mut taken);
+                groups.push(json!({"name": name, "type": "select", "proxies": added}));
+                rules.push(ProfileRule {
+                    action: "MATCH".into(),
+                    target: name,
+                    ..Default::default()
+                });
+            }
             s.proxy_groups.retain(|g| g.profile_id != profile_id);
             let mut order = Vec::new();
-            for def in import.groups {
+            for def in groups {
                 let id = next();
                 order.push(id);
                 s.proxy_groups.push(crate::custom_profile::ProxyGroupRow {
@@ -298,8 +315,7 @@ impl App {
                 });
             }
             crate::proxy_groups::renumber(&mut s.proxy_groups, profile_id, &order);
-            let rules = import
-                .rules
+            let rules = rules
                 .into_iter()
                 .map(|mut r| {
                     r.id = next();

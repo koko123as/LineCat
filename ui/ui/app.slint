@@ -3599,6 +3599,7 @@ component Proxies inherits Rectangle {
                 alignment: center;
                 horizontal-stretch: 1;
                 Rectangle {
+                    clip: true;
                     height: 44px;
                     border-radius: 22px;
                     background: Theme.s.block;
@@ -3612,8 +3613,13 @@ component Proxies inherits Rectangle {
                         height: parent.height;
                     }
                     search-input := TextInput {
-                        x: 16px;
-                        width: parent.width - 32px;
+                        property <length> computed-x;
+                        property <length> room: parent.width - 32px;
+                        x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
+                        width: max(self.room - self.text-cursor-width, self.preferred-width);
+                        cursor-position-changed(pos) => {
+                            if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
+                        }
                         height: parent.height;
                         vertical-alignment: center;
                         single-line: true;
@@ -4354,11 +4360,23 @@ component Field inherits VerticalLayout {
             color: Theme.s.on-surface-variant;
             font-size: 15px * Type.scale;
         }
+        // A single line scrolls sideways to keep the cursor in view, as std `LineEdit`.
         input := TextInput {
-            x: 14px;
+            property <length> computed-x;
+            property <length> room: parent.width - 28px;
+            property <bool> one-line: !root.multi && !root.grows;
+            x: 14px + (self.one-line ? min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x)) : 0px);
             y: root.multi || root.grows ? 12px : 0px;
-            width: parent.width - 28px;
+            width: self.one-line ? max(self.room - self.text-cursor-width, self.preferred-width) : self.room;
             height: root.multi || root.grows ? parent.height - 24px : parent.height;
+            cursor-position-changed(pos) => {
+                if (!self.one-line) { return; }
+                if (pos.x + self.computed-x < 0px) {
+                    self.computed-x = -pos.x;
+                } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) {
+                    self.computed-x = self.room - pos.x - self.text-cursor-width;
+                }
+            }
             vertical-alignment: root.multi || root.grows ? top : center;
             single-line: !root.multi && !root.grows;
             wrap: root.grows ? char-wrap : root.multi ? word-wrap : no-wrap;
@@ -5411,6 +5429,7 @@ component SearchBar inherits HorizontalLayout {
         alignment: center;
         horizontal-stretch: 1;
         Rectangle {
+            clip: true;
             height: 44px;
             border-radius: 22px;
             background: Theme.s.block;
@@ -5424,8 +5443,13 @@ component SearchBar inherits HorizontalLayout {
                 height: parent.height;
             }
             is-input := TextInput {
-                x: 16px;
-                width: parent.width - 32px;
+                property <length> computed-x;
+                property <length> room: parent.width - 32px;
+                x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
+                width: max(self.room - self.text-cursor-width, self.preferred-width);
+                cursor-position-changed(pos) => {
+                    if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
+                }
                 height: parent.height;
                 vertical-alignment: center;
                 single-line: true;
@@ -6815,6 +6839,7 @@ component Logs inherits Rectangle {
                 alignment: center;
                 horizontal-stretch: 1;
                 Rectangle {
+                    clip: true;
                     height: 44px;
                     border-radius: 22px;
                     background: Theme.s.block;
@@ -6828,8 +6853,13 @@ component Logs inherits Rectangle {
                         height: parent.height;
                     }
                     log-input := TextInput {
-                        x: 16px;
-                        width: parent.width - 32px;
+                        property <length> computed-x;
+                        property <length> room: parent.width - 32px;
+                        x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
+                        width: max(self.room - self.text-cursor-width, self.preferred-width);
+                        cursor-position-changed(pos) => {
+                            if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
+                        }
                         height: parent.height;
                         vertical-alignment: center;
                         single-line: true;
@@ -7720,6 +7750,7 @@ component FontPage inherits Rectangle {
                 alignment: center;
                 horizontal-stretch: 1;
                 Rectangle {
+                    clip: true;
                     height: 44px;
                     border-radius: 22px;
                     background: Theme.s.block;
@@ -7733,8 +7764,13 @@ component FontPage inherits Rectangle {
                         height: parent.height;
                     }
                     ff-input := TextInput {
-                        x: 16px;
-                        width: parent.width - 32px;
+                        property <length> computed-x;
+                        property <length> room: parent.width - 32px;
+                        x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
+                        width: max(self.room - self.text-cursor-width, self.preferred-width);
+                        cursor-position-changed(pos) => {
+                            if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
+                        }
                         height: parent.height;
                         vertical-alignment: center;
                         single-line: true;
@@ -9057,6 +9093,7 @@ component AccessPage inherits Rectangle {
                 alignment: center;
                 horizontal-stretch: 1;
                 Rectangle {
+                    clip: true;
                     height: 44px;
                     border-radius: 22px;
                     background: Theme.s.block;
@@ -9070,8 +9107,13 @@ component AccessPage inherits Rectangle {
                         height: parent.height;
                     }
                     acc-input := TextInput {
-                        x: 16px;
-                        width: parent.width - 32px;
+                        property <length> computed-x;
+                        property <length> room: parent.width - 32px;
+                        x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
+                        width: max(self.room - self.text-cursor-width, self.preferred-width);
+                        cursor-position-changed(pos) => {
+                            if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
+                        }
                         height: parent.height;
                         vertical-alignment: center;
                         single-line: true;
@@ -9261,6 +9303,7 @@ component RequestsPage inherits Rectangle {
                 alignment: center;
                 horizontal-stretch: 1;
                 Rectangle {
+                    clip: true;
                     height: 44px;
                     border-radius: 22px;
                     background: Theme.s.block;
@@ -9274,8 +9317,13 @@ component RequestsPage inherits Rectangle {
                         height: parent.height;
                     }
                     req-input := TextInput {
-                        x: 16px;
-                        width: parent.width - 32px;
+                        property <length> computed-x;
+                        property <length> room: parent.width - 32px;
+                        x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
+                        width: max(self.room - self.text-cursor-width, self.preferred-width);
+                        cursor-position-changed(pos) => {
+                            if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
+                        }
                         height: parent.height;
                         vertical-alignment: center;
                         single-line: true;
@@ -9404,12 +9452,20 @@ component ResourceRow inherits Rectangle {
         }
     }
     if root.divider: Rectangle { x: 16px; y: parent.height - 1px; width: parent.width - 16px; height: 1px; background: Theme.s.outline-variant.with-alpha(0.6); }
+    // The menu opens at the row (`Anchor`), as every other row's does.
+    function anchor() {
+        Anchor.x = root.absolute-position.x;
+        Anchor.y = root.absolute-position.y;
+        Anchor.w = root.width;
+        Anchor.h = root.height;
+    }
     rta := TouchArea {
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) {
                 if (e.button == PointerEventButton.right) {
                     root.fired = true;
-                    root.menu(root.item.key);
+                    root.anchor();
+            root.menu(root.item.key);
                 } else {
                     root.fired = false;
                     rhold.running = true;
@@ -9431,6 +9487,7 @@ component ResourceRow inherits Rectangle {
         triggered => {
             self.running = false;
             root.fired = true;
+            root.anchor();
             root.menu(root.item.key);
         }
     }
@@ -9847,6 +9904,7 @@ component FindField inherits Rectangle {
         spacing: 8px;
         VerticalLayout { alignment: center; Icon { glyph: root.glyph; size: 18px; tint: Theme.s.on-surface-variant; } }
         Rectangle {
+            clip: true;
             horizontal-stretch: 1;
             Text {
                 x: 0;
@@ -9860,10 +9918,15 @@ component FindField inherits Rectangle {
                 overflow: elide;
             }
             input := TextInput {
-                width: parent.width;
+                property <length> computed-x;
+                x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.computed-x));
+                width: max(parent.width - self.text-cursor-width, self.preferred-width);
                 height: parent.height;
                 vertical-alignment: center;
                 single-line: true;
+                cursor-position-changed(pos) => {
+                    if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > parent.width - self.text-cursor-width) { self.computed-x = parent.width - pos.x - self.text-cursor-width; }
+                }
                 font-size: 15px * Type.scale;
                 color: Theme.s.on-surface;
                 selection-background-color: Theme.s.primary-container;
