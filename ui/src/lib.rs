@@ -729,6 +729,7 @@ impl App {
                     event["vpn"].as_bool(),
                 ),
                 Some("packages") => app.packages_changed(),
+                Some("battery") => app.battery_changed(event["ignored"].as_bool()),
                 Some("resume") => {
                     if let Some(scale) = event.get("fontScale").and_then(Value::as_f64) {
                         app.set_system_font_scale(scale as f32);

@@ -134,6 +134,12 @@ object UiBridge {
                 addDataScheme("package")
             },
         )
+        OnDemandHost.watchOptimizations { ignored ->
+            broadcast(JsonObject().apply {
+                addProperty("ev", "battery")
+                addProperty("ignored", ignored)
+            })
+        }
         NetworkObserver.start()
         context.getSystemService(android.net.ConnectivityManager::class.java)?.let { connectivity ->
             DefaultNetworkWatcher(connectivity) { state ->

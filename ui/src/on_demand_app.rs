@@ -179,6 +179,12 @@ impl App {
         });
     }
 
+    /// `batteryOptimizationIgnoredProvider`'s stream between resumes.
+    pub(crate) fn battery_changed(self: &Arc<Self>, ignored: Option<bool>) {
+        state().locked().battery = ignored;
+        self.publish_on_demand();
+    }
+
     fn request_battery(self: &Arc<Self>) {
         {
             let mut st = state().locked();

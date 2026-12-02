@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import com.follow.clash.common.GlobalState
+import com.follow.clash.common.registerReceiverCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -36,6 +37,9 @@ object OnDemandHost {
     private const val DENIED_PERMISSIONS_PREFERENCES = "wifi_ssid_denied_permissions"
     private const val SSID_TIMEOUT_MILLIS = 3_000L
     private const val MILLET_NO_RESTRICT_APP = "MILLET_NO_RESTRICT_APP"
+
+    // PowerManager keeps this action @hide, yet the system broadcasts it to registered receivers.
+    private const val ACTION_POWER_SAVE_WHITELIST_CHANGED = "android.os.action.POWER_SAVE_WHITELIST_CHANGED"
     private const val POWERKEEPER_PACKAGE = "com.miui.powerkeeper"
     private const val POWERKEEPER_POLICY_ACTIVITY = "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"
     private val isXiaomi = Build.MANUFACTURER.equals("xiaomi", ignoreCase = true)
@@ -198,6 +202,38 @@ object OnDemandHost {
         !hasForegroundLocation() -> Manifest.permission.ACCESS_FINE_LOCATION
         !hasBackgroundLocation() -> Manifest.permission.ACCESS_BACKGROUND_LOCATION
         else -> null
+    }
+
+    @Volatile
+    private var lastIgnoring: Boolean? = null
+
+    /**
+     * BatteryPlugin's stream: [onChange] gets the answer whenever the allowlist, or Xiaomi's
+     * "No restrictions" list, changes it.
+     */
+    fun watchOptimizations(onChange: (Boolean) -> Unit) {
+        val context = GlobalState.application
+        lastIgnoring = ignoringOptimizations()
+        val publish = {
+            val ignoring = ignoringOptimizations()
+            if (ignoring != lastIgnoring) {
+                lastIgnoring = ignoring
+                onChange(ignoring)
+            }
+        }
+        context.registerReceiverCompat(
+            object : android.content.BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) = publish()
+            },
+            android.content.IntentFilter(ACTION_POWER_SAVE_WHITELIST_CHANGED),
+        )
+        context.contentResolver.registerContentObserver(
+            Settings.System.getUriFor(MILLET_NO_RESTRICT_APP),
+            false,
+            object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) = publish()
+            },
+        )
     }
 
     // On Xiaomi the battery saver's "No restrictions" is what counts, as BatteryPlugin reads it.
