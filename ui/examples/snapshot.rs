@@ -348,7 +348,14 @@ fn settings_shot(ui: &AppWindow, width: u32, page: &str, overlay: &str) {
     let m = |v: Vec<SetSection>| ModelRc::new(VecModel::from(v));
     ui.set_tools_sections(m(settings_view::tools(&s, width <= 600, &[])));
     let sections = match page {
-        "general" => settings_view::general(&s),
+        "general" => settings_view::general_with(
+            &s,
+            vec![settings_view::open_row(
+                "kernel",
+                "内核版本",
+                "cc0aa10（应用自带）",
+            )],
+        ),
         "developer" => settings_view::developer(&s, true),
         "about" => settings_view::about(&s),
         "map" => settings_view::map(&s.general.hosts, ""),
