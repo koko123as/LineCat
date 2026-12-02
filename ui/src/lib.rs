@@ -953,7 +953,13 @@ impl App {
         {
             self.resync_state();
         }
-        applied?;
+        if let Err(e) = applied {
+            // `config_rejected`: the Core now runs its default, with its own warnings and groups.
+            *self.last_apply.locked() = None;
+            self.load_warnings();
+            self.refresh_groups();
+            return Err(e);
+        }
         self.load_warnings();
         *self.last_apply.locked() = Some(params.clone());
         self.sync_shared_state_soon();
