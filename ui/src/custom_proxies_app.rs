@@ -737,7 +737,7 @@ impl App {
         match id {
             "action" => self.spawn(|app| app.save_custom_proxy()),
             "action2" => self.open_link_dialog(),
-            "cp-add" => self.open_option_sheet(&d),
+            "cp-add" => self.open_option_menu(&d),
             "cp-delete" => {
                 let id = p.id.clone();
                 let text = self.delete_message(&[id.clone()].into(), "确定删除当前代理吗？");
@@ -761,7 +761,7 @@ impl App {
                     .iter()
                     .map(|t| check_item(format!("cp-type:{t}"), t, *t == kind))
                     .collect();
-                self.show_choice("代理类型", items);
+                self.show_menu("代理类型", items);
             }
             id => {
                 if let Some(f) = id.strip_prefix("remove:").and_then(field_of) {
@@ -780,7 +780,7 @@ impl App {
     }
 
     /// `_handleAddOption`: the options not listed yet, under their sections.
-    fn open_option_sheet(self: &Arc<Self>, d: &Draft) {
+    fn open_option_menu(self: &Arc<Self>, d: &Draft) {
         let mut last: Option<Section> = None;
         let items = d
             .addable()
@@ -797,7 +797,7 @@ impl App {
                 }
             })
             .collect();
-        self.show_choice("添加设置项", items);
+        self.show_menu("添加设置项", items);
     }
 
     fn open_field(self: &Arc<Self>, d: &Draft, f: &'static cp::Field) {
@@ -816,7 +816,7 @@ impl App {
                     .into_iter()
                     .map(|c| check_item(format!("cp-choice:{}\t{c}", f.name), c, c == text))
                     .collect();
-                self.show_choice(f.label, items);
+                self.show_menu(f.label, items);
             }
             Kind::List => self.open_field_editor(f, &p.strings_of(f.path).join("\n")),
             Kind::Map => self.open_field_editor(f, &cp::map_text(&p.string_map_of(f))),

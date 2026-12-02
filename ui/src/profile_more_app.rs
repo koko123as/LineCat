@@ -453,7 +453,7 @@ impl App {
                 if let Some(proxy) = id.strip_prefix("issue:dl:") {
                     self.show_dialer_issues(proxy);
                 } else if let Some(proxy) = id.strip_prefix("dl:") {
-                    self.open_dialer_sheet(proxy);
+                    self.open_dialer_menu(proxy);
                 }
             }
             p if spec(p).is_some() => self.pm_override_clicked(p, id),
@@ -494,7 +494,7 @@ impl App {
     }
 
     /// `_handleSelect`: 无, then the proxies and groups the dial would not loop through.
-    fn open_dialer_sheet(self: &Arc<Self>, proxy_id: &str) {
+    fn open_dialer_menu(self: &Arc<Self>, proxy_id: &str) {
         let Some(pid) = crate::custom_profile_app::page_id() else {
             return;
         };
@@ -525,7 +525,7 @@ impl App {
                 items.push(it);
             }
         }
-        self.show_choice("拨号代理", items);
+        self.show_menu("拨号代理", items);
     }
 
     /// A tap on a settings page: the bar's or the empty page's add, a row's remove button,
