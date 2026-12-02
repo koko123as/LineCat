@@ -367,7 +367,7 @@ impl App {
             app.set_kernel_busy(None);
             match (result, offer) {
                 (Ok(()), Some(p)) => app.ask_kernel_restart(&p.manifest),
-                (Err(e), _) if e == CANCELLED => {}
+                (Err(e), _) if e == CANCELLED || CANCEL.load(Ordering::SeqCst) => {}
                 (Err(e), _) => app.alert("内核下载失败", e),
                 (Ok(()), None) => {}
             }
@@ -477,9 +477,10 @@ impl App {
                 );
             }
         }
-        if loaded.downloaded {
+        let active = dir.join("active");
+        if loaded.downloaded && active.join("libconcord.so").is_file() {
             let time = loaded.manifest.as_ref().map_or(0, |m| m.time);
-            let unfit = std::fs::read_to_string(dir.join("active").join(kernel::API))
+            let unfit = std::fs::read_to_string(active.join(kernel::API))
                 .ok()
                 .and_then(|t| serde_json::from_str::<Value>(&t).ok())
                 .is_none_or(|new| {
@@ -487,7 +488,7 @@ impl App {
                     kernel::compare(&old, &new).blocked()
                 });
             if unfit {
-                let _ = std::fs::remove_dir_all(dir.join("active"));
+                let _ = std::fs::remove_dir_all(&active);
                 self.confirm_labeled(
                     "内核需要更换",
                     "应用已更新，下载的内核与新版本不兼容，重启应用后改用自带的内核。".into(),
@@ -496,7 +497,7 @@ impl App {
                     ("立即重启", "稍后", false),
                 );
             } else if time > 0 && kernel::bundled_time() >= time {
-                let _ = std::fs::remove_dir_all(dir.join("active"));
+                let _ = std::fs::remove_dir_all(&active);
             }
         }
         let resume = dir.join("resume");
