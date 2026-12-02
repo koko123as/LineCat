@@ -487,6 +487,14 @@ pub fn size(bytes: i64) -> String {
     s.trim_end_matches("/s").to_string()
 }
 
+/// `ServiceStartFailure.label`, by the code the service stopped with.
+fn start_failure_text(code: Option<&str>) -> &'static str {
+    match code {
+        Some("vpn_permission") => "未获得 VPN 权限，VPN 没有启动。其他应用设为始终开启的 VPN 时也会如此。",
+        _ => "VPN 服务无法启动。",
+    }
+}
+
 fn profile_ref(path: &std::path::Path) -> Value {
     json!({"path": path.to_string_lossy()})
 }
@@ -734,6 +742,7 @@ impl App {
                 }
                 Some("pause") => app.on_pause(),
                 Some("start") => app.start_requested(),
+                Some("stopped") => app.toast(start_failure_text(event["failure"].as_str())),
                 _ => {}
             }
         }));
