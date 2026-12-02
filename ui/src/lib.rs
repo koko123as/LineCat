@@ -2575,13 +2575,17 @@ impl App {
                     if let Some(params) = app.last_apply.locked().as_mut() {
                         params["selection"][group.as_str()] = next.into();
                     }
-                    let close = app.store.locked().state.settings.general.close_connections;
-                    if close && r.get("changed").and_then(Value::as_bool).unwrap_or(true) {
-                        if let Ok(b) = app.bridge() {
-                            let _ = b.call("connection.close", json!({"all": true}), CALL);
-                        }
+                    app.update_groups_debounce();
+                    if r.get("changed").and_then(Value::as_bool) != Some(true) {
+                        return;
                     }
-                    app.refresh_groups();
+                    let close = app.store.locked().state.settings.general.close_connections;
+                    if let Ok(b) = app.bridge() {
+                        let _ = match close {
+                            true => b.call("connection.close", json!({"all": true}), CALL),
+                            false => b.call("network.reset", json!({}), CALL),
+                        };
+                    }
                     app.probe_ip();
                 }
                 Err(_) => app.toast("切换代理失败，已恢复上一次的选择"),
