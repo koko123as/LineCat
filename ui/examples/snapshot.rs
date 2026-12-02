@@ -2562,6 +2562,8 @@ fn main() {
         ("rule-form-type", 2, "", "rule", 1, "r-type"),
         ("rule-form-type-small", 2, "", "rule", 1, "r-type"),
         ("rule-form-target", 2, "", "rule", 1, "r-target"),
+        ("rule-form-type-anchored", 2, "", "rule", 1, "r-type"),
+        ("rule-form-target-anchored", 2, "", "rule", 1, "r-target"),
         ("rule-form-save", 2, "", "rule", 1, "r-save"),
         ("rule-presets", 2, "", "rule-presets", 1, "r-presets"),
         ("rule-presets-small", 2, "", "rule-presets", 1, "r-presets"),
@@ -2957,6 +2959,7 @@ fn main() {
         ("set-cproxy-new", 3, "", "custom-proxy", 1, "new"),
         ("set-cproxy-new-small", 3, "", "custom-proxy", 1, "new"),
         ("set-cproxy-add", 3, "", "custom-proxy", 1, "add"),
+        ("set-cproxy-add-anchored", 3, "", "custom-proxy", 1, "add"),
         ("set-cproxy-dup", 3, "", "custom-proxy", 1, "dup"),
         ("set-iconsets", 3, "", "icon-sets", 1, ""),
         ("set-iconsets-small", 3, "", "icon-sets", 1, ""),
@@ -3828,6 +3831,14 @@ fn main() {
             });
             slint::platform::update_timers_and_animations();
         }
+        if name.ends_with("-anchored") {
+            let at = ui.global::<Anchor>();
+            at.set_x(0.0);
+            at.set_y(220.0);
+            at.set_w(w as f32);
+            at.set_h(56.0);
+        }
+        ui.set_choice_anchored(name.ends_with("-anchored"));
         let mut buffer = vec![Rgb8Pixel::default(); (w * h) as usize];
         window.request_redraw();
         window.draw_if_needed(|r| {
