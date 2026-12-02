@@ -9001,8 +9001,10 @@ component ReqList inherits Rectangle {
     in property <int> shift-seq;
     callback select(int);
     callback menu(int);
+    callback following-changed(bool);
     property <bool> following: true;
 
+    changed following => { root.following-changed(root.following); }
     changed segment => {
         root.following = true;
         lv.content-y = 0;
@@ -9276,6 +9278,7 @@ component RequestsPage inherits Rectangle {
     callback clear-conditions();
     callback select(int, bool);
     callback row-menu(int);
+    callback following(bool);
     callback detail-tab(int);
     callback detail-close();
     callback detail-menu();
@@ -9363,6 +9366,7 @@ component RequestsPage inherits Rectangle {
             empty-desc: root.empty-desc;
             select(id) => { root.select(id, false); }
             menu(id) => { root.row-menu(id); }
+            following-changed(on) => { root.following(on); }
         }
         if root.split: HorizontalLayout {
             vertical-stretch: 1;
@@ -9393,6 +9397,7 @@ component RequestsPage inherits Rectangle {
                     empty-desc: root.empty-desc;
                     select(id) => { root.select(id, true); }
                     menu(id) => { root.row-menu(id); }
+                    following-changed(on) => { root.following(on); }
                 }
             }
             VerticalLayout {
@@ -11018,6 +11023,7 @@ export component AppWindow inherits Window {
     callback req-clear-conditions();
     callback req-select(int, bool);
     callback req-row-menu(int);
+    callback req-following(bool);
     callback req-detail-tab(int);
     callback req-detail-close();
     callback req-detail-menu();
@@ -12211,6 +12217,7 @@ export component AppWindow inherits Window {
                         root.req-select(id, split);
                     }
                     row-menu(id) => { root.req-row-menu(id); }
+                    following(on) => { root.req-following(on); }
                     detail-tab(i) => { root.req-detail-tab(i); }
                     detail-close => { root.req-detail-close(); }
                     detail-menu => { root.req-detail-menu(); }
@@ -12429,6 +12436,7 @@ export component AppWindow inherits Window {
                     root.req-select(id, false);
                 }
                 row-menu(id) => { root.req-row-menu(id); }
+                following(on) => { root.req-following(on); }
                 detail-tab(i) => { root.req-detail-tab(i); }
                 detail-close => { root.req-detail-close(); }
                 detail-menu => { root.req-detail-menu(); }

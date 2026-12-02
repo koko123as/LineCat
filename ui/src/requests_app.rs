@@ -1242,6 +1242,17 @@ impl App {
             a.show_actions(items);
         });
         let a = self.clone();
+        ui.on_req_following(move |on| {
+            let trimmed = {
+                let mut req = a.req.locked();
+                let held = !on && req.segment == DNS;
+                req.dns.hold(held)
+            };
+            if trimmed {
+                a.republish();
+            }
+        });
+        let a = self.clone();
         ui.on_req_detail_tab(move |i| {
             let mut req = a.req.locked();
             let seg = req.segment.clamp(0, 2) as usize;
