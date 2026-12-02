@@ -841,8 +841,10 @@ impl App {
             ("general", "allow-lan") => self.update_general(Effect::Patch, |g| g.allow_lan = on),
             ("general", "external-controller") => self.update_general(Effect::Patch, |g| {
                 g.external_controller = on;
-                if on && g.secret.is_empty() {
-                    g.secret = settings_view::random_secret(16);
+                if !on {
+                    g.secret.clear();
+                } else if g.secret.is_empty() {
+                    g.secret = settings_view::random_secret(32);
                 }
             }),
             ("general", "controller-cors") => {

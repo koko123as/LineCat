@@ -962,9 +962,7 @@ impl App {
             "selection": selection,
             "options": profile::options(&settings, http_capture::capturing(&settings.mitm)),
         });
-        if let Some(host) = profile::host_settings(&settings.general) {
-            params["host"] = host;
-        }
+        params["host"] = profile::host_settings(&settings.general);
         self.state_sync.locked().apply_started();
         let applied = bridge.call("config.apply", params.clone(), APPLY);
         if self
@@ -1004,9 +1002,7 @@ impl App {
             "selection": {},
             "options": profile::options(settings, http_capture::capturing(&settings.mitm)),
         });
-        if let Some(host) = profile::host_settings(&settings.general) {
-            params["host"] = host;
-        }
+        params["host"] = profile::host_settings(&settings.general);
         self.state_sync.locked().apply_started();
         let applied = bridge.call("config.apply", params.clone(), APPLY);
         if self.state_sync.locked().apply_ended(None) {

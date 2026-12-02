@@ -622,7 +622,7 @@ pub fn config_patch(settings: &crate::store::Settings, mitm_capture: bool) -> Va
         "externalController": "",
         "secret": "",
     });
-    let host = host_settings(g).unwrap_or_default();
+    let host = host_settings(g);
     for (k, v) in host.as_object().into_iter().flatten() {
         patch[k.as_str()] = v.clone();
     }
@@ -661,26 +661,12 @@ pub fn keep_patch(params: &mut Value, patch: &Value) {
         }
     }
     params["options"] = patch["options"].clone();
-    match host_keys(patch) {
-        Some(host) => params["host"] = host,
-        None => {
-            if let Some(p) = params.as_object_mut() {
-                p.remove("host");
-            }
-        }
-    }
-}
-
-fn host_keys(patch: &Value) -> Option<Value> {
-    let secret = patch["secret"].as_str().unwrap_or("");
-    (!secret.is_empty()).then(|| {
-        json!({
-            "externalController": patch["externalController"],
-            "secret": secret,
-            "externalControllerCors": patch["externalControllerCors"],
-            "hostCredential": patch["hostCredential"],
-        })
-    })
+    params["host"] = json!({
+        "externalController": patch["externalController"],
+        "secret": patch["secret"],
+        "externalControllerCors": patch["externalControllerCors"],
+        "hostCredential": patch["hostCredential"],
+    });
 }
 
 /// `authentication` as `user:pass` entries, from `NetworkProps.authentication`.
@@ -706,20 +692,17 @@ pub fn host_value(value: &str) -> Value {
     }
 }
 
-/// `hostSettingsOf`: the external controller only the host sets, never a profile. None,
-/// while it was never turned on, keeps the Core's own.
-pub fn host_settings(general: &crate::store::General) -> Option<Value> {
+/// `hostSettingsOf`: the external controller only the host sets, never a profile.
+pub fn host_settings(general: &crate::store::General) -> Value {
     let open = general.external_controller && !general.secret.is_empty();
-    (open || !general.secret.is_empty()).then(|| {
-        json!({
-            "externalController": if open { "127.0.0.1:9090" } else { "" },
-            "secret": general.secret,
-            "externalControllerCors": {
-                "allowOrigins": if general.external_controller_cors { json!(["*"]) } else { json!([]) },
-                "allowPrivateNetwork": general.external_controller_cors,
-            },
-            "hostCredential": "",
-        })
+    json!({
+        "externalController": if open { "127.0.0.1:9090" } else { "" },
+        "secret": general.secret,
+        "externalControllerCors": {
+            "allowOrigins": if general.external_controller_cors { json!(["*"]) } else { json!([]) },
+            "allowPrivateNetwork": general.external_controller_cors,
+        },
+        "hostCredential": "",
     })
 }
 
@@ -1074,15 +1057,17 @@ mod tests {
     #[test]
     fn the_controller_goes_to_the_host_once_set() {
         let mut g = crate::store::General::default();
-        assert!(host_settings(&g).is_none());
+        assert_eq!(host_settings(&g)["externalController"], "");
+        assert_eq!(host_settings(&g)["secret"], "");
         g.external_controller = true;
+        assert_eq!(host_settings(&g)["externalController"], "");
         g.secret = "s".into();
         g.external_controller_cors = true;
-        let h = host_settings(&g).unwrap();
+        let h = host_settings(&g);
         assert_eq!(h["externalController"], "127.0.0.1:9090");
         assert_eq!(h["externalControllerCors"]["allowOrigins"], json!(["*"]));
         g.external_controller = false;
-        assert_eq!(host_settings(&g).unwrap()["externalController"], "");
+        assert_eq!(host_settings(&g)["externalController"], "");
     }
 
     #[test]
@@ -1271,6 +1256,7 @@ mod tests {
         assert_eq!(params["host"]["secret"], "k");
         s.general.secret.clear();
         keep_patch(&mut params, &config_patch(&s, false));
-        assert!(params.get("host").is_none());
+        assert_eq!(params["host"]["secret"], "");
+        assert_eq!(params["host"]["externalController"], "");
     }
 }
