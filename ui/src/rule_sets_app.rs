@@ -573,6 +573,29 @@ impl App {
             self.reload_if_rule_set_named(&s.label);
             return Ok(());
         }
+        self.store_synced_rule_set(next);
+        Ok(())
+    }
+
+    /// `syncRemote`: true when the download left the set as it was, so the caller has the
+    /// Core read it again; a changed set is stored and the profile applied instead.
+    pub(crate) fn sync_remote_rule_set(self: &Arc<Self>, id: &str) -> Result<bool, String> {
+        let Some(s) = self
+            .rule_sets()
+            .into_iter()
+            .find(|x| x.id == id && x.is_remote())
+        else {
+            return Ok(true);
+        };
+        let next = self.compile_rule_set(s.clone(), Some(&s), None, true)?;
+        if next == s {
+            return Ok(true);
+        }
+        self.store_synced_rule_set(next);
+        Ok(false)
+    }
+
+    fn store_synced_rule_set(self: &Arc<Self>, next: RuleSet) {
         let label = next.label.clone();
         self.update_rule_sets(move |sets| {
             if let Some(x) = sets.iter_mut().find(|x| x.id == next.id) {
@@ -580,7 +603,6 @@ impl App {
             }
         });
         self.apply_if_rule_set_named(&[label]);
-        Ok(())
     }
 
     fn compile_rule_set(

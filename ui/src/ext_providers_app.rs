@@ -225,17 +225,17 @@ impl App {
         }
     }
 
-    /// `ProxiesAction.updateProvider`: an app rule set downloads again through its own page,
-    /// anything else is the Core's `provider.update`.
+    /// `ProxiesAction.updateProvider`: an app rule set downloads first; the Core then reads
+    /// the provider again unless the set changed and the profile is applied instead.
     fn update_provider(self: &Arc<Self>, name: &str) -> Result<(), String> {
         let app_set = shown().locked().app_sets.get(name).cloned();
-        match app_set {
-            Some(id) => self.update_rule_set(&id)?,
-            None => {
-                self.bridge()?
-                    .call("provider.update", json!({"name": name}), CALL)?;
+        if let Some(id) = app_set {
+            if !self.sync_remote_rule_set(&id)? {
+                return Ok(());
             }
         }
+        self.bridge()?
+            .call("provider.update", json!({"name": name}), CALL)?;
         self.refresh_provider(name);
         Ok(())
     }
