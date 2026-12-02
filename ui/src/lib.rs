@@ -845,6 +845,7 @@ impl App {
             self.apply_active()?;
         }
         self.load_rules_soon();
+        self.sync_shared_state_soon();
         self.on_connected(&hello);
         self.on_demand_connected(&hello);
         self.kernel_connected();
@@ -1147,17 +1148,9 @@ impl App {
     fn apply_empty(self: &Arc<Self>, bridge: &Bridge, settings: &store::Settings) {
         *self.last_apply.locked() = None;
         self.forget_applied();
-        let path = self.store.locked().dir.join("empty.yaml");
-        if std::fs::write(&path, "").is_err() {
+        let Some(params) = self.empty_params(settings) else {
             return;
-        }
-        let mut params = json!({
-            "profile": profile_ref(&path),
-            "overlay": profile::overlay(&Value::Null, store::mode_name(settings.mode), settings),
-            "selection": {},
-            "options": profile::options(settings, http_capture::capturing(&settings.mitm)),
-        });
-        params["host"] = profile::host_settings(&settings.general);
+        };
         self.state_sync.locked().apply_started();
         let applied = bridge.call("config.apply", params.clone(), APPLY);
         if self.state_sync.locked().apply_ended(None) {
@@ -1170,6 +1163,25 @@ impl App {
             self.refresh_groups();
             self.load_rules_soon();
         }
+    }
+
+    fn empty_params(&self, settings: &store::Settings) -> Option<Value> {
+        let path = self.store.locked().dir.join("empty.yaml");
+        std::fs::write(&path, "").ok()?;
+        let mut params = json!({
+            "profile": profile_ref(&path),
+            "overlay": profile::overlay(&Value::Null, store::mode_name(settings.mode), settings),
+            "selection": {},
+            "options": profile::options(settings, http_capture::capturing(&settings.mitm)),
+        });
+        params["host"] = profile::host_settings(&settings.general);
+        Some(params)
+    }
+
+    /// `sharedStateProvider` before any profile: a quick start runs an empty config.
+    fn empty_setup(&self) -> Option<Value> {
+        let settings = self.store.locked().state.settings.clone();
+        self.empty_params(&settings)
     }
 
     // ------------------------------------------------------------ dashboard
@@ -1442,7 +1454,12 @@ impl App {
     pub(crate) fn sync_shared_state_soon(self: &Arc<Self>) {
         core_feeds_app::debounce(self, "shared", Duration::from_secs(1), |app| {
             app.check_vpn_restart();
-            let setup = app.last_apply.locked().clone();
+            let no_profile = app.store.locked().active().is_none();
+            let last = app.last_apply.locked().clone();
+            let setup = match last {
+                None if no_profile => app.empty_setup(),
+                setup => setup,
+            };
             if let (Some(setup), Ok(bridge)) = (setup, app.bridge()) {
                 app.sync_shared_state(&bridge, setup);
             }
@@ -1482,10 +1499,8 @@ impl App {
     fn sync_shared_state(self: &Arc<Self>, bridge: &Bridge, setup: Value) {
         let (name, settings) = {
             let store = self.store.locked();
-            match store.active() {
-                Some(p) => (p.name.clone(), store.state.settings.clone()),
-                None => return,
-            }
+            let name = store.active().map_or("SeasonCat".into(), |p| p.name.clone());
+            (name, store.state.settings.clone())
         };
         let state = profile::shared_state(&name, &settings, &self.module_network(), setup);
         if let Err(e) = bridge.shell("vpn.sync", state, CALL) {
