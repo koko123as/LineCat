@@ -2,6 +2,7 @@
 # A leading ! marks one the app cannot run without.
 !config.apply
 config.decrypt
+config.general
 config.patch
 config.read
 config.validate
@@ -10,12 +11,14 @@ connection.watch
 convert.decodeLinks
 convert.encodeLinks
 convert.subscription
+core.capabilities
 !core.hello
 !core.init
 core.lastWarnings
 core.releaseMemory
 core.setPressure
 core.stats
+delay.run
 delay.test
 dns.clearCache
 dns.watch
@@ -36,6 +39,7 @@ mitm.query
 mitm.readModule
 mitm.runScript
 mitm.validate
+network.reset
 !network.update
 probe.outboundIp
 probe.services
@@ -50,8 +54,12 @@ provider.update
 proxy.definition
 !proxy.groups
 !proxy.select
+proxy.watch
 route.check
 route.watch
+rule.list
+ruleSet.compile
+ruleSet.dump
 traffic.reset
 traffic.watch
 !tun.start
