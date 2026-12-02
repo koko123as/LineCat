@@ -63,6 +63,10 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
     @Volatile
     private var transition: RunState? = null
 
+    // STARTING from the request on: the native setup before the service can take seconds.
+    @Volatile
+    private var pendingStart: RunRequest? = null
+
     val runState = mutableRunState.asStateFlow()
 
     val isRunRequested: Boolean
@@ -104,6 +108,7 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
         }
         val tile = host.tile()
         if (tile != null) {
+            host.showToast(sharedState.startTip)
             tile.handleStart()
             return
         }
@@ -224,15 +229,18 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
         val failure = try {
             startPreparationLock.withLock { runStart(request) }
         } catch (error: CancellationException) {
+            settleStart(request)
             throw error
         } catch (error: Exception) {
             host.log("Unable to process service start request: $error")
             StartFailure.SERVICE
         }
+        settleStart(request)
         return if (failure == null) StartOutcome.STARTED else abandon(request, failure)
     }
 
     private suspend fun abandon(request: RunRequest, failure: StartFailure? = null): StartOutcome {
+        settleStart(request)
         val dropped = arbiter.resetToStopped(request)
         reconcileStopped()
         if (!dropped) {
@@ -317,6 +325,7 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
     @Synchronized
     private fun publish() {
         mutableRunState.value = transition ?: when {
+            host.runtime == null && pendingStart?.let(::isCurrent) == true -> RunState.STARTING
             host.runtime == null -> RunState.STOPPED
             isRunRequested -> RunState.STARTED
             else -> RunState.STOPPING
@@ -352,7 +361,17 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
     }
 
     private fun createRequest(running: Boolean): RunRequest =
-        arbiter.request(running).also { publish() }
+        arbiter.request(running).also {
+            pendingStart = it.takeIf { running }
+            publish()
+        }
+
+    private fun settleStart(request: RunRequest) {
+        if (pendingStart === request) {
+            pendingStart = null
+            publish()
+        }
+    }
 
     private fun isCurrent(request: RunRequest): Boolean = arbiter.isCurrent(request)
 
