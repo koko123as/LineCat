@@ -26,6 +26,7 @@ class SlintActivity : NativeActivity() {
     private var permissionsCallback: (() -> Unit)? = null
     private var settingsCallback: ((Boolean) -> Unit)? = null
     private val layoutListener = ViewTreeObserver.OnGlobalLayoutListener { reportEdges() }
+    private var duplicate = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val crash = java.io.File(filesDir, "crash.txt")
@@ -35,6 +36,21 @@ class SlintActivity : NativeActivity() {
             crash.delete()
             startActivity(Intent(this, CrashActivity::class.java).putExtra("text", text))
             super.onCreate(savedInstanceState)
+            finish()
+            return
+        }
+        // singleTop opens a link from another app in that app's task, but NativeActivity runs one
+        // Slint UI at a time (android_main waits its turn): this instance hands the link to the
+        // UI that runs, brings it forward and finishes.
+        val running = UiBridge.activity
+        if (running != null && !running.isFinishing && !running.isDestroyed) {
+            duplicate = true
+            receiveLink(intent)
+            super.onCreate(savedInstanceState)
+            startActivity(
+                Intent(this, SlintActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
             finish()
             return
         }
@@ -93,6 +109,7 @@ class SlintActivity : NativeActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (duplicate) return
         UiBridge.activity = this
         window.decorView.post { reportEdges() }
         UiBridge.resumed()
@@ -102,7 +119,7 @@ class SlintActivity : NativeActivity() {
     // while the UI stays on screen.
     override fun onStop() {
         super.onStop()
-        UiBridge.paused()
+        if (!duplicate) UiBridge.paused()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -123,7 +140,7 @@ class SlintActivity : NativeActivity() {
         permissionsCallback = null
         settingsCallback?.invoke(false)
         settingsCallback = null
-        val exit = isFinishing && UiBridge.isStopped
+        val exit = isFinishing && !duplicate && UiBridge.isStopped
         super.onDestroy()
         // Nothing runs once the UI is closed and the VPN is off, so the process goes with it
         // instead of keeping the Core and the renderer resident.

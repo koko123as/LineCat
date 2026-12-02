@@ -160,9 +160,46 @@ const DELAY_TEST_GUARD: Duration = Duration::from_secs(30);
 // The proxies list's measures, as app.slint lays it out.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// NativeActivity starts a main per instance; a second one waits for the first UI to end.
+#[cfg(target_os = "android")]
+static UI_RUNNING: AtomicBool = AtomicBool::new(false);
+
+#[cfg(target_os = "android")]
+struct UiTurn;
+
+#[cfg(target_os = "android")]
+impl Drop for UiTurn {
+    fn drop(&mut self) {
+        UI_RUNNING.store(false, Ordering::SeqCst);
+    }
+}
+
+#[cfg(target_os = "android")]
+fn take_ui_turn(app: &slint::android::AndroidApp) -> Option<UiTurn> {
+    use slint::android::android_activity::{MainEvent, PollEvent};
+    while UI_RUNNING
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        let mut destroyed = false;
+        app.poll_events(Some(Duration::from_millis(100)), |event| {
+            if let PollEvent::Main(MainEvent::Destroy) = event {
+                destroyed = true;
+            }
+        });
+        if destroyed {
+            return None;
+        }
+    }
+    Some(UiTurn)
+}
+
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: slint::android::AndroidApp) {
+    let Some(_turn) = take_ui_turn(&app) else {
+        return;
+    };
     let files = app
         .internal_data_path()
         .unwrap_or_else(|| PathBuf::from("/data/data/season.us.ci.cat/files"));
