@@ -15,6 +15,8 @@ pub(crate) struct Live {
     /// None until the app first reaches the Core.
     pub core: Option<Core>,
     pub reason: Option<String>,
+    /// `configWarningsStateProvider`: what the Core reported, shown while 日志捕获 is on.
+    pub reported: Vec<Warning>,
     pub warnings: Vec<Warning>,
     pub update: Option<Status>,
     pub consent: Vec<String>,
@@ -138,24 +140,43 @@ impl App {
             }
             if core != Core::Running {
                 l.warnings.clear();
+                l.reported.clear();
             }
             l.core = Some(core);
             l.reason = reason;
         });
     }
 
-    /// `_loadConfigWarnings` after a config is set up, kept only while 日志捕获 is on.
+    /// `_loadConfigWarnings` after a config is set up.
     pub(crate) fn load_warnings(self: &Arc<Self>) {
-        let open_logs = self.store.locked().state.settings.general.open_logs;
-        let warnings = if open_logs {
-            self.bridge()
-                .and_then(|b| b.call("core.lastWarnings", json!({}), Duration::from_secs(10)))
-                .map(|r| live_status::warnings_of(&r))
-                .unwrap_or_default()
-        } else {
-            Vec::new()
+        let Ok(reply) = self
+            .bridge()
+            .and_then(|b| b.call("core.lastWarnings", json!({}), Duration::from_secs(10)))
+        else {
+            return;
         };
-        self.with_live(|l| l.warnings = warnings);
+        let reported = live_status::warnings_of(&reply);
+        let open_logs = self.store.locked().state.settings.general.open_logs;
+        self.with_live(|l| {
+            l.warnings = if open_logs {
+                reported.clone()
+            } else {
+                Vec::new()
+            };
+            l.reported = reported;
+        });
+    }
+
+    /// `liveConfigWarnings` as 日志捕获 turns on or off.
+    pub(crate) fn show_warnings(self: &Arc<Self>) {
+        let open_logs = self.store.locked().state.settings.general.open_logs;
+        self.with_live(|l| {
+            l.warnings = if open_logs {
+                l.reported.clone()
+            } else {
+                Vec::new()
+            }
+        });
     }
 
     /// The developer page's 实时状态卡片测试.

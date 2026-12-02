@@ -885,6 +885,7 @@ impl App {
             ("general", "open-logs") => {
                 self.update_general(Effect::None, |g| g.open_logs = on);
                 self.sync_log_feed();
+                self.show_warnings();
             }
             (page, id) if overrides::spec(page).is_some() => self.override_set(page, id, on.into()),
             _ => {}
