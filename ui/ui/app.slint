@@ -5073,12 +5073,10 @@ component SetRowView inherits Rectangle {
         }
         clicked => {
             if (root.long-fired) { return; }
-            if (root.item.kind == "options") {
-                Anchor.x = root.absolute-position.x;
-                Anchor.y = root.absolute-position.y;
-                Anchor.w = root.width;
-                Anchor.h = root.height;
-            }
+            Anchor.x = root.absolute-position.x;
+            Anchor.y = root.absolute-position.y;
+            Anchor.w = root.width;
+            Anchor.h = root.height;
             if (root.item.kind == "toggle") {
                 root.toggled(root.item.id, !root.item.on);
             } else {

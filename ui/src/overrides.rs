@@ -487,7 +487,7 @@ impl Spec {
             .any(|k| !state.keys.iter().any(|p| p == k.path))
     }
 
-    /// The add sheet: the keys not picked yet, by section, as (section, path, label, desc).
+    /// The add menu: the keys not picked yet, each with its section.
     pub fn addable(&self, state: &OverrideState) -> Vec<(&'static str, &'static Key)> {
         self.values()
             .filter(|k| !state.keys.iter().any(|p| p == k.path))

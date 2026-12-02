@@ -249,7 +249,7 @@ impl App {
                 enabled: true,
                 ..Default::default()
             };
-            self.show_choice(
+            self.show_menu(
                 "内核版本",
                 vec![
                     item("update", "检查更新"),

@@ -552,14 +552,13 @@ impl App {
                         id: format!("pm-add:{page}:{}", k.path).into(),
                         heading: heading.into(),
                         label: k.label.into(),
-                        subtitle: k.desc.into(),
                         enabled: true,
                         ..Default::default()
                     }
                 })
                 .collect();
             if !items.is_empty() {
-                self.show_choice(spec.add, items);
+                self.show_menu(spec.add, items);
             }
             return;
         }

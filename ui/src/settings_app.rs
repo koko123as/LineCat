@@ -1105,18 +1105,12 @@ impl App {
                         id: format!("ovadd:{page}:{}", k.path).into(),
                         heading: heading.into(),
                         label: k.label.into(),
-                        subtitle: k.desc.into(),
                         enabled: true,
                         ..Default::default()
                     }
                 })
                 .collect();
-            let title: SharedString = spec.add.into();
-            self.ui(move |ui| {
-                ui.set_choice_title(title);
-                ui.set_choice_items(ModelRc::new(VecModel::from(items)));
-                ui.set_choice_open(true);
-            });
+            self.show_menu(spec.add, items);
             return;
         }
         if let Some(path) = id.strip_prefix("remove:") {
