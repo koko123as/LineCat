@@ -741,6 +741,9 @@ pub fn shared_state(
         "setupParams": setup,
         "onlyStatisticsProxy": settings.general.only_statistics_proxy,
         "showStopAction": settings.general.show_notification_stop_action,
+        "stopText": "暂停",
+        "startTip": "正在启动VPN…",
+        "stopTip": "正在停止VPN…",
         // `SharedState.mitm`: the service polls memory only while MITM is on.
         "mitm": settings.mitm.enable,
     })

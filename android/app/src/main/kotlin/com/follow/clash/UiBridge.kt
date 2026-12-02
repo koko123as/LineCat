@@ -979,11 +979,15 @@ object UiBridge {
         }
     }
 
+    private fun JsonObject.text(key: String, fallback: String): String =
+        get(key)?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotEmpty() } ?: fallback
+
+    // SharedState's texts come from the UI, as FlClash takes them from its localizations.
     private fun sharedState(request: JsonObject, options: VpnOptions) = SharedState(
         currentProfileName = request.get("profileName")?.asString ?: "SeasonCat",
-        stopText = "暂停",
-        startTip = "正在启动VPN…",
-        stopTip = "正在停止VPN…",
+        stopText = request.text("stopText", "暂停"),
+        startTip = request.text("startTip", "正在启动VPN…"),
+        stopTip = request.text("stopTip", "正在停止VPN…"),
         vpnOptions = options,
         setupParams = request.get("setupParams")?.takeIf { it.isJsonObject }?.asJsonObject,
         onlyStatisticsProxy = request.get("onlyStatisticsProxy")?.asBoolean ?: false,
