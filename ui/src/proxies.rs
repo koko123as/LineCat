@@ -558,12 +558,13 @@ mod tests {
         let auto = v[1].nodes.row_data(1).unwrap();
         assert!(auto.pinned && auto.selected);
         let t = targets(&g, "节点选择", "", DEF);
-        assert_eq!(names_of(&t), ["日本", "香港", "美国"]);
+        // `_resolveDelayTestTargets` keeps one per URL and name: 自动 tests 日本 on its own URL.
+        assert_eq!(names_of(&t), ["日本", "香港", "日本", "美国"]);
         assert_eq!(t[0].url, "https://t.example/");
         assert_eq!(t[1].url, DEF);
         let batches = by_url(t);
         assert_eq!(batches.len(), 2);
-        assert_eq!(names_of(&batches[1]), ["香港", "美国"]);
+        assert_eq!(names_of(&batches[1]), ["香港", "日本", "美国"]);
         assert_eq!(
             g.real_state("GLOBAL"),
             ("日本".into(), "https://t.example/".into())
