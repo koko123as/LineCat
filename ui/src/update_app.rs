@@ -33,6 +33,7 @@ pub(crate) fn agent() -> ureq::Agent {
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .timeout_per_read(Some(Duration::from_secs(60)))
         .http_status_as_error(false)
+        .tls_config(crate::store::tls_config())
         .build()
         .into()
 }
@@ -82,6 +83,7 @@ fn newest_in_feed() -> Result<(String, String), String> {
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .http_status_as_error(false)
         .max_redirects(0)
+        .tls_config(crate::store::tls_config())
         .build()
         .into();
     for tag in update::feed_candidates(&update::release_tags_of_feed(&feed)) {

@@ -740,6 +740,7 @@ pub fn lookup_quality(ip: &str) -> Result<Quality, QualityFailures> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(8)))
         .http_status_as_error(false)
+        .tls_config(crate::store::tls_config())
         .build()
         .into();
     let (tx, rx) = mpsc::channel::<(&'static str, Result<Quality, SourceStatus>)>();

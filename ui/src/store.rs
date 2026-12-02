@@ -6,7 +6,7 @@ use crate::panics::LockExt;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -656,6 +656,24 @@ pub fn mode_name(mode: i32) -> &'static str {
     }
 }
 
+/// `checkCertificate` for every request the app makes itself, as FlClash's `HttpOverrides`.
+static CHECK_CERTIFICATE: AtomicBool = AtomicBool::new(true);
+
+pub fn check_certificate() -> bool {
+    CHECK_CERTIFICATE.load(Ordering::Relaxed)
+}
+
+pub fn tls_config() -> ureq::tls::TlsConfig {
+    ureq::tls::TlsConfig::builder()
+        .disable_verification(!check_certificate())
+        .build()
+}
+
+fn follow_certificate(state: &State) {
+    let check = state.settings.general.check_certificate;
+    CHECK_CERTIFICATE.store(check, Ordering::Relaxed);
+}
+
 impl Store {
     pub fn open(home: &Path) -> Store {
         let dir = home.join("ui");
@@ -666,6 +684,7 @@ impl Store {
             Some(Trouble::Newer(_) | Trouble::Broken { kept: false })
         );
         state.migrate();
+        follow_certificate(&state);
         if !read_only {
             state.version = STATE_VERSION;
         }
@@ -681,6 +700,7 @@ impl Store {
     }
 
     fn snapshot(&self) -> Option<Snapshot> {
+        follow_certificate(&self.state);
         if self.read_only {
             return None;
         }
