@@ -705,6 +705,32 @@ pub fn vpn_options(
     })
 }
 
+/// `VpnOptionsExt.effective`: only what starting the VPN service reads, for telling whether
+/// a running VPN needs a restart to take a change.
+pub fn effective_vpn(options: &Value) -> Value {
+    if options["enable"] != true {
+        return json!({"enable": false});
+    }
+    let mut out = options.clone();
+    if options["systemProxy"] != true {
+        out["port"] = 0.into();
+        out["bypassDomain"] = json!([]);
+    }
+    let access = &options["accessControlProps"];
+    out["accessControlProps"] = if access["enable"] == true {
+        let accepts = access["mode"] == "acceptSelected";
+        json!({
+            "enable": true,
+            "mode": access["mode"],
+            "acceptList": if accepts { access["acceptList"].clone() } else { json!([]) },
+            "rejectList": if accepts { json!([]) } else { access["rejectList"].clone() },
+        })
+    } else {
+        json!({"enable": false})
+    };
+    out
+}
+
 /// FlClash: lib/models/config.dart (`defaultBypassDomain`).
 pub const BYPASS_DOMAIN: [&str; 26] = [
     "*zhihu.com",
@@ -869,6 +895,28 @@ mod tests {
             (json!(true), json!(2000))
         );
         assert_eq!(vpn_options(&settings, &Default::default())["port"], 7899);
+    }
+
+    #[test]
+    fn only_what_the_service_reads_calls_for_a_restart() {
+        let mut settings = crate::store::Settings::default();
+        let none = crate::mitm_network::Network::default();
+        let before = effective_vpn(&vpn_options(&settings, &none));
+        settings.network.system_proxy = false;
+        settings.network.bypass_domain.push("a.test".into());
+        settings.general.mixed_port += 1;
+        let after = effective_vpn(&vpn_options(&settings, &none));
+        assert_eq!(after["port"], 0);
+        settings.network.bypass_domain.push("b.test".into());
+        assert_eq!(after, effective_vpn(&vpn_options(&settings, &none)));
+        settings.network.mtu += 1;
+        assert_ne!(after, effective_vpn(&vpn_options(&settings, &none)));
+        settings.network.vpn = false;
+        assert_eq!(
+            effective_vpn(&vpn_options(&settings, &none)),
+            json!({"enable": false})
+        );
+        assert!(before["enable"] == true);
     }
 
     #[test]

@@ -357,6 +357,11 @@ impl App {
             a.publish_dash_flags();
         });
         let a = self.clone();
+        ui.on_dash_set_vpn(move |on| {
+            a.update_settings(Effect::Reapply, |s| s.network.vpn = on);
+            a.publish_dash_flags();
+        });
+        let a = self.clone();
         ui.on_dash_set_hide_ip(move |on| {
             a.update_settings(Effect::None, |s| s.hide_ip = on);
             a.publish_dash_flags();
@@ -664,12 +669,18 @@ impl App {
     }
 
     pub(crate) fn publish_dash_flags(self: &Arc<Self>) {
-        let (lan, hide, port) = {
+        let (lan, hide, port, vpn) = {
             let s = &self.store.locked().state.settings;
-            (s.general.allow_lan, s.hide_ip, s.general.mixed_port)
+            (
+                s.general.allow_lan,
+                s.hide_ip,
+                s.general.mixed_port,
+                s.network.vpn,
+            )
         };
         self.ui(move |ui| {
             ui.set_dash_allow_lan(lan);
+            ui.set_dash_vpn_enabled(vpn);
             ui.set_dash_port(port.to_string().into());
             ui.set_dash_hide_ip(hide);
         });

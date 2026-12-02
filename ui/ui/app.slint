@@ -1390,12 +1390,11 @@ component ModeBar inherits DashCard {
 
 // `VpnCard` / `VpnTile`: the switch that starts and stops the VPN.
 component VpnCard inherits DashCard {
-    in property <string> run-state;
+    in property <bool> on;
     in property <bool> slim;
     callback toggle();
-    property <bool> on: run-state == "STARTED" || run-state == "STARTING";
     height: slim ? 60px : 84px;
-    tapped => { if (root.run-state != "OFFLINE") { root.toggle(); } }
+    tapped => { root.toggle(); }
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 16px;
@@ -2806,8 +2805,10 @@ component Dashboard inherits Rectangle {
     in property <bool> allow-lan;
     in property <string> port;
     in property <bool> hide-ip;
+    in property <bool> vpn-enabled;
     in-out property <bool> editing;
     callback toggle-vpn();
+    callback set-vpn(bool);
     callback set-mode(int);
     callback open-profiles();
     callback sync-profile(string);
@@ -2981,7 +2982,7 @@ component Dashboard inherits Rectangle {
                         }
                         if w == "speed": SpeedCard { traffic: root.traffic; }
                         if w == "mode": ModeCard { mode: root.mode; no-profile: root.profile.id == ""; set-mode(m) => { root.set-mode(m); } }
-                        if w == "vpn": VpnCard { run-state: root.run-state; toggle => { root.toggle-vpn(); } }
+                        if w == "vpn": VpnCard { on: root.vpn-enabled; toggle => { root.set-vpn(!root.vpn-enabled); } }
                         if w == "service": ServiceDashCard {
                             services: root.services;
                             verdict: root.service-verdict;
@@ -3112,12 +3113,12 @@ component Dashboard inherits Rectangle {
                     SpeedTile { width: root.cw; header: true; peak: true; upload: false; traffic: root.traffic; }
                 }
                 if root.columns == 2: ModeBar { height: root.control-h; mode: root.mode; no-profile: root.profile.id == ""; set-mode(m) => { root.set-mode(m); } }
-                if root.columns == 2: VpnCard { height: root.control-h; slim: true; run-state: root.run-state; toggle => { root.toggle-vpn(); } }
+                if root.columns == 2: VpnCard { height: root.control-h; slim: true; on: root.vpn-enabled; toggle => { root.set-vpn(!root.vpn-enabled); } }
                 if root.columns == 4: HorizontalLayout {
                     height: root.control-h;
                     spacing: root.gap;
                     ModeBar { width: root.span(2); mode: root.mode; no-profile: root.profile.id == ""; set-mode(m) => { root.set-mode(m); } }
-                    VpnCard { width: root.span(2); height: root.control-h; slim: true; run-state: root.run-state; toggle => { root.toggle-vpn(); } }
+                    VpnCard { width: root.span(2); height: root.control-h; slim: true; on: root.vpn-enabled; toggle => { root.set-vpn(!root.vpn-enabled); } }
                 }
                 HorizontalLayout {
                     height: root.middle-h;
@@ -10581,6 +10582,8 @@ export component AppWindow inherits Window {
     callback dash-service-toggle(string, bool);
     in property <DashStats> dash-stats;
     in property <bool> dash-allow-lan;
+    in property <bool> dash-vpn-enabled;
+    callback dash-set-vpn(bool);
     in property <string> dash-port: "7890";
     in property <bool> dash-hide-ip;
     in-out property <bool> ip-sheet-open;
@@ -11171,6 +11174,7 @@ export component AppWindow inherits Window {
     property <string> dav-error: root.dav-open ? root.dav-check(root.dav-uri, root.dav-user, root.dav-pass) : "";
     // Feedback
     in property <string> toast;
+    callback toast-tapped();
 
     callback page-shown();
     changed req-visible => { if (root.req-visible) { root.page-shown(); } }
@@ -11563,6 +11567,8 @@ export component AppWindow inherits Window {
                     service-warn: root.dash-service-warn;
                     stats: root.dash-stats;
                     allow-lan: root.dash-allow-lan;
+                    vpn-enabled: root.dash-vpn-enabled;
+                    set-vpn(on) => { root.dash-set-vpn(on); }
                     port: root.dash-port;
                     hide-ip: root.dash-hide-ip;
                     memory: root.dash-mem;
@@ -12320,6 +12326,7 @@ export component AppWindow inherits Window {
                     height: toast-text.preferred-height + 20px;
                     border-radius: 8px;
                     background: Theme.s.on-surface;
+                    TouchArea { clicked => { root.toast-tapped(); } }
                     toast-text := Text {
                         x: 16px;
                         width: parent.width - 32px;

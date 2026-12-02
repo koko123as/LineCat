@@ -408,6 +408,7 @@ impl App {
     pub(crate) fn publish_settings(self: &Arc<Self>) {
         self.sync_download_route();
         self.sync_shared_state_soon();
+        self.publish_dash_flags();
         let settings = self.store.locked().state.settings.clone();
         let app = self.clone();
         self.ui(move |ui| {

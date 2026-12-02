@@ -245,6 +245,10 @@ struct App {
     debounces: Mutex<HashMap<&'static str, Arc<AtomicU64>>>,
     groups_flush: AtomicBool,
     state_sync: Mutex<state_sync::StateSync>,
+    /// `runningVpnOptionsProvider`'s effective options, and the last ones seen.
+    running_vpn: Mutex<Option<Value>>,
+    shown_vpn: Mutex<Option<Value>>,
+    toast_action: Mutex<Option<(u64, &'static str)>>,
 }
 
 /// Why a profile file could not be taken in.
@@ -485,8 +489,29 @@ impl App {
     }
 
     fn toast(self: &Arc<Self>, text: impl Into<String>) {
-        let text: SharedString = text.into().into();
+        self.show_toast(text.into(), None);
+    }
+
+    fn banner(self: &Arc<Self>, text: impl Into<String>, action: &'static str) {
+        self.show_toast(text.into(), Some(action));
+    }
+
+    fn toast_tapped(self: &Arc<Self>) {
+        let seq = self.toast_seq.load(Ordering::SeqCst);
+        let action = match self.toast_action.locked().take() {
+            Some((at, action)) if at == seq => action,
+            _ => return,
+        };
+        self.ui(|ui| ui.set_toast("".into()));
+        if action == "restart-vpn" {
+            self.restart_vpn();
+        }
+    }
+
+    fn show_toast(self: &Arc<Self>, text: String, action: Option<&'static str>) {
+        let text: SharedString = text.into();
         let seq = self.toast_seq.fetch_add(1, Ordering::SeqCst) + 1;
+        *self.toast_action.locked() = action.map(|a| (seq, a));
         let app = self.clone();
         self.ui(move |ui| {
             ui.set_toast(text);
@@ -637,6 +662,7 @@ impl App {
             }
             "STOPPED" => {
                 *self.started_at.locked() = None;
+                *self.running_vpn.locked() = None;
                 self.ui(|ui| ui.set_dash_run_time("00:00:00".into()));
                 if dashboard::stop_resets_traffic(&previous) {
                     self.reset_traffic();
@@ -1196,9 +1222,40 @@ impl App {
     /// Quick starts read what was saved last, so it follows every change, running or not.
     pub(crate) fn sync_shared_state_soon(self: &Arc<Self>) {
         core_feeds_app::debounce(self, "shared", Duration::from_secs(1), |app| {
+            app.check_vpn_restart();
             let setup = app.last_apply.locked().clone();
             if let (Some(setup), Ok(bridge)) = (setup, app.bridge()) {
                 app.sync_shared_state(&bridge, setup);
+            }
+        });
+    }
+
+    fn effective_vpn(&self) -> Value {
+        let settings = self.store.locked().state.settings.clone();
+        profile::effective_vpn(&profile::vpn_options(&settings, &self.module_network()))
+    }
+
+    /// `VpnManager`: a change the running VPN has not taken offers a restart.
+    fn check_vpn_restart(self: &Arc<Self>) {
+        let next = self.effective_vpn();
+        let prev = self.shown_vpn.locked().replace(next.clone());
+        let running = self.running_vpn.locked().clone();
+        if prev.is_some_and(|p| p != next) && running.is_some_and(|r| r != next) {
+            self.banner("VPN 相关配置已改动，点击重启", "restart-vpn");
+        }
+    }
+
+    fn restart_vpn(self: &Arc<Self>) {
+        if self.run_state.locked().as_str() != "STARTED" {
+            return;
+        }
+        self.spawn(|app| {
+            let result = app
+                .bridge()
+                .and_then(|b| b.shell("vpn.stop", json!({}), APPLY))
+                .and_then(|_| app.start_vpn());
+            if let Err(e) = result {
+                app.toast(e);
             }
         });
     }
@@ -1243,11 +1300,10 @@ impl App {
             self.apply_active()?;
         }
         let setup = self.last_apply.locked().clone().unwrap_or(Value::Null);
-        bridge.shell(
-            "vpn.start",
-            profile::shared_state(&name, &settings, &self.module_network(), setup),
-            Duration::from_secs(300),
-        )?;
+        let state = profile::shared_state(&name, &settings, &self.module_network(), setup);
+        let running = profile::effective_vpn(&state["vpnOptions"]);
+        bridge.shell("vpn.start", state, Duration::from_secs(300))?;
+        *self.running_vpn.locked() = Some(running);
         Ok(())
     }
 
@@ -2933,6 +2989,9 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         debounces: Mutex::new(HashMap::new()),
         groups_flush: AtomicBool::new(false),
         state_sync: Mutex::new(state_sync::StateSync::default()),
+        running_vpn: Mutex::new(None),
+        shown_vpn: Mutex::new(None),
+        toast_action: Mutex::new(None),
     });
 
     app.bind_init_error(&ui);
@@ -2951,6 +3010,8 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     });
     let a = app.clone();
     ui.on_toggle_vpn(move || a.toggle_vpn());
+    let a = app.clone();
+    ui.on_toast_tapped(move || a.toast_tapped());
     let a = app.clone();
     ui.on_set_mode(move |m| a.set_mode(m));
     let a = app.clone();
