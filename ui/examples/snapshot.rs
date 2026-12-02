@@ -179,13 +179,15 @@ fn requests_shot(
         &serde_json::json!({"groups": [{"name": "节点选择", "type": "Selector"}, {"name": "自动选择", "type": "URLTest"}],
         "nodes": [{"name": "香港 01", "type": "Shadowsocks"}, {"name": "日本 03", "type": "Trojan"}]}),
     );
-    let delays = std::collections::HashMap::from([("香港 01".to_string(), 86)]);
+    let test_url = seasoncat_ui::profile::DEFAULT_TEST_URL;
+    let delays = std::collections::HashMap::from([(proxies::delay_key(test_url, "香港 01"), 86)]);
     let cx = requests_view::Ctx {
         now,
         offset: 8 * 3600,
         capturing: true,
         groups: &groups,
         delays: &delays,
+        test_url,
         mitm_hosts: Some(&[]),
     };
     let model = |v: Vec<RecordRow>| ModelRc::new(VecModel::from(v));
