@@ -1,4 +1,4 @@
-//! The page streams and the ticker, closed on the shell's `pause` and reopened on `resume`;
+//! The page streams and the ticker, paused on the shell's `pause` and resumed on `resume`;
 //! the shell's own Core session (notification traffic) is not touched.
 
 use crate::bridge::{Bridge, WatchId};
@@ -53,22 +53,11 @@ impl App {
             bridge.unwatch(id);
         }
         if self.in_background.load(Ordering::SeqCst) {
-            self.close_streams(bridge);
+            for id in self.away_streams() {
+                bridge.pause(id);
+            }
         }
         Ok(())
-    }
-
-    fn close_streams(&self, bridge: &Bridge) {
-        let ids = {
-            let mut streams = self.streams.locked();
-            self.traffic_watch.locked().take();
-            self.log_watch.locked().take();
-            self.traffic_at.locked().take();
-            std::mem::take(&mut *streams)
-        };
-        for id in ids {
-            bridge.unwatch(id);
-        }
     }
 
     fn watch_traffic(self: &Arc<Self>, bridge: &Bridge) -> Result<WatchId, String> {
@@ -256,10 +245,24 @@ impl App {
             return;
         }
         match self.bridge() {
-            Ok(bridge) => self.close_streams(&bridge),
+            Ok(bridge) => {
+                for id in self.away_streams() {
+                    bridge.pause(id);
+                }
+            }
             Err(_) => self.streams.locked().clear(),
         }
         self.ui(|_| TICKER.with(|t| t.stop()));
+    }
+
+    fn away_streams(&self) -> Vec<WatchId> {
+        let events = *self.events_watch.locked();
+        let streams = self.streams.locked();
+        streams
+            .iter()
+            .copied()
+            .filter(|id| Some(*id) != events)
+            .collect()
     }
 
     /// A geo update that ended in the background would never clear, as after a resync.
@@ -275,7 +278,15 @@ impl App {
         self.spawn(|app| {
             let Ok(bridge) = app.bridge() else { return };
             app.forget_geo_updates();
-            let _ = app.open_streams(&bridge);
+            let away = app.away_streams();
+            if away.is_empty() {
+                let _ = app.open_streams(&bridge);
+            } else {
+                *app.traffic_at.locked() = Some(Instant::now());
+                for id in away {
+                    bridge.resume(id);
+                }
+            }
             app.retry_ip_probe();
         });
     }

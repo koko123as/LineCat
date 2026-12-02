@@ -134,7 +134,7 @@ impl App {
         )?);
         let events = Arc::downgrade(self);
         let resynced = Arc::downgrade(self);
-        ids.push(bridge.watch_resyncing(
+        let events_id = bridge.watch_resyncing(
             "events.watch",
             json!({"delays": true, "state": true}),
             Box::new(move |event| {
@@ -151,7 +151,9 @@ impl App {
                     app.spawn(|app| app.sync_providers());
                 }
             }),
-        )?);
+        )?;
+        *self.events_watch.locked() = Some(events_id);
+        ids.push(events_id);
         self.resync_state();
         Ok(ids)
     }

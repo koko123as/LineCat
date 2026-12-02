@@ -55,6 +55,8 @@ struct Inner {
     subs: Mutex<HashMap<u64, Watch>>,
     /// Each live subscription's key and the request that opened it last.
     live: Mutex<HashMap<WatchId, u64>>,
+    /// Paused subscriptions and the credit they hold back.
+    paused: Mutex<HashMap<WatchId, u64>>,
     shell_pending: Mutex<HashMap<u64, Sender<Value>>>,
     on_shell_event: Mutex<Option<Handler>>,
     closed: AtomicBool,
@@ -126,6 +128,7 @@ impl Bridge {
             pending: Mutex::new(HashMap::new()),
             subs: Mutex::new(HashMap::new()),
             live: Mutex::new(HashMap::new()),
+            paused: Mutex::new(HashMap::new()),
             shell_pending: Mutex::new(HashMap::new()),
             on_shell_event: Mutex::new(None),
             closed: AtomicBool::new(false),
@@ -181,6 +184,7 @@ impl Bridge {
         let mut live = self.0.live.locked();
         live.clear();
         self.0.subs.locked().clear();
+        self.0.paused.locked().clear();
         drop(live);
         if let Some(h) = self.0.on_shell_event.locked().as_ref() {
             h(json!({"ev": "closed"}));
@@ -265,8 +269,13 @@ impl Bridge {
             });
             return;
         }
-        let handler = self.0.subs.locked().get(&sub).map(|w| w.handler.clone());
-        let (Some(handler), Some(data)) = (handler, params.get("data")) else {
+        let watch = self
+            .0
+            .subs
+            .locked()
+            .get(&sub)
+            .map(|w| (w.handler.clone(), w.key));
+        let (Some((handler, key)), Some(data)) = (watch, params.get("data")) else {
             return;
         };
         // A pull stream samples only on credit, so a handler that panics still returns it.
@@ -274,7 +283,36 @@ impl Bridge {
             Value::Array(items) => items.iter().for_each(|item| handler(item.clone())),
             other => handler(other.clone()),
         });
+        {
+            let mut paused = self.0.paused.locked();
+            if let Some(owed) = paused.get_mut(&key) {
+                *owed += 1;
+                return;
+            }
+        }
         let _ = self.notify("$/credit", json!({"sub": sub, "n": 1}));
+    }
+
+    /// Dart's `StreamSubscription.pause` over a credit stream: the batches already granted
+    /// still arrive, then the Core holds the rest (counting what its queue drops).
+    pub fn pause(&self, key: WatchId) {
+        self.0.paused.locked().entry(key).or_insert(0);
+    }
+
+    pub fn resume(&self, key: WatchId) {
+        let Some(owed) = self.0.paused.locked().remove(&key) else {
+            return;
+        };
+        let sub = self
+            .0
+            .subs
+            .locked()
+            .iter()
+            .find(|(_, w)| w.key == key)
+            .map(|(sub, _)| *sub);
+        if let (Some(sub), true) = (sub, owed > 0) {
+            let _ = self.notify("$/credit", json!({"sub": sub, "n": owed}));
+        }
     }
 
     fn envelope(id: u64, method: &str, params: Value) -> Value {
@@ -379,6 +417,7 @@ impl Bridge {
             let Some(id) = live.remove(&key) else { return };
             self.0.pending.locked().remove(&id);
             self.0.subs.locked().retain(|_, w| w.key != key);
+            self.0.paused.locked().remove(&key);
             id
         };
         if !self.is_closed() {
@@ -554,5 +593,56 @@ mod tests {
             .unwrap();
         assert!(read_frame(&mut theirs).is_err());
         assert_eq!(seen.load(Ordering::SeqCst), 1);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_paused_stream_holds_its_credit_until_resumed() {
+        let (ours, mut theirs) = Stream::pair().unwrap();
+        theirs
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let bridge = Bridge::start(ours).unwrap();
+        let seen = Arc::new(AtomicU64::new(0));
+        let s = seen.clone();
+        let key = bridge
+            .watch(
+                "dns.watch",
+                json!({}),
+                Box::new(move |_| {
+                    s.fetch_add(1, Ordering::SeqCst);
+                }),
+            )
+            .unwrap();
+        let read = |s: &mut Stream| -> Value {
+            let (_, payload) = read_frame(s).unwrap();
+            serde_json::from_slice(&payload).unwrap()
+        };
+        let send = |s: &mut Stream, v: Value| {
+            write_frame(s, CH_CORE, &serde_json::to_vec(&v).unwrap()).unwrap();
+        };
+        let opened = read(&mut theirs);
+        send(
+            &mut theirs,
+            json!({"jsonrpc": "2.0", "id": opened["id"], "result": {"sub": 5}}),
+        );
+        bridge.pause(key);
+        let event =
+            json!({"jsonrpc": "2.0", "method": "$/event", "params": {"sub": 5, "data": [{}]}});
+        send(&mut theirs, event.clone());
+        send(&mut theirs, event);
+        theirs
+            .set_read_timeout(Some(Duration::from_millis(200)))
+            .unwrap();
+        assert!(read_frame(&mut theirs).is_err());
+        assert_eq!(seen.load(Ordering::SeqCst), 2);
+        theirs
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        bridge.resume(key);
+        let credit = read(&mut theirs);
+        assert_eq!(credit["method"], "$/credit");
+        assert_eq!(credit["params"]["sub"], 5);
+        assert_eq!(credit["params"]["n"], 2);
     }
 }

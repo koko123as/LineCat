@@ -249,6 +249,7 @@ struct App {
     /// The traffic stream among them, and when it last sent or was opened.
     traffic_watch: Mutex<Option<bridge::WatchId>>,
     log_watch: Mutex<Option<bridge::WatchId>>,
+    events_watch: Mutex<Option<bridge::WatchId>>,
     traffic_at: Mutex<Option<std::time::Instant>>,
     ages_minute: AtomicU64,
     debounces: Mutex<HashMap<&'static str, Arc<AtomicU64>>>,
@@ -3259,6 +3260,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         in_background: AtomicBool::new(false),
         traffic_watch: Mutex::new(None),
         log_watch: Mutex::new(None),
+        events_watch: Mutex::new(None),
         traffic_at: Mutex::new(None),
         ages_minute: AtomicU64::new(0),
         debounces: Mutex::new(HashMap::new()),
