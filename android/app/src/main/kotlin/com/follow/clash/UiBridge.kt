@@ -120,7 +120,8 @@ object UiBridge {
     fun start(context: Context) {
         if (started) return
         started = true
-        runCatching { Core.load() }.onFailure { GlobalState.log("Unable to load the Core: $it") }
+        // Off the main thread, as ServicePlugin loads it; a connection loads it again if first.
+        Thread({ loadCore() }, "core-load").apply { isDaemon = true }.start()
         context.applicationContext.registerReceiverCompat(
             installStatusReceiver,
             android.content.IntentFilter(installStatusAction()),
@@ -164,6 +165,10 @@ object UiBridge {
                 })
             }
         }
+    }
+
+    private fun loadCore() {
+        runCatching { Core.load() }.onFailure { GlobalState.log("Unable to load the Core: $it") }
     }
 
     @Volatile
@@ -233,6 +238,7 @@ object UiBridge {
         private var closed = false
 
         fun start() {
+            loadCore()
             session = NativeCore.open { frame ->
                 if (!closed) output.offer(CH_CORE to frame)
                 true
