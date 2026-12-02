@@ -1934,6 +1934,17 @@ impl App {
 
     /// `_fromShareLinks`: the links' proxies as one local profile.
     fn from_share_links(self: &Arc<Self>, label: String, links: Vec<String>) -> Result<(), String> {
+        let p = self.share_links_profile(self.new_id(), label, &links)?;
+        self.put_new(p);
+        Ok(())
+    }
+
+    fn share_links_profile(
+        &self,
+        id: String,
+        label: String,
+        links: &[String],
+    ) -> Result<store::Profile, String> {
         let bridge = self.bridge()?;
         let decoded = bridge.call("convert.decodeLinks", json!({"lines": links}), CALL)?;
         let results = decoded
@@ -1941,8 +1952,7 @@ impl App {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        let (proxies, default_label) = profile::share_link_proxies(&links, &results)?;
-        let id = self.new_id();
+        let (proxies, default_label) = profile::share_link_proxies(links, &results)?;
         let tmp = self.temp_for(&id);
         std::fs::write(
             &tmp,
@@ -1950,7 +1960,7 @@ impl App {
         )
         .map_err(|e| e.to_string())?;
         self.save_file(&tmp, &id, "").map_err(Ingest::text)?;
-        self.put_new(store::Profile {
+        Ok(store::Profile {
             id,
             name: if label.trim().is_empty() {
                 default_label
@@ -1961,8 +1971,7 @@ impl App {
             updated: now_secs(),
             auto_update: false,
             ..Default::default()
-        });
-        Ok(())
+        })
     }
 
     /// `addProfileFromLink`, with `_withAgeSecretKey`: an encrypted download without a key
@@ -2083,31 +2092,33 @@ impl App {
                 .filter(|l| profile::is_share_link(l))
                 .cloned()
                 .collect();
+            // Ids are taken up front, so the list keeps the order of the links.
+            let jobs: Vec<(String, String)> = lines
+                .iter()
+                .filter(|l| !profile::is_share_link(l) || Some(*l) == shares.first())
+                .map(|l| (app.new_id(), l.clone()))
+                .collect();
+            let limit = profile::MAX_CONCURRENT_IMPORTS;
+            let results = profile::run_batch(&jobs, limit, |(id, line)| {
+                if profile::is_share_link(line) {
+                    return app.share_links_profile(id.clone(), String::new(), &shares);
+                }
+                let (name, sub) = app.download_into(id, line, "").map_err(Ingest::text)?;
+                Ok(store::Profile {
+                    id: id.clone(),
+                    name: name.unwrap_or_default(),
+                    url: line.clone(),
+                    kind: "url".into(),
+                    updated: now_secs(),
+                    subscription: Some(sub),
+                    ..Default::default()
+                })
+            });
             let mut failures = Vec::new();
-            for line in &lines {
-                let result = if profile::is_share_link(line) {
-                    if Some(line) != shares.first() {
-                        continue;
-                    }
-                    app.from_share_links(String::new(), shares.clone())
-                } else {
-                    let id = app.new_id();
-                    app.download_into(&id, line, "")
-                        .map_err(Ingest::text)
-                        .map(|(name, sub)| {
-                            app.put_new(store::Profile {
-                                id,
-                                name: name.unwrap_or_default(),
-                                url: line.clone(),
-                                kind: "url".into(),
-                                updated: now_secs(),
-                                subscription: Some(sub),
-                                ..Default::default()
-                            })
-                        })
-                };
-                if let Err(e) = result {
-                    failures.push((line.clone(), e));
+            for ((_, line), result) in jobs.iter().zip(results) {
+                match result {
+                    Ok(p) => app.put_new(p),
+                    Err(e) => failures.push((line.clone(), e)),
                 }
             }
             app.ui(|ui| ui.set_adding(false));

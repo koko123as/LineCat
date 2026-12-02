@@ -895,8 +895,52 @@ pub fn config_digest(params: &Value, profile: &std::path::Path) -> String {
     format!("{hash:016x}")
 }
 
+/// `maxConcurrentImports`.
+pub const MAX_CONCURRENT_IMPORTS: usize = 4;
+
+/// `batchRun`: `f` over `items`, at most `limit` at a time, the results in the items' order.
+pub fn run_batch<T: Sync, R: Send>(
+    items: &[T],
+    limit: usize,
+    f: impl Fn(&T) -> R + Sync,
+) -> Vec<R> {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let results: Vec<Mutex<Option<R>>> = items.iter().map(|_| Mutex::new(None)).collect();
+    std::thread::scope(|scope| {
+        for _ in 0..limit.min(items.len()) {
+            scope.spawn(|| {
+                let mut i = next.fetch_add(1, Ordering::SeqCst);
+                while let Some(item) = items.get(i) {
+                    let result = f(item);
+                    *results[i].locked() = Some(result);
+                    i = next.fetch_add(1, Ordering::SeqCst);
+                }
+            });
+        }
+    });
+    results
+        .into_iter()
+        .filter_map(|r| r.into_inner().ok().flatten())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_batch_keeps_the_order_within_its_limit() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        let (running, peak) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        let items: Vec<u32> = (0..12).collect();
+        let doubled = super::run_batch(&items, 4, |n| {
+            peak.fetch_max(running.fetch_add(1, SeqCst) + 1, SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            running.fetch_sub(1, SeqCst);
+            n * 2
+        });
+        assert_eq!(doubled, items.iter().map(|n| n * 2).collect::<Vec<_>>());
+        assert!(peak.load(SeqCst) <= 4);
+    }
+
     #[test]
     fn url_credentials_become_basic_authorization() {
         assert_eq!(
