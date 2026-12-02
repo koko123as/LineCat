@@ -219,7 +219,9 @@ method it calls is one the Flutter UI's `rpc_core_api.dart` calls too. 修前 is
   beat, the run counts from the service's start, and a silent traffic stream is opened again.
 - v0.9.5-rs.13 (2026-12-02, owner asked for a test build): versionCode 2026122106: in-app kernel update, memory card
   split by kind with no clipped unit, wall-clock run time.
-- Next release: bump `appVersionName` and `appVersionCode` (above 2026122106) in `android/app/build.gradle.kts`, add
+- v0.9.5-rs.14 (2026-12-02, owner approved): versionCode 2026122107: kernel check falls back to the
+  releases/latest redirect on API 403, kernel row shows the version in its title, real fallback to the APK's kernel.
+- Next release: bump `appVersionName` and `appVersionCode` (above 2026122107) in `android/app/build.gradle.kts`, add
   `release-notes/<tag>.md`, push, wait for green, tag.
 
 ## Remaining
