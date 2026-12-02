@@ -7,6 +7,8 @@ use std::collections::VecDeque;
 
 /// `maxDnsQueriesLength`.
 pub const MAX_QUERIES: usize = 1024;
+/// `pausedMaxDnsQueriesLength`: kept while the list is scrolled away from the newest.
+pub const PAUSED_MAX_QUERIES: usize = 2 * MAX_QUERIES;
 
 /// `DnsField`.
 pub const FIELDS: &[(&str, &str)] = &[
@@ -156,6 +158,7 @@ pub struct Log {
     next: i64,
     /// `dnsQueryCountProvider`: every query of this run, those the Core dropped too.
     pub seen: usize,
+    paused: bool,
 }
 
 impl Log {
@@ -165,9 +168,23 @@ impl Log {
             self.next += 1;
             q.seq = self.next;
             self.queries.push_back(q);
-            while self.queries.len() > MAX_QUERIES {
-                self.queries.pop_front();
-            }
+            self.trim();
+        }
+    }
+
+    pub fn set_paused(&mut self, paused: bool) {
+        self.paused = paused;
+        self.trim();
+    }
+
+    fn trim(&mut self) {
+        let max = if self.paused {
+            PAUSED_MAX_QUERIES
+        } else {
+            MAX_QUERIES
+        };
+        while self.queries.len() > max {
+            self.queries.pop_front();
         }
     }
 
@@ -238,6 +255,18 @@ mod tests {
         let mut blocked = bad.clone();
         blocked.upstream = "rcode://success".into();
         assert_eq!(blocked.failure_title(), "被规则拦截");
+    }
+
+    #[test]
+    fn a_paused_log_keeps_twice_as_many() {
+        let mut log = Log::default();
+        log.set_paused(true);
+        for i in 0..(PAUSED_MAX_QUERIES + 3) {
+            log.push(&q(&format!("{i}.com"), "NOERROR", false));
+        }
+        assert_eq!(log.queries.len(), PAUSED_MAX_QUERIES);
+        log.set_paused(false);
+        assert_eq!(log.queries.len(), MAX_QUERIES);
     }
 
     #[test]

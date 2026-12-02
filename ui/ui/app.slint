@@ -9001,8 +9001,10 @@ component ReqList inherits Rectangle {
     in property <int> shift-seq;
     callback select(int);
     callback menu(int);
+    callback following-changed(bool);
     property <bool> following: true;
 
+    changed following => { root.following-changed(root.following); }
     changed segment => {
         root.following = true;
         lv.content-y = 0;
@@ -9263,6 +9265,7 @@ component RequestsPage inherits Rectangle {
     changed cond-width => { root.cond-width-changed(root.cond-width); }
     init => { root.cond-width-changed(root.cond-width); }
     // `_settleDetail`: the selection moves between the sheet and the pane.
+    callback following-changed(bool);
     callback split-changed(bool);
     changed split => { root.split-changed(root.split); }
     callback back();
@@ -9363,6 +9366,7 @@ component RequestsPage inherits Rectangle {
             empty-desc: root.empty-desc;
             select(id) => { root.select(id, false); }
             menu(id) => { root.row-menu(id); }
+            following-changed(on) => { root.following-changed(on); }
         }
         if root.split: HorizontalLayout {
             vertical-stretch: 1;
@@ -9393,6 +9397,7 @@ component RequestsPage inherits Rectangle {
                     empty-desc: root.empty-desc;
                     select(id) => { root.select(id, true); }
                     menu(id) => { root.row-menu(id); }
+                    following-changed(on) => { root.following-changed(on); }
                 }
             }
             VerticalLayout {
@@ -10964,6 +10969,7 @@ export component AppWindow inherits Window {
     callback color-confirm();
     // Requests (tab 4 beside the bar, tools page "requests" under it)
     in-out property <int> req-segment;
+    callback req-following(bool);
     in property <bool> req-shows-http;
     in property <[RecordRow]> req-rows;
     in property <length> req-shift;
@@ -12193,6 +12199,7 @@ export component AppWindow inherits Window {
                     search(q) => { root.req-search(q); }
                     open-menu => { root.req-open-menu(); }
                     set-segment(s) => { root.req-set-segment(s); }
+                    following-changed(on) => { root.req-following(on); }
                     status-menu => { root.req-status-menu(); }
                     add-condition => { root.req-add-condition(); }
                     edit-condition(i) => { root.req-edit-condition(i); }
@@ -12418,6 +12425,7 @@ export component AppWindow inherits Window {
                 search(q) => { root.req-search(q); }
                 open-menu => { root.req-open-menu(); }
                 set-segment(s) => { root.req-set-segment(s); }
+                following-changed(on) => { root.req-following(on); }
                 status-menu => { root.req-status-menu(); }
                 add-condition => { root.req-add-condition(); }
                 edit-condition(i) => { root.req-edit-condition(i); }

@@ -1192,6 +1192,12 @@ impl App {
             a.show_actions(items);
         });
         let a = self.clone();
+        ui.on_req_following(move |on| {
+            let mut req = a.req.locked();
+            let dns = req.segment == requests_view::DNS;
+            req.dns.set_paused(dns && !on);
+        });
+        let a = self.clone();
         ui.on_req_set_segment(move |s| {
             a.req.locked().segment = s.clamp(0, 2);
             a.republish();
