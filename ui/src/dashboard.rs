@@ -619,6 +619,58 @@ fn query_quality(agent: &ureq::Agent, source: &str, ip: &str) -> Result<Quality,
 /// `lookupIpQuality`: asks the sources wave by wave (a later wave starts after a
 /// one-second hedge or once the earlier ones have all answered). The first stated type
 /// wins; an inferred one only stands in when no source states a type.
+const QUALITY_MAX_AGE: u64 = 3 * 24 * 3600;
+const QUALITY_FAILURE_COOLDOWN: u64 = 5 * 60;
+
+/// `ipQualityProvider`'s stored records, by address.
+#[derive(Default)]
+pub struct QualityCache {
+    entries: std::collections::HashMap<String, (Result<Quality, QualityFailures>, u64)>,
+}
+
+impl QualityCache {
+    pub fn get(&self, ip: &str, now: u64) -> Option<Result<Quality, QualityFailures>> {
+        let (answer, at) = self.entries.get(ip)?;
+        let age = if answer.is_ok() {
+            QUALITY_MAX_AGE
+        } else {
+            QUALITY_FAILURE_COOLDOWN
+        };
+        (now < at + age).then(|| answer.clone())
+    }
+
+    pub fn put(&mut self, ip: &str, answer: Result<Quality, QualityFailures>, now: u64) {
+        self.entries.retain(|_, (a, at)| {
+            now < *at
+                + if a.is_ok() {
+                    QUALITY_MAX_AGE
+                } else {
+                    QUALITY_FAILURE_COOLDOWN
+                }
+        });
+        self.entries.insert(ip.to_string(), (answer, now));
+    }
+}
+
+/// The quality of `ip`, from the cache unless `refresh` (an invalidate) asks the sources again.
+pub fn cached_quality(ip: &str, refresh: bool) -> Result<Quality, QualityFailures> {
+    use crate::panics::LockExt;
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<QualityCache>> = std::sync::OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    if !refresh {
+        if let Some(answer) = cache.locked().get(ip, now) {
+            return answer;
+        }
+    }
+    let answer = lookup_quality(ip);
+    cache.locked().put(ip, answer.clone(), now);
+    answer
+}
+
 pub fn lookup_quality(ip: &str) -> Result<Quality, QualityFailures> {
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
@@ -1335,5 +1387,17 @@ mod tests {
     fn release_reports_what_was_freed() {
         assert_eq!(released_text(100, 200), "内存已释放");
         assert!(released_text(3 << 20, 1 << 20).starts_with("已释放 2"));
+    }
+
+    #[test]
+    fn quality_answers_keep_three_days_and_failures_five_minutes() {
+        let mut c = QualityCache::default();
+        c.put("1.1.1.1", Ok(Quality::default()), 100);
+        c.put("2.2.2.2", Err(vec![("x", SourceStatus::Timeout)]), 100);
+        assert!(c.get("1.1.1.1", 100 + 3 * 24 * 3600 - 1).is_some());
+        assert!(c.get("1.1.1.1", 100 + 3 * 24 * 3600).is_none());
+        assert!(c.get("2.2.2.2", 100 + 299).unwrap().is_err());
+        assert!(c.get("2.2.2.2", 100 + 300).is_none());
+        assert!(c.get("3.3.3.3", 100).is_none());
     }
 }

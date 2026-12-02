@@ -586,7 +586,7 @@ impl App {
             });
             ui.set_ip_sheet_open(true);
         });
-        self.lookup_sheet_quality(ip);
+        self.lookup_sheet_quality(ip, false);
     }
 
     /// The sheet's ⟳: `ref.invalidate(ipQualityProvider(ip))` for the address it shows.
@@ -610,14 +610,14 @@ impl App {
                 }
                 s.probing = true;
                 ui.set_ipq_other(s);
-                a.lookup_sheet_quality(ipq_ip.to_string());
+                a.lookup_sheet_quality(ipq_ip.to_string(), true);
             }
         });
     }
 
-    fn lookup_sheet_quality(self: &Arc<Self>, ip: String) {
+    fn lookup_sheet_quality(self: &Arc<Self>, ip: String, refresh: bool) {
         self.spawn(move |app| {
-            let quality = dashboard::lookup_quality(&ip);
+            let quality = dashboard::cached_quality(&ip, refresh);
             app.ui(move |ui| {
                 if ui.get_ipq_ip().as_str() != ip {
                     return;

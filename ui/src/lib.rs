@@ -1138,12 +1138,12 @@ impl App {
                     ..Default::default()
                 });
             });
-            app.lookup_dash_quality_seq(ip, seq);
+            app.lookup_dash_quality_seq(ip, seq, false);
         });
     }
 
-    fn lookup_dash_quality_seq(self: &Arc<Self>, ip: String, seq: u64) {
-        let quality = dashboard::lookup_quality(&ip);
+    fn lookup_dash_quality_seq(self: &Arc<Self>, ip: String, seq: u64, refresh: bool) {
+        let quality = dashboard::cached_quality(&ip, refresh);
         if self.ip_seq.load(Ordering::SeqCst) != seq {
             return;
         }
@@ -1159,7 +1159,7 @@ impl App {
 
     pub(crate) fn lookup_dash_quality(self: &Arc<Self>, ip: String) {
         let seq = self.ip_seq.load(Ordering::SeqCst);
-        self.spawn(move |app| app.lookup_dash_quality_seq(ip, seq));
+        self.spawn(move |app| app.lookup_dash_quality_seq(ip, seq, true));
     }
 
     pub(crate) fn publish_local_ip(self: &Arc<Self>) {
