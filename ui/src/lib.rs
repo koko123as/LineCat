@@ -676,6 +676,7 @@ impl App {
                     app.trust_resumed();
                 }
                 Some("pause") => app.on_pause(),
+                Some("start") => app.start_requested(),
                 _ => {}
             }
         }));
@@ -922,7 +923,7 @@ impl App {
         applied?;
         self.load_warnings();
         *self.last_apply.locked() = Some(params.clone());
-        self.sync_shared_state(&bridge, params);
+        self.sync_shared_state_soon();
         self.configured.store(true, Ordering::SeqCst);
         self.delays.locked().clear();
         self.sorted_delays.locked().clear();
@@ -1158,6 +1159,18 @@ impl App {
         self.publish_dashboard_widgets();
     }
 
+    fn start_requested(self: &Arc<Self>) {
+        let state = self.run_state.locked().clone();
+        if state == "STARTED" || state == "STARTING" || self.park_instead_of_start() {
+            return;
+        }
+        self.spawn(|app| {
+            if let Err(e) = app.start_vpn() {
+                app.toast(e);
+            }
+        });
+    }
+
     fn toggle_vpn(self: &Arc<Self>) {
         let state = self.run_state.locked().clone();
         if state == "STARTED" && self.unpark_instead_of_stop() {
@@ -1180,11 +1193,17 @@ impl App {
         });
     }
 
-    /// FlClash's `syncState`: a switched profile retitles the running notification.
+    /// Quick starts read what was saved last, so it follows every change, running or not.
+    pub(crate) fn sync_shared_state_soon(self: &Arc<Self>) {
+        core_feeds_app::debounce(self, "shared", Duration::from_secs(1), |app| {
+            let setup = app.last_apply.locked().clone();
+            if let (Some(setup), Ok(bridge)) = (setup, app.bridge()) {
+                app.sync_shared_state(&bridge, setup);
+            }
+        });
+    }
+
     fn sync_shared_state(self: &Arc<Self>, bridge: &Bridge, setup: Value) {
-        if self.run_state.locked().as_str() != "STARTED" {
-            return;
-        }
         let (name, settings) = {
             let store = self.store.locked();
             match store.active() {
@@ -1262,6 +1281,7 @@ impl App {
             if let Some(params) = app.last_apply.locked().as_mut() {
                 params["overlay"]["mode"] = store::mode_name(mode).into();
             }
+            app.sync_shared_state_soon();
             match r {
                 Ok(_) => {
                     app.refresh_groups();
@@ -2633,6 +2653,7 @@ impl App {
                     if let Some(params) = app.last_apply.locked().as_mut() {
                         params["selection"][group.as_str()] = next.into();
                     }
+                    app.sync_shared_state_soon();
                     app.update_groups_debounce();
                     if r.get("changed").and_then(Value::as_bool) != Some(true) {
                         return;

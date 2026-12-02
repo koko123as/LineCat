@@ -204,6 +204,7 @@ impl App {
             store.save();
         }
         self.publish_access();
+        self.sync_shared_state_soon();
     }
 
     /// `_handleBack`: unsaved changes ask first.

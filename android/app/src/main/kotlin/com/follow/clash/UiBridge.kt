@@ -84,6 +84,14 @@ object UiBridge {
         })
     }
 
+    val hasUi: Boolean
+        get() = greeted && connections.isNotEmpty()
+
+    /** TilePlugin.handleStart: a UI that is up starts with its latest config and prompts. */
+    fun requestStart() {
+        broadcast(JsonObject().apply { addProperty("ev", "start") })
+    }
+
     private fun takeLinks(): JsonArray = synchronized(pendingLinks) {
         greeted = true
         JsonArray().also { links ->

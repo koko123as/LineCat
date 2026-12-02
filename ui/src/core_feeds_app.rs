@@ -143,6 +143,7 @@ impl App {
             if let Some(params) = self.last_apply.locked().as_mut() {
                 params["selection"][group] = proxy.into();
             }
+            self.sync_shared_state_soon();
         }
     }
 
