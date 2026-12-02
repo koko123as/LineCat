@@ -1241,9 +1241,31 @@ impl App {
     }
 
     /// `handleClear`: every setting and profile goes, then the app exits.
+    /// `handleClear`: the provider files of every profile, gone ones too, then `clearAppData`.
     pub(crate) fn clear_data(self: &Arc<Self>) {
         self.spawn(|app| {
+            let mut ids: Vec<i64> = {
+                let store = app.store.locked();
+                store
+                    .state
+                    .profiles
+                    .iter()
+                    .filter_map(|p| p.id.parse().ok())
+                    .collect()
+            };
+            let providers = app.core_home.locked().join("profiles").join("providers");
+            for entry in std::fs::read_dir(providers).into_iter().flatten().flatten() {
+                match entry.file_name().to_string_lossy().parse::<i64>() {
+                    Ok(id) if id > 0 => ids.push(id),
+                    _ => {}
+                }
+            }
+            ids.sort_unstable();
+            ids.dedup();
             if let Ok(b) = app.bridge() {
+                for id in ids {
+                    let _ = b.call("profile.clearEffect", json!({ "profileId": id }), CALL);
+                }
                 let _ = b.shell("vpn.stop", json!({}), Duration::from_secs(20));
             }
             let dir = app.store.locked().dir.clone();
