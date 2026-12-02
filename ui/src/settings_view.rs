@@ -348,11 +348,10 @@ pub fn list(items: &[String], desc: &str) -> Vec<SetSection> {
     vec![section("", desc, rows)]
 }
 
-/// `PortForm._validate` on Android (mixed, http and socks): each in 1024..=49151, the
-/// last two may be 0 (off), and no two the same.
-pub fn check_ports(values: [&str; 3]) -> Result<[i64; 3], String> {
-    const LABELS: [&str; 3] = ["混合端口", "端口", "Socks端口"];
-    let mut out = [0i64; 3];
+/// `PortForm._validate` on Android: 1024..=49151, 0 (off) but for mixed, no two the same.
+pub fn check_ports(values: [&str; 5]) -> Result<[i64; 5], String> {
+    const LABELS: [&str; 5] = ["混合端口", "端口", "Socks端口", "Redir端口", "Tproxy端口"];
+    let mut out = [0i64; 5];
     for (i, v) in values.iter().enumerate() {
         let v = v.trim();
         let label = LABELS[i];
@@ -563,7 +562,10 @@ mod tests {
     #[test]
     fn cidr_and_network_rows() {
         use super::*;
-        assert_eq!(check_ports(["7890", "0", "0"]), Ok([7890, 0, 0]));
+        assert_eq!(
+            check_ports(["7890", "0", "0", "0", "0"]),
+            Ok([7890, 0, 0, 0, 0])
+        );
         let mut s = Settings::default();
         s.general.user_agents = vec!["a/1".into(), "b/2".into()];
         s.general.global_ua = Some("b/2".into());
@@ -573,17 +575,28 @@ mod tests {
         assert_eq!(rows[2].id, "ua:1");
         assert!(check_input("ua-edit:0", " ").is_err());
         assert_eq!(
-            check_ports(["7890", "7890", "0"]).unwrap_err(),
+            check_ports(["7890", "7890", "0", "0", "0"]).unwrap_err(),
             "请输入不同的端口"
         );
         assert_eq!(
-            check_ports(["0", "0", "0"]).unwrap_err(),
+            check_ports(["0", "0", "0", "0", "0"]).unwrap_err(),
             "混合端口 必须在 1024 到 49151 之间"
         );
-        assert_eq!(check_ports(["7890", "", "0"]).unwrap_err(), "端口不能为空");
         assert_eq!(
-            check_ports(["7890", "x", "0"]).unwrap_err(),
+            check_ports(["7890", "", "0", "0", "0"]).unwrap_err(),
+            "端口不能为空"
+        );
+        assert_eq!(
+            check_ports(["7890", "x", "0", "0", "0"]).unwrap_err(),
             "端口必须为数字"
+        );
+        assert_eq!(
+            check_ports(["7890", "0", "0", "7892", "7892"]).unwrap_err(),
+            "请输入不同的端口"
+        );
+        assert_eq!(
+            check_ports(["7890", "0", "0", "80", "0"]).unwrap_err(),
+            "Redir端口 必须在 1024 到 49151 之间"
         );
         assert!(valid_cidr("10.0.0.0/8"));
         assert!(valid_cidr("fd00::/8"));

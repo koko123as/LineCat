@@ -162,9 +162,11 @@ pub struct General {
     pub user_agents: Vec<String>,
     pub check_certificate: bool,
     pub mixed_port: i64,
-    /// `port` and `socksPort`; 0 is off.
+    /// `port`, `socksPort`, `redirPort` and `tproxyPort`; 0 is off.
     pub http_port: i64,
     pub socks_port: i64,
+    pub redir_port: i64,
+    pub tproxy_port: i64,
     pub allow_lan: bool,
     pub external_controller: bool,
     pub secret: String,
@@ -196,6 +198,8 @@ impl Default for General {
             mixed_port: 7890,
             http_port: 0,
             socks_port: 0,
+            redir_port: 0,
+            tproxy_port: 0,
             allow_lan: false,
             external_controller: false,
             secret: String::new(),

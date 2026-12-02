@@ -317,19 +317,21 @@ impl App {
                 .unwrap_or_default()
                 .into()
         });
-        ui.on_ports_check(|m, h, s| {
-            settings_view::check_ports([&m, &h, &s])
+        ui.on_ports_check(|m, h, s, r, t| {
+            settings_view::check_ports([&m, &h, &s, &r, &t])
                 .err()
                 .unwrap_or_default()
                 .into()
         });
         let a = self.clone();
-        ui.on_ports_submit(move |m, h, s| {
-            if let Ok([m, h, s]) = settings_view::check_ports([&m, &h, &s]) {
+        ui.on_ports_submit(move |m, h, s, r, t| {
+            if let Ok([m, h, s, r, t]) = settings_view::check_ports([&m, &h, &s, &r, &t]) {
                 a.update_general(Effect::Reapply, |g| {
                     g.mixed_port = m;
                     g.http_port = h;
                     g.socks_port = s;
+                    g.redir_port = r;
+                    g.tproxy_port = t;
                 });
             }
         });
@@ -704,13 +706,21 @@ impl App {
             }
             ("general", "delay-timeout") => self.open_choice("delay-timeout", "延迟测试超时"),
             ("general", "port") => {
-                let ports = [g.mixed_port, g.http_port, g.socks_port]
-                    .map(|p| SharedString::from(p.to_string()));
+                let ports = [
+                    g.mixed_port,
+                    g.http_port,
+                    g.socks_port,
+                    g.redir_port,
+                    g.tproxy_port,
+                ]
+                .map(|p| SharedString::from(p.to_string()));
                 self.ui(move |ui| {
-                    let [m, h, s] = ports;
+                    let [m, h, s, r, t] = ports;
                     ui.set_port_mixed(m);
                     ui.set_port_http(h);
                     ui.set_port_socks(s);
+                    ui.set_port_redir(r);
+                    ui.set_port_tproxy(t);
                     ui.set_ports_open(true);
                 });
             }

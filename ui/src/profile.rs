@@ -495,8 +495,8 @@ pub fn overlay_for(
     set(&mut c, "mixed-port", general.mixed_port.into());
     set(&mut c, "port", general.http_port.into());
     set(&mut c, "socks-port", general.socks_port.into());
-    set(&mut c, "redir-port", 0.into());
-    set(&mut c, "tproxy-port", 0.into());
+    set(&mut c, "redir-port", general.redir_port.into());
+    set(&mut c, "tproxy-port", general.tproxy_port.into());
     set(&mut c, "allow-lan", general.allow_lan.into());
     set(&mut c, "authentication", json!(authentication(general)));
     set(&mut c, "skip-auth-prefixes", json!([]));
@@ -981,6 +981,7 @@ mod tests {
         let mut settings = crate::store::Settings::default();
         let g = &mut settings.general;
         g.mixed_port = 7899;
+        g.redir_port = 7892;
         g.allow_lan = true;
         g.find_process_always = true;
         g.global_ua = Some("sample/1.0".into());
@@ -996,6 +997,10 @@ mod tests {
         g.delay_test_timeout = 2000;
         let c = overlay(&json!({"hosts": {"c.test": "4.4.4.4"}}), "rule", &settings);
         assert_eq!(c["mixed-port"], 7899);
+        assert_eq!(
+            (c["redir-port"].clone(), c["tproxy-port"].clone()),
+            (json!(7892), json!(0))
+        );
         assert_eq!(c["allow-lan"], true);
         assert_eq!(c["find-process-mode"], "always");
         assert_eq!(c["global-ua"], "sample/1.0");
