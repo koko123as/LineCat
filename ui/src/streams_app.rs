@@ -41,10 +41,11 @@ impl App {
         if self.in_background.load(Ordering::SeqCst) {
             return Ok(());
         }
-        let (traffic, ids) = self.stream_ids(bridge)?;
+        let (traffic, logs, ids) = self.stream_ids(bridge)?;
         let stale = {
             let mut streams = self.streams.locked();
             *self.traffic_watch.locked() = Some(traffic);
+            *self.log_watch.locked() = logs;
             *self.traffic_at.locked() = Some(Instant::now());
             std::mem::replace(&mut *streams, ids)
         };
@@ -61,6 +62,7 @@ impl App {
         let ids = {
             let mut streams = self.streams.locked();
             self.traffic_watch.locked().take();
+            self.log_watch.locked().take();
             self.traffic_at.locked().take();
             std::mem::take(&mut *streams)
         };
@@ -89,11 +91,26 @@ impl App {
         )
     }
 
-    fn stream_ids(self: &Arc<Self>, bridge: &Bridge) -> Result<(WatchId, Vec<WatchId>), String> {
+    fn stream_ids(
+        self: &Arc<Self>,
+        bridge: &Bridge,
+    ) -> Result<(WatchId, Option<WatchId>, Vec<WatchId>), String> {
         let traffic = self.watch_traffic(bridge)?;
         let mut ids = vec![traffic];
+        let logs = if self.store.locked().state.settings.general.open_logs {
+            let id = self.watch_logs(bridge)?;
+            ids.push(id);
+            Some(id)
+        } else {
+            None
+        };
+        ids.extend(self.watch_requests(bridge)?);
+        Ok((traffic, logs, ids))
+    }
+
+    fn watch_logs(self: &Arc<Self>, bridge: &Bridge) -> Result<WatchId, String> {
         let logs = Arc::downgrade(self);
-        ids.push(bridge.watch(
+        bridge.watch(
             "log.watch",
             json!({"level": "debug"}),
             Box::new(move |entry| {
@@ -103,11 +120,63 @@ impl App {
                 }
                 if let Some(app) = logs.upgrade() {
                     app.push_log(&entry);
+                    app.announce_error(&entry);
                 }
             }),
-        )?);
-        ids.extend(self.watch_requests(bridge)?);
-        Ok((traffic, ids))
+        )
+    }
+
+    /// `_onLog`: a Core error shows as a banner, at most every 3 s.
+    fn announce_error(self: &Arc<Self>, entry: &Value) {
+        if entry.get("level").and_then(Value::as_str) != Some("error")
+            || !self.throttle("core-error", Duration::from_secs(3))
+        {
+            return;
+        }
+        let text = entry.get("text").and_then(Value::as_str).unwrap_or("");
+        self.toast(text.to_string());
+    }
+
+    /// `_syncLogFeed`: the log stream is open only while 日志捕获 is on.
+    pub(crate) fn sync_log_feed(self: &Arc<Self>) {
+        self.spawn(|app| {
+            let Ok(bridge) = app.bridge() else { return };
+            let on = app.store.locked().state.settings.general.open_logs;
+            let open = app.log_watch.locked().is_some();
+            if on == open {
+                return;
+            }
+            if !on {
+                let id = {
+                    let mut streams = app.streams.locked();
+                    let id = app.log_watch.locked().take();
+                    streams.retain(|s| Some(*s) != id);
+                    id
+                };
+                if let Some(id) = id {
+                    bridge.unwatch(id);
+                }
+                return;
+            }
+            let Ok(id) = app.watch_logs(&bridge) else {
+                return;
+            };
+            let kept = {
+                let mut streams = app.streams.locked();
+                let mut current = app.log_watch.locked();
+                let live = app.traffic_watch.locked().is_some();
+                if live && current.is_none() && !app.in_background.load(Ordering::SeqCst) {
+                    *current = Some(id);
+                    streams.push(id);
+                    true
+                } else {
+                    false
+                }
+            };
+            if !kept {
+                bridge.unwatch(id);
+            }
+        });
     }
 
     /// `SetupAction`'s run-time ticker and `MemoryInfo.poll` off the traffic stream's beat.

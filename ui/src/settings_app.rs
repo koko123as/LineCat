@@ -880,7 +880,10 @@ impl App {
                     _ => {}
                 }
             }),
-            ("general", "open-logs") => self.update_general(Effect::None, |g| g.open_logs = on),
+            ("general", "open-logs") => {
+                self.update_general(Effect::None, |g| g.open_logs = on);
+                self.sync_log_feed();
+            }
             (page, id) if overrides::spec(page).is_some() => self.override_set(page, id, on.into()),
             _ => {}
         }
