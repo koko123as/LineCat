@@ -81,8 +81,8 @@ class SharedStateTest {
     fun `the constructed default keeps every fallback the UI relies on`() {
         val defaults = SharedState()
 
-        assertEquals("FlClash", defaults.currentProfileName)
-        assertEquals("Stop", defaults.stopText)
+        assertEquals("SeasonCat", defaults.currentProfileName)
+        assertEquals("暂停", defaults.stopText)
         assertEquals(false, defaults.onlyStatisticsProxy)
         assertEquals(true, defaults.showStopAction)
         assertNull(defaults.vpnOptions)
@@ -97,8 +97,8 @@ class SharedStateTest {
         val state = gson.fromJson("{}", SharedState::class.java)
 
         assertNotNull(state)
-        assertEquals("Starting VPN...", state.startTip)
-        assertEquals("FlClash", state.currentProfileName)
+        assertEquals("正在启动VPN…", state.startTip)
+        assertEquals("SeasonCat", state.currentProfileName)
         assertNull(state.vpnOptions)
         assertNull(state.setupParams)
     }
@@ -108,8 +108,8 @@ class SharedStateTest {
         val state = gson.fromJson("""{"currentProfileName":"Work"}""", SharedState::class.java)
 
         assertEquals("Work", state.currentProfileName)
-        assertEquals("Stop", state.stopText)
-        assertEquals("Stopping VPN...", state.stopTip)
+        assertEquals("暂停", state.stopText)
+        assertEquals("正在停止VPN…", state.stopTip)
     }
 
     @Test

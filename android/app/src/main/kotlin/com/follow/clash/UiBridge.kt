@@ -977,9 +977,9 @@ object UiBridge {
 
     private fun sharedState(request: JsonObject, options: VpnOptions) = SharedState(
         currentProfileName = request.get("profileName")?.asString ?: "SeasonCat",
-        stopText = "暂停",
-        startTip = "正在启动VPN…",
-        stopTip = "正在停止VPN…",
+        stopText = request.get("stopText")?.asString ?: SharedState().stopText,
+        startTip = request.get("startTip")?.asString ?: SharedState().startTip,
+        stopTip = request.get("stopTip")?.asString ?: SharedState().stopTip,
         vpnOptions = options,
         setupParams = request.get("setupParams")?.takeIf { it.isJsonObject }?.asJsonObject,
         onlyStatisticsProxy = request.get("onlyStatisticsProxy")?.asBoolean ?: false,

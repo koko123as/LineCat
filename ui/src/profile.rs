@@ -743,6 +743,10 @@ pub fn shared_state(
         "showStopAction": settings.general.show_notification_stop_action,
         // `SharedState.mitm`: the service polls memory only while MITM is on.
         "mitm": settings.mitm.enable,
+        // `sharedStateProvider` writes these in the app's language, which a quick start keeps.
+        "stopText": "暂停",
+        "startTip": "正在启动VPN…",
+        "stopTip": "正在停止VPN…",
     })
 }
 
@@ -970,6 +974,7 @@ mod tests {
         assert_eq!(s["setupParams"], setup);
         assert_eq!(s["showStopAction"], false);
         assert_eq!(s["mitm"], false);
+        assert_eq!(s["stopText"], "暂停");
         assert!(s["vpnOptions"].is_object());
         settings.mitm.enable = true;
         let s = shared_state("机场 B", &settings, &Default::default(), setup);

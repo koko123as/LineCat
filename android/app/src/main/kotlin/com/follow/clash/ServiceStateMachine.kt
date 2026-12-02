@@ -26,10 +26,11 @@ enum class RunState {
 
 internal typealias RunRequest = RunIntentArbiter.Token
 
-internal const val MISSING_CONFIG_MESSAGE = "No configuration found."
-internal const val INVALID_CONFIG_MESSAGE = "Invalid configuration."
-internal const val VPN_PERMISSION_MESSAGE = "VPN permission required."
-internal const val START_FAILED_MESSAGE = "Failed to start service."
+// The UI speaks only Chinese, so the native toasts do too, whatever the system locale.
+internal const val MISSING_CONFIG_MESSAGE = "没有可用的配置文件"
+internal const val INVALID_CONFIG_MESSAGE = "配置无效"
+internal const val VPN_PERMISSION_MESSAGE = "需要VPN权限"
+internal const val START_FAILED_MESSAGE = "VPN 服务无法启动。"
 
 private enum class StartOutcome {
     STARTED,

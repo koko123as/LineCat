@@ -4,10 +4,10 @@ import com.follow.clash.service.models.VpnOptions
 import com.google.gson.JsonObject
 
 data class SharedState(
-    val startTip: String = "Starting VPN...",
-    val stopTip: String = "Stopping VPN...",
-    val currentProfileName: String = "FlClash",
-    val stopText: String = "Stop",
+    val startTip: String = "正在启动VPN…",
+    val stopTip: String = "正在停止VPN…",
+    val currentProfileName: String = "SeasonCat",
+    val stopText: String = "暂停",
     val onlyStatisticsProxy: Boolean = false,
     val showStopAction: Boolean = true,
     val mitm: Boolean = false,
