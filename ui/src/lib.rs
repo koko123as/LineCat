@@ -3340,6 +3340,7 @@ impl App {
                 "url": url,
                 "timeout": timeout,
                 "concurrency": width,
+                "maxBatchMs": 100,
             }),
             Box::new(move |e| {
                 let Some(app) = weak.upgrade() else { return };

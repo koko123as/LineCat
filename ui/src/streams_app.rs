@@ -73,7 +73,7 @@ impl App {
             .only_statistics_proxy;
         bridge.watch(
             "traffic.watch",
-            json!({"intervalMs": 1000, "onlyProxy": only_proxy}),
+            json!({"intervalMs": 1000, "onlyProxy": only_proxy, "maxBatchMs": 0}),
             Box::new(move |t| {
                 let Some(app) = traffic.upgrade() else { return };
                 let get = |k: &str| t.get(k).and_then(Value::as_i64).unwrap_or(0);
