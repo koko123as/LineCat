@@ -40,9 +40,23 @@ impl App {
 
     /// The user may come back from installing the certificate in Settings.
     pub(crate) fn trust_resumed(self: &Arc<Self>) {
-        if state().locked().shown {
+        if self.mitm_settings().mitm.enable {
+            self.recheck_trust();
+        } else if state().locked().shown {
             self.spawn(|app| app.refresh_trust());
         }
+    }
+
+    /// `AppManager` on resume and `_onCoreConnected`: a CA removed meanwhile stops decryption
+    /// before the next start.
+    pub(crate) fn recheck_trust(self: &Arc<Self>) {
+        if !self.mitm_settings().mitm.enable {
+            return;
+        }
+        self.spawn(|app| {
+            app.ensure_certificate();
+            app.refresh_trust();
+        });
     }
 
     fn locate(&self, c: &Certificate) -> Result<TrustCheck, String> {

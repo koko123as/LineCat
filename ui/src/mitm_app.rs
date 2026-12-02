@@ -761,6 +761,13 @@ impl App {
         }
     }
 
+    /// `mitmCaProvider`: read once, then kept until it is generated again.
+    pub(crate) fn ensure_certificate(self: &Arc<Self>) {
+        if !matches!(state().locked().cert, Some(Ok(_))) {
+            self.load_certificate();
+        }
+    }
+
     fn load_certificate(self: &Arc<Self>) {
         let cert = self
             .bridge()

@@ -845,6 +845,7 @@ impl App {
         self.on_connected(&hello);
         self.on_demand_connected(&hello);
         self.kernel_connected();
+        self.recheck_trust();
         Ok(())
     }
 
