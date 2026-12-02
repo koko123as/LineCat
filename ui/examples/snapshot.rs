@@ -1846,6 +1846,8 @@ fn main() {
         core: "32.4 MB".into(),
         core_shown: true,
         app_ratio: 0.86,
+        app_label: "应用与内核".into(),
+        core_label: "代码与资源".into(),
     });
     ui.set_profile_detail(DashProfileDetail {
         groups: "12".into(),
