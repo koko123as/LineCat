@@ -276,6 +276,7 @@ impl App {
             let Ok(bridge) = app.bridge() else { return };
             app.forget_geo_updates();
             let _ = app.open_streams(&bridge);
+            app.retry_ip_probe();
         });
     }
 }

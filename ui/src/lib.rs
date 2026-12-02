@@ -261,6 +261,9 @@ struct App {
     throttled: Mutex<HashMap<&'static str, std::time::Instant>>,
 }
 
+/// An outbound IP probe is owed: skipped in the background or failed.
+static IP_RETRY: AtomicBool = AtomicBool::new(false);
+
 /// Why a profile file could not be taken in.
 enum Ingest {
     /// age-encrypted and no key given (`AgeSecretKeyRequiredException`).
@@ -1074,6 +1077,13 @@ impl App {
         self.publish_table();
     }
 
+    /// `OutboundIpProbe` on coming back to the front: a probe skipped or failed meanwhile.
+    pub(crate) fn retry_ip_probe(self: &Arc<Self>) {
+        if IP_RETRY.load(Ordering::SeqCst) {
+            self.probe_ip();
+        }
+    }
+
     /// `OutboundIpProbe`: where traffic leaves right now, through the rules while running
     /// and directly otherwise, then what kind of address it is.
     pub(crate) fn probe_ip(self: &Arc<Self>) {
@@ -1082,6 +1092,11 @@ impl App {
 
     /// A tap on the status card's flag shows 检测中… until the probe ends and a toast when it fails.
     fn probe_outbound_ip(self: &Arc<Self>, tapped: bool) {
+        if self.in_background.load(Ordering::SeqCst) {
+            IP_RETRY.store(true, Ordering::SeqCst);
+            return;
+        }
+        IP_RETRY.store(false, Ordering::SeqCst);
         let seq = self.ip_seq.fetch_add(1, Ordering::SeqCst) + 1;
         let proxy = if self.run_state.locked().as_str() == "STARTED" && !on_demand_app::parked() {
             ""
@@ -1111,6 +1126,7 @@ impl App {
                 return;
             }
             let Some((ip, cc)) = found else {
+                IP_RETRY.store(true, Ordering::SeqCst);
                 app.ui(|ui| {
                     ui.set_dash_status(DashStatus {
                         failed: true,
