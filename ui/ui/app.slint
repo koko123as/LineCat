@@ -8794,7 +8794,7 @@ component DetailView inherits Rectangle {
                 if root.detail.subtitle != "" || root.detail.labels.length > 0: RecordLabelLine { text: root.detail.subtitle; labels: root.detail.labels; font-size: 13px * Type.scale; }
             }
             if root.detail.closable: VerticalLayout { alignment: center; IconButton { glyph: Icons.block; tint: Theme.s.error; clicked => { root.close(); } } }
-            if root.head-menu && root.detail.menu: VerticalLayout { alignment: center; IconButton { glyph: Icons.more; clicked => { root.menu(); } } }
+            if root.head-menu && root.detail.menu: VerticalLayout { alignment: center; IconButton { glyph: Icons.more; clicked => { MenuAnchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.menu(); } } }
         }
         if root.detail.tabs.length > 1: HorizontalLayout {
             padding-left: 16px;
@@ -13143,7 +13143,7 @@ export component AppWindow inherits Window {
                         padding-left: 20px;
                         padding-right: 8px;
                         Text { text: root.req-detail.sheet-title; font-size: 17px * Type.scale; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-                        if root.req-detail.menu: VerticalLayout { alignment: center; IconButton { glyph: Icons.more; clicked => { root.req-detail-menu(); } } }
+                        if root.req-detail.menu: VerticalLayout { alignment: center; IconButton { glyph: Icons.more; clicked => { MenuAnchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.req-detail-menu(); } } }
                         VerticalLayout { alignment: center; IconButton { glyph: Icons.close; clicked => { root.req-sheet-open = false; root.req-sheet-closed(); } } }
                     }
                     DetailView {
