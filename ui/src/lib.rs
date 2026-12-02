@@ -678,6 +678,7 @@ impl App {
                 .get("lastExit")
                 .and_then(boot_guard::ExitInfo::from_json),
         );
+        self.kernel_check_disk();
         let home = hello
             .get("home")
             .and_then(Value::as_str)

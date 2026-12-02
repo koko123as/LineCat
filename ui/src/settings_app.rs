@@ -1285,6 +1285,7 @@ impl App {
             let running = self.run_state.locked().as_str() == "STARTED";
             if general.auto_run
                 && !running
+                && !self.kernel_resume_pending()
                 && !self.boot_degraded()
                 && self.store.locked().active().is_some()
             {

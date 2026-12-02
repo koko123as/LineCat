@@ -25,6 +25,7 @@ static OFFER: Mutex<Option<Pending>> = Mutex::new(None);
 static BUSY: Mutex<Option<String>> = Mutex::new(None);
 static CANCEL: AtomicBool = AtomicBool::new(false);
 const CANCELLED: &str = "已取消";
+static RESUME: AtomicBool = AtomicBool::new(false);
 
 fn read_body(response: ureq::http::Response<ureq::Body>, limit: u64) -> Result<String, String> {
     let mut response = response;
@@ -200,6 +201,8 @@ impl App {
             busy
         } else if let Some(p) = &pending {
             format!("{} 已下载，重启后生效", kernel::short(&p.upstream))
+        } else if self.kernel_dropped() {
+            "已改回自带内核，重启后生效".to_string()
         } else if loaded.fallback.is_some() {
             "下载的内核未能启动".to_string()
         } else {
@@ -207,6 +210,23 @@ impl App {
         };
         let title = format!("内核版本 {}", kernel::short(&commit));
         vec![crate::settings_view::open_row("kernel", &title, &subtitle)]
+    }
+
+    /// The downloaded kernel still runs, but its files are gone, so the next start is the APK's.
+    fn kernel_dropped(&self) -> bool {
+        self.kernel_loaded().downloaded
+            && !self
+                .kernel_dir()
+                .join("active")
+                .join("libconcord.so")
+                .is_file()
+    }
+
+    fn kernel_after_restart(&self) -> (String, i64) {
+        if self.kernel_dropped() {
+            return (kernel::BUNDLED_COMMIT.to_string(), kernel::bundled_time());
+        }
+        self.kernel_loaded().running()
     }
 
     pub(crate) fn kernel_tapped(self: &Arc<Self>) {
@@ -265,7 +285,7 @@ impl App {
                     return;
                 }
             };
-            if !kernel::is_newer(&manifest, &app.kernel_loaded().running()) {
+            if !kernel::is_newer(&manifest, &app.kernel_after_restart()) {
                 app.toast("内核已是最新");
                 return;
             }
@@ -366,6 +386,10 @@ impl App {
             let offer = OFFER.locked().take();
             app.set_kernel_busy(None);
             match (result, offer) {
+                (Ok(()), _) if CANCEL.load(Ordering::SeqCst) => {
+                    let _ = std::fs::remove_dir_all(app.kernel_dir().join("pending"));
+                    app.publish_settings();
+                }
                 (Ok(()), Some(p)) => app.ask_kernel_restart(&p.manifest),
                 (Err(e), _) if e == CANCELLED || CANCEL.load(Ordering::SeqCst) => {}
                 (Err(e), _) => app.alert("内核下载失败", e),
@@ -462,9 +486,10 @@ impl App {
         });
     }
 
-    /// Once the Core answers: tell the user a downloaded kernel was set aside, drop one the
-    /// APK's own has caught up with, and reconnect a run the kernel restart stopped.
-    pub(crate) fn kernel_connected(self: &Arc<Self>) {
+    /// Right after the shell answers, before the Core must: tell the user a downloaded kernel
+    /// was set aside, drop one the APK no longer fits or has caught up with, and note a run
+    /// the kernel restart stopped. A kernel that fails core.hello still gets dropped here.
+    pub(crate) fn kernel_check_disk(self: &Arc<Self>) {
         let dir = self.kernel_dir();
         let loaded = self.kernel_loaded();
         if let Some(reason) = &loaded.fallback {
@@ -500,9 +525,18 @@ impl App {
                 let _ = std::fs::remove_dir_all(&active);
             }
         }
-        let resume = dir.join("resume");
-        if resume.exists() {
-            let _ = std::fs::remove_file(&resume);
+        if std::fs::remove_file(dir.join("resume")).is_ok() {
+            RESUME.store(true, Ordering::SeqCst);
+        }
+    }
+
+    pub(crate) fn kernel_resume_pending(&self) -> bool {
+        RESUME.load(Ordering::SeqCst)
+    }
+
+    /// Once the Core answers: reconnect the run the kernel restart stopped.
+    pub(crate) fn kernel_connected(self: &Arc<Self>) {
+        if RESUME.swap(false, Ordering::SeqCst) {
             if self.run_state.locked().as_str() != "STARTED" {
                 self.spawn(|app| {
                     if let Err(e) = app.start_vpn() {
