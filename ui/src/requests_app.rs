@@ -729,8 +729,12 @@ impl App {
         crate::core_feeds_app::debounce(self, "config-patch", PATCH_DEBOUNCE, |app| {
             let settings = app.store.locked().state.settings.clone();
             let patch = profile::config_patch(&settings, http_capture::capturing(&settings.mitm));
-            if let Some(params) = app.last_apply.locked().as_mut() {
+            let kept = app.last_apply.locked().as_mut().map(|params| {
                 profile::keep_patch(params, &patch);
+                params.clone()
+            });
+            if let Some(params) = kept {
+                app.remember_applied(&params);
             }
             app.sync_shared_state_soon();
             app.patch(patch);

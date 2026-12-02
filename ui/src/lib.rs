@@ -795,7 +795,13 @@ impl App {
         self.watch_proxies(bridge)?;
         if engine == "configured" || engine == "running" {
             self.configured.store(true, Ordering::SeqCst);
-            self.refresh_groups();
+            if self.store.locked().active().is_some() {
+                if let Err(e) = self.replay_active() {
+                    self.toast(e);
+                }
+            } else {
+                self.refresh_groups();
+            }
         } else if self.store.locked().active().is_some()
             && !(self.boot_degraded() && !self.started_once.load(Ordering::SeqCst))
         {
@@ -944,7 +950,32 @@ impl App {
         self.applies.run(ticket, || self.apply_current())
     }
 
+    /// A UI that reconnects to a configured Core pushes only when the config it builds
+    /// differs from the one applied last (`saveAppliedConfigMd5`).
+    fn replay_active(self: &Arc<Self>) -> Result<(), String> {
+        let ticket = self.applies.ticket();
+        self.applies.run(ticket, || self.apply_profile(true))
+    }
+
     fn apply_current(self: &Arc<Self>) -> Result<(), String> {
+        self.apply_profile(false)
+    }
+
+    fn applied_digest_path(&self) -> PathBuf {
+        self.store.locked().dir.join("applied.digest")
+    }
+
+    fn applied_digest(params: &Value) -> String {
+        let path = params.pointer("/profile/path").and_then(Value::as_str);
+        profile::config_digest(params, std::path::Path::new(path.unwrap_or("")))
+    }
+
+    /// Kept for `replay_active` once the Core holds these params.
+    pub(crate) fn remember_applied(&self, params: &Value) {
+        let _ = std::fs::write(self.applied_digest_path(), Self::applied_digest(params));
+    }
+
+    fn apply_profile(self: &Arc<Self>, replay: bool) -> Result<(), String> {
         let bridge = self.bridge()?;
         let (id, selection, settings) = {
             let store = self.store.locked();
@@ -980,6 +1011,17 @@ impl App {
             "options": profile::options(&settings, http_capture::capturing(&settings.mitm)),
         });
         params["host"] = profile::host_settings(&settings.general);
+        let digest = Self::applied_digest(&params);
+        let digest_path = self.applied_digest_path();
+        if replay && std::fs::read_to_string(&digest_path).ok().as_deref() == Some(&digest) {
+            self.load_warnings();
+            *self.last_apply.locked() = Some(params);
+            self.sync_shared_state_soon();
+            self.configured.store(true, Ordering::SeqCst);
+            self.refresh_groups();
+            return Ok(());
+        }
+        let _ = std::fs::remove_file(&digest_path);
         self.state_sync.locked().apply_started();
         let applied = bridge.call("config.apply", params.clone(), APPLY);
         if self
@@ -996,6 +1038,7 @@ impl App {
             self.refresh_groups();
             return Err(e);
         }
+        self.remember_applied(&params);
         self.load_warnings();
         *self.last_apply.locked() = Some(params.clone());
         self.sync_shared_state_soon();
@@ -1009,6 +1052,7 @@ impl App {
     /// `_setupConfig` for a profile that failed to build: the Core drops the old config.
     fn apply_empty(self: &Arc<Self>, bridge: &Bridge, settings: &store::Settings) {
         *self.last_apply.locked() = None;
+        let _ = std::fs::remove_file(self.applied_digest_path());
         let path = self.store.locked().dir.join("empty.yaml");
         if std::fs::write(&path, "").is_err() {
             return;

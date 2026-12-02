@@ -873,6 +873,18 @@ impl ApplyTurns {
     }
 }
 
+/// What `lastConfigMd5` stands for: the apply's parameters with the profile file they name.
+/// FNV-1a, since it only has to tell one config from the next.
+pub fn config_digest(params: &Value, profile: &std::path::Path) -> String {
+    let file = std::fs::read(profile).unwrap_or_default();
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in params.to_string().bytes().chain([0]).chain(file) {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -1291,5 +1303,20 @@ mod tests {
         keep_patch(&mut params, &config_patch(&s, false));
         assert_eq!(params["host"]["secret"], "");
         assert_eq!(params["host"]["externalController"], "");
+    }
+
+    #[test]
+    fn the_config_digest_follows_the_params_and_the_file() {
+        let dir = std::env::temp_dir().join(format!("digest-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("p.yaml");
+        std::fs::write(&file, "a: 1").unwrap();
+        let params = json!({"mode": "rule"});
+        let first = config_digest(&params, &file);
+        assert_eq!(first, config_digest(&params, &file));
+        assert_ne!(first, config_digest(&json!({"mode": "global"}), &file));
+        std::fs::write(&file, "a: 2").unwrap();
+        assert_ne!(first, config_digest(&params, &file));
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
