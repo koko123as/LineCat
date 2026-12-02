@@ -671,6 +671,10 @@ impl App {
                     }
                     bridge.close();
                     *self.bridge.locked() = None;
+                    self.req
+                        .locked()
+                        .conns
+                        .close_all(crate::requests_app::now_ms());
                     self.configured.store(false, Ordering::SeqCst);
                     self.set_run_state("OFFLINE");
                     self.set_core(live_status::Core::Stopped, None);
@@ -807,6 +811,11 @@ impl App {
         self.probe_ip();
         self.sync_foreground(&hello);
         self.state_sync.locked().reset();
+        {
+            let mut req = self.req.locked();
+            req.conns.start_over();
+            req.dns.start_over();
+        }
         self.open_streams(bridge)?;
         self.watch_engine(bridge)?;
         self.watch_proxies(bridge)?;

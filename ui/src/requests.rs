@@ -764,6 +764,25 @@ impl Log {
         }
     }
 
+    /// `closeAll`: the Core went away, so nothing it reported is open any more.
+    pub fn close_all(&mut self, now: i64) {
+        let open: Vec<i64> = self
+            .conns
+            .values()
+            .filter(|c| c.is_active())
+            .map(|c| c.id)
+            .collect();
+        for id in open {
+            self.close(id, now);
+        }
+    }
+
+    /// `startOver`: a new Core session's snapshot starts the list; the count goes on.
+    pub fn start_over(&mut self) {
+        self.conns.clear();
+        self.closed.clear();
+    }
+
     fn close(&mut self, id: i64, now: i64) {
         if let Some(c) = self.conns.get_mut(&id) {
             if c.closed_at.is_none() {

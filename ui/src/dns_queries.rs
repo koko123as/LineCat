@@ -171,6 +171,11 @@ impl Log {
         }
     }
 
+    /// `startOver` for a new Core session; the count goes on.
+    pub fn start_over(&mut self) {
+        self.queries.clear();
+    }
+
     pub fn dropped(&mut self, n: u64) {
         self.seen += n as usize;
     }
