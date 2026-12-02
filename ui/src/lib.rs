@@ -163,6 +163,18 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: slint::android::AndroidApp) {
+    static RUNNING: AtomicBool = AtomicBool::new(false);
+    struct Running;
+    impl Drop for Running {
+        fn drop(&mut self) {
+            RUNNING.store(false, Ordering::SeqCst);
+        }
+    }
+    // A second SlintActivity (singleTop over another activity) ends at once; the first keeps the UI.
+    if RUNNING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let _running = Running;
     let files = app
         .internal_data_path()
         .unwrap_or_else(|| PathBuf::from("/data/data/season.us.ci.cat/files"));

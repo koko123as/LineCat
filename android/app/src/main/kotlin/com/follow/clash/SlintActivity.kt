@@ -42,6 +42,16 @@ class SlintActivity : NativeActivity() {
             runCatching { crash.writeText("java crash in ${t.name}:\n" + android.util.Log.getStackTraceString(e)) }
             previous?.uncaughtException(t, e)
         }
+        // singleTop starts a second instance over another activity of the task; android_main runs
+        // one UI a process, so this one hands its link over and leaves.
+        val running = UiBridge.activity?.takeIf { it !== this && !it.isFinishing && !it.isDestroyed }
+        if (running != null) {
+            super.onCreate(savedInstanceState)
+            receiveLink(intent)
+            running.moveToFront()
+            finish()
+            return
+        }
         // The bridge listens before the native thread starts and connects to it.
         UiBridge.start(applicationContext)
         UiBridge.activity = this
@@ -57,6 +67,15 @@ class SlintActivity : NativeActivity() {
         addContentView(surface, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         window.decorView.viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
         if (savedInstanceState == null) receiveLink(intent)
+    }
+
+    private fun moveToFront() {
+        val manager = getSystemService(android.app.ActivityManager::class.java) ?: return
+        manager.appTasks.firstOrNull { task ->
+            @Suppress("DEPRECATION")
+            val id = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) task.taskInfo?.taskId else task.taskInfo?.id
+            id == taskId
+        }?.moveToFront()
     }
 
     override fun onNewIntent(intent: Intent) {
