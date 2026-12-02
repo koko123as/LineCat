@@ -236,6 +236,8 @@ pub(crate) enum Effect {
     None,
     /// The Core takes it with the next `config.apply`.
     Reapply,
+    /// `updateParamsProvider`: the Core takes it live, with `config.patch`.
+    Patch,
 }
 
 fn models(sections: Vec<SetSection>) -> ModelRc<SetSection> {
@@ -568,8 +570,10 @@ impl App {
             store.save_later();
         }
         self.publish_settings();
-        if effect == Effect::Reapply {
-            self.reapply();
+        match effect {
+            Effect::Reapply => self.reapply(),
+            Effect::Patch => self.patch_settings(),
+            Effect::None => {}
         }
     }
 
@@ -832,19 +836,19 @@ impl App {
                 self.update_general(Effect::None, |g| g.show_notification_stop_action = on)
             }
             ("general", "check-certificate") => {
-                self.update_general(Effect::Reapply, |g| g.check_certificate = on)
+                self.update_general(Effect::Patch, |g| g.check_certificate = on)
             }
-            ("general", "allow-lan") => self.update_general(Effect::Reapply, |g| g.allow_lan = on),
-            ("general", "external-controller") => self.update_general(Effect::Reapply, |g| {
+            ("general", "allow-lan") => self.update_general(Effect::Patch, |g| g.allow_lan = on),
+            ("general", "external-controller") => self.update_general(Effect::Patch, |g| {
                 g.external_controller = on;
                 if on && g.secret.is_empty() {
                     g.secret = settings_view::random_secret(16);
                 }
             }),
             ("general", "controller-cors") => {
-                self.update_general(Effect::Reapply, |g| g.external_controller_cors = on)
+                self.update_general(Effect::Patch, |g| g.external_controller_cors = on)
             }
-            ("general", "authentication") => self.update_general(Effect::Reapply, |g| {
+            ("general", "authentication") => self.update_general(Effect::Patch, |g| {
                 g.authentication.enable = on;
                 if on && g.authentication.username.is_empty() {
                     g.authentication.username = settings_view::random_secret(8);
@@ -852,7 +856,7 @@ impl App {
                 }
             }),
             ("general", "find-process") => {
-                self.update_general(Effect::Reapply, |g| g.find_process_always = on)
+                self.update_general(Effect::Patch, |g| g.find_process_always = on)
             }
             ("general", "close-connections") => {
                 self.update_general(Effect::None, |g| g.close_connections = on)
@@ -903,7 +907,7 @@ impl App {
         match key {
             "delay-timeout" => {
                 if let Ok(ms) = value.parse::<i64>() {
-                    self.update_general(Effect::Reapply, |g| g.delay_test_timeout = ms);
+                    self.update_general(Effect::Patch, |g| g.delay_test_timeout = ms);
                 }
             }
             "acc" => self.access_menu_picked(&value),
@@ -962,7 +966,7 @@ impl App {
             return;
         }
         match key {
-            "secret" => self.update_general(Effect::Reapply, |g| g.secret = value),
+            "secret" => self.update_general(Effect::Patch, |g| g.secret = value),
             "dav-file" => self.set_dav_file(&value),
             "mtu" => {
                 if let Ok(mtu) = value.parse::<i64>() {
@@ -970,10 +974,10 @@ impl App {
                 }
             }
             "auth-user" => {
-                self.update_general(Effect::Reapply, |g| g.authentication.username = value)
+                self.update_general(Effect::Patch, |g| g.authentication.username = value)
             }
             "auth-pass" => {
-                self.update_general(Effect::Reapply, |g| g.authentication.password = value)
+                self.update_general(Effect::Patch, |g| g.authentication.password = value)
             }
             "user-agent-add" => {
                 self.update_general(Effect::None, |g| {

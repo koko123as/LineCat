@@ -284,7 +284,7 @@ impl App {
             ("log-menu", "level") => self.open_log_levels(),
             ("log-level", level) => {
                 let level = level.to_string();
-                self.update_general(Effect::Reapply, move |g| g.log_level = level);
+                self.update_general(Effect::Patch, move |g| g.log_level = level);
             }
             _ => return false,
         }

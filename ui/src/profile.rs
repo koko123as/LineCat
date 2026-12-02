@@ -605,6 +605,84 @@ pub fn options(settings: &crate::store::Settings, mitm_capture: bool) -> Value {
     })
 }
 
+/// `configPatchOf`: what the Core takes live, without a `config.apply`.
+pub fn config_patch(settings: &crate::store::Settings, mitm_capture: bool) -> Value {
+    let g = &settings.general;
+    let mut patch = json!({
+        "allowLan": g.allow_lan,
+        "mixedPort": g.mixed_port,
+        "findProcessMode": if g.find_process_always { "always" } else { "strict" },
+        "mode": crate::store::mode_name(settings.mode),
+        "logLevel": g.log_level,
+        "authentication": authentication(g),
+        "geoAutoUpdate": settings.geo_auto_update,
+        "geoUpdateInterval": settings.geo_update_interval,
+        "geoxUrl": settings.geox_url,
+        "options": options(settings, mitm_capture),
+        "externalController": "",
+        "secret": "",
+    });
+    let host = host_settings(g).unwrap_or_default();
+    for (k, v) in host.as_object().into_iter().flatten() {
+        patch[k.as_str()] = v.clone();
+    }
+    let mut picked = Map::new();
+    crate::overrides::GENERAL.apply(&settings.general_override, &mut picked);
+    for (from, to) in [
+        ("ipv6", "ipv6"),
+        ("tcp-concurrent", "tcpConcurrent"),
+        ("unified-delay", "unifiedDelay"),
+    ] {
+        if let Some(v) = picked.remove(from) {
+            patch[to] = v;
+        }
+    }
+    patch
+}
+
+/// A patch carried into the kept apply params, so a later start replays it.
+pub fn keep_patch(params: &mut Value, patch: &Value) {
+    for (from, to) in [
+        ("allowLan", "allow-lan"),
+        ("mixedPort", "mixed-port"),
+        ("findProcessMode", "find-process-mode"),
+        ("mode", "mode"),
+        ("logLevel", "log-level"),
+        ("authentication", "authentication"),
+        ("geoAutoUpdate", "geo-auto-update"),
+        ("geoUpdateInterval", "geo-update-interval"),
+        ("geoxUrl", "geox-url"),
+        ("ipv6", "ipv6"),
+        ("tcpConcurrent", "tcp-concurrent"),
+        ("unifiedDelay", "unified-delay"),
+    ] {
+        if let Some(v) = patch.get(from) {
+            params["overlay"][to] = v.clone();
+        }
+    }
+    params["options"] = patch["options"].clone();
+    match host_keys(patch) {
+        Some(host) => params["host"] = host,
+        None => {
+            if let Some(p) = params.as_object_mut() {
+                p.remove("host");
+            }
+        }
+    }
+}
+
+fn host_keys(patch: &Value) -> Option<Value> {
+    let secret = patch["secret"].as_str().unwrap_or("");
+    (!secret.is_empty()).then(|| {
+        json!({
+            "externalController": patch["externalController"],
+            "secret": secret,
+            "externalControllerCors": patch["externalControllerCors"],
+            "hostCredential": patch["hostCredential"],
+        })
+    })
+}
+
 /// `authentication` as `user:pass` entries, from `NetworkProps.authentication`.
 pub fn authentication(general: &crate::store::General) -> Vec<String> {
     let a = &general.authentication;
@@ -1147,5 +1225,27 @@ mod tests {
         assert_eq!(options(&s, false)["testUrl"], "https://cp.example/204");
         GENERAL.remove(&mut s.general_override, "test-url");
         assert_eq!(test_url(&s), DEFAULT_TEST_URL);
+    }
+
+    #[test]
+    fn a_patch_carries_the_live_settings_into_the_kept_apply() {
+        let mut s = crate::store::Settings::default();
+        s.general.allow_lan = true;
+        s.general.log_level = "debug".into();
+        s.general.secret = "k".into();
+        s.general.external_controller = true;
+        let patch = config_patch(&s, false);
+        assert_eq!(patch["allowLan"], true);
+        assert_eq!(patch["logLevel"], "debug");
+        assert_eq!(patch["externalController"], "127.0.0.1:9090");
+        let mut params =
+            json!({"overlay": {"allow-lan": false, "log-level": "error"}, "options": {}});
+        keep_patch(&mut params, &patch);
+        assert_eq!(params["overlay"]["allow-lan"], true);
+        assert_eq!(params["overlay"]["log-level"], "debug");
+        assert_eq!(params["host"]["secret"], "k");
+        s.general.secret.clear();
+        keep_patch(&mut params, &config_patch(&s, false));
+        assert!(params.get("host").is_none());
     }
 }

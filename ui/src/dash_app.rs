@@ -353,7 +353,7 @@ impl App {
         });
         let a = self.clone();
         ui.on_dash_set_lan(move |on| {
-            a.update_general(Effect::Reapply, |g| g.allow_lan = on);
+            a.update_general(Effect::Patch, |g| g.allow_lan = on);
             a.publish_dash_flags();
         });
         let a = self.clone();

@@ -15,6 +15,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// An image body larger than this shows by its bytes alone.
 const MAX_PREVIEW_PIXELS: u64 = 4 << 20;
+/// `Debouncer`'s default, which `updateConfigDebounce` uses.
+const PATCH_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(600);
 
 fn shown_body(raw: &http_body::Raw, content_type: &str) -> ShownBody {
     let content = http_body::read(raw, content_type);
@@ -670,6 +672,23 @@ impl App {
                     app.toast(e);
                 }
             }
+        });
+    }
+
+    /// `updateConfigDebounce`: settings the Core takes live, the kept apply params with them.
+    pub(crate) fn patch_settings(self: &Arc<Self>) {
+        if !self.configured.load(Ordering::SeqCst) {
+            return;
+        }
+        self.state_sync.locked().patch_scheduled();
+        crate::core_feeds_app::debounce(self, "config-patch", PATCH_DEBOUNCE, |app| {
+            let settings = app.store.locked().state.settings.clone();
+            let patch = profile::config_patch(&settings, http_capture::capturing(&settings.mitm));
+            if let Some(params) = app.last_apply.locked().as_mut() {
+                profile::keep_patch(params, &patch);
+            }
+            app.sync_shared_state_soon();
+            app.patch(patch);
         });
     }
 
