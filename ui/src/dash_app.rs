@@ -17,6 +17,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// `_defaultTimeout`, which a service probe's call keeps.
+const SERVICE_PROBE_GUARD: Duration = Duration::from_secs(180);
+
 /// One service's last answer: the Core's status, delay, where it saw the request from and
 /// the node it left through; `failed` when the call failed.
 #[derive(Clone, Default)]
@@ -743,85 +746,91 @@ impl App {
             } else {
                 "DIRECT"
             };
-        self.spawn(move |app| {
-            let result = app.bridge().and_then(|b| {
-                b.call(
-                    "probe.services",
-                    json!({"proxy": proxy, "names": names, "timeout": 10_000}),
-                    Duration::from_secs(20),
-                )
+        // `RoutedProbe`: one call per service, so a slow one holds back no other.
+        for name in names {
+            self.spawn(move |app| {
+                let names = vec![name];
+                let result = app.bridge().and_then(|b| {
+                    b.call(
+                        "probe.services",
+                        json!({"proxy": proxy, "names": names, "timeout": 10_000}),
+                        SERVICE_PROBE_GUARD,
+                    )
+                });
+                app.take_service_answer(&names, result);
             });
-            {
-                let mut s = app.services.locked();
-                for n in &names {
-                    s.probing.remove(n);
-                }
-                match result {
-                    Ok(r) => {
-                        for item in r
-                            .get("items")
-                            .and_then(Value::as_array)
-                            .into_iter()
-                            .flatten()
-                        {
-                            let text = |k: &str| {
-                                item.get(k)
-                                    .and_then(Value::as_str)
-                                    .unwrap_or("")
-                                    .to_string()
-                            };
-                            let node = item
-                                .get("chains")
-                                .and_then(Value::as_array)
-                                .and_then(|c| c.first())
+        }
+    }
+
+    fn take_service_answer(self: &Arc<Self>, names: &[String], result: Result<Value, String>) {
+        let app = self;
+        {
+            let mut s = app.services.locked();
+            for n in names {
+                s.probing.remove(n);
+            }
+            match result {
+                Ok(r) => {
+                    for item in r
+                        .get("items")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                    {
+                        let text = |k: &str| {
+                            item.get(k)
                                 .and_then(Value::as_str)
                                 .unwrap_or("")
-                                .to_string();
-                            let status = text("status");
-                            let failed = matches!(status.as_str(), "timeout" | "failed" | "");
-                            let verdict = app.route_answer(
-                                &text("name"),
-                                item,
-                                "hits",
-                                failed,
-                                status == "timeout",
-                            );
-                            if !verdict.show {
-                                s.probing.insert(text("name"));
-                                continue;
-                            }
-                            s.checks.insert(
-                                text("name"),
-                                ServiceState {
-                                    status: item
-                                        .get("status")
-                                        .and_then(Value::as_str)
-                                        .map(Into::into),
-                                    delay: item.get("delay").and_then(Value::as_i64).unwrap_or(0),
-                                    region: text("region"),
-                                    ip: text("ip"),
-                                    node,
-                                    failed: false,
-                                },
-                            );
+                                .to_string()
+                        };
+                        let node = item
+                            .get("chains")
+                            .and_then(Value::as_array)
+                            .and_then(|c| c.first())
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_string();
+                        let status = text("status");
+                        let failed = matches!(status.as_str(), "timeout" | "failed" | "");
+                        let verdict = app.route_answer(
+                            &text("name"),
+                            item,
+                            "hits",
+                            failed,
+                            status == "timeout",
+                        );
+                        if !verdict.show {
+                            s.probing.insert(text("name"));
+                            continue;
                         }
+                        s.checks.insert(
+                            text("name"),
+                            ServiceState {
+                                status: item.get("status").and_then(Value::as_str).map(Into::into),
+                                delay: item.get("delay").and_then(Value::as_i64).unwrap_or(0),
+                                region: text("region"),
+                                ip: text("ip"),
+                                node,
+                                failed: false,
+                            },
+                        );
                     }
-                    Err(_) => {
-                        for n in &names {
-                            if !app.route_answer(n, &Value::Null, "hits", true, false).show {
-                                s.probing.insert(n.clone());
-                                continue;
-                            }
-                            let e = s.checks.entry(n.clone()).or_default();
-                            e.failed = true;
-                            e.status = None;
+                }
+                Err(_) => {
+                    for n in names {
+                        if !app.route_answer(n, &Value::Null, "hits", true, false).show {
+                            s.probing.insert(n.clone());
+                            continue;
                         }
+                        let e = s.checks.entry(n.clone()).or_default();
+                        e.failed = true;
+                        e.status = None;
                     }
                 }
             }
-            app.publish_services();
-            app.probe_node_ips();
-        });
+        }
+        app.publish_services();
+        app.probe_node_ips();
     }
 
     /// `_NodeAddressWatch`: the exit address of each node a service named without an address.

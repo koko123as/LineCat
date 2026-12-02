@@ -79,6 +79,7 @@ impl App {
                     .locked()
                     .insert(crate::proxies::delay_key(url, name), value);
                 self.publish_groups_soon();
+                self.resort_delays_soon();
             }
             return true;
         }
@@ -158,6 +159,12 @@ impl App {
             }
             adopted
         };
+        if let Some(value) = &adopted.refused_port {
+            let port = self.store.locked().state.settings.general.mixed_port;
+            self.app_log("warning", format!("mixed-port {value} reset to {port}"));
+            self.toast(format!("混合端口不能是 {value}，已恢复为 {port}"));
+            self.reapply_forced();
+        }
         if !adopted.changed {
             return;
         }

@@ -4,8 +4,8 @@
 use crate::panics::LockExt;
 use crate::requests_view::{self, Ctx, ShownBody, CONNECTIONS, DNS, HTTP};
 use crate::{
-    http_body, http_capture, profile, proxies, resources, store, ActionItem, App, AppWindow,
-    ResourceItem, CALL,
+    http_body, http_capture, profile, resources, store, ActionItem, App, AppWindow, ResourceItem,
+    CALL,
 };
 use serde_json::{json, Value};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -372,7 +372,7 @@ impl App {
     pub(crate) fn publish_requests(self: &Arc<Self>, ui: &AppWindow) {
         let mitm = self.mitm();
         let shows_http = http_capture::capturing(&mitm);
-        let groups = proxies::Groups::parse(&self.groups.locked());
+        let groups = self.current_groups();
         let delays = self.delays.locked().clone();
         let test_url = crate::profile::test_url(&self.store.locked().state.settings);
         let now = now_ms();
@@ -813,6 +813,12 @@ impl App {
             return;
         }
         self.apply_debounce();
+    }
+
+    pub(crate) fn reapply_forced(self: &Arc<Self>) {
+        if self.configured.load(Ordering::SeqCst) {
+            self.apply_debounce_forced();
+        }
     }
 
     fn patch_geo(self: &Arc<Self>) {

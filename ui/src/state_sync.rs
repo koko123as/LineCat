@@ -242,6 +242,8 @@ pub struct Adopted {
     pub mode: Option<i32>,
     /// The overlay keys the change touched, for the kept `config.apply` params.
     pub overlay: Vec<(String, Value)>,
+    /// `refusedPort`: the Core's mixed port as it gave it, when it was no port.
+    pub refused_port: Option<String>,
 }
 
 /// `adoptCoreGeneral`: IPv6 and TCP concurrency are kept only while their general
@@ -274,10 +276,17 @@ pub fn adopt_general(settings: &mut crate::store::Settings, change: &Value) -> A
             put(&mut out, "allow-lan", allow.into());
         }
     }
-    if let Some(port) = change.get("mixedPort").and_then(Value::as_i64) {
-        if (1..=65535).contains(&port) && general.mixed_port != port {
-            general.mixed_port = port;
-            put(&mut out, "mixed-port", port.into());
+    if let Some(raw) = change.get("mixedPort").filter(|v| !v.is_null()) {
+        match raw.as_i64().filter(|p| (1..=65535).contains(p)) {
+            Some(port) if general.mixed_port != port => {
+                general.mixed_port = port;
+                put(&mut out, "mixed-port", port.into());
+            }
+            Some(_) => {}
+            None => {
+                out.refused_port =
+                    Some(raw.as_str().map_or_else(|| raw.to_string(), str::to_string))
+            }
         }
     }
     if let Some(mode) = change.get("findProcessMode").and_then(Value::as_str) {
@@ -357,7 +366,11 @@ mod tests {
             .model
             .contains_key("tcp-concurrent"));
         assert!(!adopt_general(&mut settings, &change).changed);
-        assert!(!adopt_general(&mut settings, &json!({"mixedPort": 0})).changed);
+        let refused = adopt_general(&mut settings, &json!({"mixedPort": 0}));
+        assert!(!refused.changed);
+        assert_eq!(refused.refused_port.as_deref(), Some("0"));
+        assert_eq!(settings.general.mixed_port, 7891);
+        assert_eq!(adopt_general(&mut settings, &change).refused_port, None);
     }
 
     #[test]

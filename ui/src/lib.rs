@@ -150,7 +150,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use store::Store;
 
-const CALL: Duration = Duration::from_secs(30);
+const CALL: Duration = Duration::from_secs(180);
 const APPLY: Duration = Duration::from_secs(120);
 const MIN_APPLY_DEBOUNCE: Duration = Duration::from_secs(2);
 const MAX_APPLY_DEBOUNCE: Duration = Duration::from_secs(10);
@@ -159,6 +159,13 @@ const SELECT_DEBOUNCE: Duration = Duration::from_millis(600);
 /// `maxConcurrentDelayTests`.
 const MAX_CONCURRENT_DELAY_TESTS: usize = 32;
 const DELAY_TEST_GUARD: Duration = Duration::from_secs(30);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Applies {
+    Current,
+    /// A provider the current custom profile names, whose path stays the same.
+    Referenced,
+}
 // The proxies list's measures, as app.slint lays it out.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -240,6 +247,7 @@ struct App {
     applied_digest: Mutex<Option<String>>,
     last_push: Mutex<Duration>,
     applies: profile::ApplyTurns,
+    force_apply: AtomicBool,
     run_state: Mutex<String>,
     groups: Mutex<Value>,
     /// Per group: the debounced pick's sequence and the selection to roll back to.
@@ -1052,10 +1060,21 @@ impl App {
     pub(crate) fn apply_debounce(self: &Arc<Self>) {
         let wait = (*self.last_push.locked()).clamp(MIN_APPLY_DEBOUNCE, MAX_APPLY_DEBOUNCE);
         core_feeds_app::debounce(self, "apply-profile", wait, |app| {
-            if let Err(e) = app.apply_active() {
+            let applied = if app.force_apply.swap(false, Ordering::SeqCst) {
+                app.apply_forced()
+            } else {
+                app.apply_active()
+            };
+            if let Err(e) = applied {
                 app.toast(e);
             }
         });
+    }
+
+    /// `applyProfileDebounce(force: true)`: same paths, new content, which the digest misses.
+    pub(crate) fn apply_debounce_forced(self: &Arc<Self>) {
+        self.force_apply.store(true, Ordering::SeqCst);
+        self.apply_debounce();
     }
 
     fn applied_digest_path(&self) -> PathBuf {
@@ -1089,16 +1108,17 @@ impl App {
 
     fn apply_profile(self: &Arc<Self>, force: bool) -> Result<(), String> {
         let bridge = self.bridge()?;
-        let (id, selection, settings) = {
-            let store = self.store.locked();
-            let Some(p) = store.active() else {
-                return Err("添加一个配置文件后即可开始使用".into());
-            };
-            (
-                p.id.clone(),
-                p.selection.clone(),
-                store.state.settings.clone(),
-            )
+        let (active, settings) = {
+            let mut store = self.store.locked();
+            if store.recover_missing_profile() {
+                store.save();
+            }
+            let active = store.active().map(|p| (p.id.clone(), p.selection.clone()));
+            (active, store.state.settings.clone())
+        };
+        // `_setupConfig` with no current profile runs the settings over an empty config.
+        let Some((id, selection)) = active else {
+            return self.apply_empty(&bridge, &settings);
         };
         let missing = {
             let store = self.store.locked();
@@ -1113,7 +1133,7 @@ impl App {
         let (path, overlay) = match self.profile_params(&bridge, &id) {
             Ok(built) => built,
             Err(e) => {
-                self.apply_empty(&bridge, &settings);
+                let _ = self.apply_empty(&bridge, &settings);
                 return Err(e);
             }
         };
@@ -1162,6 +1182,7 @@ impl App {
         self.configured.store(true, Ordering::SeqCst);
         self.refresh_groups();
         self.load_rules_soon();
+        self.spawn(|app| app.sync_providers());
         self.probe_ip();
         self.probe_services();
         Ok(())
@@ -1184,24 +1205,28 @@ impl App {
     }
 
     /// `_setupConfig` for a profile that failed to build: the Core drops the old config.
-    fn apply_empty(self: &Arc<Self>, bridge: &Bridge, settings: &store::Settings) {
+    fn apply_empty(
+        self: &Arc<Self>,
+        bridge: &Bridge,
+        settings: &store::Settings,
+    ) -> Result<(), String> {
         *self.last_apply.locked() = None;
         self.forget_applied();
-        let Some(params) = self.empty_params(settings) else {
-            return;
-        };
+        let params = self.empty_params(settings).ok_or("无法写入空配置")?;
         self.state_sync.locked().apply_started();
         let applied = bridge.call("config.apply", params.clone(), APPLY);
         if self.state_sync.locked().apply_ended(None) {
             self.resync_state();
         }
         self.load_warnings();
-        if applied.is_ok() {
-            *self.last_apply.locked() = Some(params);
-            self.configured.store(true, Ordering::SeqCst);
-            self.refresh_groups();
-            self.load_rules_soon();
-        }
+        applied?;
+        *self.last_apply.locked() = Some(params);
+        self.sync_shared_state_soon();
+        self.configured.store(true, Ordering::SeqCst);
+        self.refresh_groups();
+        self.load_rules_soon();
+        self.spawn(|app| app.sync_providers());
+        Ok(())
     }
 
     fn empty_params(&self, settings: &store::Settings) -> Option<Value> {
@@ -1567,10 +1592,8 @@ impl App {
         let bridge = self.bridge()?;
         let (name, settings) = {
             let store = self.store.locked();
-            match store.active() {
-                Some(p) => (p.name.clone(), store.state.settings.clone()),
-                None => return Err("添加一个配置文件后即可开始使用".into()),
-            }
+            let name = store.active().map(|p| p.name.clone()).unwrap_or_default();
+            (name, store.state.settings.clone())
         };
         // `_start`: the first apply runs beside the start (`preloadInvoke`); a later start
         // only applies again, debounced, when the digest says the Core holds something else.
@@ -2224,14 +2247,15 @@ impl App {
 
     /// `updateProfile`: edits and deletes made while it downloads win.
     fn update_one(self: &Arc<Self>, id: &str) -> Result<(), String> {
-        if self.download_profile(id)? {
-            self.apply_debounce();
+        match self.download_profile(id)? {
+            Some(Applies::Current) => self.apply_debounce(),
+            Some(Applies::Referenced) => self.apply_debounce_forced(),
+            None => {}
         }
         Ok(())
     }
 
-    /// The download half of `update_one`; true when the result is in what the Core runs.
-    fn download_profile(self: &Arc<Self>, id: &str) -> Result<bool, String> {
+    fn download_profile(self: &Arc<Self>, id: &str) -> Result<Option<Applies>, String> {
         let Some((url, age_key)) = ({
             let store = self.store.locked();
             store
@@ -2241,10 +2265,10 @@ impl App {
                 .find(|p| p.id == id && p.is_url())
                 .map(|p| (p.url.clone(), p.age_key.clone()))
         }) else {
-            return Ok(false);
+            return Ok(None);
         };
         if !self.busy.locked().insert(id.to_string()) {
-            return Ok(false);
+            return Ok(None);
         }
         self.refresh_profiles();
         let result = self.download_into(id, &url, &age_key);
@@ -2259,7 +2283,7 @@ impl App {
         {
             self.clear_effect(id);
             self.refresh_profiles();
-            return Ok(false);
+            return Ok(None);
         }
         let outcome = match result {
             Ok((name, sub)) => {
@@ -2293,8 +2317,11 @@ impl App {
                         providers::rename_provider(&mut store.state, &old, &new);
                     }
                     store.save();
-                    store.state.active.as_deref() == Some(id)
-                        || providers::active_uses(&store.state, &label)
+                    if store.state.active.as_deref() == Some(id) {
+                        Some(Applies::Current)
+                    } else {
+                        providers::active_uses(&store.state, &label).then_some(Applies::Referenced)
+                    }
                 };
                 Ok(active)
             }
@@ -2420,19 +2447,8 @@ impl App {
         self.publish_logs();
         self.publish_groups();
         self.spawn(|app| {
-            let settings = {
-                let store = app.store.locked();
-                store
-                    .active()
-                    .is_none()
-                    .then(|| store.state.settings.clone())
-            };
-            if let Some(settings) = settings {
-                if app.configured.load(Ordering::SeqCst) {
-                    if let Ok(bridge) = app.bridge() {
-                        app.apply_empty(&bridge, &settings);
-                    }
-                }
+            let none = app.store.locked().active().is_none();
+            if none && !app.configured.load(Ordering::SeqCst) {
                 return;
             }
             if let Err(e) = app.apply_forced() {
@@ -2956,14 +2972,27 @@ impl App {
         match answer {
             Ok(groups) => {
                 *self.groups.locked() = groups;
+                if self.sorted_delays.locked().is_empty() {
+                    self.resort_delays();
+                }
                 self.publish_groups();
             }
             Err(e) => self.toast(e),
         }
     }
 
+    fn current_groups(&self) -> proxies::Groups {
+        let selection = self
+            .store
+            .locked()
+            .active()
+            .map(|p| p.selection.clone())
+            .unwrap_or_default();
+        proxies::Groups::parse(&self.groups.locked()).with_selection(&selection)
+    }
+
     fn publish_groups(self: &Arc<Self>) {
-        let (mode, style, custom_profile, test_url, unfold, opened) = {
+        let (mode, style, custom_profile, test_url, unfold, opened, selection) = {
             let store = self.store.locked();
             let active = store.active();
             (
@@ -2973,6 +3002,7 @@ impl App {
                 profile::test_url(&store.state.settings),
                 active.map(|p| p.unfold.clone()).unwrap_or_default(),
                 active.and_then(|p| p.current_group.clone()),
+                active.map(|p| p.selection.clone()).unwrap_or_default(),
             )
         };
         let groups = self.groups.locked().clone();
@@ -2986,7 +3016,7 @@ impl App {
             "暂无代理"
         };
         self.ui(move |ui| {
-            let groups = proxies::Groups::parse(&groups);
+            let groups = proxies::Groups::parse(&groups).with_selection(&selection);
             let list = proxies::View {
                 groups: &groups,
                 mode,
@@ -3066,7 +3096,7 @@ impl App {
     /// `selectGroupProxy`: a selector takes the tapped proxy; a group that picks by itself
     /// takes it as a pin, and a tap on the pin lifts it.
     fn select_node(self: &Arc<Self>, group: String, node: String) {
-        let groups = proxies::Groups::parse(&self.groups.locked());
+        let groups = self.current_groups();
         let Some(g) = groups.groups.get(&group) else {
             return;
         };
@@ -3191,7 +3221,7 @@ impl App {
             return;
         }
         let targets = {
-            let groups = proxies::Groups::parse(&self.groups.locked());
+            let groups = self.current_groups();
             let query = self.proxy_query.locked().clone();
             let fallback = profile::test_url(&self.store.locked().state.settings);
             proxies::targets(&groups, &group, &query, &fallback)
@@ -3202,7 +3232,7 @@ impl App {
     /// `proxyDelayTest`: the one card's delay.
     fn test_node(self: &Arc<Self>, group: String, node: String) {
         let targets = {
-            let groups = proxies::Groups::parse(&self.groups.locked());
+            let groups = self.current_groups();
             let fallback = profile::test_url(&self.store.locked().state.settings);
             proxies::resolve(&groups, &[node], &groups.test_url(&group, &fallback))
         };
@@ -3262,12 +3292,28 @@ impl App {
                     }
                 }
             }
-            if let Some(g) = group {
-                // `sortNum`: sorting by delay moves the cards once a group's test is done.
-                let snapshot = app.delays.locked().clone();
-                *app.sorted_delays.locked() = snapshot;
-                app.testing_groups.locked().remove(&g);
+            if let Some(g) = &group {
+                app.testing_groups.locked().remove(g);
             }
+            app.resort_delays();
+            app.publish_groups();
+        });
+    }
+
+    /// `sortNum`: delays as of the last finished test, so cards move once nothing measures.
+    fn resort_delays(&self) {
+        if !self.testing_groups.locked().is_empty() {
+            return;
+        }
+        let delays = self.delays.locked().clone();
+        if proxies::settled(&delays) {
+            *self.sorted_delays.locked() = delays;
+        }
+    }
+
+    pub(crate) fn resort_delays_soon(self: &Arc<Self>) {
+        core_feeds_app::debounce(self, "resort-delays", Duration::from_secs(1), |app| {
+            app.resort_delays();
             app.publish_groups();
         });
     }
@@ -3509,6 +3555,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         applied_digest: Mutex::new(None),
         last_push: Mutex::new(Duration::ZERO),
         applies: profile::ApplyTurns::default(),
+        force_apply: AtomicBool::new(false),
         run_state: Mutex::new("OFFLINE".into()),
         groups: Mutex::new(Value::Null),
         picks: Mutex::new(HashMap::new()),
