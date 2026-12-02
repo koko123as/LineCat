@@ -63,6 +63,9 @@ object UiBridge {
     private var started = false
 
     @Volatile
+    private var localNetworkAsked = false
+
+    @Volatile
     var activity: SlintActivity? = null
 
     private val pendingLinks = mutableListOf<String>()
@@ -340,6 +343,7 @@ object UiBridge {
                 error("需要VPN权限")
             }
             requestNotificationPermission()
+            requestLocalNetworkPermission()
             val state = sharedState(request, options)
             ServiceState.syncSharedState(state)
             persistForQuickStart(state)
@@ -893,6 +897,17 @@ object UiBridge {
         showStopAction = request.get("showStopAction")?.asBoolean ?: true,
         mitm = request.get("mitm")?.asBoolean ?: false,
     )
+
+    // ServiceStateMachine.launchStart: asked once a process, and a refusal still starts.
+    private suspend fun requestLocalNetworkPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN || localNetworkAsked) return
+        val permission = android.Manifest.permission.ACCESS_LOCAL_NETWORK
+        val app = GlobalState.application
+        if (app.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        if (activity == null) return
+        localNetworkAsked = true
+        requestPermission(permission)
+    }
 
     private suspend fun requestNotificationPermission() {
         val host = activity ?: return
