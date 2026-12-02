@@ -34,6 +34,9 @@ pub(crate) struct Services {
     pub checks: std::collections::HashMap<String, ServiceState>,
     /// The services a check is out for.
     pub probing: std::collections::HashSet<String>,
+    /// `outboundIpProbeProvider` by node: where a service with no address of its own leaves.
+    pub node_ips: std::collections::HashMap<String, (String, String)>,
+    pub node_probing: std::collections::HashSet<String>,
 }
 
 use dashboard::service_shown as shown_count;
@@ -816,7 +819,56 @@ impl App {
                 }
             }
             app.publish_services();
+            app.probe_node_ips();
         });
+    }
+
+    /// `_NodeAddressWatch`: the exit address of each node a service named without an address.
+    fn probe_node_ips(self: &Arc<Self>) {
+        let nodes: Vec<String> = {
+            let mut s = self.services.locked();
+            let wanted: std::collections::BTreeSet<String> = s
+                .checks
+                .values()
+                .filter(|c| c.ip.is_empty() && !c.node.is_empty())
+                .map(|c| c.node.clone())
+                .filter(|n| !s.node_probing.contains(n))
+                .collect();
+            s.node_probing.extend(wanted.iter().cloned());
+            wanted.into_iter().collect()
+        };
+        for node in nodes {
+            self.spawn(move |app| {
+                let found = app
+                    .bridge()
+                    .and_then(|b| {
+                        b.call(
+                            "probe.outboundIp",
+                            json!({"proxy": node, "urls": dashboard::IP_SOURCES, "timeout": 6000}),
+                            Duration::from_secs(12),
+                        )
+                    })
+                    .ok()
+                    .and_then(|r| {
+                        let url = r.get("url").and_then(Value::as_str).unwrap_or("");
+                        let body = r.get("body").and_then(Value::as_str).unwrap_or("");
+                        dashboard::parse_ip(url, body)
+                    });
+                {
+                    let mut s = app.services.locked();
+                    s.node_probing.remove(&node);
+                    match found {
+                        Some(ip) => {
+                            s.node_ips.insert(node, ip);
+                        }
+                        None => {
+                            s.node_ips.remove(&node);
+                        }
+                    }
+                }
+                app.publish_services();
+            });
+        }
     }
 
     pub(crate) fn publish_services(self: &Arc<Self>) {
@@ -827,7 +879,15 @@ impl App {
         let (cells, rows, verdict, checking) = {
             let s = self.services.locked();
             let cell = |id: &str, label: &str| {
-                let c = s.checks.get(id).cloned().unwrap_or_default();
+                let mut c = s.checks.get(id).cloned().unwrap_or_default();
+                if c.ip.is_empty() {
+                    if let Some((ip, cc)) = s.node_ips.get(&c.node) {
+                        c.ip = ip.clone();
+                        if !cc.is_empty() {
+                            c.region = cc.clone();
+                        }
+                    }
+                }
                 let probing = s.probing.contains(id);
                 let (text, tone) =
                     dashboard::service_status(c.status.as_deref(), c.delay, probing, c.failed);
