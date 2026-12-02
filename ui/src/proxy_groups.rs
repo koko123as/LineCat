@@ -934,10 +934,15 @@ pub fn put(state: &mut State, profile_id: &str, id: u64, def: Value) -> bool {
     {
         Some(g) => {
             let old = g.name().to_string();
-            g.definition = def;
             if !old.is_empty() && old != n {
-                crate::profile_rules::rename_target(state, profile_id, &old, &n);
-                rename_elsewhere(state, profile_id, &old, &n);
+                rename_proxy(state, profile_id, &old, &n, true);
+            }
+            if let Some(g) = state
+                .proxy_groups
+                .iter_mut()
+                .find(|g| g.id == id && g.profile_id == profile_id)
+            {
+                g.definition = def;
             }
         }
         None => {
@@ -953,6 +958,74 @@ pub fn put(state: &mut State, profile_id: &str, id: u64, def: Value) -> bool {
         }
     }
     true
+}
+
+/// `_renameProxyIn`: unless `group`, a profile with a group named either way keeps its names.
+pub fn rename_proxy(
+    state: &mut State,
+    profile_id: &str,
+    old: &str,
+    new: &str,
+    group: bool,
+) -> bool {
+    let rows = cp::groups(state, profile_id);
+    if !group && rows.iter().any(|g| g.name() == old || g.name() == new) {
+        return false;
+    }
+    let members: HashMap<String, Vec<String>> = rows
+        .iter()
+        .map(|g| (g.name().to_string(), names(&g.definition, "proxies")))
+        .collect();
+    for g in state
+        .proxy_groups
+        .iter_mut()
+        .filter(|g| g.profile_id == profile_id)
+    {
+        rename_members(&mut g.definition, old, new);
+    }
+    crate::profile_rules::rename_target(state, profile_id, old, new);
+    rename_elsewhere(state, profile_id, old, new);
+    if let Some(p) = state.profiles.iter_mut().find(|p| p.id == profile_id) {
+        p.selection = std::mem::take(&mut p.selection)
+            .into_iter()
+            .map(|(k, v)| {
+                let picked = members.get(&k).is_some_and(|m| m.contains(&v));
+                let v = if picked && v == old {
+                    new.to_string()
+                } else {
+                    v
+                };
+                let k = if group && k == old {
+                    new.to_string()
+                } else {
+                    k
+                };
+                (k, v)
+            })
+            .collect();
+    }
+    if group && state.active.as_deref() == Some(profile_id) {
+        for u in state.settings.proxies.unfold.iter_mut() {
+            if u == old {
+                *u = new.into();
+            }
+        }
+    }
+    true
+}
+
+/// `renamedProxies` of one group.
+fn rename_members(def: &mut Value, old: &str, new: &str) {
+    if let Some(list) = def.get_mut("proxies").and_then(Value::as_array_mut) {
+        for v in list.iter_mut().filter(|v| v.as_str() == Some(old)) {
+            *v = Value::String(new.into());
+        }
+    }
+    for key in ["default-selected", "empty-fallback"] {
+        if def.get(key).and_then(Value::as_str) == Some(old) {
+            def[key] = Value::String(new.into());
+        }
+    }
 }
 
 fn rename_elsewhere(state: &mut State, profile_id: &str, old: &str, new: &str) {
@@ -1891,6 +1964,39 @@ mod tests {
         assert_eq!(order(&s), ["b", "a2", "a-01", "c"]);
         delete(&mut s, "p", &[11, 99].into());
         assert_eq!(order(&s), ["b", "a2"]);
+    }
+
+    #[test]
+    fn renames_follow_into_members_rules_and_picks() {
+        let mut s = state_with(&[
+            (
+                "a",
+                json!({"name": "a", "type": "select", "proxies": ["hk", "b"], "default-selected": "hk"}),
+            ),
+            (
+                "b",
+                json!({"name": "b", "type": "select", "proxies": ["hk"]}),
+            ),
+        ]);
+        s.profiles[0].selection = [("a".into(), "hk".into()), ("b".into(), "hk".into())].into();
+        assert!(rename_proxy(&mut s, "p", "hk", "hk2", false));
+        let a = &cp::groups(&s, "p")[0].definition;
+        assert_eq!(names(a, "proxies"), ["hk2", "b"]);
+        assert_eq!(a["default-selected"], "hk2");
+        assert_eq!(s.profiles[0].selection["b"], "hk2");
+        assert!(!rename_proxy(&mut s, "p", "b", "x", false));
+        assert!(put(
+            &mut s,
+            "p",
+            2,
+            json!({"name": "b2", "type": "select", "proxies": ["hk2"]})
+        ));
+        assert_eq!(
+            names(&cp::groups(&s, "p")[0].definition, "proxies"),
+            ["hk2", "b2"]
+        );
+        assert_eq!(s.profiles[0].selection["b2"], "hk2");
+        assert!(!s.profiles[0].selection.contains_key("b"));
     }
 
     #[test]

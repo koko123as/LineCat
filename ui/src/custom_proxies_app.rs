@@ -987,11 +987,42 @@ impl App {
             .locked()
             .insert(key_of(&saved.definition), String::new());
         state().locked().draft = None;
+        let (old, new) = (
+            proxies
+                .iter()
+                .find(|p| p.id == saved.id)
+                .map(CustomProxy::name)
+                .unwrap_or_default(),
+            saved.name(),
+        );
         self.update_custom_proxies(move |s| match s.iter_mut().find(|p| p.id == saved.id) {
             Some(p) => *p = saved,
             None => s.push(saved),
         });
+        if !old.is_empty() && old != new && self.rename_in_profiles(&old, &new) {
+            self.publish_custom();
+        }
         self.ui(|ui| ui.set_tools_page(LIST.into()));
+    }
+
+    /// `CustomProxies.put`'s rename: every custom profile follows the new name.
+    fn rename_in_profiles(&self, old: &str, new: &str) -> bool {
+        let mut store = self.store.locked();
+        let ids: Vec<String> = store
+            .state
+            .profiles
+            .iter()
+            .filter(|p| p.is_custom())
+            .map(|p| p.id.clone())
+            .collect();
+        let mut changed = false;
+        for id in ids {
+            changed |= crate::proxy_groups::rename_proxy(&mut store.state, &id, old, new, false);
+        }
+        if changed {
+            store.save();
+        }
+        changed
     }
 }
 
