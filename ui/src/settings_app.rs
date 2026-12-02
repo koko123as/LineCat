@@ -751,7 +751,6 @@ impl App {
             }
             ("general", "hosts") => self.open_map("hosts", "general"),
             ("general", "kernel") => self.kernel_tapped(),
-            ("general", "kernel-restore") => self.kernel_restore_tapped(),
             ("map", "add") => {
                 let key = targets().locked().map.0.clone();
                 self.open_input_with(&format!("map:{key}\t"), "添加", "键", "", "值", "", false)
@@ -913,6 +912,7 @@ impl App {
                 crate::backup::RestoreOption::OnlyProfiles
             }),
             "restore-strategy" => self.set_restore_strategy(value == "override"),
+            "kernel-menu" => self.kernel_menu_picked(&value),
             "ov" => {
                 if let Some((target, option)) = value.rsplit_once(':') {
                     if let Some((id, path)) = target.split_once(':') {

@@ -5,7 +5,7 @@
 use crate::kernel::{self, Loaded, Manifest, Report};
 use crate::panics::LockExt;
 use crate::update_app::{agent, get};
-use crate::{App, SetRow};
+use crate::{ActionItem, App, SetRow};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -206,15 +206,7 @@ impl App {
             String::new()
         };
         let title = format!("内核版本 {}", kernel::short(&commit));
-        let mut rows = vec![crate::settings_view::open_row("kernel", &title, &subtitle)];
-        if loaded.downloaded || pending.is_some() {
-            rows.push(crate::settings_view::open_row(
-                "kernel-restore",
-                "恢复自带内核",
-                "",
-            ));
-        }
-        rows
+        vec![crate::settings_view::open_row("kernel", &title, &subtitle)]
     }
 
     pub(crate) fn kernel_tapped(self: &Arc<Self>) {
@@ -230,6 +222,34 @@ impl App {
             }
             return;
         }
+        if self.kernel_loaded().downloaded || self.kernel_pending().is_some() {
+            let item = |id: &str, label: &str| ActionItem {
+                id: format!("kernel-menu:{id}").into(),
+                label: label.into(),
+                enabled: true,
+                ..Default::default()
+            };
+            self.show_choice(
+                "内核版本",
+                vec![
+                    item("update", "检查更新"),
+                    item("restore", "回退到自带内核"),
+                ],
+            );
+            return;
+        }
+        self.kernel_check();
+    }
+
+    pub(crate) fn kernel_menu_picked(self: &Arc<Self>, value: &str) {
+        match value {
+            "update" => self.kernel_check(),
+            "restore" => self.kernel_restore_tapped(),
+            _ => {}
+        }
+    }
+
+    fn kernel_check(self: &Arc<Self>) {
         if let Some(p) = self.kernel_pending() {
             self.ask_kernel_restart(&p);
             return;
@@ -327,11 +347,11 @@ impl App {
 
     pub(crate) fn kernel_restore_tapped(self: &Arc<Self>) {
         self.confirm_labeled(
-            "恢复自带内核",
+            "回退到自带内核",
             "删除下载的内核，改用应用自带的内核？".into(),
             "kernel-restore",
             String::new(),
-            ("恢复", "取消", true),
+            ("回退", "取消", true),
         );
     }
 
