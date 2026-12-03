@@ -343,7 +343,11 @@ method it calls is one the Flutter UI's `rpc_core_api.dart` calls too. 修前 is
   nodes adds nothing, flag emoji no longer draw as boxes (system fonts copied for Slint), fields open with the caret at
   the end and the hex and title inputs scroll, row menus open at the press, dialogs stay on screen and scroll, update
   failures say why, and updates download in the app again so they work under the VPN.
-- Next release: bump `appVersionName` and `appVersionCode` (above 2026122112) in `android/app/build.gradle.kts`, add
+- v0.9.5-rs.20 (2026-12-03, owner asked for a release): versionCode 2026122113: new settings pick FlClash's three
+  general overrides and older ones get them once, the app redraws the surface from scratch after the background,
+  an untouched new custom profile left open is discarded at the next start, rule sets can be picked and deleted
+  together, and Concord follows upstream 9c417da.
+- Next release: bump `appVersionName` and `appVersionCode` (above 2026122113) in `android/app/build.gradle.kts`, add
   `release-notes/<tag>.md`, push, wait for green, tag.
 
 ## Remaining
