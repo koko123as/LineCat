@@ -5,10 +5,12 @@ import android.app.NativeActivity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.PixelFormat
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
@@ -27,6 +29,8 @@ class SlintActivity : NativeActivity() {
     private var permissionsCallback: (() -> Unit)? = null
     private var settingsCallback: ((Boolean) -> Unit)? = null
     private val layoutListener = ViewTreeObserver.OnGlobalLayoutListener { reportEdges() }
+    private var surfaceFormat = PixelFormat.RGBA_8888
+    private var restartSurface = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val crash = java.io.File(filesDir, "crash.txt")
@@ -103,7 +107,26 @@ class SlintActivity : NativeActivity() {
     // while the UI stays on screen.
     override fun onStop() {
         super.onStop()
+        restartSurface = true
         UiBridge.paused()
+    }
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        surfaceFormat = format
+        super.surfaceChanged(holder, format, width, height)
+    }
+
+    // As FlutterSurfaceView does on surfaceCreated: back from the background, the renderer
+    // starts over on the surface instead of trusting the one it held while stopped.
+    override fun surfaceRedrawNeeded(holder: SurfaceHolder) {
+        if (restartSurface && holder.surface.isValid) {
+            restartSurface = false
+            val frame = holder.surfaceFrame
+            super.surfaceDestroyed(holder)
+            super.surfaceCreated(holder)
+            super.surfaceChanged(holder, surfaceFormat, frame.width(), frame.height())
+        }
+        super.surfaceRedrawNeeded(holder)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
