@@ -133,11 +133,19 @@ object OnDemandHost {
             forgetGrantedDenials()
             return@withContext PERMISSION_GRANTED
         }
-        // WifiSsidPlugin: one prompt a call; background location waits for the next one.
-        val rationale = if (hasForegroundLocation()) {
+        var rationale = if (hasForegroundLocation()) {
             ask(host, arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
         } else {
             ask(host, foregroundPermissions())
+        }
+        // R+ dialogs never offer "Allow all the time"; it is asked alone once foreground is granted.
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            hasForegroundLocation() &&
+            !hasBackgroundLocation() &&
+            Manifest.permission.ACCESS_BACKGROUND_LOCATION !in rationale
+        ) {
+            rationale = ask(host, arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
         }
         refreshWifiCallback()
         forgetGrantedDenials()
