@@ -347,7 +347,10 @@ method it calls is one the Flutter UI's `rpc_core_api.dart` calls too. 修前 is
   general overrides and older ones get them once, the app redraws the surface from scratch after the background,
   an untouched new custom profile left open is discarded at the next start, rule sets can be picked and deleted
   together, and Concord follows upstream 9c417da.
-- Next release: bump `appVersionName` and `appVersionCode` (above 2026122113) in `android/app/build.gradle.kts`, add
+- v0.9.5-rs.21 (2026-12-04, owner asked for a release): versionCode 2026122114: importing a file or quick-editing
+  keeps only the settings the YAML writes (no more DNS filled in, no blank 未命名 profile left), and the general
+  overrides start empty as FlClash does, undoing rs.20's default.
+- Next release: bump `appVersionName` and `appVersionCode` (above 2026122114) in `android/app/build.gradle.kts`, add
   `release-notes/<tag>.md`, push, wait for green, tag.
 
 ## Remaining
