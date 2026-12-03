@@ -255,6 +255,37 @@ pub struct DownloadRoute {
 
 static DOWNLOAD_ROUTE: std::sync::Mutex<Option<DownloadRoute>> = std::sync::Mutex::new(None);
 
+static HOST_CREDENTIAL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// `getHostCredential`: one per install, kept out of `state.json` so no backup carries it.
+pub fn load_host_credential(dir: &std::path::Path) -> String {
+    HOST_CREDENTIAL
+        .get_or_init(|| {
+            let path = dir.join("host_credential");
+            let stored = std::fs::read_to_string(&path)
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| {
+                    s.split_once(':')
+                        .is_some_and(|(u, p)| !u.is_empty() && !p.is_empty())
+                });
+            stored.unwrap_or_else(|| {
+                let made = format!(
+                    "{}:{}",
+                    crate::settings_view::random_secret(16),
+                    crate::settings_view::random_secret(32)
+                );
+                let _ = std::fs::write(&path, &made);
+                made
+            })
+        })
+        .clone()
+}
+
+pub fn host_credential() -> String {
+    HOST_CREDENTIAL.get().cloned().unwrap_or_default()
+}
+
 pub fn set_download_route(route: DownloadRoute) {
     *DOWNLOAD_ROUTE
         .lock()
@@ -768,7 +799,7 @@ pub fn host_settings(general: &crate::store::General) -> Value {
             "allowOrigins": if general.external_controller_cors { json!(["*"]) } else { json!([]) },
             "allowPrivateNetwork": general.external_controller_cors,
         },
-        "hostCredential": "",
+        "hostCredential": host_credential(),
     })
 }
 

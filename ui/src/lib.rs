@@ -1581,10 +1581,7 @@ impl App {
         profile::set_download_route(profile::DownloadRoute {
             running: self.run_state.locked().as_str() == "STARTED",
             mixed_port: general.mixed_port,
-            credential: profile::authentication(&general)
-                .into_iter()
-                .next()
-                .unwrap_or_default(),
+            credential: profile::host_credential(),
             user_agent: general.global_ua.clone().unwrap_or_default(),
         });
     }
@@ -3544,6 +3541,7 @@ pub fn headless(home: PathBuf) -> Result<AppWindow, slint::PlatformError> {
 fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     let ui = AppWindow::new()?;
     let store = Store::open(&home);
+    profile::load_host_credential(&store.dir);
     let settings = store.state.settings.clone();
     let app = Arc::new(App {
         ui: ui.as_weak(),
