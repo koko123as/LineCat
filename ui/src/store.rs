@@ -207,7 +207,7 @@ impl Default for General {
             allow_lan: false,
             external_controller: false,
             secret: String::new(),
-            external_controller_cors: false,
+            external_controller_cors: true,
             authentication: Authentication::default(),
             delay_test_timeout: DEFAULT_DELAY_TEST_TIMEOUT,
             find_process_always: false,

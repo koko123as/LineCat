@@ -1253,7 +1253,7 @@ mod tests {
         g.external_controller = true;
         assert_eq!(host_settings(&g)["externalController"], "");
         g.secret = "s".into();
-        g.external_controller_cors = true;
+        assert!(g.external_controller_cors);
         let h = host_settings(&g);
         assert_eq!(h["externalController"], "127.0.0.1:9090");
         assert_eq!(h["externalControllerCors"]["allowOrigins"], json!(["*"]));
