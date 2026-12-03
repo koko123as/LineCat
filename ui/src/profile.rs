@@ -928,6 +928,12 @@ mod tests {
         let mut s = crate::store::Settings::default();
         let o = overlay(&base, "rule", &s);
         assert_eq!(
+            (&o["unified-delay"], &o["tcp-concurrent"], &o["ipv6"]),
+            (&json!(true), &json!(true), &json!(false))
+        );
+        s.general_override = Default::default();
+        let o = overlay(&base, "rule", &s);
+        assert_eq!(
             (o["unified-delay"].clone(), o["ipv6"].clone()),
             (json!(false), json!(true))
         );

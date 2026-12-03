@@ -49,6 +49,9 @@ pub struct Settings {
     pub dns_override: crate::overrides::OverrideState,
     /// `PatchClashConfig.generalOverrideKeys` with their values.
     pub general_override: crate::overrides::OverrideState,
+    /// Whether the keys FlClash forced before they became overrides were picked once.
+    #[serde(default)]
+    pub general_override_legacy: bool,
     /// The added rules (`globalRulesProvider`), put before every profile's rules.
     pub added_rules: Vec<crate::rules::Rule>,
     /// `AppSettingProps.filters`.
@@ -230,6 +233,12 @@ pub const DEFAULT_DELAY_TEST_TIMEOUT: i64 = 8000;
 
 impl Settings {
     pub fn migrate(&mut self) {
+        if !self.general_override_legacy {
+            if self.general_override.keys.is_empty() {
+                self.general_override = crate::overrides::legacy_general();
+            }
+            self.general_override_legacy = true;
+        }
         if let Some(i) = self.legacy_accent.take() {
             let accents = crate::theme::ACCENTS;
             self.primary_color = Some(accents[i.min(accents.len() - 1)]);
@@ -261,7 +270,8 @@ impl Default for Settings {
             restore_override: false,
             network: Network::default(),
             dns_override: Default::default(),
-            general_override: Default::default(),
+            general_override: crate::overrides::legacy_general(),
+            general_override_legacy: true,
             added_rules: Vec::new(),
             filters: Vec::new(),
             scripts: Vec::new(),
@@ -696,6 +706,25 @@ mod tests {
         assert_eq!(s.tab_animation, 1);
         assert_eq!(s.font_family, None);
         assert_eq!(s.text_scale, TextScale::default());
+    }
+
+    #[test]
+    fn older_settings_pick_the_legacy_general_overrides_once() {
+        let legacy = ["unified-delay", "tcp-concurrent", "ipv6"];
+        let mut s: Settings =
+            serde_json::from_str(r#"{"general_override":{"keys":[],"model":{}}}"#).unwrap();
+        s.migrate();
+        assert_eq!(s.general_override.keys, legacy);
+        s.general_override = Default::default();
+        let mut s: Settings = serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();
+        s.migrate();
+        assert!(s.general_override.keys.is_empty());
+        let mut s: Settings =
+            serde_json::from_str(r#"{"general_override":{"keys":["ipv6"],"model":{"ipv6":true}}}"#)
+                .unwrap();
+        s.migrate();
+        assert_eq!(s.general_override.keys, ["ipv6"]);
+        assert_eq!(Settings::default().general_override.keys, legacy);
     }
 
     #[test]
