@@ -4685,8 +4685,13 @@ component Dialog inherits Rectangle {
     in property <string> title;
     in property <length> keyboard;
     in property <length> top;
+    in property <length> bottom;
     in property <bool> dismissable: true;
     callback dismiss();
+    // `AlertDialog` inside the safe area and above the keyboard, 24 from each edge; what does
+    // not fit scrolls, inside a `DialogBody` given `body-max` with the title and actions fixed.
+    property <length> card-max: max(120px, root.height - max(root.keyboard, root.bottom) - root.top - 48px);
+    out property <length> body-max: max(48px, root.card-max - 40px - title-box.preferred-height - 52px);
     // `DialogRoute`'s 150ms ease-out fade in; the card follows the keyboard as its inset moves.
     property <float> shown: 0;
     init => { self.shown = 1; }
@@ -4697,19 +4702,44 @@ component Dialog inherits Rectangle {
     Rectangle {
         x: 24px;
         width: parent.width - 48px;
-        height: body.preferred-height;
+        height: min(body.preferred-height, root.card-max);
         y: max(root.top + 24px, (parent.height - root.keyboard - self.height) / 2);
         animate y { duration: 220ms; easing: ease-out; }
         background: Theme.s.card;
         border-radius: 24px;
+        clip: true;
         TouchArea { }
-        body := VerticalLayout {
-            padding: 24px;
-            padding-bottom: 16px;
-            spacing: 16px;
-            if root.title != "": Text { text: root.title; font-size: 22px * Type.scale; color: Theme.s.on-surface; wrap: word-wrap; }
-            @children
+        card-fl := Flickable {
+            content-height: body.preferred-height;
+            interactive: body.preferred-height > self.height;
+            body := VerticalLayout {
+                width: card-fl.width;
+                padding: 24px;
+                padding-bottom: 16px;
+                title-box := VerticalLayout {
+                    padding-bottom: root.title != "" ? 16px : 0px;
+                    if root.title != "": Text { text: root.title; font-size: 22px * Type.scale; color: Theme.s.on-surface; wrap: word-wrap; }
+                }
+                VerticalLayout {
+                    spacing: 16px;
+                    @children
+                }
+            }
         }
+    }
+}
+
+// The content of a `Dialog`, up to its `body-max` and scrolling past it, as `AlertDialog`'s
+// scrollable content between the fixed title and actions.
+component DialogBody inherits Flickable {
+    in property <length> limit;
+    height: min(col.preferred-height, root.limit);
+    content-height: col.preferred-height;
+    interactive: col.preferred-height > root.limit;
+    col := VerticalLayout {
+        width: root.width;
+        spacing: 16px;
+        @children
     }
 }
 
@@ -12777,22 +12807,26 @@ export component AppWindow inherits Window {
 
         // 从链接导入 (showNamedUrlsForm): a name, the link and an age key, or a batch of links.
         // Kept in the tree so the inputs keep their text and focus.
-        Dialog {
+        link-dlg := Dialog {
             visible: root.link-open;
             title: root.link-batch ? "批量导入" : "从链接导入";
             keyboard: root.keyboard;
             top: root.top-inset;
             dismiss => { root.link-open = false; }
-            link-name := Field { label: "名称"; placeholder: "可选"; visible: !root.link-batch; height: root.link-batch ? 0 : self.preferred-height; }
-            link-url := Field {
-                label: "链接";
-                placeholder: root.link-batch ? "每行一个链接" : "必填";
-                multi: root.link-batch;
-                changed text => { if root.link-batch { root.link-batch-edited(self.text); } }
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: link-dlg.body-max;
+                link-name := Field { label: "名称"; placeholder: "可选"; visible: !root.link-batch; height: root.link-batch ? 0 : self.preferred-height; }
+                link-url := Field {
+                    label: "链接";
+                    placeholder: root.link-batch ? "每行一个链接" : "必填";
+                    multi: root.link-batch;
+                    changed text => { if root.link-batch { root.link-batch-edited(self.text); } }
+                }
+                // `BatchSection`'s footer.
+                if root.link-batch && root.link-batch-tip != "": Text { text: root.link-batch-tip; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
+                link-age := Field { label: "age 私钥"; placeholder: "可选"; visible: !root.link-batch; height: root.link-batch ? 0 : self.preferred-height; }
             }
-            // `BatchSection`'s footer.
-            if root.link-batch && root.link-batch-tip != "": Text { text: root.link-batch-tip; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
-            link-age := Field { label: "age 私钥"; placeholder: "可选"; visible: !root.link-batch; height: root.link-batch ? 0 : self.preferred-height; }
             HorizontalLayout {
                 spacing: 8px;
                 TextButton { text: root.link-batch ? "单条导入" : "批量导入"; clicked => { root.link-batch = !root.link-batch; root.link-batch-edited(root.link-batch ? link-url.text : ""); } }
@@ -12806,13 +12840,17 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.age-open: Dialog {
+        if root.age-open: age-dlg := Dialog {
             title: "age 私钥";
             keyboard: root.keyboard;
             top: root.top-inset;
             dismissable: false;
-            Text { text: "该配置已用 age 加密，需要 age 私钥才能解密"; wrap: word-wrap; color: Theme.s.on-surface-variant; }
-            age-key := Field { placeholder: "AGE-SECRET-KEY-…"; }
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: age-dlg.body-max;
+                Text { text: "该配置已用 age 加密，需要 age 私钥才能解密"; wrap: word-wrap; color: Theme.s.on-surface-variant; }
+                age-key := Field { placeholder: "AGE-SECRET-KEY-…"; }
+            }
             HorizontalLayout {
                 alignment: end;
                 spacing: 8px;
@@ -13337,66 +13375,70 @@ export component AppWindow inherits Window {
             dismiss => { root.req-actions-open = false; }
         }
 
-        if root.cond-open: Dialog {
+        if root.cond-open: cond-dlg := Dialog {
             title: root.cond-editing ? "编辑条件" : "添加条件";
             keyboard: root.keyboard;
             top: root.top-inset;
             dismiss => { root.cond-open = false; }
-            VerticalLayout {
-                spacing: 6px;
-                HorizontalLayout { padding-left: 14px; Text { text: "字段"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; } }
-                ChoiceGrid {
-                    choices: root.cond-fields;
-                    value: root.cond-field;
-                    picked(i) => { root.cond-field = i; root.cond-changed(); }
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: cond-dlg.body-max;
+                VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout { padding-left: 14px; Text { text: "字段"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; } }
+                    ChoiceGrid {
+                        choices: root.cond-fields;
+                        value: root.cond-field;
+                        picked(i) => { root.cond-field = i; root.cond-changed(); }
+                    }
                 }
-            }
-            VerticalLayout {
-                spacing: 6px;
-                HorizontalLayout { padding-left: 14px; Text { text: "条件"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; } }
-                ChoiceGrid {
-                    choices: ["包含", "不包含", "等于", "不等于"];
-                    value: root.cond-op;
-                    picked(i) => { root.cond-op = i; root.cond-changed(); }
+                VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout { padding-left: 14px; Text { text: "条件"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; } }
+                    ChoiceGrid {
+                        choices: ["包含", "不包含", "等于", "不等于"];
+                        value: root.cond-op;
+                        picked(i) => { root.cond-op = i; root.cond-changed(); }
+                    }
                 }
-            }
-            Field {
-                label: "值";
-                text <=> root.cond-value;
-                accepted => { if (root.cond-ready) { root.cond-submit(); } }
-                init => { self.focus-input(); }
-            }
-            if root.cond-suggestions.length > 0: VerticalLayout {
-                spacing: 6px;
-                HorizontalLayout { padding-left: 14px; Text { text: root.cond-values-in; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; } }
-                Flickable {
-                    height: 32px;
-                    content-width: sugg.preferred-width;
-                    interactive: sugg.preferred-width > self.width;
-                    sugg := HorizontalLayout {
-                        spacing: 6px;
-                        for g in root.cond-suggestions: Rectangle {
-                            height: 32px;
-                            width: sugg-row.preferred-width;
-                            border-radius: 16px;
-                            background: sta.pressed ? Theme.s.inset : Theme.s.block;
-                            sugg-row := HorizontalLayout {
-                                padding-left: 12px;
-                                padding-right: 12px;
-                                spacing: 6px;
-                                Text { text: g.value; font-size: 13px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; }
-                                Text { text: g.count; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+                Field {
+                    label: "值";
+                    text <=> root.cond-value;
+                    accepted => { if (root.cond-ready) { root.cond-submit(); } }
+                    init => { self.focus-input(); }
+                }
+                if root.cond-suggestions.length > 0: VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout { padding-left: 14px; Text { text: root.cond-values-in; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; } }
+                    Flickable {
+                        height: 32px;
+                        content-width: sugg.preferred-width;
+                        interactive: sugg.preferred-width > self.width;
+                        sugg := HorizontalLayout {
+                            spacing: 6px;
+                            for g in root.cond-suggestions: Rectangle {
+                                height: 32px;
+                                width: sugg-row.preferred-width;
+                                border-radius: 16px;
+                                background: sta.pressed ? Theme.s.inset : Theme.s.block;
+                                sugg-row := HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    spacing: 6px;
+                                    Text { text: g.value; font-size: 13px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; }
+                                    Text { text: g.count; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+                                }
+                                sta := TouchArea { clicked => { root.cond-value = g.value; } }
                             }
-                            sta := TouchArea { clicked => { root.cond-value = g.value; } }
                         }
                     }
                 }
-            }
-            VerticalLayout {
-                padding-left: 14px;
-                spacing: 4px;
-                Text { text: root.cond-shows; font-size: 13px * Type.scale; font-weight: 600; color: Theme.s.on-surface; }
-                Text { text: root.cond-tip; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
+                VerticalLayout {
+                    padding-left: 14px;
+                    spacing: 4px;
+                    Text { text: root.cond-shows; font-size: 13px * Type.scale; font-weight: 600; color: Theme.s.on-surface; }
+                    Text { text: root.cond-tip; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
+                }
             }
             HorizontalLayout {
                 alignment: end;
@@ -13406,22 +13448,26 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.res-dialog != "": Dialog {
+        if root.res-dialog != "": res-dlg := Dialog {
             title: root.res-dialog-title;
             keyboard: root.keyboard;
             top: root.top-inset;
             dismiss => { root.res-dialog = ""; }
-            HorizontalLayout {
-                spacing: 12px;
-                Field {
-                    horizontal-stretch: 1;
-                    text <=> root.res-dialog-value;
-                    input-type: root.res-dialog == "interval" ? InputType.number : InputType.text;
-                    init => { self.focus-input(); }
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: res-dlg.body-max;
+                HorizontalLayout {
+                    spacing: 12px;
+                    Field {
+                        horizontal-stretch: 1;
+                        text <=> root.res-dialog-value;
+                        input-type: root.res-dialog == "interval" ? InputType.number : InputType.text;
+                        init => { self.focus-input(); }
+                    }
+                    if root.res-dialog == "interval": Text { text: "小时"; font-size: 15px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
                 }
-                if root.res-dialog == "interval": Text { text: "小时"; font-size: 15px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+                if root.res-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.res-error; font-size: 13px * Type.scale; color: Theme.s.error; } }
             }
-            if root.res-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.res-error; font-size: 13px * Type.scale; color: Theme.s.error; } }
             HorizontalLayout {
                 spacing: 8px;
                 if root.res-dialog-default != "": TextButton { text: "重置"; clicked => { root.res-dialog-value = root.res-dialog-default; } }
@@ -13438,11 +13484,15 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.confirm-open: Dialog {
+        if root.confirm-open: confirm-dlg := Dialog {
             title: root.confirm-title;
             top: root.top-inset;
             dismissable: false;
-            Text { text: root.confirm-text; wrap: word-wrap; color: Theme.s.on-surface-variant; font-size: 15px * Type.scale; }
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: confirm-dlg.body-max;
+                Text { text: root.confirm-text; wrap: word-wrap; color: Theme.s.on-surface-variant; font-size: 15px * Type.scale; }
+            }
             HorizontalLayout {
                 alignment: end;
                 spacing: 8px;
@@ -13520,25 +13570,29 @@ export component AppWindow inherits Window {
             dismiss => { root.choice-open = false; }
         }
 
-        if root.choice-open && root.choice-dialog: Dialog {
+        if root.choice-open && root.choice-dialog: choice-dlg := Dialog {
             title: root.choice-title;
             top: root.top-inset;
             dismiss => { root.choice-open = false; }
-            VerticalLayout {
-                for it in root.choice-items: Rectangle {
-                    height: 52px;
-                    background: cta.pressed ? Theme.s.inset : transparent;
-                    border-radius: 12px;
-                    Text {
-                        x: 0px;
-                        width: parent.width;
-                        text: it.label;
-                        font-size: 16px * Type.scale;
-                        color: Theme.s.on-surface;
-                        vertical-alignment: center;
-                        overflow: elide;
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: choice-dlg.body-max;
+                VerticalLayout {
+                    for it in root.choice-items: Rectangle {
+                        height: 52px;
+                        background: cta.pressed ? Theme.s.inset : transparent;
+                        border-radius: 12px;
+                        Text {
+                            x: 0px;
+                            width: parent.width;
+                            text: it.label;
+                            font-size: 16px * Type.scale;
+                            color: Theme.s.on-surface;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        cta := TouchArea { clicked => { root.choice-open = false; root.choice-picked(it.id); } }
                     }
-                    cta := TouchArea { clicked => { root.choice-open = false; root.choice-picked(it.id); } }
                 }
             }
         }
@@ -13564,11 +13618,15 @@ export component AppWindow inherits Window {
             copy => { root.init-copy(root.init-error); }
             exit => { root.init-exit(); }
         }
-        if root.init-error != "" && root.init-clear-open: Dialog {
+        if root.init-error != "" && root.init-clear-open: clear-dlg := Dialog {
             title: "清除数据";
             top: root.top-inset;
             dismiss => { root.init-clear-open = false; }
-            Text { text: "将删除所有配置、设置和本地数据，随后关闭应用。重新打开即可从头开始。"; wrap: word-wrap; color: Theme.s.on-surface-variant; font-size: 15px * Type.scale; }
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: clear-dlg.body-max;
+                Text { text: "将删除所有配置、设置和本地数据，随后关闭应用。重新打开即可从头开始。"; wrap: word-wrap; color: Theme.s.on-surface-variant; font-size: 15px * Type.scale; }
+            }
             HorizontalLayout {
                 alignment: end;
                 spacing: 8px;
@@ -13576,21 +13634,25 @@ export component AppWindow inherits Window {
                 TextButton { text: "确定"; clicked => { root.init-clear(); } }
             }
         }
-        if root.input-open: Dialog {
+        if root.input-open: input-dlg := Dialog {
             title: root.input-title;
             keyboard: root.keyboard;
             top: root.top-inset;
             dismiss => { root.input-open = false; }
-            Field {
-                label: root.input-label;
-                placeholder: root.input-hint;
-                min-lines: root.input-lines;
-                text <=> root.input-value;
-                input-type: root.input-number ? InputType.number : InputType.text;
-                init => { self.focus-input(); }
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: input-dlg.body-max;
+                Field {
+                    label: root.input-label;
+                    placeholder: root.input-hint;
+                    min-lines: root.input-lines;
+                    text <=> root.input-value;
+                    input-type: root.input-number ? InputType.number : InputType.text;
+                    init => { self.focus-input(); }
+                }
+                if root.input-label2 != "": Field { label: root.input-label2; text <=> root.input-value2; }
+                if root.input-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.input-error; font-size: 13px * Type.scale; color: Theme.s.error; wrap: word-wrap; max-height: 3 * 13px * Type.scale * 1.4; overflow: elide; } }
             }
-            if root.input-label2 != "": Field { label: root.input-label2; text <=> root.input-value2; }
-            if root.input-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.input-error; font-size: 13px * Type.scale; color: Theme.s.error; wrap: word-wrap; max-height: 3 * 13px * Type.scale * 1.4; overflow: elide; } }
             HorizontalLayout {
                 spacing: 8px;
                 if root.input-removable && !root.input-holds: TextButton { text: "删除"; danger: true; clicked => { root.input-open = false; root.input-remove(root.input-key); } }
@@ -13613,17 +13675,21 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.ports-open: Dialog {
+        if root.ports-open: ports-dlg := Dialog {
             title: "端口";
             keyboard: root.keyboard;
             top: root.top-inset;
             dismiss => { root.ports-open = false; }
-            Field { label: "混合端口"; text <=> root.port-mixed; input-type: InputType.number; init => { self.focus-input(); } }
-            Field { label: "端口"; text <=> root.port-http; input-type: InputType.number; }
-            Field { label: "Socks端口"; text <=> root.port-socks; input-type: InputType.number; }
-            Field { label: "Redir端口"; text <=> root.port-redir; input-type: InputType.number; }
-            Field { label: "Tproxy端口"; text <=> root.port-tproxy; input-type: InputType.number; }
-            if root.ports-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.ports-error; font-size: 13px * Type.scale; color: Theme.s.error; wrap: word-wrap; } }
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: ports-dlg.body-max;
+                Field { label: "混合端口"; text <=> root.port-mixed; input-type: InputType.number; init => { self.focus-input(); } }
+                Field { label: "端口"; text <=> root.port-http; input-type: InputType.number; }
+                Field { label: "Socks端口"; text <=> root.port-socks; input-type: InputType.number; }
+                Field { label: "Redir端口"; text <=> root.port-redir; input-type: InputType.number; }
+                Field { label: "Tproxy端口"; text <=> root.port-tproxy; input-type: InputType.number; }
+                if root.ports-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.ports-error; font-size: 13px * Type.scale; color: Theme.s.error; wrap: word-wrap; } }
+            }
             HorizontalLayout {
                 spacing: 8px;
                 TextButton { text: "重置"; clicked => { root.port-mixed = "7890"; root.port-http = "0"; root.port-socks = "0"; root.port-redir = "0"; root.port-tproxy = "0"; } }
@@ -13640,15 +13706,19 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.dav-open: Dialog {
+        if root.dav-open: dav-dlg := Dialog {
             title: "WebDAV配置";
             keyboard: root.keyboard;
             top: root.top-inset;
             dismiss => { root.dav-open = false; }
-            Field { label: "地址"; text <=> root.dav-uri; init => { self.focus-input(); } }
-            Field { label: "账号"; text <=> root.dav-user; }
-            Field { label: "密码"; text <=> root.dav-pass; input-type: InputType.password; }
-            if root.dav-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.dav-error; font-size: 13px * Type.scale; color: Theme.s.error; wrap: word-wrap; } }
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: dav-dlg.body-max;
+                Field { label: "地址"; text <=> root.dav-uri; init => { self.focus-input(); } }
+                Field { label: "账号"; text <=> root.dav-user; }
+                Field { label: "密码"; text <=> root.dav-pass; input-type: InputType.password; }
+                if root.dav-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.dav-error; font-size: 13px * Type.scale; color: Theme.s.error; wrap: word-wrap; } }
+            }
             HorizontalLayout {
                 spacing: 8px;
                 if root.dav-bound: TextButton { text: "删除"; danger: true; clicked => { root.dav-open = false; root.dav-delete(); } }
@@ -13707,11 +13777,15 @@ export component AppWindow inherits Window {
             discard => { root.live-discard(); }
         }
 
-        if root.alert-open: Dialog {
+        if root.alert-open: alert-dlg := Dialog {
             title: root.alert-title;
             top: root.top-inset;
             dismiss => { root.alert-open = false; }
-            Text { text: root.alert-text; wrap: word-wrap; color: Theme.s.on-surface-variant; font-size: 15px * Type.scale; }
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: alert-dlg.body-max;
+                Text { text: root.alert-text; wrap: word-wrap; color: Theme.s.on-surface-variant; font-size: 15px * Type.scale; }
+            }
             HorizontalLayout {
                 alignment: end;
                 TextButton { text: "确定"; clicked => { root.alert-open = false; } }
