@@ -314,24 +314,36 @@ pub fn escape_url(url: &str) -> String {
     out
 }
 
-/// `check` off is `checkCertificate` off: the certificate goes unverified.
-pub fn download(url: &str, check: bool) -> Result<Download, String> {
-    let (url, authorization) = download_target(url);
-    let url = escape_url(&url);
-    let url = url.as_str();
-    let route = DOWNLOAD_ROUTE
+fn download_route() -> DownloadRoute {
+    DOWNLOAD_ROUTE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone()
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+fn route_proxy(route: &DownloadRoute, url: &str) -> Option<ureq::Proxy> {
     let host = url
         .split_once("://")
         .map_or(url, |(_, rest)| rest)
         .split(['/', ':', '?', '#'])
         .next()
         .unwrap_or("");
-    let proxy = download_proxy(&route, crate::on_demand_app::parked(), host)
-        .and_then(|p| ureq::Proxy::new(&p).ok());
+    download_proxy(route, crate::on_demand_app::parked(), host)
+        .and_then(|p| ureq::Proxy::new(&p).ok())
+}
+
+pub fn release_proxy(url: &str) -> Option<ureq::Proxy> {
+    route_proxy(&download_route(), url)
+}
+
+/// `check` off is `checkCertificate` off: the certificate goes unverified.
+pub fn download(url: &str, check: bool) -> Result<Download, String> {
+    let (url, authorization) = download_target(url);
+    let url = escape_url(&url);
+    let url = url.as_str();
+    let route = download_route();
+    let proxy = route_proxy(&route, url);
     let user_agent = if route.user_agent.is_empty() {
         USER_AGENT
     } else {

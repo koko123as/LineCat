@@ -49,6 +49,22 @@ pub(crate) fn get(
         .map_err(|e| e.to_string())
 }
 
+/// `releaseDio`: what it fetches is installed, so the certificate is always checked.
+fn release_agent(url: &str) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .proxy(profile::release_proxy(url))
+        .timeout_connect(Some(Duration::from_secs(20)))
+        .timeout_recv_response(Some(Duration::from_secs(30)))
+        .timeout_per_read(Some(Duration::from_secs(60)))
+        .http_status_as_error(false)
+        .tls_config(ureq::tls::TlsConfig::builder().build())
+        .build()
+        .into()
+}
+
+/// Keeps a late `clearUpdateDownloads` from removing a download that started after it.
+static CLEARING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// `newestOfAllReleases`, falling back to the release feed once the API cannot answer.
 fn newest_release() -> Result<(String, String), String> {
     match newest_listed() {
@@ -155,21 +171,22 @@ fn download_verified(
     mut progress: impl FnMut(u64, u64),
 ) -> Result<PathBuf, Failure> {
     let failed = |e: String| Failure::Failed(e);
-    let agent = agent();
-    let mut sums = get(
-        &agent,
-        &update::asset_url(tag, &update::checksums_name(tag)),
-    )
-    .map_err(failed)?;
+    let network = |e: ureq::Error| failed(format!("校验文件：{}", update::network_message(&e)));
+    let url = update::asset_url(tag, &update::checksums_name(tag));
+    let mut sums = release_agent(&url)
+        .get(&url)
+        .header("User-Agent", update::BROWSER_UA)
+        .call()
+        .map_err(network)?;
     match sums.status().as_u16() {
         404 => return Err(Failure::Missing),
         200 => {}
-        code => return Err(Failure::Failed(format!("HTTP {code}"))),
+        code => {
+            let reason = update::http_status_message(code);
+            return Err(failed(format!("校验文件：{reason}")));
+        }
     }
-    let sums = sums
-        .body_mut()
-        .read_to_string()
-        .map_err(|e| failed(e.to_string()))?;
+    let sums = sums.body_mut().read_to_string().map_err(network)?;
     let expected = update::checksum(&sums, name).ok_or(Failure::Missing)?;
     if cancel.load(Ordering::SeqCst) {
         return Err(Failure::Cancelled);
@@ -180,14 +197,14 @@ fn download_verified(
             json!({
                 "url": update::asset_url(tag, name),
                 "name": name,
-                "userAgent": profile::USER_AGENT,
+                "userAgent": update::BROWSER_UA,
             }),
             crate::CALL,
         )
-        .map_err(failed)?;
+        .map_err(|e| failed(format!("系统下载服务不可用：{e}")))?;
     let id = queued["id"]
         .as_i64()
-        .ok_or_else(|| failed("no download id".into()))?;
+        .ok_or_else(|| failed("系统下载服务没有返回任务".into()))?;
     let path = PathBuf::from(queued["path"].as_str().unwrap_or_default());
     let mut shown = 0u64;
     loop {
@@ -197,7 +214,7 @@ fn download_verified(
         }
         let state = bridge
             .shell("update.query", json!({"id": id}), crate::CALL)
-            .map_err(failed)?;
+            .map_err(|e| failed(format!("无法查询系统下载进度：{e}")))?;
         let received = state["received"].as_u64().unwrap_or(0);
         let total = state["total"].as_u64().unwrap_or(0);
         if received.saturating_sub(shown) >= update::progress_step(total) {
@@ -210,7 +227,8 @@ fn download_verified(
             update::SystemDownload::Failed(reason) => return Err(reason),
         }
     }
-    let bytes = std::fs::read(&path).map_err(|e| failed(e.to_string()))?;
+    let bytes =
+        std::fs::read(&path).map_err(|e| failed(format!("无法读取下载的文件 {name}：{e}")))?;
     if update::hex(&crate::mitm::sha256(&bytes)) != expected {
         return Err(Failure::NotVerified);
     }
@@ -222,13 +240,22 @@ impl App {
         self.store.locked().dir.join("update")
     }
 
-    /// `clearUpdateDownloads`.
-    pub(crate) fn clear_update_downloads(&self) {
+    /// `clearUpdateDownloads`, off the calling thread; skipped once a download is under way.
+    pub(crate) fn clear_update_downloads(self: &Arc<Self>) {
+        self.spawn(|app| {
+            let _clearing = CLEARING.locked();
+            if app.update.locked().cancel.is_none() {
+                app.clear_update_downloads_now();
+            }
+        });
+    }
+
+    fn clear_update_downloads_now(self: &Arc<Self>) {
         let _ = std::fs::remove_dir_all(self.update_dir());
         if let Ok(bridge) = self.bridge() {
-            std::thread::spawn(move || {
-                let _ = bridge.shell("update.clear", json!({}), crate::CALL);
-            });
+            if let Err(e) = bridge.shell("update.clear", json!({}), crate::CALL) {
+                self.log_warning(format!("Update downloads not cleared: {e}"));
+            }
         }
     }
 
@@ -348,7 +375,10 @@ impl App {
         self.publish_live();
         self.toast(update::STARTED);
         self.spawn(move |app| {
-            let _ = std::fs::remove_dir_all(app.update_dir());
+            {
+                let _clearing = CLEARING.locked();
+                app.clear_update_downloads_now();
+            }
             let bridge = app.bridge().map_err(Failure::Failed);
             let result = bridge.and_then(|bridge| {
                 download_verified(&bridge, &tag, &name, &cancel, |received, total| {
@@ -373,7 +403,10 @@ impl App {
                 }
                 Err(failure) => {
                     app.set_update(None);
-                    app.clear_update_downloads();
+                    {
+                        let _clearing = CLEARING.locked();
+                        app.clear_update_downloads_now();
+                    }
                     match failure {
                         Failure::Cancelled => {}
                         Failure::Missing => {
@@ -381,10 +414,10 @@ impl App {
                             app.toast(update::FILE_MISSING);
                         }
                         ref other => {
-                            if let Failure::Failed(e) = other {
-                                app.log_warning(format!("Update download failed: {e}"));
-                            }
-                            app.show_update_failure(&tag, other.message().unwrap_or_default());
+                            let message = other.message().unwrap_or_default();
+                            let line = message.replace('\n', " ");
+                            app.log_warning(format!("Update download failed: {line}"));
+                            app.show_update_failure(&tag, &message);
                         }
                     }
                 }
@@ -423,18 +456,18 @@ impl App {
                 )
             });
             app.clear_update_downloads();
-            let failed = match status {
+            let reason = match status {
                 Ok(r) => r
                     .get("status")
                     .and_then(Value::as_i64)
-                    .is_some_and(update::install_failed),
-                Err(e) => {
-                    app.log_warning(format!("Package install failed: {e}"));
-                    true
-                }
+                    .filter(|s| update::install_failed(*s))
+                    .map(update::install_status),
+                Err(e) => Some(e),
             };
-            if failed {
-                app.show_update_failure(&tag, update::INSTALL_FAILED);
+            if let Some(reason) = reason {
+                app.log_warning(format!("Package install failed: {reason}"));
+                let message = format!("{}\n{reason}", update::INSTALL_FAILED);
+                app.show_update_failure(&tag, &message);
             }
         });
     }

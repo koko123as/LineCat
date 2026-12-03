@@ -18,6 +18,9 @@ pub const FILE_MISSING: &str = "未找到更新文件，请在发布页手动下
 pub const INSTALL_FAILED: &str = "无法安装更新，可以前往发布页手动下载。";
 pub const GO_DOWNLOAD: &str = "前往下载";
 pub const TEST: &str = "更新下载测试";
+/// `browserUa`: the release requests and the system download name a browser, as FlClash.
+pub const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
+     (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
 /// `selfUpdateAssetFor`: the APK's arch for this build, None where none is published.
 pub fn self_update_arch() -> Option<&'static str> {
@@ -352,17 +355,63 @@ pub enum Failure {
 }
 
 impl Failure {
-    /// `userFacingErrorMessage`; None where nothing is shown in a dialog.
-    pub fn message(&self) -> Option<&'static str> {
+    /// `userFacingErrorMessage` with the reason; None where no dialog is shown.
+    pub fn message(&self) -> Option<String> {
         match self {
             Failure::Cancelled | Failure::Missing => None,
-            Failure::NotVerified => Some(NOT_VERIFIED),
-            Failure::Failed(_) => Some(DOWNLOAD_FAILED),
+            Failure::NotVerified => Some(NOT_VERIFIED.to_string()),
+            Failure::Failed(reason) if reason.is_empty() => Some(DOWNLOAD_FAILED.to_string()),
+            Failure::Failed(reason) => Some(format!("{DOWNLOAD_FAILED}\n{reason}")),
         }
     }
 }
 
-/// `queryDownload`: `STATUS_SUCCESSFUL` 8, `STATUS_FAILED` 16 with the HTTP status as reason.
+const TIMEOUT: &str = "请求超时，请检查网络或代理后重试";
+const HOST_LOOKUP: &str = "无法解析服务器地址，请确认链接正确且 DNS 可用";
+const CONNECTION: &str = "无法连接到服务器，请检查网络连接或代理设置";
+const TLS: &str = "安全连接失败，服务器证书可能无效，或连接被拦截";
+
+/// `_httpStatusMessage`.
+pub fn http_status_message(code: u16) -> String {
+    match code {
+        401 | 403 | 407 => format!("服务器拒绝访问（HTTP {code}），链接可能已过期或凭据有误"),
+        404 | 410 => format!("该地址下没有内容（HTTP {code}），请确认链接是否正确"),
+        429 => "请求过于频繁（HTTP 429），请稍后再试".to_string(),
+        500..=599 => format!("服务器出现问题（HTTP {code}），请稍后再试"),
+        _ => format!("服务器拒绝了请求（HTTP {code}）"),
+    }
+}
+
+/// `networkErrorMessage` for a request the app makes itself.
+pub fn network_message(error: &ureq::Error) -> String {
+    use std::io::ErrorKind;
+    match error {
+        ureq::Error::StatusCode(code) => http_status_message(*code),
+        ureq::Error::Timeout(_) => TIMEOUT.to_string(),
+        ureq::Error::HostNotFound => HOST_LOOKUP.to_string(),
+        ureq::Error::ConnectionFailed | ureq::Error::ConnectProxyFailed(_) => {
+            CONNECTION.to_string()
+        }
+        ureq::Error::Tls(_) | ureq::Error::Rustls(_) | ureq::Error::Pem(_) => TLS.to_string(),
+        ureq::Error::Io(e) => match e.kind() {
+            ErrorKind::TimedOut | ErrorKind::WouldBlock => TIMEOUT.to_string(),
+            ErrorKind::ConnectionRefused
+            | ErrorKind::ConnectionReset
+            | ErrorKind::ConnectionAborted
+            | ErrorKind::NotConnected
+            | ErrorKind::BrokenPipe
+            | ErrorKind::UnexpectedEof
+            | ErrorKind::NetworkUnreachable
+            | ErrorKind::HostUnreachable => CONNECTION.to_string(),
+            // rustls reports a failed handshake as invalid data.
+            ErrorKind::InvalidData => TLS.to_string(),
+            _ => format!("网络请求失败：{e}"),
+        },
+        other => format!("网络请求失败：{other}"),
+    }
+}
+
+/// `queryDownload`: 8 succeeded, 16 failed with an HTTP status or `ERROR_*` as reason.
 pub enum SystemDownload {
     Running,
     Done,
@@ -374,14 +423,30 @@ pub fn system_download(state: &Value) -> SystemDownload {
         Some(8) => SystemDownload::Done,
         Some(16) => match state.get("reason").and_then(Value::as_i64) {
             Some(404) => SystemDownload::Failed(Failure::Missing),
-            reason => {
-                let text = format!("system download failed: {}", reason.unwrap_or(0));
-                SystemDownload::Failed(Failure::Failed(text))
-            }
+            reason => SystemDownload::Failed(Failure::Failed(system_download_reason(reason))),
         },
         Some(_) => SystemDownload::Running,
-        None => SystemDownload::Failed(Failure::Failed("system download gone".into())),
+        None => SystemDownload::Failed(Failure::Failed("系统下载任务已不存在".into())),
     }
+}
+
+fn system_download_reason(reason: Option<i64>) -> String {
+    let text = match reason {
+        Some(code @ 400..=599) => return http_status_message(code as u16),
+        Some(1000) => "系统下载出现未知错误（ERROR_UNKNOWN）",
+        Some(1001) => "无法写入下载文件（ERROR_FILE_ERROR）",
+        Some(1002) => "服务器返回了系统下载无法处理的状态（ERROR_UNHANDLED_HTTP_CODE）",
+        Some(1004) => "下载时网络数据出错，连接可能被中断（ERROR_HTTP_DATA_ERROR）",
+        Some(1005) => "重定向次数过多（ERROR_TOO_MANY_REDIRECTS）",
+        Some(1006) => "存储空间不足（ERROR_INSUFFICIENT_SPACE）",
+        Some(1007) => "找不到存储设备（ERROR_DEVICE_NOT_FOUND）",
+        Some(1008) => "下载中断后无法继续（ERROR_CANNOT_RESUME）",
+        Some(1009) => "下载文件已存在（ERROR_FILE_ALREADY_EXISTS）",
+        Some(1010) => "下载被系统阻止（ERROR_BLOCKED）",
+        Some(code) => return format!("系统下载失败（原因 {code}）"),
+        None => "系统下载失败",
+    };
+    text.to_string()
 }
 
 pub fn hex(digest: &[u8]) -> String {
@@ -391,6 +456,22 @@ pub fn hex(digest: &[u8]) -> String {
 /// `packageInstallFailed`: neither `STATUS_SUCCESS` nor `STATUS_FAILURE_ABORTED`.
 pub fn install_failed(status: i64) -> bool {
     status != 0 && status != 3
+}
+
+pub fn install_status(status: i64) -> String {
+    let name = match status {
+        1 => "STATUS_FAILURE",
+        2 => "STATUS_FAILURE_BLOCKED",
+        3 => "STATUS_FAILURE_ABORTED",
+        4 => "STATUS_FAILURE_INVALID",
+        5 => "STATUS_FAILURE_CONFLICT",
+        6 => "STATUS_FAILURE_STORAGE",
+        7 => "STATUS_FAILURE_INCOMPATIBLE",
+        8 => "STATUS_FAILURE_TIMEOUT",
+        -1 => "STATUS_PENDING_USER_ACTION",
+        _ => return format!("PackageInstaller 状态 {status}"),
+    };
+    format!("PackageInstaller 状态 {status}（{name}）")
 }
 
 /// The step between progress reports: a percent, or a MiB while the size is unknown.
@@ -505,11 +586,69 @@ mod tests {
             at(json!({"status": 16, "reason": 404})),
             SystemDownload::Failed(Failure::Missing)
         ));
-        assert!(matches!(
-            at(json!({"status": 16, "reason": 1001})),
-            SystemDownload::Failed(Failure::Failed(_))
-        ));
-        assert!(matches!(at(json!({})), SystemDownload::Failed(_)));
+        let reason = |v: Value| match at(v) {
+            SystemDownload::Failed(Failure::Failed(reason)) => reason,
+            _ => panic!("not a failure"),
+        };
+        assert_eq!(
+            reason(json!({"status": 16, "reason": 1006})),
+            "存储空间不足（ERROR_INSUFFICIENT_SPACE）"
+        );
+        assert_eq!(
+            reason(json!({"status": 16, "reason": 403})),
+            http_status_message(403)
+        );
+        assert_eq!(
+            reason(json!({"status": 16, "reason": 1003})),
+            "系统下载失败（原因 1003）"
+        );
+        assert_eq!(reason(json!({})), "系统下载任务已不存在");
+    }
+
+    #[test]
+    fn network_failures_read_as_flclash() {
+        assert_eq!(
+            http_status_message(403),
+            "服务器拒绝访问（HTTP 403），链接可能已过期或凭据有误"
+        );
+        assert_eq!(
+            http_status_message(410),
+            "该地址下没有内容（HTTP 410），请确认链接是否正确"
+        );
+        assert_eq!(
+            http_status_message(429),
+            "请求过于频繁（HTTP 429），请稍后再试"
+        );
+        assert_eq!(
+            http_status_message(502),
+            "服务器出现问题（HTTP 502），请稍后再试"
+        );
+        assert_eq!(http_status_message(302), "服务器拒绝了请求（HTTP 302）");
+        assert_eq!(network_message(&ureq::Error::HostNotFound), HOST_LOOKUP);
+        assert_eq!(network_message(&ureq::Error::ConnectionFailed), CONNECTION);
+        assert_eq!(
+            network_message(&ureq::Error::Timeout(ureq::Timeout::Connect)),
+            TIMEOUT
+        );
+        assert_eq!(
+            network_message(&ureq::Error::StatusCode(404)),
+            http_status_message(404)
+        );
+        let io = |kind| ureq::Error::Io(std::io::Error::new(kind, "x"));
+        assert_eq!(
+            network_message(&io(std::io::ErrorKind::ConnectionReset)),
+            CONNECTION
+        );
+        assert_eq!(network_message(&io(std::io::ErrorKind::InvalidData)), TLS);
+        assert_eq!(
+            network_message(&io(std::io::ErrorKind::Other)),
+            "网络请求失败：x"
+        );
+        assert_eq!(
+            install_status(4),
+            "PackageInstaller 状态 4（STATUS_FAILURE_INVALID）"
+        );
+        assert_eq!(install_status(42), "PackageInstaller 状态 42");
     }
 
     #[test]
@@ -519,8 +658,18 @@ mod tests {
         assert_eq!((o.yes, o.no), ("更新", "不再提示"));
         let o = offer("v1", "", false, true);
         assert_eq!((o.text.as_str(), o.yes, o.no), ("v1", GO_DOWNLOAD, ""));
-        assert_eq!(Failure::NotVerified.message(), Some(NOT_VERIFIED));
-        assert_eq!(Failure::Failed("x".into()).message(), Some(DOWNLOAD_FAILED));
+        assert_eq!(
+            Failure::NotVerified.message().as_deref(),
+            Some(NOT_VERIFIED)
+        );
+        assert_eq!(
+            Failure::Failed("x".into()).message().as_deref(),
+            Some("无法下载更新。\nx")
+        );
+        assert_eq!(
+            Failure::Failed(String::new()).message().as_deref(),
+            Some(DOWNLOAD_FAILED)
+        );
         assert_eq!(Failure::Cancelled.message(), None);
         assert_eq!(hex(&crate::mitm::sha256(b"")[..2]), "e3b0");
     }

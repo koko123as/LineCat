@@ -733,12 +733,7 @@ object UiBridge {
         "update.download" -> {
             val name = request.get("name")?.asString ?: error("name missing")
             val queued = withContext(Dispatchers.IO) {
-                clearDownloads()
-                val dir = File(
-                    GlobalState.application.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
-                        ?: error("无法写入下载目录"),
-                    "update",
-                )
+                val dir = updateDir() ?: error("无法写入下载目录")
                 dir.mkdirs()
                 val destination = File(dir, name).apply { delete() }
                 val download = android.app.DownloadManager.Request(
@@ -777,8 +772,12 @@ object UiBridge {
             ok { state?.entrySet()?.forEach { (key, value) -> add(key, value) } }
         }
 
+        // clearUpdateDownloads: the system's downloads of this app, then appPath.updateDirPath.
         "update.clear" -> {
-            withContext(Dispatchers.IO) { clearDownloads() }
+            withContext(Dispatchers.IO) {
+                clearDownloads()
+                updateDir()?.deleteRecursively()
+            }
             ok()
         }
 
@@ -789,6 +788,10 @@ object UiBridge {
         get() = requireNotNull(
             GlobalState.application.getSystemService(android.app.DownloadManager::class.java),
         )
+
+    private fun updateDir(): File? =
+        GlobalState.application.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
+            ?.let { File(it, "update") }
 
     private fun clearDownloads() {
         val ids = downloadManager.query(android.app.DownloadManager.Query())?.use { cursor ->
