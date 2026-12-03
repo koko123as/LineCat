@@ -27,12 +27,11 @@ pub(crate) struct Download {
 }
 
 pub(crate) fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
+    profile::app_agent("")
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .timeout_per_read(Some(Duration::from_secs(60)))
         .http_status_as_error(false)
-        .tls_config(crate::store::tls_config())
         .build()
         .into()
 }
@@ -50,8 +49,7 @@ pub(crate) fn get(
 
 /// `releaseDio`: what it fetches is installed, so the certificate is always checked.
 fn release_agent(url: &str) -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .proxy(profile::release_proxy(url))
+    profile::app_agent(url)
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .timeout_per_read(Some(Duration::from_secs(60)))
@@ -93,12 +91,11 @@ fn newest_in_feed() -> Result<(String, String), String> {
         .limit(4 << 20)
         .read_to_string()
         .map_err(|e| format!("检查更新失败：{e}"))?;
-    let head: ureq::Agent = ureq::Agent::config_builder()
+    let head: ureq::Agent = profile::app_agent("")
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .http_status_as_error(false)
         .max_redirects(0)
-        .tls_config(crate::store::tls_config())
         .build()
         .into();
     for tag in update::feed_candidates(&update::release_tags_of_feed(&feed)) {
