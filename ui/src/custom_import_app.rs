@@ -4,7 +4,7 @@
 //! once agreed to.
 
 use crate::custom_import::{self as ci, AppSide, Import};
-use crate::custom_profile::{ProfileRule, ProxyDialer};
+use crate::custom_profile::ProxyDialer;
 use crate::panics::LockExt;
 use crate::{App, PendingKey, CALL};
 use serde_json::{json, Value};
@@ -26,6 +26,61 @@ fn new_ids() -> impl FnMut() -> u64 {
     move || {
         next += 1;
         next
+    }
+}
+
+/// `importCustomProfile` past the providers: the nodes join the custom proxies, and the
+/// groups, rules, dialers and settings replace what the profile holds.
+fn place_import(
+    s: &mut crate::store::State,
+    profile_id: &str,
+    import: Import,
+    next: &mut impl FnMut() -> u64,
+) {
+    for d in import.proxies {
+        let proxy = crate::custom_proxies::CustomProxy::new(next().to_string(), d);
+        s.settings.custom_proxies.push(proxy);
+    }
+    let proxy_ids: std::collections::HashMap<String, String> = s
+        .settings
+        .custom_proxies
+        .iter()
+        .map(|p| (p.name(), p.id.clone()))
+        .collect();
+    s.proxy_groups.retain(|g| g.profile_id != profile_id);
+    let mut order = Vec::new();
+    for def in import.groups {
+        let id = next();
+        order.push(id);
+        s.proxy_groups.push(crate::custom_profile::ProxyGroupRow {
+            id,
+            profile_id: profile_id.into(),
+            definition: def,
+            order: None,
+        });
+    }
+    crate::proxy_groups::renumber(&mut s.proxy_groups, profile_id, &order);
+    let rules = import
+        .rules
+        .into_iter()
+        .map(|mut r| {
+            r.id = next();
+            r
+        })
+        .collect();
+    crate::profile_rules::set_all(s, profile_id, rules);
+    s.proxy_dialers.retain(|d| d.profile_id != profile_id);
+    for (name, target) in import.dialers {
+        if let Some(proxy_id) = proxy_ids.get(&name) {
+            s.proxy_dialers.push(ProxyDialer {
+                profile_id: profile_id.into(),
+                proxy_id: proxy_id.clone(),
+                target,
+            });
+        }
+    }
+    if let Some(p) = s.profiles.iter_mut().find(|p| p.id == profile_id) {
+        p.overrides = import.overrides;
     }
 }
 
@@ -273,71 +328,15 @@ impl App {
                 app.import_rule_set(&p.label, &p.url, content);
             }));
         }
-        let mut next = new_ids();
-        {
-            let mut store = self.store.locked();
-            let s = &mut store.state;
-            let mut proxy_ids = std::collections::HashMap::new();
-            let mut added = Vec::new();
-            for d in import.proxies {
-                let proxy = crate::custom_proxies::CustomProxy::new(next().to_string(), d);
-                added.push(proxy.name());
-                s.settings.custom_proxies.push(proxy);
-            }
-            for p in &s.settings.custom_proxies {
-                proxy_ids.insert(p.name(), p.id.clone());
-            }
-            let mut groups = import.groups;
-            let mut rules: Vec<ProfileRule> = import.rules;
-            // Nodes alone would leave the profile empty (and dropped on leaving it), so they get
-            // a group to pick from and a rule sending everything there.
-            if groups.is_empty() && rules.is_empty() && !added.is_empty() {
-                let mut taken: std::collections::HashSet<String> =
-                    proxy_ids.keys().cloned().collect();
-                let name = crate::profile::free_proxy_name("节点选择", &mut taken);
-                groups.push(json!({"name": name, "type": "select", "proxies": added}));
-                rules.push(ProfileRule {
-                    action: "MATCH".into(),
-                    target: name,
-                    ..Default::default()
-                });
-            }
-            s.proxy_groups.retain(|g| g.profile_id != profile_id);
-            let mut order = Vec::new();
-            for def in groups {
-                let id = next();
-                order.push(id);
-                s.proxy_groups.push(crate::custom_profile::ProxyGroupRow {
-                    id,
-                    profile_id: profile_id.into(),
-                    definition: def,
-                    order: None,
-                });
-            }
-            crate::proxy_groups::renumber(&mut s.proxy_groups, profile_id, &order);
-            let rules = rules
-                .into_iter()
-                .map(|mut r| {
-                    r.id = next();
-                    r
-                })
-                .collect();
-            crate::profile_rules::set_all(s, profile_id, rules);
-            s.proxy_dialers.retain(|d| d.profile_id != profile_id);
-            for (name, target) in import.dialers {
-                if let Some(proxy_id) = proxy_ids.get(&name) {
-                    s.proxy_dialers.push(ProxyDialer {
-                        profile_id: profile_id.into(),
-                        proxy_id: proxy_id.clone(),
-                        target,
-                    });
-                }
-            }
-            if let Some(p) = store.profile_mut(profile_id) {
-                p.overrides = import.overrides;
-            }
-            store.save();
-        }
+        let mut store = self.store.locked();
+        let rest = Import {
+            proxy_providers: Vec::new(),
+            rule_providers: Vec::new(),
+            ..import
+        };
+        place_import(&mut store.state, profile_id, rest, &mut new_ids());
+        store.save();
+        drop(store);
         loads
     }
 
@@ -347,5 +346,29 @@ impl App {
             p.updated = crate::now_secs();
         }
         store.save();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nodes_alone_leave_a_new_profile_untouched() {
+        let mut state = crate::store::State::default();
+        state.profiles.push(crate::custom_profile::new_profile(
+            "9".into(),
+            "未命名",
+            100,
+        ));
+        let doc = json!({"proxies": [
+            {"name": "hk", "type": "ss", "server": "1.1.1.1", "port": 443, "cipher": "aes-128-gcm", "password": "p"},
+        ]});
+        let import = ci::read(&doc, &AppSide::default()).unwrap();
+        let mut next = new_ids();
+        place_import(&mut state, "9", import, &mut next);
+        assert_eq!(state.settings.custom_proxies.len(), 1);
+        assert!(state.proxy_groups.is_empty() && state.profile_rules.is_empty());
+        assert!(crate::custom_profile::is_untouched(&state, "9", "未命名"));
     }
 }
