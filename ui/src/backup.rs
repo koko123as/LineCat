@@ -912,11 +912,7 @@ impl DavClient {
             .http_status_as_error(false)
             .max_redirects(0)
             .allow_non_standard_methods(true)
-            .tls_config(
-                ureq::tls::TlsConfig::builder()
-                    .disable_verification(!check_certificate)
-                    .build(),
-            )
+            .tls_config(crate::store::tls_config_for(check_certificate))
             .build()
             .into();
         DavClient {

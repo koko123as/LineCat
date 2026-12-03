@@ -54,7 +54,7 @@ fn release_agent(url: &str) -> ureq::Agent {
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .timeout_per_read(Some(Duration::from_secs(60)))
         .http_status_as_error(false)
-        .tls_config(ureq::tls::TlsConfig::builder().build())
+        .tls_config(crate::store::tls_config_for(true))
         .build()
         .into()
 }
