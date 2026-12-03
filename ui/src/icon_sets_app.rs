@@ -143,6 +143,7 @@ impl App {
     /// Four downloads at a time; the page redraws after each round.
     fn fetch_net_images(self: &Arc<Self>) {
         let dir = self.home.join("cache").join("icons");
+        net_images::tidy(&dir);
         loop {
             let urls = net_images::cache().locked().take_pending(4);
             if urls.is_empty() {
@@ -153,8 +154,7 @@ impl App {
                 .map(|url| {
                     let dir = dir.clone();
                     std::thread::spawn(move || {
-                        let image = net_images::load(&dir, &url);
-                        net_images::cache().locked().put(url, image);
+                        net_images::fetch(&dir, &url);
                     })
                 })
                 .collect();

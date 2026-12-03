@@ -1,23 +1,37 @@
-//! Pictures behind an http url (`CommonTargetIcon`'s network image): downloaded once to a
-//! disk cache, decoded (PNG, JPEG, SVG) and shrunk to an icon's size, kept here by url, `None`
-//! once a url turned out to hold none. A `data:` url is decoded in place.
+//! Pictures behind an http url (`CommonTargetIcon`'s network image): kept in a disk cache as
+//! `DefaultCacheManager` keeps them, decoded (PNG, JPEG, SVG) and shrunk to an icon's size,
+//! kept here by url, `None` once a url turned out to hold none. A `data:` url is decoded in place.
 
 use crate::app_icons::{decode_png, Pixels};
+use crate::panics::LockExt;
+use serde::{Deserialize, Serialize};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Large enough for a 56px plate at 3x density.
 pub const MAX_SIDE: u32 = 144;
 const MAX_BYTES: u64 = 4 << 20;
+/// `Config`'s `stalePeriod` and `maxNrOfCacheObjects`.
+const STALE_PERIOD: Duration = Duration::from_secs(30 * 86_400);
+const MAX_OBJECTS: usize = 200;
+/// `getObjectsOverCapacity` spares what was used within a day.
+const RECENT: Duration = Duration::from_secs(86_400);
+/// `HttpGetResponse.validTill` without a cache-control header.
+const DEFAULT_MAX_AGE: u64 = 7 * 86_400;
+const RETRY_AFTER: Duration = Duration::from_secs(60);
+const TIDY_EVERY: Duration = Duration::from_secs(600);
+const INDEX_FILE: &str = "index.json";
 
 #[derive(Default)]
 pub struct Cache {
     images: HashMap<String, Option<Pixels>>,
+    failed: HashMap<String, Instant>,
     pending: Vec<String>,
     queued: HashSet<String>,
+    stale: HashSet<String>,
 }
 
 impl Cache {
@@ -32,15 +46,33 @@ impl Cache {
         if !crate::icon_sets::is_http_url(url) {
             return None;
         }
+        let waiting = self
+            .failed
+            .get(url)
+            .is_some_and(|at| at.elapsed() < RETRY_AFTER);
         match self.images.get(url) {
-            Some(image) => image.clone(),
-            None => {
-                if self.queued.insert(url.to_string()) {
-                    self.pending.push(url.to_string());
-                }
+            Some(Some(image)) => Some(image.clone()),
+            Some(None) if waiting => None,
+            _ => {
+                self.queue(url);
                 None
             }
         }
+    }
+
+    fn queue(&mut self, url: &str) {
+        if self.queued.insert(url.to_string()) {
+            self.pending.push(url.to_string());
+        }
+    }
+
+    fn queue_stale(&mut self, url: &str) {
+        self.stale.insert(url.to_string());
+        self.queue(url);
+    }
+
+    fn take_stale(&mut self, url: &str) -> bool {
+        self.stale.remove(url)
     }
 
     /// The oldest asks first, so a page fills from the top.
@@ -55,7 +87,19 @@ impl Cache {
 
     pub fn put(&mut self, url: String, image: Option<Pixels>) {
         self.queued.remove(&url);
+        if image.is_some() {
+            self.failed.remove(&url);
+        } else {
+            self.failed.insert(url.clone(), Instant::now());
+        }
         self.images.insert(url, image);
+    }
+
+    fn refreshed(&mut self, url: String, image: Option<Pixels>) {
+        self.queued.remove(&url);
+        if let Some(image) = image {
+            self.images.insert(url, Some(image));
+        }
     }
 }
 
@@ -258,37 +302,222 @@ pub fn file_name(url: &str) -> String {
     format!("{hash:016x}")
 }
 
-/// The picture from the disk cache, else downloaded into it.
-pub fn load(dir: &Path, url: &str) -> Option<Pixels> {
-    let path = dir.join(file_name(url));
-    let bytes = match std::fs::read(&path) {
-        Ok(b) => b,
-        Err(_) => {
-            let b = download(url)?;
-            let _ = std::fs::create_dir_all(dir);
-            let _ = std::fs::write(&path, &b);
-            b
+/// `getFileStreamV2`: the disk copy at once, and a stale one fetched again behind it.
+pub fn fetch(dir: &Path, url: &str) {
+    let again = cache().locked().take_stale(url);
+    if !again {
+        if let Some((image, fresh)) = from_disk(dir, url) {
+            let mut cache = cache().locked();
+            cache.put(url.to_string(), Some(image));
+            if !fresh {
+                cache.queue_stale(url);
+            }
+            return;
         }
-    };
-    decode(&bytes)
+    }
+    let image = download_into(dir, url);
+    let mut cache = cache().locked();
+    if again {
+        cache.refreshed(url.to_string(), image);
+    } else {
+        cache.put(url.to_string(), image);
+    }
 }
 
-fn download(url: &str) -> Option<Vec<u8>> {
+/// `CacheObject`: until when a copy holds, and the tag it is asked again by.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+struct Entry {
+    valid_till: u64,
+    #[serde(default)]
+    etag: Option<String>,
+}
+
+static INDEX: Mutex<Option<HashMap<String, Entry>>> = Mutex::new(None);
+
+fn with_index<T>(dir: &Path, save: bool, f: impl FnOnce(&mut HashMap<String, Entry>) -> T) -> T {
+    let mut guard = INDEX.locked();
+    let index = guard.get_or_insert_with(|| {
+        std::fs::read(dir.join(INDEX_FILE))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    });
+    let out = f(index);
+    if save {
+        if let Ok(bytes) = serde_json::to_vec(index) {
+            let _ = std::fs::create_dir_all(dir);
+            let _ = std::fs::write(dir.join(INDEX_FILE), bytes);
+        }
+    }
+    out
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// `touched` is the file's modified time.
+fn touch(path: &Path) {
+    let _ = std::fs::File::options()
+        .write(true)
+        .open(path)
+        .and_then(|f| f.set_modified(SystemTime::now()));
+}
+
+fn from_disk(dir: &Path, url: &str) -> Option<(Pixels, bool)> {
+    let name = file_name(url);
+    let path = dir.join(&name);
+    let image = decode(&std::fs::read(&path).ok()?)?;
+    touch(&path);
+    let fresh = with_index(dir, false, |index| {
+        index.get(&name).is_some_and(|e| e.valid_till > now_secs())
+    });
+    Some((image, fresh))
+}
+
+fn download_into(dir: &Path, url: &str) -> Option<Pixels> {
+    let name = file_name(url);
+    let path = dir.join(&name);
+    let etag = with_index(dir, false, |index| {
+        index.get(&name).and_then(|e| e.etag.clone())
+    })
+    .filter(|_| path.is_file());
+    match download(url, etag.as_deref())? {
+        Fetched::Fresh {
+            bytes,
+            max_age,
+            etag,
+        } => {
+            let image = decode(&bytes)?;
+            let _ = std::fs::create_dir_all(dir);
+            std::fs::write(&path, &bytes).ok()?;
+            let valid_till = now_secs() + max_age;
+            with_index(dir, true, |index| {
+                index.insert(name, Entry { valid_till, etag });
+            });
+            Some(image)
+        }
+        Fetched::Unchanged { max_age } => {
+            let image = decode(&std::fs::read(&path).ok()?)?;
+            touch(&path);
+            with_index(dir, true, |index| {
+                index.entry(name).or_default().valid_till = now_secs() + max_age;
+            });
+            Some(image)
+        }
+    }
+}
+
+enum Fetched {
+    Fresh {
+        bytes: Vec<u8>,
+        max_age: u64,
+        etag: Option<String>,
+    },
+    Unchanged {
+        max_age: u64,
+    },
+}
+
+fn max_age(cache_control: Option<&str>) -> u64 {
+    let mut age = DEFAULT_MAX_AGE;
+    for setting in cache_control.unwrap_or_default().split(',') {
+        let setting = setting.trim().to_ascii_lowercase();
+        if setting == "no-cache" {
+            age = 0;
+        }
+        if let Some(seconds) = setting.strip_prefix("max-age=") {
+            match seconds.parse::<u64>() {
+                Ok(s) if s > 0 => age = s,
+                _ => {}
+            }
+        }
+    }
+    age
+}
+
+fn download(url: &str, etag: Option<&str>) -> Option<Fetched> {
     let agent: ureq::Agent = crate::profile::app_agent(url)
         .timeout_global(Some(Duration::from_secs(20)))
+        .http_status_as_error(false)
         .build()
         .into();
-    let mut response = agent
+    let mut request = agent
         .get(url)
-        .header("User-Agent", crate::profile::USER_AGENT)
-        .call()
-        .ok()?;
-    response
-        .body_mut()
-        .with_config()
-        .limit(MAX_BYTES)
-        .read_to_vec()
-        .ok()
+        .header("User-Agent", crate::profile::USER_AGENT);
+    if let Some(etag) = etag {
+        request = request.header("If-None-Match", etag);
+    }
+    let mut response = request.call().ok()?;
+    let header = |name: &str| {
+        response
+            .headers()
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(String::from)
+    };
+    let max_age = max_age(header("cache-control").as_deref());
+    let etag = header("etag");
+    match response.status().as_u16() {
+        304 => Some(Fetched::Unchanged { max_age }),
+        200..=299 => {
+            let bytes = response
+                .body_mut()
+                .with_config()
+                .limit(MAX_BYTES)
+                .read_to_vec()
+                .ok()?;
+            Some(Fetched::Fresh {
+                bytes,
+                max_age,
+                etag,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// `_cleanupCache`: what went unused for the stale period goes, then the least recently used
+/// past the cap, sparing what was used within a day.
+pub fn tidy(dir: &Path) {
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    {
+        let mut last = LAST.locked();
+        if last.is_some_and(|at| at.elapsed() < TIDY_EVERY) {
+            return;
+        }
+        *last = Some(Instant::now());
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let now = SystemTime::now();
+    let mut files: Vec<(Duration, String)> = entries
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            let touched = e.metadata().and_then(|m| m.modified()).ok()?;
+            (name != INDEX_FILE).then(|| (now.duration_since(touched).unwrap_or_default(), name))
+        })
+        .collect();
+    files.sort();
+    let removed: Vec<String> = files
+        .into_iter()
+        .enumerate()
+        .filter(|(i, (idle, _))| *idle > STALE_PERIOD || (*i >= MAX_OBJECTS && *idle > RECENT))
+        .filter(|(_, (_, name))| std::fs::remove_file(dir.join(name)).is_ok())
+        .map(|(_, (_, name))| name)
+        .collect();
+    if !removed.is_empty() {
+        with_index(dir, true, |index| {
+            for name in &removed {
+                index.remove(name);
+            }
+        });
+    }
 }
 
 /// Box-averages a picture down so its longer side is at most `side`.
@@ -355,6 +584,61 @@ mod tests {
         assert!(c.lookup("https://h.example/a.png").is_none());
         assert_eq!(c.take_pending(9).len(), 1);
         assert!(!c.has_pending());
+    }
+
+    #[test]
+    fn a_failed_url_is_asked_again_after_a_while() {
+        let url = "https://h.example/a.png";
+        let mut c = Cache::default();
+        c.lookup(url);
+        c.take_pending(9);
+        c.put(url.into(), None);
+        assert!(c.lookup(url).is_none());
+        assert!(!c.has_pending());
+        if let Some(past) = Instant::now().checked_sub(RETRY_AFTER * 2) {
+            c.failed.insert(url.into(), past);
+            assert!(c.lookup(url).is_none());
+            assert_eq!(c.take_pending(9), vec![url.to_string()]);
+        }
+    }
+
+    #[test]
+    fn copies_hold_as_cache_control_says() {
+        assert_eq!(max_age(None), DEFAULT_MAX_AGE);
+        assert_eq!(max_age(Some("public, Max-Age=300")), 300);
+        assert_eq!(max_age(Some("max-age=0")), DEFAULT_MAX_AGE);
+        assert_eq!(max_age(Some("no-cache")), 0);
+    }
+
+    #[test]
+    fn the_disk_cache_keeps_the_recently_used_two_hundred() {
+        let dir = std::env::temp_dir().join(format!("sc-icons-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let day = Duration::from_secs(86_400);
+        for i in 0..203 {
+            let path = dir.join(format!("{i:03}"));
+            std::fs::write(&path, b"x").unwrap();
+            let idle = if i == 0 {
+                day * 31
+            } else {
+                day * 2 + Duration::from_secs(i)
+            };
+            let f = std::fs::File::options().write(true).open(&path).unwrap();
+            f.set_modified(SystemTime::now() - idle).unwrap();
+        }
+        tidy(&dir);
+        let left: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|n| n != INDEX_FILE)
+            .collect();
+        assert_eq!(left.len(), MAX_OBJECTS);
+        for gone in ["000", "201", "202"] {
+            assert!(!left.contains(&gone.to_string()));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
