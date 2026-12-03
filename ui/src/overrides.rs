@@ -375,17 +375,6 @@ fn general_defaults() -> Value {
     })
 }
 
-/// `_withLegacyGeneralOverrideKeys`: settings saved before the general overrides start
-/// with the keys FlClash forced over every profile, at their default values.
-pub fn legacy_general() -> OverrideState {
-    OverrideState {
-        keys: ["unified-delay", "tcp-concurrent", "ipv6"]
-            .map(String::from)
-            .to_vec(),
-        model: BTreeMap::new(),
-    }
-}
-
 /// `_GeneralOverrideSpec`: the core section of the general page, written over every
 /// profile. Its test URL goes to the Core's options instead of the config.
 pub static GENERAL: Spec = Spec {
