@@ -18,6 +18,7 @@ pub(crate) struct RouteProbes {
     pub failures: route_probe::Failures,
     retries: std::collections::HashMap<String, u64>,
     settle: u64,
+    settle_len: Option<Duration>,
     moved: bool,
     dirty: bool,
 }
@@ -37,27 +38,31 @@ impl App {
     }
 
     fn on_route(self: &Arc<Self>, stamp: &Value) {
-        let (change, first, settle) = {
+        let (delay, settle) = {
             let mut p = self.routes.locked();
             let next = p.route.apply(stamp);
             let change = p.route.change(&next);
             let first = !p.route.synced;
             p.route = next;
-            match change {
-                Change::Moved => p.moved = true,
-                Change::Versioned => {}
+            let delay = match change {
+                Change::Moved => route_probe::MOVE_SETTLE,
+                Change::Versioned => route_probe::SETTLE,
                 _ => return,
+            };
+            if first {
+                p.moved = false;
+                return;
+            }
+            if change == Change::Moved {
+                p.moved = true;
+            }
+            // `_settleWithin`: an open window no longer than this one is not restarted.
+            if p.settle_len.is_some_and(|len| len <= delay) {
+                return;
             }
             p.settle += 1;
-            (change, first, p.settle)
-        };
-        if first {
-            self.routes.locked().moved = false;
-            return;
-        }
-        let delay = match change {
-            Change::Moved => route_probe::MOVE_SETTLE,
-            _ => route_probe::SETTLE,
+            p.settle_len = Some(delay);
+            (delay, p.settle)
         };
         self.after(delay, move |app| {
             let moved = {
@@ -65,6 +70,7 @@ impl App {
                 if p.settle != settle {
                     return;
                 }
+                p.settle_len = None;
                 std::mem::take(&mut p.moved)
             };
             if moved {
