@@ -8,7 +8,7 @@
 //! [flclash_settings] maps.
 
 use crate::dav_auth::{cnonce, covers_whole, Challenge};
-use crate::flclash_db::{self, PROFILE_PREFIX as FLCLASH_PREFIX};
+use crate::flclash_db;
 use crate::mitm;
 use crate::panics::LockExt;
 use crate::store::{Profile, State, Store};
@@ -426,8 +426,29 @@ fn legacy_rule_id(raw: &str) -> u64 {
     hash & ((1 << 53) - 1)
 }
 
+/// Fresh numeric profile ids, in microseconds so none meets one `App::new_id` hands out.
+fn new_profile_ids() -> impl FnMut() -> String {
+    let mut next = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(1, |d| d.as_micros() as u64);
+    move || {
+        next += 1;
+        next.to_string()
+    }
+}
+
+fn kept_profile_id(raw: &str) -> Option<String> {
+    raw.parse::<i64>()
+        .ok()
+        .filter(|n| *n > 0)
+        .map(|n| n.to_string())
+}
+
 /// `migrateLegacyConfig`: a version 0 config keeps its profiles, scripts and rules inline.
-fn flclash_legacy(config: &Value, state: &mut Value) -> (Vec<String>, Vec<(String, Vec<u8>)>) {
+fn flclash_legacy(
+    config: &Value,
+    state: &mut Value,
+) -> (Vec<(String, String)>, Vec<(String, Vec<u8>)>) {
     let items = |key: &str| -> Vec<Value> {
         config
             .get(key)
@@ -465,11 +486,12 @@ fn flclash_legacy(config: &Value, state: &mut Value) -> (Vec<String>, Vec<(Strin
         added.push(crate::rules::parse(value, legacy_rule_id(&raw)));
     }
     let (mut profiles, mut owned, mut disabled, mut ids) = (vec![], vec![], vec![], vec![]);
+    let mut next_id = new_profile_ids();
     for p in items("profiles") {
         let Some(raw) = legacy_id(p.get("id")) else {
             continue;
         };
-        let id = flclash_db::profile_id(&raw);
+        let id = next_id();
         let url = p.get("url").and_then(Value::as_str).unwrap_or_default();
         let overwrite = p.get("overwrite").cloned().unwrap_or_default();
         let script = overwrite.get("type").and_then(Value::as_str) == Some("script");
@@ -525,7 +547,7 @@ fn flclash_legacy(config: &Value, state: &mut Value) -> (Vec<String>, Vec<(Strin
             "unfold": p.get("unfoldSet").filter(|m| m.is_array()).cloned().unwrap_or_else(|| json!([])),
             "script_id": script_id,
         }));
-        ids.push(raw);
+        ids.push((raw, id));
     }
     state["profiles"] = profiles.into();
     state["profile_rules"] = owned.into();
@@ -551,7 +573,7 @@ fn flclash_import(entries: &[(String, Vec<u8>)]) -> Result<FlclashImport, String
     let database = entries.iter().find(|(n, _)| n == FLCLASH_DATABASE);
     let mut renames = Vec::new();
     let mut scripts = Vec::new();
-    let ids: Vec<String> = if version == 0 {
+    let ids: Vec<(String, String)> = if version == 0 {
         let (ids, files) = flclash_legacy(&config, &mut state);
         scripts = files;
         ids
@@ -566,23 +588,23 @@ fn flclash_import(entries: &[(String, Vec<u8>)]) -> Result<FlclashImport, String
         let ids = tables
             .profiles
             .iter()
-            .filter_map(|p| p["id"].as_str()?.strip_prefix(FLCLASH_PREFIX))
-            .map(str::to_string)
+            .filter_map(|p| p["id"].as_str())
+            .map(|id| (id.to_string(), id.to_string()))
             .collect();
         put_tables(&mut state, tables);
         ids
     } else {
-        let ids: Vec<String> = entries
+        let ids: Vec<(String, String)> = entries
             .iter()
             .filter_map(|(n, _)| n.strip_prefix("profiles/")?.strip_suffix(".yaml"))
-            .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
-            .map(str::to_string)
+            .filter(|id| id.bytes().all(|b| b.is_ascii_digit()))
+            .filter_map(|id| Some((id.to_string(), kept_profile_id(id)?)))
             .collect();
         let profiles: Vec<Profile> = ids
             .iter()
-            .map(|id| Profile {
-                id: flclash_db::profile_id(id),
-                name: format!("FlClash {id}"),
+            .map(|(raw, id)| Profile {
+                id: id.clone(),
+                name: format!("FlClash {raw}"),
                 kind: "file".into(),
                 auto_update: false,
                 ..Default::default()
@@ -591,10 +613,10 @@ fn flclash_import(entries: &[(String, Vec<u8>)]) -> Result<FlclashImport, String
         state["profiles"] = serde_json::to_value(profiles).map_err(|e| e.to_string())?;
         ids
     };
-    for id in &ids {
+    for (raw, id) in &ids {
         renames.push((
+            format!("profiles/{raw}.yaml"),
             format!("profiles/{id}.yaml"),
-            format!("profiles/{}.yaml", flclash_db::profile_id(id)),
         ));
     }
     let current = match config.get("currentProfileId") {
@@ -602,8 +624,8 @@ fn flclash_import(entries: &[(String, Vec<u8>)]) -> Result<FlclashImport, String
         Some(Value::String(s)) => Some(s.clone()),
         _ => None,
     };
-    if let Some(id) = current.filter(|id| ids.contains(id)) {
-        state["active"] = flclash_db::profile_id(id).into();
+    if let Some((_, id)) = current.and_then(|c| ids.iter().find(|(raw, _)| *raw == c)) {
+        state["active"] = id.clone().into();
     }
     Ok(FlclashImport {
         archive: json!({ "version": ARCHIVE_VERSION, "state": state }),
@@ -1137,15 +1159,15 @@ mod tests {
         let restored = read(&bytes).unwrap();
         let state = &restored.state;
         let ids: Vec<&str> = state.profiles.iter().map(|p| p.id.as_str()).collect();
-        assert_eq!(ids, ["flclash-17", "flclash-18"]);
+        assert_eq!(ids, ["17", "18"]);
         assert_eq!(state.profiles[0].name, "Sub");
         assert_eq!(state.profiles[0].interval_minutes, 720);
         assert_eq!(state.profiles[0].script_id.as_deref(), Some("5"));
         assert!(state.profiles[1].is_custom());
-        assert_eq!(state.active.as_deref(), Some("flclash-17"));
+        assert_eq!(state.active.as_deref(), Some("17"));
         assert_eq!(
             restored.files,
-            [("flclash-17".to_string(), b"proxies: []\n".to_vec())]
+            [("17".to_string(), b"proxies: []\n".to_vec())]
         );
         assert_eq!(restored.scripts[0].0, "5");
         assert_eq!(restored.rule_sets, [(ours, b"example.org\n".to_vec())]);
@@ -1162,7 +1184,7 @@ mod tests {
         assert_eq!(state.settings.dav.as_ref().unwrap().password, "p");
 
         let mut here = State {
-            profiles: vec![profile("p0", "zero"), profile("flclash-17", "old")],
+            profiles: vec![profile("p0", "zero"), profile("17", "old")],
             active: Some("p0".into()),
             ..Default::default()
         };
@@ -1179,7 +1201,7 @@ mod tests {
         apply(&mut here, state.clone(), RestoreOption::All, true);
         assert_eq!(here.profiles.len(), 2);
         assert_eq!(here.settings.scripts.len(), 1);
-        assert_eq!(here.active.as_deref(), Some("flclash-17"));
+        assert_eq!(here.active.as_deref(), Some("17"));
         assert_eq!(here.settings.general.mixed_port, 7893);
     }
 
@@ -1191,9 +1213,9 @@ mod tests {
             ("profiles/17.yaml".into(), b"proxies: []\n".to_vec()),
         ]);
         let restored = read(&bytes).unwrap();
-        assert_eq!(restored.state.profiles[0].id, "flclash-17");
-        assert_eq!(restored.state.active.as_deref(), Some("flclash-17"));
-        assert_eq!(restored.files[0].0, "flclash-17");
+        assert_eq!(restored.state.profiles[0].id, "17");
+        assert_eq!(restored.state.active.as_deref(), Some("17"));
+        assert_eq!(restored.files[0].0, "17");
         let config = json!({"version": 1});
         let bytes = zip(&[
             ("config.json".into(), config.to_string().into_bytes()),
@@ -1224,12 +1246,13 @@ mod tests {
         ]);
         let restored = read(&bytes).unwrap();
         let state = &restored.state;
-        assert_eq!(state.profiles[0].id, "flclash-a1");
+        let id = state.profiles[0].id.clone();
+        assert!(id.parse::<i64>().is_ok_and(|n| n > 0));
         assert_eq!(state.profiles[0].interval_minutes, 60);
         assert_eq!(state.profiles[0].script_id.as_deref(), Some("s1"));
         assert_eq!(state.profiles[0].selection["G"], "n");
-        assert_eq!(state.active.as_deref(), Some("flclash-a1"));
-        assert_eq!(restored.files[0].0, "flclash-a1");
+        assert_eq!(state.active.as_deref(), Some(id.as_str()));
+        assert_eq!(restored.files[0].0, id);
         assert_eq!(restored.scripts, [("s1".to_string(), b"main".to_vec())]);
         assert_eq!(state.settings.added_rules[0].content, "x.com");
         assert_eq!(state.disabled_rules.len(), 1);
