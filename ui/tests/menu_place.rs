@@ -44,4 +44,24 @@ fn menu_place() {
         place.invoke_top_of(300.0, 280.0, 340.0, true, 1000.0, 900.0),
         16.0
     );
+
+    let anchor = ui.global::<Anchor>();
+    anchor.invoke_press(120.0, 530.0, 500.0, 560.0);
+    assert!(anchor.get_point() && anchor.get_avoid());
+    assert_eq!(
+        (
+            anchor.get_x(),
+            anchor.get_y(),
+            anchor.get_w(),
+            anchor.get_h()
+        ),
+        (120.0, 530.0, 0.0, 0.0)
+    );
+    assert_eq!(
+        (anchor.get_row_top(), anchor.get_row_bottom()),
+        (500.0, 560.0)
+    );
+    anchor.invoke_at(300.0, 40.0, 48.0, 48.0);
+    assert!(!anchor.get_point());
+    assert_eq!(anchor.get_w(), 48.0);
 }

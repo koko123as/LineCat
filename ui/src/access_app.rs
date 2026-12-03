@@ -252,6 +252,9 @@ impl App {
             ui.set_ctx_y(at.get_y());
             ui.set_ctx_w(at.get_w());
             ui.set_ctx_h(at.get_h());
+            ui.set_ctx_point(at.get_point());
+            ui.set_ctx_row_top(at.get_row_top());
+            ui.set_ctx_row_bottom(at.get_row_bottom());
             ui.set_ctx_a("".into());
             ui.set_ctx_items(ModelRc::new(VecModel::from(items)));
             ui.set_ctx_names(ModelRc::default());

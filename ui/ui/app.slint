@@ -817,6 +817,25 @@ export global Anchor {
     in-out property <length> y;
     in-out property <length> w;
     in-out property <length> h;
+    in-out property <bool> point;
+    in-out property <bool> avoid;
+    in-out property <length> row-top;
+    in-out property <length> row-bottom;
+    public function at(x: length, y: length, w: length, h: length) {
+        Anchor.x = x;
+        Anchor.y = y;
+        Anchor.w = w;
+        Anchor.h = h;
+        Anchor.point = false;
+    }
+    // A hold at `x`, `y` on the row spanning `top` to `bottom`, placed as `MenuAnchor.press`.
+    public function press(x: length, y: length, top: length, bottom: length) {
+        Anchor.at(x, y, 0px, 0px);
+        Anchor.point = true;
+        Anchor.avoid = true;
+        Anchor.row-top = top;
+        Anchor.row-bottom = bottom;
+    }
 }
 
 // The services' marks, from assets/images/services (Simple Icons, 24 by 24, filled), and
@@ -4150,10 +4169,7 @@ component GroupRowView inherits Rectangle {
         running: !root.selecting && gr-ta.pressed && !root.long-fired;
         triggered => {
             root.long-fired = true;
-            Anchor.x = root.absolute-position.x;
-            Anchor.y = root.absolute-position.y;
-            Anchor.w = root.width;
-            Anchor.h = root.height;
+            Anchor.press(gr-ta.absolute-position.x + gr-ta.pressed-x, gr-ta.absolute-position.y + gr-ta.pressed-y, root.absolute-position.y, root.absolute-position.y + root.height);
             root.clicked("long:" + root.item.id);
         }
     }
@@ -4482,10 +4498,7 @@ component EditProfilePage inherits Rectangle {
                         running: file-ta.pressed && !root.file-long;
                         triggered => {
                             root.file-long = true;
-                            Anchor.x = file-card.absolute-position.x;
-                            Anchor.y = file-card.absolute-position.y;
-                            Anchor.w = file-card.width;
-                            Anchor.h = file-card.height;
+                            Anchor.at(file-card.absolute-position.x, file-card.absolute-position.y, file-card.width, file-card.height);
                             root.file-menu();
                         }
                     }
@@ -5137,10 +5150,7 @@ component SetRowView inherits Rectangle {
         }
         clicked => {
             if (root.long-fired) { return; }
-            Anchor.x = root.absolute-position.x;
-            Anchor.y = root.absolute-position.y;
-            Anchor.w = root.width;
-            Anchor.h = root.height;
+            Anchor.at(root.absolute-position.x, root.absolute-position.y, root.width, root.height);
             if (root.item.kind == "toggle") {
                 root.toggled(root.item.id, !root.item.on);
             } else {
@@ -5158,10 +5168,7 @@ component SetRowView inherits Rectangle {
         running: root.long-press && ta.pressed && !root.long-fired;
         triggered => {
             root.long-fired = true;
-            Anchor.x = root.absolute-position.x;
-            Anchor.y = root.absolute-position.y;
-            Anchor.w = root.width;
-            Anchor.h = root.height;
+            Anchor.press(ta.absolute-position.x + ta.pressed-x, ta.absolute-position.y + ta.pressed-y, root.absolute-position.y, root.absolute-position.y + root.height);
             root.clicked("long:" + root.item.id);
         }
     }
@@ -5524,10 +5531,7 @@ component SettingsPage inherits Rectangle {
                     glyph: root.action-glyph;
                     tint: Theme.s.on-surface;
                     clicked => {
-                        Anchor.x = self.absolute-position.x;
-                        Anchor.y = self.absolute-position.y;
-                        Anchor.w = self.width;
-                        Anchor.h = self.height;
+                        Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
                         root.action();
                     }
                 }
@@ -6265,10 +6269,7 @@ component RuleRowView inherits Rectangle {
                     root.hold(rr-ta.absolute-position.y + rr-ta.mouse-y);
                     return;
                 }
-                Anchor.x = root.absolute-position.x + 16px;
-                Anchor.y = root.absolute-position.y;
-                Anchor.w = root.width - 32px;
-                Anchor.h = root.height;
+                Anchor.press(rr-ta.absolute-position.x + rr-ta.pressed-x, rr-ta.absolute-position.y + rr-ta.pressed-y, root.absolute-position.y, root.absolute-position.y + root.height);
                 root.clicked("long:" + root.item.id);
             }
         }
@@ -6458,10 +6459,7 @@ component ProfileRulesPage inherits Rectangle {
                     glyph: Icons.add-circle;
                     tint: Theme.s.on-surface;
                     clicked => {
-                        Anchor.x = self.absolute-position.x;
-                        Anchor.y = self.absolute-position.y;
-                        Anchor.w = self.width;
-                        Anchor.h = self.height;
+                        Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
                         root.act("add");
                     }
                 }
@@ -6832,8 +6830,8 @@ component Logs inherits Rectangle {
             can-back: true;
             back => { root.back(); }
             VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
-            if root.offered.length > 0: VerticalLayout { alignment: center; IconButton { glyph: Icons.filter; tint: Theme.s.on-surface; clicked => { Anchor.x = self.absolute-position.x; Anchor.y = self.absolute-position.y; Anchor.w = self.width; Anchor.h = self.height; root.open-filters(); } } }
-            VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { Anchor.x = self.absolute-position.x; Anchor.y = self.absolute-position.y; Anchor.w = self.width; Anchor.h = self.height; root.open-menu(); } } }
+            if root.offered.length > 0: VerticalLayout { alignment: center; IconButton { glyph: Icons.filter; tint: Theme.s.on-surface; clicked => { Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-filters(); } } }
+            VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-menu(); } } }
         }
         if root.searching: HorizontalLayout {
             height: 56px;
@@ -6879,8 +6877,8 @@ component Logs inherits Rectangle {
                     }
                 }
             }
-            if root.offered.length > 0: VerticalLayout { alignment: center; IconButton { glyph: Icons.filter; tint: Theme.s.on-surface; clicked => { Anchor.x = self.absolute-position.x; Anchor.y = self.absolute-position.y; Anchor.w = self.width; Anchor.h = self.height; root.open-filters(); } } }
-            VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { Anchor.x = self.absolute-position.x; Anchor.y = self.absolute-position.y; Anchor.w = self.width; Anchor.h = self.height; root.open-menu(); } } }
+            if root.offered.length > 0: VerticalLayout { alignment: center; IconButton { glyph: Icons.filter; tint: Theme.s.on-surface; clicked => { Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-filters(); } } }
+            VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-menu(); } } }
         }
         // `_KeywordStrip`
         if root.filters.length > 0: Flickable {
@@ -7389,10 +7387,7 @@ component SwatchGrid inherits Rectangle {
         item: sw;
         clicked => { root.picked(i); }
         long-pressed => {
-            Anchor.x = self.absolute-position.x;
-            Anchor.y = self.absolute-position.y;
-            Anchor.w = self.width;
-            Anchor.h = self.height;
+            Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
             root.menu(i);
         }
     }
@@ -7429,10 +7424,7 @@ component OptionsRow inherits Rectangle {
     }
     ta := TouchArea {
         clicked => {
-            Anchor.x = root.absolute-position.x;
-            Anchor.y = root.absolute-position.y;
-            Anchor.w = root.width;
-            Anchor.h = root.height;
+            Anchor.at(root.absolute-position.x, root.absolute-position.y, root.width, root.height);
             root.clicked();
         }
     }
@@ -9476,20 +9468,13 @@ component ResourceRow inherits Rectangle {
         }
     }
     if root.divider: Rectangle { x: 16px; y: parent.height - 1px; width: parent.width - 16px; height: 1px; background: Theme.s.outline-variant.with-alpha(0.6); }
-    // The menu opens at the row (`Anchor`), as every other row's does.
-    function anchor() {
-        Anchor.x = root.absolute-position.x;
-        Anchor.y = root.absolute-position.y;
-        Anchor.w = root.width;
-        Anchor.h = root.height;
-    }
     rta := TouchArea {
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) {
+                MenuAnchor.press(root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y, root.absolute-position.y, root.absolute-position.y + root.height, e.button != PointerEventButton.right);
                 if (e.button == PointerEventButton.right) {
                     root.fired = true;
-                    root.anchor();
-            root.menu(root.item.key);
+                    root.menu(root.item.key);
                 } else {
                     root.fired = false;
                     rhold.running = true;
@@ -9511,7 +9496,6 @@ component ResourceRow inherits Rectangle {
         triggered => {
             self.running = false;
             root.fired = true;
-            root.anchor();
             root.menu(root.item.key);
         }
     }
@@ -10893,6 +10877,10 @@ export component AppWindow inherits Window {
     in-out property <length> ctx-y;
     in-out property <length> ctx-w;
     in-out property <length> ctx-h;
+    // `Anchor.press` placement of the row menu, set with `ctx-x` from Rust.
+    in-out property <bool> ctx-point;
+    in-out property <length> ctx-row-top;
+    in-out property <length> ctx-row-bottom;
     callback ctx-picked(string, string, string, string);
     // A settings page in its sort mode, and the rows it reorders.
     in-out property <bool> set-sorting;
@@ -11685,6 +11673,7 @@ export component AppWindow inherits Window {
                     // `_menuItems`: 选中 for a selector, 首选 for a group that picks by itself.
                     node-menu(g, k, n, x, y, w, h) => {
                         root.ctx-kind = "node";
+                        root.ctx-point = false;
                         root.ctx-a = g;
                         root.ctx-b = n.name;
                         root.ctx-names = [];
@@ -11704,6 +11693,7 @@ export component AppWindow inherits Window {
                     }
                     group-menu(x, y, w, h) => {
                         root.ctx-kind = "group";
+                        root.ctx-point = false;
                         root.ctx-items = [];
                         root.ctx-names = root.proxy-group-names;
                         root.ctx-x = x;
@@ -12492,6 +12482,7 @@ export component AppWindow inherits Window {
                 locate(g) => { return root.locate(g); }
                 node-menu(g, k, n, x, y, w, h) => {
                     root.ctx-kind = "node";
+                    root.ctx-point = false;
                     root.ctx-a = g;
                     root.ctx-b = n.name;
                     root.ctx-names = [];
@@ -12511,6 +12502,7 @@ export component AppWindow inherits Window {
                 }
                 group-menu(x, y, w, h) => {
                     root.ctx-kind = "group";
+                    root.ctx-point = false;
                     root.ctx-items = [];
                     root.ctx-names = root.proxy-group-names;
                     root.ctx-x = x;
@@ -13155,10 +13147,7 @@ export component AppWindow inherits Window {
                                 running: pv-ta.pressed && !parent.long-fired && !pr.busy;
                                 triggered => {
                                     parent.long-fired = true;
-                                    Anchor.x = parent.absolute-position.x;
-                                    Anchor.y = parent.absolute-position.y;
-                                    Anchor.w = parent.width;
-                                    Anchor.h = parent.height;
+                                    Anchor.press(pv-ta.absolute-position.x + pv-ta.pressed-x, pv-ta.absolute-position.y + pv-ta.pressed-y, parent.absolute-position.y, parent.absolute-position.y + parent.height);
                                     root.provider-act("menu", pr.name);
                                 }
                             }
@@ -13476,6 +13465,10 @@ export component AppWindow inherits Window {
             ay: root.ctx-y;
             aw: root.ctx-w;
             ah: root.ctx-h;
+            point: root.ctx-point;
+            avoid: true;
+            row-top: root.ctx-row-top;
+            row-bottom: root.ctx-row-bottom;
             picked(id) => {
                 let kind = root.ctx-kind;
                 root.ctx-kind = "";
@@ -13501,6 +13494,10 @@ export component AppWindow inherits Window {
             ay: Anchor.y;
             aw: Anchor.w;
             ah: Anchor.h;
+            point: Anchor.point;
+            avoid: Anchor.avoid;
+            row-top: Anchor.row-top;
+            row-bottom: Anchor.row-bottom;
             picked(id) => {
                 root.edit-file-menu = false;
                 if (id == "edit") { root.edit-file(); }
@@ -13515,6 +13512,10 @@ export component AppWindow inherits Window {
             ay: Anchor.y;
             aw: Anchor.w;
             ah: Anchor.h;
+            point: Anchor.point;
+            avoid: Anchor.avoid;
+            row-top: Anchor.row-top;
+            row-bottom: Anchor.row-bottom;
             picked(id) => { root.choice-open = false; root.choice-picked(id); }
             dismiss => { root.choice-open = false; }
         }
