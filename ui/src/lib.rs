@@ -1344,7 +1344,11 @@ impl App {
         } else {
             "DIRECT"
         };
+        let app = self.clone();
         self.ui(move |ui| {
+            if !app.ip_current(seq) {
+                return;
+            }
             let mut s = match tapped {
                 true => ui.get_dash_status(),
                 false => DashStatus::default(),
@@ -1366,7 +1370,7 @@ impl App {
                 let body = r.get("body").and_then(Value::as_str).unwrap_or("");
                 dashboard::parse_ip(url, body)
             });
-            if app.ip_seq.load(Ordering::SeqCst) != seq {
+            if !app.ip_current(seq) {
                 return;
             }
             let answer = result.as_ref().ok().cloned().unwrap_or(Value::Null);
@@ -1378,7 +1382,11 @@ impl App {
             }
             let Some((ip, cc)) = found else {
                 IP_RETRY.store(true, Ordering::SeqCst);
-                app.ui(|ui| {
+                let a = app.clone();
+                app.ui(move |ui| {
+                    if !a.ip_current(seq) {
+                        return;
+                    }
                     ui.set_dash_status(DashStatus {
                         failed: true,
                         ..Default::default()
@@ -1395,7 +1403,11 @@ impl App {
                 .as_ref()
                 .map(|_| cc.trim().to_ascii_uppercase())
                 .unwrap_or_default();
+            let a = app.clone();
             app.ui(move |ui| {
+                if !a.ip_current(seq) {
+                    return;
+                }
                 ui.set_dash_status(DashStatus {
                     ip: ip2.into(),
                     country: cc2.into(),
@@ -1409,15 +1421,21 @@ impl App {
         });
     }
 
+    /// Checked again on the UI thread: a probe started after the check overtakes it.
+    fn ip_current(&self, seq: u64) -> bool {
+        self.ip_seq.load(Ordering::SeqCst) == seq
+    }
+
     fn lookup_dash_quality_seq(self: &Arc<Self>, ip: String, seq: u64, refresh: bool) {
         let file = self.store.locked().dir.join(dashboard::QUALITY_FILE);
         let quality = dashboard::cached_quality(&ip, refresh, &file);
-        if self.ip_seq.load(Ordering::SeqCst) != seq {
+        if !self.ip_current(seq) {
             return;
         }
+        let app = self.clone();
         self.ui(move |ui| {
             let mut s = ui.get_dash_status();
-            if s.ip.as_str() != ip {
+            if !app.ip_current(seq) || s.ip.as_str() != ip {
                 return;
             }
             set_quality(&mut s, quality);
