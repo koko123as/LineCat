@@ -367,6 +367,8 @@ fn source_label(source: &str) -> &'static str {
         .unwrap_or("")
 }
 
+const QUALITY_FLAGS: [&str; 4] = ["Tor", "滥用记录", "VPN", "代理"];
+
 #[derive(Default)]
 struct Raised {
     proxy: bool,
@@ -392,11 +394,12 @@ fn quality(
     } else {
         1
     };
+    let [tor, abuser, vpn, proxy] = QUALITY_FLAGS;
     let flags = [
-        (raised.tor, "Tor"),
-        (raised.abuser, "滥用记录"),
-        (raised.vpn, "VPN"),
-        (raised.proxy, "代理"),
+        (raised.tor, tor),
+        (raised.abuser, abuser),
+        (raised.vpn, vpn),
+        (raised.proxy, proxy),
     ]
     .into_iter()
     .filter_map(|(on, label)| on.then_some(label))
@@ -619,12 +622,123 @@ fn query_quality(agent: &ureq::Agent, source: &str, ip: &str) -> Result<Quality,
 /// `lookupIpQuality`: asks the sources wave by wave (a later wave starts after a
 /// one-second hedge or once the earlier ones have all answered). The first stated type
 /// wins; an inferred one only stands in when no source states a type.
+const QUALITY_MAX_AGE: u64 = 3 * 24 * 3600;
+pub const QUALITY_FILE: &str = "ip_quality.json";
+const QUALITY_FAILURE_COOLDOWN: u64 = 5 * 60;
+
+/// `ipQualityProvider`'s stored records, by address.
+#[derive(Default)]
+pub struct QualityCache {
+    entries: std::collections::HashMap<String, (Result<Quality, QualityFailures>, u64)>,
+}
+
+impl QualityCache {
+    pub fn get(&self, ip: &str, now: u64) -> Option<Result<Quality, QualityFailures>> {
+        let (answer, at) = self.entries.get(ip)?;
+        let age = if answer.is_ok() {
+            QUALITY_MAX_AGE
+        } else {
+            QUALITY_FAILURE_COOLDOWN
+        };
+        (now < at + age).then(|| answer.clone())
+    }
+
+    pub fn put(&mut self, ip: &str, answer: Result<Quality, QualityFailures>, now: u64) {
+        self.entries.retain(|_, (a, at)| {
+            now < *at
+                + if a.is_ok() {
+                    QUALITY_MAX_AGE
+                } else {
+                    QUALITY_FAILURE_COOLDOWN
+                }
+        });
+        self.entries.insert(ip.to_string(), (answer, now));
+    }
+
+    /// `IpQualitiesDao`: the answers found, kept across runs; a failure only cools down here.
+    pub fn to_json(&self) -> Value {
+        let found = self.entries.iter().filter_map(|(ip, (answer, at))| {
+            let q = answer.as_ref().ok()?;
+            let record = serde_json::json!({
+                "org": q.org, "kind": q.kind, "level": q.level, "inferred": q.inferred,
+                "asn": q.asn, "source": q.source, "flags": q.flags, "checkedAt": at,
+            });
+            Some((ip.clone(), record))
+        });
+        Value::Object(found.collect())
+    }
+
+    pub fn from_json(json: &Value) -> QualityCache {
+        let known = |label: &str, all: &[&'static str]| all.iter().copied().find(|l| *l == label);
+        let labels: Vec<&'static str> = SOURCES.iter().map(|(_, l)| *l).collect();
+        let records = json.as_object().into_iter().flatten();
+        let entries = records.filter_map(|(ip, r)| {
+            let quality = Quality {
+                org: r.get("org")?.as_str()?.to_string(),
+                kind: r.get("kind")?.as_str()?.to_string(),
+                level: r.get("level")?.as_i64()? as i32,
+                inferred: r.get("inferred")?.as_bool()?,
+                asn: r.get("asn").and_then(Value::as_i64),
+                source: known(r.get("source")?.as_str()?, &labels).unwrap_or(""),
+                flags: r
+                    .get("flags")?
+                    .as_array()?
+                    .iter()
+                    .filter_map(|f| known(f.as_str()?, &QUALITY_FLAGS))
+                    .collect(),
+            };
+            let at = r.get("checkedAt")?.as_u64()?;
+            Some((ip.clone(), (Ok(quality), at)))
+        });
+        QualityCache {
+            entries: entries.collect(),
+        }
+    }
+}
+
+/// The quality of `ip`, from the cache unless `refresh` (an invalidate) asks the sources again.
+pub fn cached_quality(
+    ip: &str,
+    refresh: bool,
+    file: &std::path::Path,
+) -> Result<Quality, QualityFailures> {
+    use crate::panics::LockExt;
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<QualityCache>> = std::sync::OnceLock::new();
+    let cache = CACHE.get_or_init(|| {
+        let stored = std::fs::read(file)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .unwrap_or_default();
+        std::sync::Mutex::new(QualityCache::from_json(&stored))
+    });
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    if !refresh {
+        if let Some(answer) = cache.locked().get(ip, now) {
+            return answer;
+        }
+    }
+    let answer = lookup_quality(ip);
+    let json = {
+        let mut cache = cache.locked();
+        cache.put(ip, answer.clone(), now);
+        cache.to_json()
+    };
+    if answer.is_ok() {
+        let _ = std::fs::write(file, json.to_string());
+    }
+    answer
+}
+
 pub fn lookup_quality(ip: &str) -> Result<Quality, QualityFailures> {
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(8)))
         .http_status_as_error(false)
+        .tls_config(crate::store::tls_config())
         .build()
         .into();
     let (tx, rx) = mpsc::channel::<(&'static str, Result<Quality, SourceStatus>)>();
@@ -698,6 +812,15 @@ pub fn run_time(secs: u64) -> String {
     format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)
 }
 
+pub fn run_elapsed(started_ms: i64, now_ms: i64) -> Option<std::time::Duration> {
+    if started_ms <= 0 || now_ms < started_ms {
+        return None;
+    }
+    Some(std::time::Duration::from_millis(
+        (now_ms - started_ms) as u64,
+    ))
+}
+
 /// The speed history a card's chart draws, newest last.
 pub const HISTORY: usize = 30;
 const MIN_SCALE: f64 = 8.0 * 1024.0;
@@ -752,6 +875,73 @@ pub fn resident_memory() -> Option<i64> {
     let line = status.lines().find(|l| l.starts_with("VmRSS:"))?;
     let kb: i64 = line.split_whitespace().nth(1)?.parse().ok()?;
     Some(kb * 1024)
+}
+
+/// The resident parts of `/proc/self/status`, with PSS from `/proc/self/smaps_rollup`,
+/// which has no per-kind RSS. Concord reports only the process RSS,
+/// and in one process with the UI the app cannot tell its memory from the Core's, so the
+/// card splits the process by kind of memory instead.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ProcessMemory {
+    pub rss: i64,
+    pub pss: i64,
+    pub anon: i64,
+    pub file: i64,
+    pub shmem: i64,
+    pub swap: i64,
+}
+
+impl ProcessMemory {
+    pub fn parse(status: &str, rollup: &str) -> Option<ProcessMemory> {
+        let field = |text: &str, name: &str| -> Option<i64> {
+            let rest = text.lines().find_map(|l| l.strip_prefix(name))?;
+            let kb: i64 = rest.split_whitespace().next()?.parse().ok()?;
+            Some(kb * 1024)
+        };
+        Some(ProcessMemory {
+            rss: field(status, "VmRSS:")?,
+            pss: field(rollup, "Pss:").unwrap_or(0),
+            anon: field(status, "RssAnon:")?,
+            file: field(status, "RssFile:").unwrap_or(0),
+            shmem: field(status, "RssShmem:").unwrap_or(0),
+            swap: field(status, "VmSwap:").unwrap_or(0),
+        })
+    }
+
+    pub fn read() -> Option<ProcessMemory> {
+        let status = std::fs::read_to_string("/proc/self/status").ok()?;
+        let rollup = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
+        Self::parse(&status, &rollup)
+    }
+
+    /// The heap, stacks and shared buffers of the app and the Core together.
+    pub fn working(&self) -> i64 {
+        self.anon + self.shmem
+    }
+
+    pub fn rows(&self) -> Vec<(&'static str, i64)> {
+        [
+            ("匿名内存（堆与栈）", self.anon),
+            ("共享内存（图形缓冲）", self.shmem),
+            ("文件映射（代码与字体）", self.file),
+            ("已交换", self.swap),
+        ]
+        .into_iter()
+        .filter(|(_, b)| *b > 0)
+        .collect()
+    }
+
+    pub fn estimate_text(&self) -> String {
+        let mut text =
+            "应用和内核在同一进程中运行，系统不区分两者，这里按内存类型拆分。".to_string();
+        if self.pss > 0 {
+            text.push_str(&format!(
+                "按比例计算（PSS）约 {}，接近系统设置中显示的数值。",
+                crate::size(self.pss)
+            ));
+        }
+        text
+    }
 }
 
 /// `CoreMemoryStats` from `core.stats`: its `rss`, and the runtime figures when it reports them.
@@ -819,6 +1009,18 @@ impl MemorySnapshot {
 
     pub fn total(&self) -> i64 {
         self.app + self.core_total
+    }
+
+    /// `_MemorySummary`: whether 内核 has a part, and the app's share of the bar.
+    pub fn summary_parts(&self) -> (bool, f32) {
+        let core_shown = !self.core_in_process || self.core_total > 0;
+        let total = self.total();
+        let ratio = if !core_shown || total <= 0 {
+            1.0
+        } else {
+            self.app as f32 / total as f32
+        };
+        (core_shown, ratio)
     }
 
     /// `_coreItems`: None reads 内核未运行; an empty list leaves the 内核 section out.
@@ -946,6 +1148,16 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn run_time_counts_from_the_service_start() {
+        assert_eq!(
+            run_elapsed(1_000, 4_500).map(|d| d.as_millis()),
+            Some(3_500)
+        );
+        assert_eq!(run_elapsed(0, 4_500), None);
+        assert_eq!(run_elapsed(5_000, 4_500), None);
+    }
+
+    #[test]
     fn ip_sources_read() {
         assert_eq!(
             parse_ip(IP_SOURCES[0], "fl=1\nip=203.0.113.42\nloc=US\n"),
@@ -1038,6 +1250,38 @@ mod tests {
         assert!(stop_resets_traffic("STOPPING"));
         assert!(!stop_resets_traffic(""));
         assert!(!stop_resets_traffic("OFFLINE"));
+    }
+
+    #[test]
+    fn the_memory_card_splits_its_bar_once_the_core_reports() {
+        let alone = MemorySnapshot::resolve(100, None, true);
+        assert_eq!(alone.summary_parts(), (false, 1.0));
+        let split = MemorySnapshot {
+            app: 30,
+            core_total: 10,
+            core_in_process: true,
+            ..Default::default()
+        };
+        assert_eq!(split.summary_parts(), (true, 0.75));
+        let apart = MemorySnapshot::resolve(0, None, false);
+        assert_eq!(apart.summary_parts(), (true, 1.0));
+    }
+
+    #[test]
+    fn the_process_splits_by_kind_of_memory() {
+        let status = "Name:\tseasoncat\nVmRSS:\t  320000 kB\nRssAnon:\t  180000 kB\nRssFile:\t  100000 kB\nRssShmem:\t   40000 kB\nVmSwap:\t       0 kB\n";
+        let rollup = "55d0000000-7fff [rollup]\nRss:              320000 kB\nPss:              250000 kB\nPss_Anon:         150000 kB\nSwap:                  0 kB\n";
+        let m = ProcessMemory::parse(status, rollup).unwrap();
+        assert_eq!(m.pss, 250000 * 1024);
+        assert_eq!(
+            (m.rss, m.anon, m.file, m.shmem),
+            (320000 * 1024, 180000 * 1024, 100000 * 1024, 40000 * 1024)
+        );
+        assert_eq!(m.working(), 220000 * 1024);
+        assert_eq!(m.rows().len(), 3);
+        assert!(m.estimate_text().contains("PSS"));
+        assert!(ProcessMemory::parse("VmRSS: 1 kB\n", "").is_none());
+        assert_eq!(ProcessMemory::parse(status, "").unwrap().pss, 0);
     }
 
     #[test]
@@ -1205,5 +1449,28 @@ mod tests {
     fn release_reports_what_was_freed() {
         assert_eq!(released_text(100, 200), "内存已释放");
         assert!(released_text(3 << 20, 1 << 20).starts_with("已释放 2"));
+    }
+
+    #[test]
+    fn quality_answers_keep_three_days_and_failures_five_minutes() {
+        let mut c = QualityCache::default();
+        c.put("1.1.1.1", Ok(Quality::default()), 100);
+        c.put("2.2.2.2", Err(vec![("x", SourceStatus::Timeout)]), 100);
+        assert!(c.get("1.1.1.1", 100 + 3 * 24 * 3600 - 1).is_some());
+        assert!(c.get("1.1.1.1", 100 + 3 * 24 * 3600).is_none());
+        assert!(c.get("2.2.2.2", 100 + 299).unwrap().is_err());
+        assert!(c.get("2.2.2.2", 100 + 300).is_none());
+        assert!(c.get("3.3.3.3", 100).is_none());
+        let found = Quality {
+            org: "Example".into(),
+            level: 2,
+            source: SOURCES[0].1,
+            flags: vec!["VPN"],
+            ..Default::default()
+        };
+        c.put("4.4.4.4", Ok(found.clone()), 100);
+        let back = QualityCache::from_json(&c.to_json());
+        assert_eq!(back.get("4.4.4.4", 100), Some(Ok(found)));
+        assert!(back.get("2.2.2.2", 100).is_none());
     }
 }

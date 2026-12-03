@@ -98,12 +98,16 @@ fn new_id() -> String {
 }
 
 /// `_download`: the gallery behind the url, parsed.
-fn download(url: &str) -> Result<(String, Vec<IconSetIcon>), String> {
-    let d = crate::profile::download(url, true)?;
+fn download(url: &str, check: bool) -> Result<(String, Vec<IconSetIcon>), String> {
+    let d = crate::profile::download(url, check)?;
     icon_sets::parse(&String::from_utf8_lossy(&d.bytes))
 }
 
 impl App {
+    fn check_certificate(&self) -> bool {
+        self.store.locked().state.settings.general.check_certificate
+    }
+
     pub(crate) fn bind_net_images(self: &Arc<Self>, ui: &crate::AppWindow) {
         let images = ui.global::<NetImages>();
         let a = self.clone();
@@ -294,6 +298,9 @@ impl App {
             ui.set_ctx_y(anchor.get_y());
             ui.set_ctx_w(anchor.get_w());
             ui.set_ctx_h(anchor.get_h());
+            ui.set_ctx_point(anchor.get_point());
+            ui.set_ctx_row_top(anchor.get_row_top());
+            ui.set_ctx_row_bottom(anchor.get_row_bottom());
             ui.set_ctx_kind("is".into());
         });
     }
@@ -411,7 +418,7 @@ impl App {
             }
             return self.sync_icon_set(existing);
         }
-        match download(&url) {
+        match download(&url, self.check_certificate()) {
             Ok((parsed, icons)) => self.put_icon_set(IconSet {
                 id: new_id(),
                 name: icon_sets::name_of(&name, &parsed, &icon_sets::url_fallback(&url)),
@@ -440,7 +447,7 @@ impl App {
 
     fn try_sync_icon_set(self: &Arc<Self>, s: IconSet) -> Result<(), String> {
         let before = self.icon_sets().into_iter().find(|x| x.id == s.id);
-        let (_, icons) = download(&s.url)?;
+        let (_, icons) = download(&s.url, self.check_certificate())?;
         let latest = self.icon_sets().into_iter().find(|x| x.id == s.id);
         let base = match (before, latest) {
             (Some(b), Some(l)) if l.url == b.url => IconSet {

@@ -1,8 +1,6 @@
 package com.follow.clash
 
-import com.follow.clash.common.GlobalState
 import com.follow.clash.models.SharedState
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.Deferred
 
 object ServiceState {
@@ -10,23 +8,20 @@ object ServiceState {
 
     val runState = machine.runState
 
-    init {
-        GlobalState.launch {
-            runState.collect {
-                // The tile is an ACTIVE_TILE: the system binds it only when asked, not on each change.
-                TileService.requestUpdate(GlobalState.application)
-            }
-        }
-    }
-
     val isRunRequested: Boolean
         get() = machine.isRunRequested
 
-    suspend fun handleToggleAction() = machine.handleToggleAction()
+    suspend fun handleToggleAction() {
+        if (UiBridge.cancelPendingStart()) return
+        machine.handleToggleAction()
+    }
 
     suspend fun handleStartAction() = machine.handleStartAction()
 
-    suspend fun handleStopAction() = machine.handleStopAction()
+    suspend fun handleStopAction() {
+        UiBridge.cancelPendingStart()
+        machine.handleStopAction()
+    }
 
     suspend fun handleVpnRevokeAction() = machine.handleVpnRevokeAction()
 
@@ -34,7 +29,10 @@ object ServiceState {
 
     fun requestStart(): Deferred<Boolean> = machine.requestStart()
 
-    fun requestStop(): Deferred<Boolean> = machine.requestStop()
+    fun requestStop(): Deferred<Boolean> {
+        UiBridge.cancelPendingStart()
+        return machine.requestStop()
+    }
 
     fun syncSharedState(state: SharedState) = machine.syncSharedState(state)
 

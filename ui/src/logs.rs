@@ -5,7 +5,7 @@
 pub const LEVELS: [&str; 5] = ["debug", "info", "warning", "error", "silent"];
 
 /// `maxLogsLength`.
-pub const MAX_LOGS: usize = 5000;
+pub const MAX_LOGS: usize = 1024;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Record {

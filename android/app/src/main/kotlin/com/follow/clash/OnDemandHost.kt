@@ -20,12 +20,14 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import com.follow.clash.common.GlobalState
+import com.follow.clash.common.registerReceiverCompat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.resume
 
 /** WifiSsidPlugin's SSID and location permission and BatteryPlugin's exemption, for the Slint UI. */
@@ -36,6 +38,9 @@ object OnDemandHost {
     private const val DENIED_PERMISSIONS_PREFERENCES = "wifi_ssid_denied_permissions"
     private const val SSID_TIMEOUT_MILLIS = 3_000L
     private const val MILLET_NO_RESTRICT_APP = "MILLET_NO_RESTRICT_APP"
+
+    // PowerManager keeps this action @hide, yet the system broadcasts it to registered receivers.
+    private const val ACTION_POWER_SAVE_WHITELIST_CHANGED = "android.os.action.POWER_SAVE_WHITELIST_CHANGED"
     private const val POWERKEEPER_PACKAGE = "com.miui.powerkeeper"
     private const val POWERKEEPER_POLICY_ACTIVITY = "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"
     private val isXiaomi = Build.MANUFACTURER.equals("xiaomi", ignoreCase = true)
@@ -45,6 +50,9 @@ object OnDemandHost {
     private val wifiInfoByNetwork = ConcurrentHashMap<Network, WifiInfo>()
     private var wifiCallback: ConnectivityManager.NetworkCallback? = null
 
+    // WifiSsidPlugin's pendingSsidResults: a lookup the callback has not answered yet.
+    private val ssidWaiters = CopyOnWriteArrayList<CompletableDeferred<String>>()
+
     suspend fun ssid(): String? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             val manager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
@@ -53,15 +61,15 @@ object OnDemandHost {
         }
         if (!hasForegroundLocation()) return null
         currentSsid()?.let { return it }
-        if (!withContext(Dispatchers.Main) { registerWifiCallback() }) return null
-        return withTimeoutOrNull(SSID_TIMEOUT_MILLIS) {
-            var ssid = currentSsid()
-            while (ssid == null) {
-                delay(100)
-                ssid = currentSsid()
-            }
-            ssid
-        } ?: currentSsid()
+        val waiter = CompletableDeferred<String>()
+        ssidWaiters.add(waiter)
+        try {
+            if (!withContext(Dispatchers.Main) { registerWifiCallback() }) return null
+            currentSsid()?.let { return it }
+            return withTimeoutOrNull(SSID_TIMEOUT_MILLIS) { waiter.await() } ?: currentSsid()
+        } finally {
+            ssidWaiters.remove(waiter)
+        }
     }
 
     private fun currentSsid(): String? {
@@ -87,6 +95,8 @@ object OnDemandHost {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                 val info = capabilities.transportInfo as? WifiInfo
                 if (info == null) wifiInfoByNetwork.remove(network) else wifiInfoByNetwork[network] = info
+                if (ssidWaiters.isEmpty()) return
+                currentSsid()?.let { ssid -> ssidWaiters.forEach { it.complete(ssid) } }
             }
 
             override fun onLost(network: Network) {
@@ -123,16 +133,11 @@ object OnDemandHost {
             forgetGrantedDenials()
             return@withContext PERMISSION_GRANTED
         }
-        val foreground = !hasForegroundLocation()
-        var rationale = if (foreground) {
-            ask(host, foregroundPermissions())
-        } else {
+        // WifiSsidPlugin: one prompt a call; background location waits for the next one.
+        val rationale = if (hasForegroundLocation()) {
             ask(host, arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
-        }
-        // R+ dialogs never offer "Allow all the time"; asking for it alone opens Settings.
-        val needsBackground = hasForegroundLocation() && !hasBackgroundLocation()
-        if (foreground && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && needsBackground) {
-            rationale = ask(host, arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
+        } else {
+            ask(host, foregroundPermissions())
         }
         refreshWifiCallback()
         forgetGrantedDenials()
@@ -198,6 +203,58 @@ object OnDemandHost {
         !hasForegroundLocation() -> Manifest.permission.ACCESS_FINE_LOCATION
         !hasBackgroundLocation() -> Manifest.permission.ACCESS_BACKGROUND_LOCATION
         else -> null
+    }
+
+    @Volatile
+    private var lastIgnoring: Boolean? = null
+
+    @Volatile
+    private var optimizationListener: ((Boolean) -> Unit)? = null
+
+    private val allowlistReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) = publishOptimizations()
+    }
+
+    private val saverObserver =
+        object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) = publishOptimizations()
+        }
+
+    private fun publishOptimizations() {
+        val listener = optimizationListener ?: return
+        val ignoring = ignoringOptimizations()
+        if (ignoring != lastIgnoring) {
+            lastIgnoring = ignoring
+            listener(ignoring)
+        }
+    }
+
+    /**
+     * BatteryPlugin's stream: [onChange] gets the answer whenever the allowlist, or Xiaomi's
+     * "No restrictions" list, changes it, until [unwatchOptimizations].
+     */
+    @Synchronized
+    fun watchOptimizations(onChange: (Boolean) -> Unit) {
+        if (optimizationListener != null) return
+        lastIgnoring = ignoringOptimizations()
+        optimizationListener = onChange
+        context.registerReceiverCompat(
+            allowlistReceiver,
+            android.content.IntentFilter(ACTION_POWER_SAVE_WHITELIST_CHANGED),
+        )
+        context.contentResolver.registerContentObserver(
+            Settings.System.getUriFor(MILLET_NO_RESTRICT_APP),
+            false,
+            saverObserver,
+        )
+    }
+
+    @Synchronized
+    fun unwatchOptimizations() {
+        optimizationListener ?: return
+        optimizationListener = null
+        runCatching { context.unregisterReceiver(allowlistReceiver) }
+        context.contentResolver.unregisterContentObserver(saverObserver)
     }
 
     // On Xiaomi the battery saver's "No restrictions" is what counts, as BatteryPlugin reads it.

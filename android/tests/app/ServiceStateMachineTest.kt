@@ -256,6 +256,45 @@ class ServiceStateMachineTest {
     }
 
     @Test
+    fun `a quick start reads as STARTING from the tap, through the native setup`() = runTest {
+        val host = FakeHost(backgroundScope)
+        val machine = ServiceStateMachine(host)
+        var duringSetup: RunState? = null
+        host.duringSetup = { duringSetup = machine.runState.value }
+
+        machine.handleStartAction()
+
+        assertEquals(RunState.STARTING, duringSetup)
+        assertEquals(RunState.STARTED, machine.runState.value)
+        assertTrue(host.toasts.contains(SharedState().startTip))
+    }
+
+    @Test
+    fun `a quick start handed to the UI tells the user it is starting`() = runTest {
+        val host = FakeHost(backgroundScope)
+        val tile = FakeTile()
+        host.tile = tile
+        val machine = ServiceStateMachine(host)
+
+        machine.handleStartAction()
+
+        assertEquals(1, tile.startCount)
+        assertTrue(host.toasts.contains(SharedState().startTip))
+    }
+
+    @Test
+    fun `a quick start whose setup fails settles back to STOPPED`() = runTest {
+        val host = FakeHost(backgroundScope)
+        host.setupResult = Result.success("bad config")
+        val machine = ServiceStateMachine(host)
+
+        machine.handleStartAction()
+
+        assertFalse(machine.isRunRequested)
+        assertEquals(RunState.STOPPED, machine.runState.value)
+    }
+
+    @Test
     fun `a start that the service refuses settles back to STOPPED`() = runTest {
         val host = FakeHost(backgroundScope)
         host.startSucceeds = false

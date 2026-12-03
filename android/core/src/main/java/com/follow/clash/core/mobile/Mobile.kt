@@ -1,14 +1,20 @@
 package com.follow.clash.core.mobile
 
 import com.follow.clash.core.FrameReceiver
+import com.follow.clash.core.KernelLoader
 import com.follow.clash.core.PlatformHost
 
 object Mobile {
     init {
         System.loadLibrary("core_jni")
+        KernelLoader.start()
     }
 
     fun touch() {}
+
+    // 0 once the Core runs; see `start_core` in android/core/jni.
+    @JvmStatic
+    external fun startCore(path: String?): Int
 
     @JvmStatic
     external fun openSession(receiver: FrameReceiver): Long

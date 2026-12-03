@@ -181,11 +181,54 @@ pub extern "system" fn JNI_OnLoad(vm: *mut jni::sys::JavaVM, _reserved: *mut c_v
         if let Err(err) = cached {
             logcat::error(&format!("JNI_OnLoad: {err}"));
         }
-        if unsafe { concord::concord_start(Some(attach_thread), std::ptr::null_mut()) } != 0 {
-            logcat::error("the Concord core did not start");
-        }
     });
     JNI_VERSION_1_6
+}
+
+/// Loads the Core from `path`, or the APK's `libconcord.so` when it is null, and starts it:
+/// 0 once it runs, 1 when the library does not open, 2 when it lacks a function of the ABI,
+/// 3 when its start fails. Only a library that started is kept, so a failed download leaves
+/// the next call free to start another; once one runs, later calls return 0.
+#[jni_mangle("com.follow.clash.core.mobile.Mobile")]
+pub fn start_core<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JObject<'local>,
+    path: JString<'local>,
+) -> jint {
+    env.with_env(|env| -> Result<jint, Error> {
+        if concord::api().is_some() {
+            return Ok(0);
+        }
+        let library = if path.is_null() {
+            "libconcord.so".to_string()
+        } else {
+            match path.try_to_string(env) {
+                Ok(path) => path,
+                Err(_) => return Ok(1),
+            }
+        };
+        let Ok(library) = std::ffi::CString::new(library) else {
+            return Ok(1);
+        };
+        let api = match concord::load(&library) {
+            Ok(api) => api,
+            Err(concord::LoadError::Open(e)) => {
+                logcat::error(&format!("dlopen {library:?}: {e}"));
+                return Ok(1);
+            }
+            Err(concord::LoadError::Symbol(name)) => {
+                logcat::error(&format!("{library:?} has no {name}"));
+                return Ok(2);
+            }
+        };
+        if unsafe { (api.start)(Some(attach_thread), std::ptr::null_mut()) } != 0 {
+            logcat::error("the Concord core did not start");
+            return Ok(3);
+        }
+        concord::keep(api);
+        Ok(0)
+    })
+    .resolve::<Logcat>()
 }
 
 #[jni_mangle("com.follow.clash.core.mobile.Mobile")]
@@ -196,9 +239,12 @@ pub fn open_session<'local>(
 ) -> jlong {
     env.with_env(|env| -> Result<jlong, Error> {
         let context = Box::into_raw(Box::new(env.new_global_ref(&receiver)?));
-        let session = unsafe {
-            concord::concord_open_callback(deliver, context.cast(), Some(release_receiver))
+        let Some(api) = concord::api() else {
+            drop(unsafe { Box::from_raw(context) });
+            return Ok(0);
         };
+        let session =
+            unsafe { (api.open_callback)(deliver, context.cast(), Some(release_receiver)) };
         Ok(session as jlong)
     })
     .resolve::<Logcat>()
@@ -213,7 +259,10 @@ pub fn send_frame<'local>(
 ) -> jboolean {
     env.with_env(|env| -> Result<jboolean, Error> {
         let frame = env.convert_byte_array(&frame)?;
-        Ok(unsafe { concord::concord_send(session as u64, frame.as_ptr(), frame.len()) } != 0)
+        let Some(api) = concord::api() else {
+            return Ok(false);
+        };
+        Ok(unsafe { (api.send)(session as u64, frame.as_ptr(), frame.len()) } != 0)
     })
     .resolve::<Logcat>()
 }
@@ -221,7 +270,9 @@ pub fn send_frame<'local>(
 #[jni_mangle("com.follow.clash.core.mobile.Mobile")]
 pub fn close_session<'local>(mut env: EnvUnowned<'local>, _class: JObject<'local>, session: jlong) {
     env.with_env(|_| -> Result<(), Error> {
-        unsafe { concord::concord_close(session as u64) };
+        if let Some(api) = concord::api() {
+            unsafe { (api.close)(session as u64) };
+        }
         Ok(())
     })
     .resolve::<Logcat>()
@@ -234,8 +285,11 @@ pub fn set_platform_host<'local>(
     host: Host<'local>,
 ) {
     env.with_env(|env| -> Result<(), Error> {
+        let Some(api) = concord::api() else {
+            return Ok(());
+        };
         if host.is_null() {
-            unsafe { concord::concord_set_platform_host(std::ptr::null()) };
+            unsafe { (api.set_platform_host)(std::ptr::null()) };
             return Ok(());
         }
         let host = concord::PlatformHost {
@@ -245,7 +299,7 @@ pub fn set_platform_host<'local>(
             resolve_package,
             release: Some(release_host),
         };
-        unsafe { concord::concord_set_platform_host(&host) };
+        unsafe { (api.set_platform_host)(&host) };
         Ok(())
     })
     .resolve::<Logcat>()
@@ -254,7 +308,10 @@ pub fn set_platform_host<'local>(
 #[jni_mangle("com.follow.clash.core.mobile.Mobile")]
 pub fn adopt_fd<'local>(mut env: EnvUnowned<'local>, _class: JObject<'local>, fd: jint) -> jlong {
     env.with_env(|_| -> Result<jlong, Error> {
-        Ok(unsafe { concord::concord_adopt_fd(fd) } as jlong)
+        let Some(api) = concord::api() else {
+            return Ok(0);
+        };
+        Ok(unsafe { (api.adopt_fd)(fd) } as jlong)
     })
     .resolve::<Logcat>()
 }

@@ -715,6 +715,8 @@ pub fn suggested(c: &Conn, field: &str) -> Vec<String> {
 pub struct Log {
     pub conns: HashMap<i64, Conn>,
     closed: VecDeque<i64>,
+    /// `requestCountProvider`: every connection this run opened, kept or not.
+    pub opened: usize,
 }
 
 impl Log {
@@ -756,9 +758,29 @@ impl Log {
                 held.sampled_at = at;
             }
             None => {
+                self.opened += 1;
                 self.conns.insert(c.id, c);
             }
         }
+    }
+
+    /// `closeAll`: the Core went away, so nothing it reported is open any more.
+    pub fn close_all(&mut self, now: i64) {
+        let open: Vec<i64> = self
+            .conns
+            .values()
+            .filter(|c| c.is_active())
+            .map(|c| c.id)
+            .collect();
+        for id in open {
+            self.close(id, now);
+        }
+    }
+
+    /// `startOver`: a new Core session's snapshot starts the list; the count goes on.
+    pub fn start_over(&mut self) {
+        self.conns.clear();
+        self.closed.clear();
     }
 
     fn close(&mut self, id: i64, now: i64) {
@@ -797,6 +819,27 @@ impl Log {
                 c.end = Some((text(e, "reason"), int(e, "endedAt"), text(e, "message")));
             }
         }
+        self.counters(d, now);
+        for id in d
+            .get("closed")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_i64)
+        {
+            self.close(id, now);
+        }
+    }
+
+    /// One event of `connection.watch`: the snapshot or a delta.
+    /// `countersOf`: the counters watch moves the byte counts of what the main watch opened.
+    pub fn take_counters(&mut self, event: &Value, now: i64) {
+        if event.get("connections").is_none() {
+            self.counters(event, now);
+        }
+    }
+
+    fn counters(&mut self, d: &Value, now: i64) {
         for k in d
             .get("counters")
             .and_then(Value::as_array)
@@ -813,18 +856,8 @@ impl Log {
                 c.sampled_at = now;
             }
         }
-        for id in d
-            .get("closed")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_i64)
-        {
-            self.close(id, now);
-        }
     }
 
-    /// One event of `connection.watch`: the snapshot or a delta.
     pub fn take(&mut self, event: &Value, now: i64) {
         match event.get("connections").and_then(Value::as_array) {
             Some(list) => self.snapshot(list, now),
@@ -835,6 +868,13 @@ impl Log {
     pub fn clear(&mut self) {
         self.conns.clear();
         self.closed.clear();
+    }
+
+    /// `fullSetup` starts the requests afresh; the open connections stay.
+    pub fn forget_closed(&mut self) {
+        self.conns.retain(|_, c| c.is_active());
+        self.closed.clear();
+        self.opened = 0;
     }
 
     pub fn active_count(&self) -> usize {
@@ -996,6 +1036,7 @@ fn notes(parts: Vec<String>) -> Vec<(String, i32)> {
 pub fn timeline(
     c: &Conn,
     queries: &[&crate::dns_queries::Query],
+    rule_index: Option<i64>,
     now: i64,
     size: fn(i64) -> String,
 ) -> Vec<Step> {
@@ -1051,7 +1092,7 @@ pub fn timeline(
         });
     }
     let mut note = Vec::new();
-    if let Some(i) = c.rule_index {
+    if let Some(i) = rule_index {
         note.push(format!("第 {} 条", i + 1));
     }
     if let Some(last) = c.chains.last() {
@@ -1273,7 +1314,7 @@ mod tests {
     #[test]
     fn timeline_notes_are_labels() {
         let c = Conn::parse(&conn(1, "a.com", "chrome")).unwrap();
-        let steps = timeline(&c, &[], 5_000, |n| format!("{n} B"));
+        let steps = timeline(&c, &[], c.rule_index, 5_000, |n| format!("{n} B"));
         let state = steps.last().unwrap();
         assert_eq!(state.kind, "状态");
         assert_eq!(

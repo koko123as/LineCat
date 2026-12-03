@@ -179,13 +179,15 @@ fn requests_shot(
         &serde_json::json!({"groups": [{"name": "节点选择", "type": "Selector"}, {"name": "自动选择", "type": "URLTest"}],
         "nodes": [{"name": "香港 01", "type": "Shadowsocks"}, {"name": "日本 03", "type": "Trojan"}]}),
     );
-    let delays = std::collections::HashMap::from([("香港 01".to_string(), 86)]);
+    let test_url = seasoncat_ui::profile::DEFAULT_TEST_URL;
+    let delays = std::collections::HashMap::from([(proxies::delay_key(test_url, "香港 01"), 86)]);
     let cx = requests_view::Ctx {
         now,
         offset: 8 * 3600,
         capturing: true,
         groups: &groups,
         delays: &delays,
+        test_url,
         mitm_hosts: Some(&[]),
     };
     let model = |v: Vec<RecordRow>| ModelRc::new(VecModel::from(v));
@@ -348,7 +350,10 @@ fn settings_shot(ui: &AppWindow, width: u32, page: &str, overlay: &str) {
     let m = |v: Vec<SetSection>| ModelRc::new(VecModel::from(v));
     ui.set_tools_sections(m(settings_view::tools(&s, width <= 600, &[])));
     let sections = match page {
-        "general" => settings_view::general(&s),
+        "general" => settings_view::general_with(
+            &s,
+            vec![settings_view::open_row("kernel", "内核版本 cc0aa10", "")],
+        ),
         "developer" => settings_view::developer(&s, true),
         "about" => settings_view::about(&s),
         "map" => settings_view::map(&s.general.hosts, ""),
@@ -1837,11 +1842,17 @@ fn main() {
         dns: dashboard::count(310).into(),
     });
     ui.set_dash_local_ip("192.168.1.10".into());
-    ui.set_dash_memory("228.8 MB".into());
     ui.set_dash_mem(DashMemory {
         total: "228.8 MB".into(),
-        app: "228.8 MB".into(),
+        total_value: "228.8".into(),
+        total_unit: "MB".into(),
+        app: "196.4 MB".into(),
         shared: true,
+        core: "32.4 MB".into(),
+        core_shown: true,
+        app_ratio: 0.86,
+        app_label: "应用与内核".into(),
+        core_label: "代码与资源".into(),
     });
     ui.set_profile_detail(DashProfileDetail {
         groups: "12".into(),
@@ -2252,6 +2263,8 @@ fn main() {
         ("resources-small", 3, "", "resources", 1, ""),
         ("tools-wide", 3, "", "", 1, ""),
         ("dashboard", 0, "", "", 1, ""),
+        ("dashboard-412x2000", 0, "", "", 1, ""),
+        ("dash-cards-412x2000", 0, "", "", 1, "cards"),
         ("popt", 1, "节点选择", "", 1, "options"),
         ("popt-small", 1, "节点选择", "", 1, "options"),
         ("popt-wide", 1, "节点选择", "", 1, "options"),
@@ -2551,6 +2564,8 @@ fn main() {
         ("rule-form-type", 2, "", "rule", 1, "r-type"),
         ("rule-form-type-small", 2, "", "rule", 1, "r-type"),
         ("rule-form-target", 2, "", "rule", 1, "r-target"),
+        ("rule-form-type-anchored", 2, "", "rule", 1, "r-type"),
+        ("rule-form-target-anchored", 2, "", "rule", 1, "r-target"),
         ("rule-form-save", 2, "", "rule", 1, "r-save"),
         ("rule-presets", 2, "", "rule-presets", 1, "r-presets"),
         ("rule-presets-small", 2, "", "rule-presets", 1, "r-presets"),
@@ -2656,6 +2671,7 @@ fn main() {
         ("set-tools-wide", 3, "", "", 1, ""),
         ("set-tools-tablet", 3, "", "", 1, ""),
         ("set-general", 3, "", "general", 1, ""),
+        ("set-general-412x2600", 3, "", "general", 1, ""),
         ("set-general-small", 3, "", "general", 1, ""),
         ("set-general-wide", 3, "", "general", 1, ""),
         ("set-general-tablet", 3, "", "general", 1, ""),
@@ -2945,6 +2961,7 @@ fn main() {
         ("set-cproxy-new", 3, "", "custom-proxy", 1, "new"),
         ("set-cproxy-new-small", 3, "", "custom-proxy", 1, "new"),
         ("set-cproxy-add", 3, "", "custom-proxy", 1, "add"),
+        ("set-cproxy-add-anchored", 3, "", "custom-proxy", 1, "add"),
         ("set-cproxy-dup", 3, "", "custom-proxy", 1, "dup"),
         ("set-iconsets", 3, "", "icon-sets", 1, ""),
         ("set-iconsets-small", 3, "", "icon-sets", 1, ""),
@@ -3816,6 +3833,14 @@ fn main() {
             });
             slint::platform::update_timers_and_animations();
         }
+        if name.ends_with("-anchored") {
+            let at = ui.global::<Anchor>();
+            at.set_x(0.0);
+            at.set_y(220.0);
+            at.set_w(w as f32);
+            at.set_h(56.0);
+        }
+        ui.set_choice_anchored(name.ends_with("-anchored"));
         let mut buffer = vec![Rgb8Pixel::default(); (w * h) as usize];
         window.request_redraw();
         window.draw_if_needed(|r| {

@@ -36,6 +36,8 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 
 /**
@@ -51,6 +53,7 @@ object UiBridge {
     private const val CH_CORE = 0
     private const val CH_SHELL = 1
     private const val MAX_FRAME = 64 shl 20
+    private const val MAX_QUEUED = 4096
     private val GEO_ASSETS = listOf("GEOIP.metadb", "GEOSITE.dat")
 
     private val gson = Gson()
@@ -63,29 +66,65 @@ object UiBridge {
     private var started = false
 
     @Volatile
+    private var localNetworkAsked = false
+
+    // AppPlugin.skipNotificationPermissionRequest: asked once per process, answered before starting.
+    @Volatile
+    private var notificationAsked = false
+
+    @Volatile
     var activity: SlintActivity? = null
 
     private val pendingLinks = mutableListOf<String>()
 
-    @Volatile
-    private var greeted = false
+    // A stop while a start still waits on the VPN consent drops that start, as
+    // ServiceStateMachine.abandonVpnPreparation does for FlClash's own prompt.
+    private val startTickets = AtomicLong()
 
-    /** Held until the UI's hello takes them, as LinkPlugin's `takeLinks`. */
+    @Volatile
+    private var waitingStart = 0L
+
+    @Volatile
+    private var abandonVpnPreparation: (() -> Unit)? = null
+
+    fun cancelPendingStart(): Boolean {
+        val waiting = waitingStart != 0L && waitingStart == startTickets.get()
+        startTickets.incrementAndGet()
+        abandonVpnPreparation?.invoke()
+        return waiting
+    }
+
+    /** Held until a UI's hello takes them, as LinkPlugin's `takeLinks`, also when no UI is up. */
     fun link(url: String) {
-        synchronized(pendingLinks) {
-            if (!greeted) {
-                pendingLinks.add(url)
-                return
-            }
-        }
-        broadcast(JsonObject().apply {
+        val message = JsonObject().apply {
             addProperty("ev", "link")
             addProperty("url", url)
+        }
+        synchronized(pendingLinks) {
+            val delivered = connections.filter { it.greeted }.count { it.send(CH_SHELL, message) }
+            if (delivered == 0) pendingLinks.add(url)
+        }
+    }
+
+    val hasUi: Boolean
+        get() = connections.any { it.greeted }
+
+    /** TilePlugin.handleStart: a UI that is up starts with its latest config and prompts. */
+    fun requestStart() {
+        broadcast(JsonObject().apply { addProperty("ev", "start") })
+    }
+
+    /** ServicePlugin.notifyStopped: a stop or a start given up, unless a newer request replaced it. */
+    fun reportStopped(failure: String?) {
+        if (ServiceState.isRunRequested) return
+        broadcast(JsonObject().apply {
+            addProperty("ev", "stopped")
+            failure?.let { addProperty("failure", it) }
         })
     }
 
-    private fun takeLinks(): JsonArray = synchronized(pendingLinks) {
-        greeted = true
+    private fun takeLinks(connection: Connection?): JsonArray = synchronized(pendingLinks) {
+        connection?.greeted = true
         JsonArray().also { links ->
             pendingLinks.forEach(links::add)
             pendingLinks.clear()
@@ -96,21 +135,32 @@ object UiBridge {
     fun start(context: Context) {
         if (started) return
         started = true
-        runCatching { Core.load() }.onFailure { GlobalState.log("Unable to load the Core: $it") }
+        // Off the main thread, as ServicePlugin loads it; a connection loads it again if first.
+        Thread({ loadCore() }, "core-load").apply { isDaemon = true }.start()
         context.applicationContext.registerReceiverCompat(
             installStatusReceiver,
             android.content.IntentFilter(installStatusAction()),
         )
+        context.applicationContext.registerReceiverCompat(
+            packageChangeReceiver,
+            android.content.IntentFilter().apply {
+                addAction(android.content.Intent.ACTION_PACKAGE_ADDED)
+                addAction(android.content.Intent.ACTION_PACKAGE_REPLACED)
+                addAction(android.content.Intent.ACTION_PACKAGE_FULLY_REMOVED)
+                addDataScheme("package")
+            },
+        )
         NetworkObserver.start()
-        context.getSystemService(android.net.ConnectivityManager::class.java)?.let { connectivity ->
+        networkWatcher = context.getSystemService(android.net.ConnectivityManager::class.java)?.let { connectivity ->
             DefaultNetworkWatcher(connectivity) { state ->
                 val wifi = state["wifi"] == true
                 onWifi = wifi
                 broadcast(JsonObject().apply {
                     addProperty("ev", "network")
                     addProperty("wifi", wifi)
+                    addProperty("vpn", state["vpn"] == true)
                 })
-            }.start()
+            }
         }
         val server = runCatching { LocalServerSocket("${context.packageName}.ui") }
             .onFailure { GlobalState.log("Unable to open the UI bridge: $it") }
@@ -126,11 +176,45 @@ object UiBridge {
         }
     }
 
+    private var networkWatcher: DefaultNetworkWatcher? = null
+    private var watching = false
+
+    // BatteryPlugin.onListen and AppPlugin's watchNetwork: watched only while a UI is connected.
+    @Synchronized
+    private fun syncWatchers() {
+        val wanted = connections.isNotEmpty()
+        if (wanted == watching) return
+        watching = wanted
+        if (wanted) {
+            OnDemandHost.watchOptimizations(::reportBattery)
+            networkWatcher?.start()
+        } else {
+            OnDemandHost.unwatchOptimizations()
+            networkWatcher?.stop()
+        }
+    }
+
+    private fun reportBattery(ignored: Boolean) {
+        broadcast(JsonObject().apply {
+            addProperty("ev", "battery")
+            addProperty("ignored", ignored)
+        })
+    }
+
+    private fun loadCore() {
+        runCatching { Core.load() }.onFailure { GlobalState.log("Unable to load the Core: $it") }
+    }
+
     @Volatile
     private var onWifi = false
 
+    /** Whether the activity is on screen, for a UI connection that missed the last resume. */
+    @Volatile
+    private var foreground = false
+
     /** The activity came back to the front: permissions may have changed in the settings. */
     fun resumed() {
+        foreground = true
         broadcast(JsonObject().apply {
             addProperty("ev", "resume")
             addProperty("fontScale", fontScale())
@@ -139,14 +223,12 @@ object UiBridge {
 
     /** The activity left the screen: the UI drops its page streams until the next resume. */
     fun paused() {
+        foreground = false
         broadcast(JsonObject().apply { addProperty("ev", "pause") })
     }
 
     /** `Configuration.fontScale`, which text follows unless the theme sets its own scale. */
     private fun fontScale(): Float = GlobalState.application.resources.configuration.fontScale
-
-    val isStopped: Boolean
-        get() = ServiceState.runState.value == RunState.STOPPED
 
     private fun accept(server: LocalServerSocket) {
         while (true) {
@@ -180,24 +262,38 @@ object UiBridge {
     }
 
     private class Connection(private val socket: LocalSocket) {
-        private val output = LinkedBlockingQueue<Pair<Int, ByteArray>>()
+        // A UI that stops reading is dropped, and reconnects, instead of growing this without end.
+        private val output = LinkedBlockingQueue<Pair<Int, ByteArray>>(MAX_QUEUED)
         private var session = 0L
 
         @Volatile
         private var closed = false
 
+        @Volatile
+        var greeted = false
+
         fun start() {
+            loadCore()
             session = NativeCore.open { frame ->
-                if (!closed) output.offer(CH_CORE to frame)
+                if (!closed) enqueue(CH_CORE, frame)
                 true
             }
             connections.add(this)
+            syncWatchers()
             Thread(::writeLoop, "ui-bridge-write").apply { isDaemon = true }.start()
             Thread(::readLoop, "ui-bridge-read").apply { isDaemon = true }.start()
         }
 
-        fun send(channel: Int, message: JsonObject) {
-            if (!closed) output.offer(channel to gson.toJson(message).toByteArray())
+        fun send(channel: Int, message: JsonObject): Boolean {
+            if (closed) return false
+            return enqueue(channel, gson.toJson(message).toByteArray())
+        }
+
+        private fun enqueue(channel: Int, payload: ByteArray): Boolean {
+            if (output.offer(channel to payload)) return true
+            GlobalState.log("UI bridge: the UI fell $MAX_QUEUED frames behind")
+            Thread(::close, "ui-bridge-close").apply { isDaemon = true }.start()
+            return false
         }
 
         private fun writeLoop() {
@@ -243,6 +339,8 @@ object UiBridge {
             if (closed) return
             closed = true
             connections.remove(this)
+            syncWatchers()
+            output.clear()
             output.offer(-1 to ByteArray(0))
             val ended = session
             session = 0L
@@ -254,7 +352,7 @@ object UiBridge {
             val request = runCatching { JsonParser.parseString(String(payload)).asJsonObject }.getOrNull() ?: return
             val id = request.get("id")
             GlobalState.launch {
-                val answer = runCatching { command(request) }.getOrElse { error ->
+                val answer = runCatching { command(request, this@Connection) }.getOrElse { error ->
                     JsonObject().apply {
                         addProperty("ok", false)
                         addProperty("error", error.message ?: error.toString())
@@ -271,7 +369,7 @@ object UiBridge {
         block()
     }
 
-    private suspend fun command(request: JsonObject): JsonObject = when (request.get("op")?.asString) {
+    private suspend fun command(request: JsonObject, from: Connection?): JsonObject = when (request.get("op")?.asString) {
         "hello" -> {
             val lastExit = withContext(Dispatchers.IO) {
                 extractGeoAssets()
@@ -283,11 +381,12 @@ object UiBridge {
                 addProperty("versionName", versionName())
                 addProperty("state", ServiceState.runState.value.name)
                 addProperty("wifi", onWifi)
+                addProperty("foreground", foreground)
                 edges?.let { add("insets", it) }
                 systemSeeds()?.let { add("seeds", it) }
                 addProperty("fontScale", fontScale())
                 addProperty("isTelevision", isTelevision)
-                add("links", takeLinks())
+                add("links", takeLinks(from))
                 lastExit?.let { add("lastExit", gson.toJsonTree(it)) }
             }
         }
@@ -302,18 +401,46 @@ object UiBridge {
 
         "vpn.state" -> ok { addProperty("state", ServiceState.runState.value.name) }
 
+        // The service's own start, so a UI that joins a running VPN counts from it.
+        "vpn.runTime" -> {
+            val startedAt = ServiceState.awaitRunTime()
+            ok { addProperty("startedAt", startedAt) }
+        }
+
+        // A downloaded kernel loads only in a new process: the VPN stops first so its
+        // notification and tunnel close cleanly, then RestartActivity opens the app again.
+        "app.restart" -> {
+            if (ServiceState.runState.value != RunState.STOPPED) {
+                runCatching { ServiceState.requestStop().await() }
+            }
+            RestartActivity.restart(GlobalState.application)
+            ok()
+        }
+
         "vpn.start" -> {
             val options = gson.fromJson(request.get("vpnOptions"), VpnOptions::class.java)
                 ?: error("vpnOptions missing")
-            if (options.enable && !prepareVpn()) {
-                error("需要VPN权限")
+            val ticket = startTickets.incrementAndGet()
+            waitingStart = ticket
+            val permitted = try {
+                awaitStartPrompts(options)
+            } finally {
+                if (waitingStart == ticket) waitingStart = 0L
             }
-            requestNotificationPermission()
-            val state = sharedState(request, options)
-            ServiceState.syncSharedState(state)
-            persistForQuickStart(state)
-            if (!ServiceState.requestStart().await()) error("启动服务失败")
-            ok { addProperty("state", ServiceState.runState.value.name) }
+            if (ticket != startTickets.get()) {
+                ok {
+                    addProperty("state", ServiceState.runState.value.name)
+                    addProperty("cancelled", true)
+                }
+            } else {
+                if (!permitted) error("需要VPN权限")
+                val state = sharedState(request, options)
+                ServiceState.syncSharedState(state)
+                // The first apply runs beside this start; its vpn.sync saves the setup params.
+                if (state.setupParams != null) persistForQuickStart(state)
+                ServiceState.requestStart()
+                ok { addProperty("state", ServiceState.runState.value.name) }
+            }
         }
 
         // FlClash's syncState: retitles the running notification without starting anything.
@@ -602,10 +729,32 @@ object UiBridge {
             ok { addProperty("status", status) }
         }
 
+        // Where the system download service kept updates before they downloaded in the app.
+        "update.clear" -> {
+            withContext(Dispatchers.IO) { updateDir()?.deleteRecursively() }
+            ok()
+        }
+
         else -> error("unknown op")
     }
 
+    private fun updateDir(): File? =
+        GlobalState.application.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
+            ?.let { File(it, "update") }
+
     private val installCallback = PendingCallback<Int>()
+
+    // AppPlugin.packageChangeReceiver: an app installed or removed, not one updating in place.
+    private val packageChangeReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: android.content.Intent?) {
+            if (intent == null || intent.data?.schemeSpecificPart == GlobalState.application.packageName) return
+            val addedByUpdate = intent.action == android.content.Intent.ACTION_PACKAGE_ADDED &&
+                intent.getBooleanExtra(android.content.Intent.EXTRA_REPLACING, false)
+            if (addedByUpdate) return
+            packageResolver.invalidate()
+            broadcast(JsonObject().apply { addProperty("ev", "packages") })
+        }
+    }
 
     private val installStatusReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: android.content.Intent?) {
@@ -807,7 +956,7 @@ object UiBridge {
     }
 
     @Suppress("DEPRECATION")
-    private val isTelevision by lazy {
+    val isTelevision by lazy {
         val packageManager = GlobalState.application.packageManager
         packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEVISION) ||
             packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
@@ -840,31 +989,61 @@ object UiBridge {
         }
     }
 
+    private suspend fun awaitStartPrompts(options: VpnOptions): Boolean {
+        if (options.enable && !prepareVpn()) return false
+        requestNotificationPermission()
+        requestLocalNetworkPermission()
+        return true
+    }
+
     private suspend fun prepareVpn(): Boolean {
         val host = activity
         if (android.net.VpnService.prepare(GlobalState.application) == null) return true
         if (host == null) return false
         return withContext(Dispatchers.Main) {
             suspendCancellableCoroutine { continuation ->
-                host.prepareVpn { granted -> if (continuation.isActive) continuation.resume(granted) }
+                val answered = AtomicBoolean(false)
+                val answer: (Boolean) -> Unit = { granted ->
+                    abandonVpnPreparation = null
+                    if (answered.compareAndSet(false, true)) continuation.resume(granted)
+                }
+                abandonVpnPreparation = { answer(false) }
+                host.prepareVpn(answer)
             }
         }
     }
 
     private fun sharedState(request: JsonObject, options: VpnOptions) = SharedState(
         currentProfileName = request.get("profileName")?.asString ?: "SeasonCat",
-        stopText = "暂停",
-        startTip = "正在启动VPN…",
-        stopTip = "正在停止VPN…",
+        stopText = request.get("stopText")?.asString ?: SharedState().stopText,
+        startTip = request.get("startTip")?.asString ?: SharedState().startTip,
+        stopTip = request.get("stopTip")?.asString ?: SharedState().stopTip,
         vpnOptions = options,
         setupParams = request.get("setupParams")?.takeIf { it.isJsonObject }?.asJsonObject,
         onlyStatisticsProxy = request.get("onlyStatisticsProxy")?.asBoolean ?: false,
         showStopAction = request.get("showStopAction")?.asBoolean ?: true,
+        mitm = request.get("mitm")?.asBoolean ?: false,
     )
 
+    // ServiceStateMachine.launchStart: asked once a process, and a refusal still starts.
+    private suspend fun requestLocalNetworkPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN || localNetworkAsked) return
+        val permission = android.Manifest.permission.ACCESS_LOCAL_NETWORK
+        val app = GlobalState.application
+        if (app.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        if (activity == null) return
+        localNetworkAsked = true
+        requestPermission(permission)
+    }
+
     private suspend fun requestNotificationPermission() {
-        val host = activity ?: return
-        withContext(Dispatchers.Main) { host.requestNotificationPermission() }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || notificationAsked) return
+        val permission = android.Manifest.permission.POST_NOTIFICATIONS
+        val app = GlobalState.application
+        if (app.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        if (activity == null) return
+        notificationAsked = true
+        requestPermission(permission)
     }
 
     // The tile and quick actions start from these preferences when no UI is attached; the

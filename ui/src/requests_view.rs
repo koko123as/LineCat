@@ -91,8 +91,19 @@ pub struct Ctx<'a> {
     pub capturing: bool,
     pub groups: &'a Groups,
     pub delays: &'a HashMap<String, i32>,
+    pub test_url: &'a str,
     /// The MITM hostnames while decryption is on.
     pub mitm_hosts: Option<&'a [String]>,
+}
+
+/// `scriptNotificationLink`: only an http(s) link with a host opens.
+pub fn web_link(url: &str) -> Option<String> {
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))?;
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = host.rsplit('@').next().unwrap_or("");
+    (!host.is_empty() && !host.starts_with(':')).then(|| url.to_string())
 }
 
 fn s(v: impl AsRef<str>) -> SharedString {
@@ -828,7 +839,8 @@ impl ReqState {
 
     fn timeline_section(&self, c: &Conn, cx: &Ctx) -> DetailSection {
         let queries = self.dns.by_ids(&c.dns_queries);
-        let steps = requests::timeline(c, &queries, cx.now, crate::size);
+        let rule_index = crate::core_caps::standing_rule(c.rule_index, &c.rule, &c.rule_payload);
+        let steps = requests::timeline(c, &queries, rule_index, cx.now, crate::size);
         let timed = c.timing.is_some();
         let mut shown_second = None;
         let last = steps.len().saturating_sub(1);
@@ -914,7 +926,10 @@ impl ReqState {
                 Some(g) => ("策略组", g.kind.clone(), String::new()),
                 None => {
                     let kind = cx.groups.kinds.get(*name).cloned().unwrap_or_default();
-                    let delay = cx.delays.get(*name).copied().filter(|d| *d > 0);
+                    // `_ProxyNodeHop`: measured with the URL of the group that picked it.
+                    let picker = step.checked_sub(1).map(|i| hops[i].as_str()).unwrap_or("");
+                    let url = cx.groups.test_url(picker, cx.test_url);
+                    let delay = Some(cx.groups.delay(cx.delays, name, &url)).filter(|d| *d > 0);
                     (
                         "节点",
                         kind,
@@ -1711,6 +1726,7 @@ mod tests {
             capturing: false,
             groups,
             delays,
+            test_url: "https://d.example/",
             mitm_hosts: None,
         }
     }
@@ -1863,7 +1879,10 @@ mod tests {
         let groups = Groups::parse(
             &json!({"groups": [{"name": "节点选择", "type": "Selector"}], "nodes": [{"name": "香港 01", "type": "Trojan"}]}),
         );
-        let delays = HashMap::from([("香港 01".to_string(), 88)]);
+        let delays = HashMap::from([(
+            crate::proxies::delay_key("https://d.example/", "香港 01"),
+            88,
+        )]);
         let d = st.detail(&cx(&groups, &delays));
         assert!(d.has && d.closable);
         assert_eq!(d.tabs.row_count(), 2);
@@ -1898,4 +1917,16 @@ mod tests {
     }
 
     use slint::Model;
+
+    #[test]
+    fn only_web_links_open() {
+        assert_eq!(
+            web_link("https://a.com/x").as_deref(),
+            Some("https://a.com/x")
+        );
+        assert_eq!(web_link("http://a.com"), Some("http://a.com".into()));
+        assert_eq!(web_link("https:///x"), None);
+        assert_eq!(web_link("ftp://a.com"), None);
+        assert_eq!(web_link(""), None);
+    }
 }

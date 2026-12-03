@@ -1,6 +1,5 @@
 package com.follow.clash
 
-import android.Manifest
 import android.app.NativeActivity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -9,7 +8,6 @@ import android.graphics.PixelFormat
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
-import android.os.Process
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.ViewGroup
@@ -29,6 +27,7 @@ class SlintActivity : NativeActivity() {
     private var permissionsCallback: (() -> Unit)? = null
     private var settingsCallback: ((Boolean) -> Unit)? = null
     private val layoutListener = ViewTreeObserver.OnGlobalLayoutListener { reportEdges() }
+    private var duplicate = false
     private var surfaceFormat = PixelFormat.RGBA_8888
     private var restartSurface = false
 
@@ -38,8 +37,25 @@ class SlintActivity : NativeActivity() {
             // Diagnostic: show why the last start failed (in its own process), so it can be reported without adb.
             val text = runCatching { crash.readText() }.getOrDefault("")
             crash.delete()
-            startActivity(Intent(this, CrashActivity::class.java).putExtra("text", text))
+            val crashed = Intent(this, CrashActivity::class.java).putExtra("text", text)
+            linkOf(intent)?.let { crashed.putExtra(CrashActivity.LINK, it) }
+            startActivity(crashed)
             super.onCreate(savedInstanceState)
+            finish()
+            return
+        }
+        // singleTop opens a link from another app in that app's task, but NativeActivity runs one
+        // Slint UI at a time (android_main waits its turn): this instance hands the link to the
+        // UI that runs, brings it forward and finishes.
+        val running = UiBridge.activity
+        if (running != null && !running.isFinishing && !running.isDestroyed) {
+            duplicate = true
+            receiveLink(intent)
+            super.onCreate(savedInstanceState)
+            startActivity(
+                Intent(this, SlintActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
             finish()
             return
         }
@@ -73,12 +89,16 @@ class SlintActivity : NativeActivity() {
 
     // Recents relaunches an activity with the intent that first opened it.
     private fun receiveLink(intent: Intent?) {
+        linkOf(intent)?.let(UiBridge::link)
+    }
+
+    private fun linkOf(intent: Intent?): String? {
         if (intent?.action != Intent.ACTION_VIEW ||
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         ) {
-            return
+            return null
         }
-        intent.dataString?.let(UiBridge::link)
+        return intent.dataString
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -93,11 +113,12 @@ class SlintActivity : NativeActivity() {
     }
 
     private fun reportEdges() {
-        WindowEdges.of(window.decorView)?.let(UiBridge::reportEdges)
+        WindowEdges.of(window.decorView, UiBridge.isTelevision)?.let(UiBridge::reportEdges)
     }
 
     override fun onResume() {
         super.onResume()
+        if (duplicate) return
         UiBridge.activity = this
         window.decorView.post { reportEdges() }
         UiBridge.resumed()
@@ -108,7 +129,7 @@ class SlintActivity : NativeActivity() {
     override fun onStop() {
         super.onStop()
         restartSurface = true
-        UiBridge.paused()
+        if (!duplicate) UiBridge.paused()
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
@@ -147,11 +168,7 @@ class SlintActivity : NativeActivity() {
         permissionsCallback = null
         settingsCallback?.invoke(false)
         settingsCallback = null
-        val exit = isFinishing && UiBridge.isStopped
         super.onDestroy()
-        // Nothing runs once the UI is closed and the VPN is off, so the process goes with it
-        // instead of keeping the Core and the renderer resident.
-        if (exit) Process.killProcess(Process.myPid())
     }
 
     fun prepareVpn(callback: (Boolean) -> Unit) {
@@ -178,15 +195,6 @@ class SlintActivity : NativeActivity() {
                 documentCallback = null
                 callback(null)
             }
-    }
-
-    fun requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
-        val preferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
-        if (preferences.getBoolean(NOTIFICATION_ASKED, false)) return
-        preferences.edit().putBoolean(NOTIFICATION_ASKED, true).apply()
-        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_REQUEST)
     }
 
     /** A runtime permission prompt; [callback] gets whether it was granted. */
@@ -260,12 +268,9 @@ class SlintActivity : NativeActivity() {
 
     private companion object {
         const val VPN_REQUEST = 0x5643
-        const val NOTIFICATION_REQUEST = 0x4e54
         const val DOCUMENT_REQUEST = 0x4443
         const val PERMISSION_REQUEST = 0x5052
         const val PERMISSIONS_REQUEST = 0x5053
         const val SETTINGS_REQUEST = 0x5354
-        const val PREFERENCES = "seasoncat_shell"
-        const val NOTIFICATION_ASKED = "notification_asked"
     }
 }

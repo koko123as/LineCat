@@ -6,6 +6,7 @@ use crate::panics::LockExt;
 use crate::{ActionItem, App, AppWindow, SetRow, SetSection};
 use serde_json::{json, Value};
 use slint::{ModelRc, VecModel};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -275,8 +276,8 @@ impl App {
     fn run_backup(self: &Arc<Self>, remote: bool) {
         self.spawn(move |app| {
             let result = (|| -> Result<bool, String> {
-                let mitm_dir = app.core_home.locked().join("mitm");
-                let bytes = backup::create(&app.store.locked(), &mitm_dir)?;
+                let core_home = app.core_home.locked().clone();
+                let bytes = backup::create(&app.store.locked(), &core_home)?;
                 if remote {
                     app.dav_client()?.upload(bytes)?;
                     return Ok(true);
@@ -309,7 +310,7 @@ impl App {
     pub(crate) fn run_restore(self: &Arc<Self>, option: RestoreOption) {
         let remote = *restore_remote().locked();
         self.spawn(move |app| {
-            let result = (|| -> Result<bool, String> {
+            let result = (|| -> Result<Option<Restore>, String> {
                 let bytes = if remote {
                     app.dav_client()?.download()?
                 } else {
@@ -320,7 +321,7 @@ impl App {
                         Duration::from_secs(3600),
                     )?;
                     if r.get("cancelled").and_then(Value::as_bool) == Some(true) {
-                        return Ok(false);
+                        return Ok(None);
                     }
                     let bytes = std::fs::read(&path).map_err(|e| e.to_string());
                     let _ = std::fs::remove_file(&path);
@@ -328,28 +329,61 @@ impl App {
                 };
                 let restored = backup::read(&bytes)?;
                 let mut store = app.store.locked();
-                for (id, data) in &restored.files {
-                    std::fs::write(store.profile_path(id), data).map_err(|e| e.to_string())?;
+                let core_home = app.core_home.locked().clone();
+                let rule_dir = core_home.join(backup::RULE_SETS_DIR);
+                let files = restored
+                    .files
+                    .iter()
+                    .map(|(id, d)| (store.profile_path(id), d))
+                    .chain(
+                        restored
+                            .mitm
+                            .iter()
+                            .map(|(p, d)| (core_home.join("mitm").join(p), d)),
+                    )
+                    .chain(restored.scripts.iter().map(|(id, d)| {
+                        let name = format!("{id}.js");
+                        (store.dir.join(backup::SCRIPTS_DIR).join(name), d)
+                    }))
+                    .chain(
+                        restored
+                            .rule_sets
+                            .iter()
+                            .map(|(n, d)| (rule_dir.join(n), d)),
+                    );
+                put_files(files.collect())?;
+                for (name, _) in &restored.rule_sets {
+                    let _ = std::fs::remove_file(rule_dir.join(format!("{name}.mrs")));
                 }
-                let mitm_dir = app.core_home.locked().join("mitm");
-                for (path, data) in &restored.mitm {
-                    let target = mitm_dir.join(path);
-                    if let Some(parent) = target.parent() {
-                        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-                    }
-                    std::fs::write(target, data).map_err(|e| e.to_string())?;
-                }
+                let previous = store.state.settings.rule_sets.clone();
                 let over = store.state.settings.restore_override;
                 backup::apply(&mut store.state, restored.state, option, over);
+                // `_clearReplacedProviderCaches`.
+                let kept = &store.state.settings.rule_sets;
+                for gone in previous
+                    .iter()
+                    .filter(|p| !kept.iter().any(|k| k.file_name() == p.file_name()))
+                {
+                    let file = gone.file_name();
+                    let _ = std::fs::remove_file(rule_dir.join(&file));
+                    let _ = std::fs::remove_file(rule_dir.join(format!("{file}.mrs")));
+                }
                 store.save();
-                Ok(true)
+                let port = store.state.settings.general.mixed_port;
+                let reset = (option == RestoreOption::All)
+                    .then_some(restored.mixed_port_reset)
+                    .flatten();
+                Ok(Some(Restore { reset, port }))
             })();
             match result {
-                Ok(true) => {
+                Ok(Some(Restore { reset, port })) => {
                     app.toast("恢复成功");
+                    if let Some(value) = reset {
+                        app.alert("恢复", format!("混合端口不能是 {value}，已恢复为 {port}"));
+                    }
                     app.after_restore();
                 }
-                Ok(false) => {}
+                Ok(None) => {}
                 Err(e) => app.alert("恢复", e),
             }
         });
@@ -365,7 +399,41 @@ impl App {
             ui.set_mode(settings.mode);
         });
         self.reapply();
+        // `_restoreMitmModules`.
+        self.spawn(|app| {
+            app.recheck_module_consent();
+            app.clean_module_files();
+            app.auto_update_modules();
+        });
     }
+}
+
+struct Restore {
+    reset: Option<String>,
+    port: i64,
+}
+
+/// `_copyStagedFiles`: every file goes in, or a failed one puts back what the others replaced.
+fn put_files(files: Vec<(PathBuf, &Vec<u8>)>) -> Result<(), String> {
+    let mut written: Vec<(&Path, Option<Vec<u8>>)> = Vec::new();
+    for (target, data) in &files {
+        let before = std::fs::read(target).ok();
+        let put = target
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|_| std::fs::write(target, data));
+        written.push((target.as_path(), before));
+        if let Err(e) = put {
+            for (path, before) in written.into_iter().rev() {
+                let _ = match before {
+                    Some(bytes) => std::fs::write(path, bytes),
+                    None => std::fs::remove_file(path),
+                };
+            }
+            return Err(e.to_string());
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

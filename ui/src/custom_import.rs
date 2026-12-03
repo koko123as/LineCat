@@ -615,7 +615,10 @@ fn typed(kind: Kind, v: &Value) -> Option<Value> {
         Kind::Text(_) => (!v.is_object() && !v.is_array()).then(|| text_of(v).into()),
         Kind::Options(options) => {
             let s = text_of(v);
-            options.contains(&s.as_str()).then(|| s.into())
+            options
+                .iter()
+                .find(|o| o.eq_ignore_ascii_case(s.trim()))
+                .map(|o| Value::String((*o).into()))
         }
         Kind::List(..) => v
             .as_array()
@@ -667,10 +670,18 @@ fn import_section(
         let Some(raw) = raw else {
             continue;
         };
-        state.keys.push(k.path.to_string());
-        if !raw.is_null() {
-            let v = typed(k.kind, raw).ok_or_else(|| entry_error(item, k.path))?;
-            state.model.insert(k.path.to_string(), v);
+        if raw.is_null() {
+            state.keys.push(k.path.to_string());
+            continue;
+        }
+        match typed(k.kind, raw) {
+            Some(v) => {
+                state.keys.push(k.path.to_string());
+                state.model.insert(k.path.to_string(), v);
+            }
+            // The Core reads a choice it does not know as its default, so the import leaves it out.
+            None if matches!(k.kind, Kind::Options(_)) => {}
+            None => return Err(entry_error(item, k.path)),
         }
     }
     Ok(state)
@@ -920,6 +931,10 @@ mod tests {
         assert_eq!(o.ntp.model["port"], json!(123));
         assert_eq!(o.ntp.model["dialer-proxy"], json!("Other-01"));
         assert_eq!(o.sniffer.keys, ["enable", "sniff.TLS"]);
+        let loose = json!({"dns": {"cache-algorithm": "LRU", "enhanced-mode": "nope"}});
+        let o = read(&loose, &app()).unwrap().overrides;
+        assert_eq!(o.dns.model["cache-algorithm"], json!("lru"));
+        assert_eq!(o.dns.keys, ["cache-algorithm"]);
         let bad = read(&json!({"ntp": {"port": "x"}}), &app()).unwrap_err();
         assert_eq!(bad.message(), "NTP：port 的值无效");
     }

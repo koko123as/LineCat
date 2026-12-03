@@ -14,9 +14,11 @@ mod boot_guard_app;
 pub mod bridge;
 pub mod ca_trust;
 mod ca_trust_app;
+pub mod cidr;
 mod dash_app;
 pub mod dash_table;
 pub mod dashboard;
+pub mod dav_auth;
 pub mod dns_queries;
 pub mod drag;
 pub mod edges;
@@ -30,6 +32,7 @@ mod ext_providers_app;
 pub mod extend;
 mod extend_app;
 pub mod flags;
+pub mod flclash_db;
 pub use extend_app::{exit_section, global_view as extend_global_view, main_view as extend_view};
 pub mod fonts;
 pub mod http_body;
@@ -42,6 +45,8 @@ mod icon_sets_app;
 pub use icon_sets_app::sections as icon_sets_sections;
 pub mod items;
 mod items_app;
+pub mod kernel;
+mod kernel_app;
 pub mod leftovers;
 pub mod live_app;
 pub mod live_status;
@@ -57,9 +62,12 @@ mod override_yaml_app;
 pub mod overrides;
 pub mod panics;
 pub mod profile;
+pub mod provider_paths;
 pub mod proxies;
 pub mod reorder;
 pub mod requests;
+mod route_app;
+pub mod route_probe;
 pub mod rules;
 mod rules_app;
 pub mod script;
@@ -81,12 +89,15 @@ mod theme_app;
 pub mod tun_sniffer_ntp;
 pub use theme_app::{apply as apply_theme, show_color_page};
 pub mod colors;
+pub mod core_caps;
+mod core_feeds_app;
 pub mod custom_import;
 mod custom_import_app;
 pub mod custom_profile;
 mod custom_profile_app;
 pub mod dialers;
 mod profile_more_app;
+pub mod state_sync;
 pub use profile_more_app::view as profile_more_view;
 pub mod profile_refs;
 pub mod profile_rules;
@@ -139,15 +150,65 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use store::Store;
 
-const CALL: Duration = Duration::from_secs(30);
+const CALL: Duration = Duration::from_secs(180);
 const APPLY: Duration = Duration::from_secs(120);
-const DELAY_WORKERS: usize = 8;
+const MIN_APPLY_DEBOUNCE: Duration = Duration::from_secs(2);
+const MAX_APPLY_DEBOUNCE: Duration = Duration::from_secs(10);
+/// `Debouncer`'s default, which `changeProxyDebounce` uses.
+const SELECT_DEBOUNCE: Duration = Duration::from_millis(600);
+/// `maxConcurrentDelayTests`.
+const MAX_CONCURRENT_DELAY_TESTS: usize = 32;
+const DELAY_TEST_GUARD: Duration = Duration::from_secs(30);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Applies {
+    Current,
+    /// A provider the current custom profile names, whose path stays the same.
+    Referenced,
+}
 // The proxies list's measures, as app.slint lays it out.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// NativeActivity starts a main per instance; a second one waits for the first UI to end.
+#[cfg(target_os = "android")]
+static UI_RUNNING: AtomicBool = AtomicBool::new(false);
+
+#[cfg(target_os = "android")]
+struct UiTurn;
+
+#[cfg(target_os = "android")]
+impl Drop for UiTurn {
+    fn drop(&mut self) {
+        UI_RUNNING.store(false, Ordering::SeqCst);
+    }
+}
+
+#[cfg(target_os = "android")]
+fn take_ui_turn(app: &slint::android::AndroidApp) -> Option<UiTurn> {
+    use slint::android::android_activity::{MainEvent, PollEvent};
+    while UI_RUNNING
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        let mut destroyed = false;
+        app.poll_events(Some(Duration::from_millis(100)), |event| {
+            if let PollEvent::Main(MainEvent::Destroy) = event {
+                destroyed = true;
+            }
+        });
+        if destroyed {
+            return None;
+        }
+    }
+    Some(UiTurn)
+}
 
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: slint::android::AndroidApp) {
+    let Some(_turn) = take_ui_turn(&app) else {
+        return;
+    };
     let files = app
         .internal_data_path()
         .unwrap_or_else(|| PathBuf::from("/data/data/season.us.ci.cat/files"));
@@ -182,18 +243,30 @@ struct App {
     alive: AtomicBool,
     configured: AtomicBool,
     last_apply: Mutex<Option<Value>>,
+    /// `lastConfigMd5`: the digest of the config the Core holds, see `profile::config_digest`.
+    applied_digest: Mutex<Option<String>>,
+    last_push: Mutex<Duration>,
     applies: profile::ApplyTurns,
+    force_apply: AtomicBool,
     run_state: Mutex<String>,
     groups: Mutex<Value>,
+    /// Per group: the debounced pick's sequence and the selection to roll back to.
+    picks: Mutex<HashMap<String, (u64, Option<String>)>>,
     delays: Mutex<HashMap<String, i32>>,
     sorted_delays: Mutex<HashMap<String, i32>>,
     testing_groups: Mutex<HashSet<String>>,
+    /// Bumped by `cancelDelayTests`: a test from before writes nothing back.
+    delay_epoch: AtomicU64,
+    /// `_delayRunPool`: one `delay.run` at a time across every test.
+    delay_runs: Mutex<()>,
     icons_scheduled: AtomicBool,
     proxy_query: Mutex<String>,
     traffic_up: Mutex<VecDeque<i64>>,
     traffic_down: Mutex<VecDeque<i64>>,
     peaks: Mutex<(i64, i64)>,
-    started_at: Mutex<Option<std::time::Instant>>,
+    /// When the running VPN started, in wall-clock milliseconds: a monotonic clock stops
+    /// while the phone sleeps, which made 运行时间 fall behind.
+    started_at: Mutex<Option<i64>>,
     ip_seq: AtomicU64,
     busy: Mutex<HashSet<String>>,
     pending_logs: Mutex<Vec<logs::Record>>,
@@ -224,6 +297,7 @@ struct App {
     logo_taps: Mutex<(u32, Option<std::time::Instant>)>,
     /// Auto run and the update check go once per process, not on every reconnect.
     started_once: AtomicBool,
+    vpn_starting: AtomicBool,
     boot: Mutex<boot_guard::Decision>,
     boot_pending: Mutex<Option<(Option<boot_guard::Record>, i64)>>,
     /// The connection whose setup failed, kept for the start failure page's copy and exit.
@@ -231,8 +305,29 @@ struct App {
     /// The page streams open now, and whether the app is in the background without them.
     streams: Mutex<Vec<bridge::WatchId>>,
     in_background: AtomicBool,
+    /// The traffic stream among them, and when it last sent or was opened.
+    traffic_watch: Mutex<Option<bridge::WatchId>>,
+    log_watch: Mutex<Option<bridge::WatchId>>,
+    /// `_feeds['counters']`, open while a page shows connection traffic.
+    counters_watch: Mutex<Option<bridge::WatchId>>,
+    counters_wanted: AtomicBool,
+    events_watch: Mutex<Option<bridge::WatchId>>,
+    routes: Mutex<route_app::RouteProbes>,
+    traffic_at: Mutex<Option<std::time::Instant>>,
     ages_minute: AtomicU64,
+    debounces: Mutex<HashMap<&'static str, Arc<AtomicU64>>>,
+    groups_flush: AtomicBool,
+    state_sync: Mutex<state_sync::StateSync>,
+    /// `runningVpnOptionsProvider`'s effective options, and the last ones seen.
+    running_vpn: Mutex<Option<Value>>,
+    shown_vpn: Mutex<Option<Value>>,
+    toast_action: Mutex<Option<(u64, &'static str)>>,
+    toast_link: Mutex<String>,
+    throttled: Mutex<HashMap<&'static str, std::time::Instant>>,
 }
+
+/// An outbound IP probe is owed: skipped in the background or failed.
+static IP_RETRY: AtomicBool = AtomicBool::new(false);
 
 /// Why a profile file could not be taken in.
 enum Ingest {
@@ -452,6 +547,16 @@ pub fn size(bytes: i64) -> String {
     s.trim_end_matches("/s").to_string()
 }
 
+/// `ServiceStartFailure.label`, by the code the service stopped with.
+fn start_failure_text(code: Option<&str>) -> &'static str {
+    match code {
+        Some("vpn_permission") => {
+            "未获得 VPN 权限，VPN 没有启动。其他应用设为始终开启的 VPN 时也会如此。"
+        }
+        _ => "VPN 服务无法启动。",
+    }
+}
+
 fn profile_ref(path: &std::path::Path) -> Value {
     json!({"path": path.to_string_lossy()})
 }
@@ -472,8 +577,38 @@ impl App {
     }
 
     fn toast(self: &Arc<Self>, text: impl Into<String>) {
-        let text: SharedString = text.into().into();
+        self.show_toast(text.into(), None);
+    }
+
+    fn banner(self: &Arc<Self>, text: impl Into<String>, action: &'static str) {
+        self.show_toast(text.into(), Some(action));
+    }
+
+    fn toast_tapped(self: &Arc<Self>) {
+        let seq = self.toast_seq.load(Ordering::SeqCst);
+        let action = match self.toast_action.locked().take() {
+            Some((at, action)) if at == seq => action,
+            _ => return,
+        };
+        self.ui(|ui| ui.set_toast("".into()));
+        match action {
+            "restart-vpn" => self.restart_vpn(),
+            "open-link" => {
+                let url = std::mem::take(&mut *self.toast_link.locked());
+                self.spawn(move |app| {
+                    if let Ok(b) = app.bridge() {
+                        let _ = b.shell("url.open", json!({"url": url}), CALL);
+                    }
+                });
+            }
+            _ => {}
+        }
+    }
+
+    fn show_toast(self: &Arc<Self>, text: String, action: Option<&'static str>) {
+        let text: SharedString = text.into();
         let seq = self.toast_seq.fetch_add(1, Ordering::SeqCst) + 1;
+        *self.toast_action.locked() = action.map(|a| (seq, a));
         let app = self.clone();
         self.ui(move |ui| {
             ui.set_toast(text);
@@ -593,6 +728,10 @@ impl App {
                     }
                     bridge.close();
                     *self.bridge.locked() = None;
+                    self.req
+                        .locked()
+                        .conns
+                        .close_all(crate::requests_app::now_ms());
                     self.configured.store(false, Ordering::SeqCst);
                     self.set_run_state("OFFLINE");
                     self.set_core(live_status::Core::Stopped, None);
@@ -608,6 +747,7 @@ impl App {
         let previous = std::mem::replace(&mut *self.run_state.locked(), state.to_string());
         let s: SharedString = state.into();
         self.ui(move |ui| ui.set_run_state(s));
+        self.sync_download_route();
         if previous == state {
             if service == "STARTED" {
                 self.sync_suspend();
@@ -616,12 +756,16 @@ impl App {
         }
         match state {
             "STARTED" => {
-                *self.started_at.locked() = Some(std::time::Instant::now());
+                *self.started_at.locked() = Some(crate::requests_app::now_ms());
+                self.sync_run_time();
+                self.sync_traffic_feed();
                 self.probe_ip();
                 self.probe_services();
             }
             "STOPPED" => {
                 *self.started_at.locked() = None;
+                *self.running_vpn.locked() = None;
+                self.sync_traffic_feed();
                 self.ui(|ui| ui.set_dash_run_time("00:00:00".into()));
                 if dashboard::stop_resets_traffic(&previous) {
                     self.reset_traffic();
@@ -648,16 +792,26 @@ impl App {
                 }
                 Some("insets") => app.set_edges(event),
                 Some("link") => app.on_link(event["url"].as_str().unwrap_or_default()),
-                Some("network") => app.on_network(event["wifi"].as_bool() == Some(true)),
+                Some("network") => app.on_network(
+                    event["wifi"].as_bool() == Some(true),
+                    event["vpn"].as_bool(),
+                ),
+                Some("packages") => app.packages_changed(),
+                Some("battery") => app.battery_changed(event["ignored"].as_bool()),
                 Some("resume") => {
                     if let Some(scale) = event.get("fontScale").and_then(Value::as_f64) {
                         app.set_system_font_scale(scale as f32);
                     }
                     app.on_foreground();
                     app.on_resume();
+                    if app.started_at.locked().is_some() {
+                        app.sync_run_time();
+                    }
                     app.trust_resumed();
                 }
                 Some("pause") => app.on_pause(),
+                Some("start") => app.start_requested(),
+                Some("stopped") => app.service_stopped(event["failure"].as_str()),
                 _ => {}
             }
         }));
@@ -667,6 +821,7 @@ impl App {
                 .get("lastExit")
                 .and_then(boot_guard::ExitInfo::from_json),
         );
+        self.kernel_check_disk();
         let home = hello
             .get("home")
             .and_then(Value::as_str)
@@ -707,30 +862,53 @@ impl App {
         if engine == "created" || engine == "failed" {
             bridge.call("core.init", json!({"home": home, "sdkInt": sdk}), CALL)?;
         }
+        Self::load_capabilities(bridge);
         if let Some(s) = hello.get("state").and_then(Value::as_str) {
             self.set_run_state(s);
         }
         self.probe_ip();
+        self.sync_foreground(&hello);
+        self.state_sync.locked().reset();
+        {
+            let mut req = self.req.locked();
+            req.conns.start_over();
+            req.dns.start_over();
+        }
         self.open_streams(bridge)?;
         self.watch_engine(bridge)?;
+        self.watch_proxies(bridge)?;
         if engine == "configured" || engine == "running" {
             self.configured.store(true, Ordering::SeqCst);
-            self.refresh_groups();
+            if self.store.locked().active().is_some() {
+                if let Err(e) = self.replay_active() {
+                    self.toast(e);
+                }
+            } else {
+                self.refresh_groups();
+            }
         } else if self.store.locked().active().is_some()
             && !(self.boot_degraded() && !self.started_once.load(Ordering::SeqCst))
         {
             self.apply_active()?;
         }
+        self.load_rules_soon();
+        self.sync_shared_state_soon();
         self.on_connected(&hello);
         self.on_demand_connected(&hello);
+        self.kernel_connected();
+        self.recheck_trust();
         Ok(())
     }
 
     /// `WindowEdges.kt`: the window's insets, scaled again whenever Slint resizes the window.
     fn set_edges(self: &Arc<Self>, edges: Value) {
         *self.edges.locked() = Some(edges::Insets::from_json(&edges));
+        let floating = edges.get("floatingIme").and_then(Value::as_bool) == Some(true);
         let app = self.clone();
-        self.ui(move |ui| app.fit_edges(&ui));
+        self.ui(move |ui| {
+            ui.set_floating_keyboard(floating);
+            app.fit_edges(&ui);
+        });
     }
 
     fn fit_edges(&self, ui: &AppWindow) {
@@ -834,14 +1012,25 @@ impl App {
             ),
         };
         let lines = extend::overlay_rules(&added, &targets, &names, fallback.as_deref());
+        let mut config = inspect.get("config").cloned().unwrap_or(Value::Null);
+        if let Ok(n) = id.parse::<i64>() {
+            let moves = provider_paths::confine(&mut config, n);
+            provider_paths::migrate(&self.core_home.locked().clone(), &moves);
+        }
         let mut overlay = profile::overlay_for(
-            inspect.get("config").unwrap_or(&Value::Null),
+            &config,
             store::mode_name(settings.mode),
             &settings,
             &own,
             lines,
             &self.module_network(),
         );
+        let read: HashSet<String> = self
+            .enabled_module_reads()
+            .into_iter()
+            .map(|(m, _)| m.id)
+            .collect();
+        mitm::turn_off_unread(&mut overlay, &read);
         if !policies.is_empty() {
             if let Some(m) = overlay.get_mut("mitm").and_then(Value::as_object_mut) {
                 m.insert(
@@ -855,43 +1044,208 @@ impl App {
 
     fn apply_active(self: &Arc<Self>) -> Result<(), String> {
         let ticket = self.applies.ticket();
-        self.applies.run(ticket, || self.apply_current())
+        self.applies.run(ticket, || self.apply_profile(false))
     }
 
-    fn apply_current(self: &Arc<Self>) -> Result<(), String> {
-        let bridge = self.bridge()?;
-        let (id, selection, settings) = {
-            let store = self.store.locked();
-            let Some(p) = store.active() else {
-                return Err("添加一个配置文件后即可开始使用".into());
+    fn apply_forced(self: &Arc<Self>) -> Result<(), String> {
+        let ticket = self.applies.ticket();
+        self.applies.run(ticket, || self.apply_profile(true))
+    }
+
+    fn replay_active(self: &Arc<Self>) -> Result<(), String> {
+        *self.applied_digest.locked() = std::fs::read_to_string(self.applied_digest_path()).ok();
+        self.apply_active()
+    }
+
+    pub(crate) fn apply_debounce(self: &Arc<Self>) {
+        let wait = (*self.last_push.locked()).clamp(MIN_APPLY_DEBOUNCE, MAX_APPLY_DEBOUNCE);
+        core_feeds_app::debounce(self, "apply-profile", wait, |app| {
+            let applied = if app.force_apply.swap(false, Ordering::SeqCst) {
+                app.apply_forced()
+            } else {
+                app.apply_active()
             };
-            (
-                p.id.clone(),
-                p.selection.clone(),
-                store.state.settings.clone(),
-            )
+            if let Err(e) = applied {
+                app.toast(e);
+            }
+        });
+    }
+
+    /// `applyProfileDebounce(force: true)`: same paths, new content, which the digest misses.
+    pub(crate) fn apply_debounce_forced(self: &Arc<Self>) {
+        self.force_apply.store(true, Ordering::SeqCst);
+        self.apply_debounce();
+    }
+
+    fn applied_digest_path(&self) -> PathBuf {
+        self.store.locked().dir.join("applied.digest")
+    }
+
+    fn applied_digest(params: &Value) -> String {
+        let path = params.pointer("/profile/path").and_then(Value::as_str);
+        profile::config_digest(params, std::path::Path::new(path.unwrap_or("")))
+    }
+
+    /// Kept for `replay_active` once the Core holds these params.
+    pub(crate) fn remember_applied(&self, params: &Value) {
+        let digest = Self::applied_digest(params);
+        let _ = std::fs::write(self.applied_digest_path(), &digest);
+        *self.applied_digest.locked() = Some(digest);
+    }
+
+    fn forget_applied(&self) {
+        *self.applied_digest.locked() = None;
+        let _ = std::fs::remove_file(self.applied_digest_path());
+    }
+
+    fn patch_host(self: &Arc<Self>, bridge: &Bridge, params: &Value) {
+        let mut host = params["host"].clone();
+        host["options"] = params["options"].clone();
+        if let Err(e) = bridge.call("config.patch", host, CALL) {
+            self.app_log("warning", format!("host settings: {e}"));
+        }
+    }
+
+    fn apply_profile(self: &Arc<Self>, force: bool) -> Result<(), String> {
+        let bridge = self.bridge()?;
+        let (active, settings) = {
+            let mut store = self.store.locked();
+            if store.recover_missing_profile() {
+                store.save();
+            }
+            let active = store.active().map(|p| (p.id.clone(), p.selection.clone()));
+            (active, store.state.settings.clone())
         };
-        let (path, overlay) = self.profile_params(&bridge, &id)?;
+        // `_setupConfig` with no current profile runs the settings over an empty config.
+        let Some((id, selection)) = active else {
+            return self.apply_empty(&bridge, &settings);
+        };
+        let missing = {
+            let store = self.store.locked();
+            store.active().is_some_and(|p| p.is_url()) && !store.profile_path(&id).exists()
+        };
+        if missing {
+            if let Err(e) = self.download_profile(&id) {
+                self.show_failures(vec![(self.label_of(&id), e)]);
+            }
+        }
+        let pushed = std::time::Instant::now();
+        let (path, overlay) = match self.profile_params(&bridge, &id) {
+            Ok(built) => built,
+            Err(e) => {
+                let _ = self.apply_empty(&bridge, &settings);
+                return Err(e);
+            }
+        };
         let mut params = json!({
             "profile": profile_ref(&path),
             "overlay": overlay,
             "selection": selection,
             "options": profile::options(&settings, http_capture::capturing(&settings.mitm)),
         });
-        if let Some(host) = profile::host_settings(&settings.general) {
-            params["host"] = host;
+        params["host"] = profile::host_settings(&settings.general);
+        let digest = Self::applied_digest(&params);
+        let same = self.applied_digest.locked().as_deref() == Some(digest.as_str());
+        if same && !force && self.configured.load(Ordering::SeqCst) {
+            self.load_warnings();
+            self.patch_host(&bridge, &params);
+            *self.last_apply.locked() = Some(params);
+            self.sync_shared_state_soon();
+            self.refresh_groups();
+            return Ok(());
         }
-        bridge.call("config.apply", params.clone(), APPLY)?;
+        self.forget_applied();
+        self.state_sync.locked().apply_started();
+        let applied = bridge.call_coded("config.apply", params.clone(), APPLY);
+        *self.last_push.locked() = pushed.elapsed();
+        if self
+            .state_sync
+            .locked()
+            .apply_ended(applied.is_ok().then(|| id.clone()))
+        {
+            self.resync_state();
+        }
+        if let Err(e) = applied {
+            *self.last_apply.locked() = None;
+            // A rejected config leaves the Core on its default, with its own warnings and groups.
+            if e.is_rejected() {
+                self.load_warnings();
+                self.refresh_groups();
+                self.load_rules_soon();
+            }
+            return Err(e.message);
+        }
+        self.remember_applied(&params);
         self.load_warnings();
         *self.last_apply.locked() = Some(params.clone());
-        self.sync_shared_state(&bridge, params);
+        self.sync_shared_state_soon();
         self.configured.store(true, Ordering::SeqCst);
-        self.delays.locked().clear();
-        self.sorted_delays.locked().clear();
         self.refresh_groups();
+        self.load_rules_soon();
+        self.spawn(|app| app.sync_providers());
         self.probe_ip();
         self.probe_services();
         Ok(())
+    }
+
+    /// `_loadCapabilities`: a Core that does not answer keeps every choice offered.
+    fn load_capabilities(bridge: &Bridge) {
+        let answer = bridge.call("core.capabilities", json!({}), CALL).ok();
+        core_caps::set_capabilities(answer.as_ref().and_then(core_caps::Capabilities::of));
+    }
+
+    fn load_rules_soon(self: &Arc<Self>) {
+        self.spawn(|app| {
+            let answer = app
+                .bridge()
+                .and_then(|b| b.call("rule.list", json!({}), CALL))
+                .ok();
+            core_caps::set_rules(answer.as_ref().and_then(core_caps::RuleTable::of));
+        });
+    }
+
+    /// `_setupConfig` for a profile that failed to build: the Core drops the old config.
+    fn apply_empty(
+        self: &Arc<Self>,
+        bridge: &Bridge,
+        settings: &store::Settings,
+    ) -> Result<(), String> {
+        *self.last_apply.locked() = None;
+        self.forget_applied();
+        let params = self.empty_params(settings).ok_or("无法写入空配置")?;
+        self.state_sync.locked().apply_started();
+        let applied = bridge.call("config.apply", params.clone(), APPLY);
+        if self.state_sync.locked().apply_ended(None) {
+            self.resync_state();
+        }
+        self.load_warnings();
+        applied?;
+        *self.last_apply.locked() = Some(params);
+        self.sync_shared_state_soon();
+        self.configured.store(true, Ordering::SeqCst);
+        self.refresh_groups();
+        self.load_rules_soon();
+        self.spawn(|app| app.sync_providers());
+        Ok(())
+    }
+
+    fn empty_params(&self, settings: &store::Settings) -> Option<Value> {
+        let path = self.store.locked().dir.join("empty.yaml");
+        std::fs::write(&path, "").ok()?;
+        let mut params = json!({
+            "profile": profile_ref(&path),
+            "overlay": profile::overlay(&Value::Null, store::mode_name(settings.mode), settings),
+            "selection": {},
+            "options": profile::options(settings, http_capture::capturing(&settings.mitm)),
+        });
+        params["host"] = profile::host_settings(&settings.general);
+        Some(params)
+    }
+
+    /// `sharedStateProvider` before any profile: a quick start runs an empty config.
+    fn empty_setup(&self) -> Option<Value> {
+        let settings = self.store.locked().state.settings.clone();
+        self.empty_params(&settings)
     }
 
     // ------------------------------------------------------------ dashboard
@@ -942,31 +1296,32 @@ impl App {
             down_line: down_line.into(),
             down_fill: down_fill.into(),
         };
-        let run = self
-            .started_at
-            .locked()
-            .map(|t| dashboard::run_time(t.elapsed().as_secs()));
-        let memory = dashboard::resident_memory().map(size).unwrap_or_default();
-        self.ui(move |ui| {
-            ui.set_dash_traffic(traffic);
-            if let Some(run) = run {
-                ui.set_dash_run_time(run.into());
-            }
-            ui.set_dash_memory(memory.into());
-        });
-        self.publish_memory();
+        *self.traffic_at.locked() = Some(std::time::Instant::now());
+        self.ui(move |ui| ui.set_dash_traffic(traffic));
         self.publish_stats();
         self.publish_table();
     }
 
+    /// `OutboundIpProbe` on coming back to the front: a probe skipped or failed meanwhile.
+    pub(crate) fn retry_ip_probe(self: &Arc<Self>) {
+        if IP_RETRY.load(Ordering::SeqCst) {
+            self.probe_ip();
+        }
+    }
+
     /// `OutboundIpProbe`: where traffic leaves right now, through the rules while running
     /// and directly otherwise, then what kind of address it is.
-    fn probe_ip(self: &Arc<Self>) {
+    pub(crate) fn probe_ip(self: &Arc<Self>) {
         self.probe_outbound_ip(false);
     }
 
     /// A tap on the status card's flag shows 检测中… until the probe ends and a toast when it fails.
     fn probe_outbound_ip(self: &Arc<Self>, tapped: bool) {
+        if self.in_background.load(Ordering::SeqCst) {
+            IP_RETRY.store(true, Ordering::SeqCst);
+            return;
+        }
+        IP_RETRY.store(false, Ordering::SeqCst);
         let seq = self.ip_seq.fetch_add(1, Ordering::SeqCst) + 1;
         let proxy = if self.run_state.locked().as_str() == "STARTED" && !on_demand_app::parked() {
             ""
@@ -987,7 +1342,7 @@ impl App {
                     Duration::from_secs(12),
                 )
             });
-            let found = result.ok().and_then(|r| {
+            let found = result.as_ref().ok().and_then(|r| {
                 let url = r.get("url").and_then(Value::as_str).unwrap_or("");
                 let body = r.get("body").and_then(Value::as_str).unwrap_or("");
                 dashboard::parse_ip(url, body)
@@ -995,7 +1350,15 @@ impl App {
             if app.ip_seq.load(Ordering::SeqCst) != seq {
                 return;
             }
+            let answer = result.as_ref().ok().cloned().unwrap_or(Value::Null);
+            let timed_out = answer.get("error").and_then(Value::as_str) == Some("timeout");
+            let verdict =
+                app.route_answer(route_app::IP, &answer, "hits", found.is_none(), timed_out);
+            if found.is_none() && !verdict.show && !tapped {
+                return;
+            }
             let Some((ip, cc)) = found else {
+                IP_RETRY.store(true, Ordering::SeqCst);
                 app.ui(|ui| {
                     ui.set_dash_status(DashStatus {
                         failed: true,
@@ -1023,12 +1386,13 @@ impl App {
                     ..Default::default()
                 });
             });
-            app.lookup_dash_quality_seq(ip, seq);
+            app.lookup_dash_quality_seq(ip, seq, false);
         });
     }
 
-    fn lookup_dash_quality_seq(self: &Arc<Self>, ip: String, seq: u64) {
-        let quality = dashboard::lookup_quality(&ip);
+    fn lookup_dash_quality_seq(self: &Arc<Self>, ip: String, seq: u64, refresh: bool) {
+        let file = self.store.locked().dir.join(dashboard::QUALITY_FILE);
+        let quality = dashboard::cached_quality(&ip, refresh, &file);
         if self.ip_seq.load(Ordering::SeqCst) != seq {
             return;
         }
@@ -1044,7 +1408,12 @@ impl App {
 
     pub(crate) fn lookup_dash_quality(self: &Arc<Self>, ip: String) {
         let seq = self.ip_seq.load(Ordering::SeqCst);
-        self.spawn(move |app| app.lookup_dash_quality_seq(ip, seq));
+        self.spawn(move |app| app.lookup_dash_quality_seq(ip, seq, true));
+    }
+
+    pub(crate) fn publish_local_ip(self: &Arc<Self>) {
+        let ip = dashboard::local_ip().unwrap_or_default();
+        self.ui(move |ui| ui.set_dash_local_ip(ip.into()));
     }
 
     fn publish_dashboard_widgets(self: &Arc<Self>) {
@@ -1100,16 +1469,40 @@ impl App {
         self.publish_dashboard_widgets();
     }
 
+    fn start_requested(self: &Arc<Self>) {
+        let state = self.run_state.locked().clone();
+        if state == "STARTED" || state == "STARTING" || self.park_instead_of_start() {
+            return;
+        }
+        self.spawn(|app| {
+            if let Err(e) = app.start_vpn() {
+                app.toast(e);
+            }
+        });
+    }
+
+    /// `AndroidManager.onServiceStopped`: the run ends here too, and only a failure is told.
+    fn service_stopped(self: &Arc<Self>, failure: Option<&str>) {
+        self.set_run_state("STOPPED");
+        if failure.is_some() {
+            self.toast(start_failure_text(failure));
+        }
+    }
+
     fn toggle_vpn(self: &Arc<Self>) {
         let state = self.run_state.locked().clone();
         if state == "STARTED" && self.unpark_instead_of_stop() {
             return;
         }
-        if state != "STARTED" && self.park_instead_of_start() {
+        // `toggleRunning` flips the wanted state: a start still under way is stopped,
+        // one waiting on the VPN consent included.
+        let running =
+            state == "STARTED" || state == "STARTING" || self.vpn_starting.load(Ordering::SeqCst);
+        if !running && self.park_instead_of_start() {
             return;
         }
         self.spawn(move |app| {
-            let result = if state == "STARTED" {
+            let result = if running {
                 app.bridge()
                     .and_then(|b| b.shell("vpn.stop", json!({}), APPLY))
                     .map(|_| ())
@@ -1122,17 +1515,59 @@ impl App {
         });
     }
 
-    /// FlClash's `syncState`: a switched profile retitles the running notification.
-    fn sync_shared_state(self: &Arc<Self>, bridge: &Bridge, setup: Value) {
+    /// Quick starts read what was saved last, so it follows every change, running or not.
+    pub(crate) fn sync_shared_state_soon(self: &Arc<Self>) {
+        core_feeds_app::debounce(self, "shared", Duration::from_secs(1), |app| {
+            app.check_vpn_restart();
+            let no_profile = app.store.locked().active().is_none();
+            let last = app.last_apply.locked().clone();
+            let setup = match last {
+                None if no_profile => app.empty_setup(),
+                setup => setup,
+            };
+            if let (Some(setup), Ok(bridge)) = (setup, app.bridge()) {
+                app.sync_shared_state(&bridge, setup);
+            }
+        });
+    }
+
+    fn effective_vpn(&self) -> Value {
+        let settings = self.store.locked().state.settings.clone();
+        profile::effective_vpn(&profile::vpn_options(&settings, &self.module_network()))
+    }
+
+    /// `VpnManager`: a change the running VPN has not taken offers a restart.
+    fn check_vpn_restart(self: &Arc<Self>) {
+        let next = self.effective_vpn();
+        let prev = self.shown_vpn.locked().replace(next.clone());
+        let running = self.running_vpn.locked().clone();
+        if prev.is_some_and(|p| p != next) && running.is_some_and(|r| r != next) {
+            self.banner("VPN 相关配置已改动，点击重启", "restart-vpn");
+        }
+    }
+
+    fn restart_vpn(self: &Arc<Self>) {
         if self.run_state.locked().as_str() != "STARTED" {
             return;
         }
+        self.spawn(|app| {
+            let result = app
+                .bridge()
+                .and_then(|b| b.shell("vpn.stop", json!({}), APPLY))
+                .and_then(|_| app.start_vpn());
+            if let Err(e) = result {
+                app.toast(e);
+            }
+        });
+    }
+
+    fn sync_shared_state(self: &Arc<Self>, bridge: &Bridge, setup: Value) {
         let (name, settings) = {
             let store = self.store.locked();
-            match store.active() {
-                Some(p) => (p.name.clone(), store.state.settings.clone()),
-                None => return,
-            }
+            let name = store
+                .active()
+                .map_or("SeasonCat".into(), |p| p.name.clone());
+            (name, store.state.settings.clone())
         };
         let state = profile::shared_state(&name, &settings, &self.module_network(), setup);
         if let Err(e) = bridge.shell("vpn.sync", state, CALL) {
@@ -1140,38 +1575,75 @@ impl App {
         }
     }
 
+    fn sync_download_route(&self) {
+        let general = self.store.locked().state.settings.general.clone();
+        profile::set_download_route(profile::DownloadRoute {
+            running: self.run_state.locked().as_str() == "STARTED",
+            mixed_port: general.mixed_port,
+            credential: profile::authentication(&general)
+                .into_iter()
+                .next()
+                .unwrap_or_default(),
+            user_agent: general.global_ua.clone().unwrap_or_default(),
+        });
+    }
+
     fn start_vpn(self: &Arc<Self>) -> Result<(), String> {
         let bridge = self.bridge()?;
         let (name, settings) = {
             let store = self.store.locked();
-            match store.active() {
-                Some(p) => (p.name.clone(), store.state.settings.clone()),
-                None => return Err("添加一个配置文件后即可开始使用".into()),
-            }
+            let name = store.active().map(|p| p.name.clone()).unwrap_or_default();
+            (name, store.state.settings.clone())
         };
-        if !self.configured.load(Ordering::SeqCst) || self.last_apply.locked().is_none() {
-            self.apply_active()?;
-        }
+        // `_start`: the first apply runs beside the start (`preloadInvoke`); a later start
+        // only applies again, debounced, when the digest says the Core holds something else.
+        let first = !self.configured.load(Ordering::SeqCst) || self.last_apply.locked().is_none();
+        let apply = first.then(|| {
+            let app = self.clone();
+            std::thread::spawn(move || app.apply_active())
+        });
         let setup = self.last_apply.locked().clone().unwrap_or(Value::Null);
-        bridge.shell(
-            "vpn.start",
-            profile::shared_state(&name, &settings, &self.module_network(), setup),
-            Duration::from_secs(300),
-        )?;
+        let state = profile::shared_state(&name, &settings, &self.module_network(), setup);
+        let running = profile::effective_vpn(&state["vpnOptions"]);
+        self.vpn_starting.store(true, Ordering::SeqCst);
+        let started = bridge.shell("vpn.start", state, Duration::from_secs(300));
+        self.vpn_starting.store(false, Ordering::SeqCst);
+        if started?.get("cancelled").and_then(Value::as_bool) != Some(true) {
+            *self.running_vpn.locked() = Some(running);
+        }
+        match apply {
+            Some(apply) => {
+                let applied = apply.join().unwrap_or_else(|_| Err("应用配置失败".into()));
+                if let Err(e) = applied {
+                    let _ = bridge.shell("vpn.stop", json!({}), APPLY);
+                    return Err(e);
+                }
+            }
+            None => self.apply_debounce(),
+        }
         Ok(())
     }
 
     fn set_mode(self: &Arc<Self>, mode: i32) {
-        {
+        let changed = {
             let mut store = self.store.locked();
+            let changed = store.state.settings.mode != mode;
             store.state.settings.mode = mode;
             store.save();
-        }
-        self.ui(move |ui| ui.set_mode(mode));
-        if !self.configured.load(Ordering::SeqCst) {
+            changed
+        };
+        self.ui(move |ui| {
+            ui.set_mode(mode);
+            if mode == 1 {
+                ui.set_current_group("GLOBAL".into());
+            }
+        });
+        if !changed || !self.configured.load(Ordering::SeqCst) {
             return;
         }
+        self.state_sync.locked().patch_scheduled();
         self.spawn(move |app| {
+            let token = app.state_sync.locked().patch_started();
             let r = app.bridge().and_then(|b| {
                 b.call(
                     "config.patch",
@@ -1179,9 +1651,12 @@ impl App {
                     CALL,
                 )
             });
+            let seq = r.as_ref().ok().and_then(|d| d.get("seq")?.as_u64());
+            app.state_sync.locked().patched(token, seq.unwrap_or(0));
             if let Some(params) = app.last_apply.locked().as_mut() {
                 params["overlay"]["mode"] = store::mode_name(mode).into();
             }
+            app.sync_shared_state_soon();
             match r {
                 Ok(_) => {
                     app.refresh_groups();
@@ -1469,9 +1944,10 @@ impl App {
 
     /// Adds the profile and makes it current when there was none; true then, and the caller
     /// applies it.
-    fn insert_new(self: &Arc<Self>, p: store::Profile) -> bool {
+    fn insert_new(self: &Arc<Self>, mut p: store::Profile) -> bool {
         let first = {
             let mut store = self.store.locked();
+            p.name = store.state.unique_profile_name(&p.id, &p.name, &p.url);
             let first = store.state.active.is_none();
             if first {
                 store.state.active = Some(p.id.clone());
@@ -1486,6 +1962,17 @@ impl App {
 
     /// `_fromShareLinks`: the links' proxies as one local profile.
     fn from_share_links(self: &Arc<Self>, label: String, links: Vec<String>) -> Result<(), String> {
+        let p = self.share_links_profile(self.new_id(), label, &links)?;
+        self.put_new(p);
+        Ok(())
+    }
+
+    fn share_links_profile(
+        &self,
+        id: String,
+        label: String,
+        links: &[String],
+    ) -> Result<store::Profile, String> {
         let bridge = self.bridge()?;
         let decoded = bridge.call("convert.decodeLinks", json!({"lines": links}), CALL)?;
         let results = decoded
@@ -1493,8 +1980,7 @@ impl App {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        let (proxies, default_label) = profile::share_link_proxies(&links, &results)?;
-        let id = self.new_id();
+        let (proxies, default_label) = profile::share_link_proxies(links, &results)?;
         let tmp = self.temp_for(&id);
         std::fs::write(
             &tmp,
@@ -1502,7 +1988,7 @@ impl App {
         )
         .map_err(|e| e.to_string())?;
         self.save_file(&tmp, &id, "").map_err(Ingest::text)?;
-        self.put_new(store::Profile {
+        Ok(store::Profile {
             id,
             name: if label.trim().is_empty() {
                 default_label
@@ -1513,8 +1999,7 @@ impl App {
             updated: now_secs(),
             auto_update: false,
             ..Default::default()
-        });
-        Ok(())
+        })
     }
 
     /// `addProfileFromLink`, with `_withAgeSecretKey`: an encrypted download without a key
@@ -1571,7 +2056,8 @@ impl App {
         if text.trim().is_empty() {
             return String::new();
         }
-        profile::parse_url_input(text, &self.listed_urls()).preview()
+        let input = profile::parse_url_input(text, &self.listed_urls());
+        input.issues().unwrap_or_else(|| input.preview())
     }
 
     fn import_links(self: &Arc<Self>, label: String, text: String, age_key: String, batch: bool) {
@@ -1591,7 +2077,7 @@ impl App {
             .iter()
             .any(|l| !profile::is_url(l) && !profile::is_share_link(l))
         {
-            self.toast("不是有效的订阅链接或代理分享链接");
+            self.toast(profile::INVALID_LINK);
             return;
         }
         self.ui(|ui| {
@@ -1611,8 +2097,8 @@ impl App {
     /// one profile in the place of the first.
     fn import_link_batch(self: &Arc<Self>, text: &str) {
         let input = profile::parse_url_input(text, &self.listed_urls());
-        if let Some(bad) = input.invalid {
-            self.toast(format!("{bad}: 不是有效的订阅链接或代理分享链接"));
+        if let Some(issues) = input.issues() {
+            self.toast(issues);
             return;
         }
         if input.entries.is_empty() {
@@ -1634,31 +2120,33 @@ impl App {
                 .filter(|l| profile::is_share_link(l))
                 .cloned()
                 .collect();
+            // Ids are taken up front, so the list keeps the order of the links.
+            let jobs: Vec<(String, String)> = lines
+                .iter()
+                .filter(|l| !profile::is_share_link(l) || Some(*l) == shares.first())
+                .map(|l| (app.new_id(), l.clone()))
+                .collect();
+            let limit = profile::MAX_CONCURRENT_IMPORTS;
+            let results = profile::run_batch(&jobs, limit, |(id, line)| {
+                if profile::is_share_link(line) {
+                    return app.share_links_profile(id.clone(), String::new(), &shares);
+                }
+                let (name, sub) = app.download_into(id, line, "").map_err(Ingest::text)?;
+                Ok(store::Profile {
+                    id: id.clone(),
+                    name: name.unwrap_or_default(),
+                    url: line.clone(),
+                    kind: "url".into(),
+                    updated: now_secs(),
+                    subscription: Some(sub),
+                    ..Default::default()
+                })
+            });
             let mut failures = Vec::new();
-            for line in &lines {
-                let result = if profile::is_share_link(line) {
-                    if Some(line) != shares.first() {
-                        continue;
-                    }
-                    app.from_share_links(String::new(), shares.clone())
-                } else {
-                    let id = app.new_id();
-                    app.download_into(&id, line, "")
-                        .map_err(Ingest::text)
-                        .map(|(name, sub)| {
-                            app.put_new(store::Profile {
-                                id,
-                                name: name.unwrap_or_default(),
-                                url: line.clone(),
-                                kind: "url".into(),
-                                updated: now_secs(),
-                                subscription: Some(sub),
-                                ..Default::default()
-                            })
-                        })
-                };
-                if let Err(e) = result {
-                    failures.push((line.clone(), e));
+            for ((_, line), result) in jobs.iter().zip(results) {
+                match result {
+                    Ok(p) => app.put_new(p),
+                    Err(e) => failures.push((line.clone(), e)),
                 }
             }
             app.ui(|ui| ui.set_adding(false));
@@ -1759,6 +2247,15 @@ impl App {
 
     /// `updateProfile`: edits and deletes made while it downloads win.
     fn update_one(self: &Arc<Self>, id: &str) -> Result<(), String> {
+        match self.download_profile(id)? {
+            Some(Applies::Current) => self.apply_debounce(),
+            Some(Applies::Referenced) => self.apply_debounce_forced(),
+            None => {}
+        }
+        Ok(())
+    }
+
+    fn download_profile(self: &Arc<Self>, id: &str) -> Result<Option<Applies>, String> {
         let Some((url, age_key)) = ({
             let store = self.store.locked();
             store
@@ -1768,34 +2265,65 @@ impl App {
                 .find(|p| p.id == id && p.is_url())
                 .map(|p| (p.url.clone(), p.age_key.clone()))
         }) else {
-            return Ok(());
+            return Ok(None);
         };
         if !self.busy.locked().insert(id.to_string()) {
-            return Ok(());
+            return Ok(None);
         }
         self.refresh_profiles();
         let result = self.download_into(id, &url, &age_key);
         self.busy.locked().remove(id);
+        if !self
+            .store
+            .locked()
+            .state
+            .profiles
+            .iter()
+            .any(|p| p.id == id)
+        {
+            self.clear_effect(id);
+            self.refresh_profiles();
+            return Ok(None);
+        }
         let outcome = match result {
             Ok((name, sub)) => {
                 let active = {
                     let mut store = self.store.locked();
+                    let mut renamed = None;
+                    let mut label = String::new();
                     if let Some(p) = store.profile_mut(id) {
                         p.updated = now_secs();
                         p.subscription = Some(sub);
                         if p.name.trim().is_empty() {
-                            p.name = name.unwrap_or_default();
+                            renamed = Some((p.label(), name.unwrap_or_default()));
+                        }
+                        label = p.label();
+                    }
+                    if let Some((_, name)) = renamed.as_mut() {
+                        let url = store
+                            .state
+                            .profiles
+                            .iter()
+                            .find(|p| p.id == id)
+                            .map(|p| p.url.clone())
+                            .unwrap_or_default();
+                        *name = store.state.unique_profile_name(id, name, &url);
+                        if let Some(p) = store.profile_mut(id) {
+                            p.name = name.clone();
+                            label = p.label();
                         }
                     }
-                    store.save();
-                    store.state.active.as_deref() == Some(id)
-                };
-                if active {
-                    if let Err(e) = self.apply_active() {
-                        self.toast(e);
+                    if let Some((old, new)) = renamed {
+                        providers::rename_provider(&mut store.state, &old, &new);
                     }
-                }
-                Ok(())
+                    store.save();
+                    if store.state.active.as_deref() == Some(id) {
+                        Some(Applies::Current)
+                    } else {
+                        providers::active_uses(&store.state, &label).then_some(Applies::Referenced)
+                    }
+                };
+                Ok(active)
             }
             Err(e) => Err(e.text()),
         };
@@ -1850,47 +2378,44 @@ impl App {
         }
     }
 
-    /// `autoUpdateProfiles`, checked every minute.
+    /// `_initApp`'s round, then `_autoUpdateProfilesTask`'s, 20 minutes after the last ends.
     fn auto_update_loop(self: Arc<Self>) {
-        // A failed profile waits its interval before the next try, not a minute.
-        let mut failed: HashMap<String, u64> = HashMap::new();
-        // `_autoUpdateProfilesTask` updates the resources and the MITM modules at start and
-        // every 20 minutes.
-        let mut modules_at: Option<std::time::Instant> = None;
+        const ROUND_GAP: Duration = Duration::from_secs(20 * 60);
+        while self.alive.load(Ordering::SeqCst) && self.bridge().is_err() {
+            std::thread::sleep(Duration::from_secs(1));
+        }
         while self.alive.load(Ordering::SeqCst) {
             if self.bridge().is_ok() {
-                if modules_at.is_none_or(|t| t.elapsed() >= Duration::from_secs(20 * 60)) {
-                    modules_at = Some(std::time::Instant::now());
-                    self.auto_update_resources();
-                    self.auto_update_modules();
-                }
-                let now = now_secs();
-                let due: Vec<(String, u64)> = self
-                    .store
-                    .locked()
-                    .state
-                    .profiles
-                    .iter()
-                    .filter(|p| p.due(now))
-                    .map(|p| (p.id.clone(), p.interval_minutes.max(1) * 60))
-                    .collect();
-                for (id, interval) in due {
-                    if failed.get(&id).is_some_and(|at| at + interval > now) {
-                        continue;
-                    }
-                    match self.update_one(&id) {
-                        Ok(()) => {
-                            failed.remove(&id);
-                        }
-                        Err(e) => {
-                            failed.insert(id.clone(), now);
-                            self.push_log(&json!({"level": "warning", "time": now as i64 * 1000, "text": format!("{}: {e}", self.label_of(&id))}));
-                        }
-                    }
-                }
+                self.auto_update_round();
             }
-            std::thread::sleep(Duration::from_secs(60));
+            let next = std::time::Instant::now() + ROUND_GAP;
+            while std::time::Instant::now() < next {
+                if !self.alive.load(Ordering::SeqCst) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_secs(1));
+            }
         }
+    }
+
+    fn auto_update_round(self: &Arc<Self>) {
+        let now = now_secs();
+        let due: Vec<String> = self
+            .store
+            .locked()
+            .state
+            .profiles
+            .iter()
+            .filter(|p| p.due(now))
+            .map(|p| p.id.clone())
+            .collect();
+        for id in due {
+            if let Err(e) = self.update_one(&id) {
+                self.push_log(&json!({"level": "warning", "time": now as i64 * 1000, "text": format!("{}: {e}", self.label_of(&id))}));
+            }
+        }
+        self.auto_update_resources();
+        self.auto_update_modules();
     }
 
     fn select_profile(self: &Arc<Self>, id: String) {
@@ -1903,15 +2428,49 @@ impl App {
             store.save();
         }
         self.refresh_profiles();
+        self.full_setup();
+    }
+
+    /// `fullSetup`; with no profile left the Core runs the empty config.
+    fn full_setup(self: &Arc<Self>) {
+        self.delay_epoch.fetch_add(1, Ordering::SeqCst);
+        self.delays.locked().clear();
+        self.sorted_delays.locked().clear();
+        self.testing_groups.locked().clear();
+        self.logs.locked().records.clear();
+        self.pending_logs.locked().clear();
+        {
+            let mut req = self.req.locked();
+            req.conns.forget_closed();
+            req.dns = Default::default();
+        }
+        self.publish_logs();
+        self.publish_groups();
         self.spawn(|app| {
-            if let Err(e) = app.apply_active() {
+            let none = app.store.locked().active().is_none();
+            if none && !app.configured.load(Ordering::SeqCst) {
+                return;
+            }
+            if let Err(e) = app.apply_forced() {
                 app.toast(e);
             }
         });
     }
 
     fn ask_delete(self: &Arc<Self>, id: String) {
-        self.confirm("提示", "确定删除当前配置吗？".into(), "delete", id);
+        let text = {
+            let store = self.store.locked();
+            let users = proxy_groups::provider_users(&store.state, &id);
+            match store.state.profiles.iter().find(|p| p.id == id) {
+                Some(p) if !users.is_empty() => format!(
+                    "{} 仍被 {} 使用，删除后这些配置会异常。确定删除吗？",
+                    p.label(),
+                    users.join(", ")
+                ),
+                _ => "确定删除当前配置吗？".to_string(),
+            }
+        };
+        self.confirm("提示", text, "delete", id);
     }
 
     fn delete_profile(self: &Arc<Self>, id: String) {
@@ -1919,16 +2478,24 @@ impl App {
             let mut store = self.store.locked();
             let was = store.state.active.as_deref() == Some(id.as_str());
             store.remove(&id);
-            was && store.active().is_some()
+            was
         };
+        self.clear_effect(&id);
         self.refresh_profiles();
         if was_active {
-            self.spawn(|app| {
-                if let Err(e) = app.apply_active() {
-                    app.toast(e);
-                }
-            });
+            self.full_setup();
         }
+    }
+
+    /// `clearEffect`: the profile's file and the provider files the Core kept for it.
+    fn clear_effect(self: &Arc<Self>, id: &str) {
+        let _ = std::fs::remove_file(self.store.locked().profile_path(id));
+        let Ok(n) = id.parse::<i64>() else { return };
+        self.spawn(move |app| {
+            if let Ok(b) = app.bridge() {
+                let _ = b.call("profile.clearEffect", json!({"profileId": n}), CALL);
+            }
+        });
     }
 
     // Edit. FlClash: lib/views/profiles/edit.dart.
@@ -2061,11 +2628,16 @@ impl App {
             }
             let active = {
                 let mut store = app.store.locked();
+                next.name = store.state.unique_profile_name(&id, &next.name, &next.url);
+                let (old, new) = (current.label(), next.label());
                 if let Some(p) = store.profile_mut(&id) {
                     *p = next;
                 }
+                let users = !current.is_custom()
+                    && providers::rename_provider(&mut store.state, &old, &new);
                 store.save();
                 store.state.active.as_deref() == Some(id.as_str())
+                    || (users && active_custom(&store.state))
             };
             app.refresh_profiles();
             app.ui(|ui| {
@@ -2363,6 +2935,7 @@ impl App {
             ("icon-record-delete", true) => self.delete_icon_record(&arg),
             (a, _) if a.starts_with("mitm-") => self.mitm_confirmed(a, &arg, yes),
             (a, _) if a.starts_with("update-") => self.update_confirmed(a, &arg, yes),
+            (a, _) if a.starts_with("kernel-") => self.kernel_confirmed(a, yes),
             ("ua-delete", true) => self.delete_user_agent(&arg),
             ("access-save", _) => self.access_save_answer(yes),
             ("app-settings" | "location-settings", true) => self.open_app_settings(),
@@ -2390,22 +2963,46 @@ impl App {
 
     fn refresh_groups(self: &Arc<Self>) {
         let Ok(bridge) = self.bridge() else { return };
-        match bridge.call("proxy.groups", json!({}), CALL) {
+        let answer = proxies::retry(
+            proxies::GROUPS_ATTEMPTS,
+            proxies::GROUPS_RETRY,
+            || bridge.call("proxy.groups", json!({}), CALL),
+            proxies::no_groups,
+        );
+        match answer {
             Ok(groups) => {
                 *self.groups.locked() = groups;
+                if self.sorted_delays.locked().is_empty() {
+                    self.resort_delays();
+                }
                 self.publish_groups();
             }
             Err(e) => self.toast(e),
         }
     }
 
+    fn current_groups(&self) -> proxies::Groups {
+        let selection = self
+            .store
+            .locked()
+            .active()
+            .map(|p| p.selection.clone())
+            .unwrap_or_default();
+        proxies::Groups::parse(&self.groups.locked()).with_selection(&selection)
+    }
+
     fn publish_groups(self: &Arc<Self>) {
-        let (mode, style, custom_profile) = {
+        let (mode, style, custom_profile, test_url, unfold, opened, selection) = {
             let store = self.store.locked();
+            let active = store.active();
             (
                 store.state.settings.mode,
                 store.state.settings.proxies.clone(),
-                store.active().is_some_and(|p| p.is_custom()),
+                active.is_some_and(|p| p.is_custom()),
+                profile::test_url(&store.state.settings),
+                active.map(|p| p.unfold.clone()).unwrap_or_default(),
+                active.and_then(|p| p.current_group.clone()),
+                active.map(|p| p.selection.clone()).unwrap_or_default(),
             )
         };
         let groups = self.groups.locked().clone();
@@ -2419,21 +3016,28 @@ impl App {
             "暂无代理"
         };
         self.ui(move |ui| {
-            let groups = proxies::Groups::parse(&groups);
+            let groups = proxies::Groups::parse(&groups).with_selection(&selection);
             let list = proxies::View {
                 groups: &groups,
                 mode,
                 delays: &delays,
                 sorted_by: &sorted_by,
+                test_url: &test_url,
                 style: &style,
                 query: &query,
                 testing: &testing,
                 custom_profile,
+                unfold: &unfold,
             }
             .build();
-            // The tab style shows one group at a time: keep the open group while it is
-            // listed, else open the first.
-            let mut current = ui.get_current_group().to_string();
+            // The tab style shows one group at a time: the profile's open group while it is
+            // listed, else the first.
+            let mut current = opened.unwrap_or_else(|| ui.get_current_group().to_string());
+            if current != ui.get_current_group().as_str()
+                && list.iter().any(|g| g.name.as_str() == current)
+            {
+                ui.set_current_group(current.clone().into());
+            }
             if !list.iter().any(|g| g.name.as_str() == current) {
                 current = list.first().map(|g| g.name.to_string()).unwrap_or_default();
                 ui.set_current_group(current.clone().into());
@@ -2464,7 +3068,10 @@ impl App {
             let timed_out = groups
                 .visible(mode)
                 .iter()
-                .filter(|g| matches!(delays.get(&groups.real(&g.name)), Some(-1 | -2)))
+                .filter(|g| {
+                    let url = groups.test_url(&g.name, &test_url);
+                    matches!(groups.shown_delay(&delays, &g.name, &url), -1 | -2)
+                })
                 .count();
             ui.set_dash_groups_timed_out(timed_out as i32);
             ui.set_proxies_hint(hint.into());
@@ -2489,7 +3096,7 @@ impl App {
     /// `selectGroupProxy`: a selector takes the tapped proxy; a group that picks by itself
     /// takes it as a pin, and a tap on the pin lifts it.
     fn select_node(self: &Arc<Self>, group: String, node: String) {
-        let groups = proxies::Groups::parse(&self.groups.locked());
+        let groups = self.current_groups();
         let Some(g) = groups.groups.get(&group) else {
             return;
         };
@@ -2504,36 +3111,107 @@ impl App {
         if !g.computed() && g.now == next {
             return;
         }
+        let rollback = self.set_selection(&group, Some(next.clone()));
+        let mine = {
+            let mut picks = self.picks.locked();
+            let pick = picks.entry(group.clone()).or_insert((0, rollback));
+            pick.0 += 1;
+            pick.0
+        };
+        self.show_pick(&group, &next);
         self.spawn(move |app| {
-            let r = app
-                .bridge()
-                .and_then(|b| b.call("proxy.select", json!({"group": group, "proxy": next}), CALL));
-            match r {
-                Ok(r) => {
-                    {
-                        let mut store = app.store.locked();
-                        if let Some(id) = store.state.active.clone() {
-                            if let Some(p) = store.profile_mut(&id) {
-                                p.selection.insert(group.clone(), next.clone());
-                            }
-                            store.save();
-                        }
-                    }
-                    if let Some(params) = app.last_apply.locked().as_mut() {
-                        params["selection"][group.as_str()] = next.into();
-                    }
-                    let close = app.store.locked().state.settings.general.close_connections;
-                    if close && r.get("changed").and_then(Value::as_bool).unwrap_or(true) {
-                        if let Ok(b) = app.bridge() {
-                            let _ = b.call("connection.close", json!({"all": true}), CALL);
-                        }
-                    }
-                    app.refresh_groups();
-                    app.probe_ip();
+            std::thread::sleep(SELECT_DEBOUNCE);
+            let rollback = {
+                let mut picks = app.picks.locked();
+                if picks.get(&group).map(|p| p.0) != Some(mine) {
+                    return;
                 }
-                Err(_) => app.toast("切换代理失败，已恢复上一次的选择"),
-            }
+                picks.remove(&group).and_then(|p| p.1)
+            };
+            app.change_proxy(group, next, rollback);
         });
+    }
+
+    /// `updateCurrentSelectedMap`: the profile's pick, and the one a later start replays.
+    fn set_selection(&self, group: &str, pick: Option<String>) -> Option<String> {
+        let old = {
+            let mut store = self.store.locked();
+            let Some(id) = store.state.active.clone() else {
+                return None;
+            };
+            let Some(p) = store.profile_mut(&id) else {
+                return None;
+            };
+            let old = match &pick {
+                Some(v) => p.selection.insert(group.to_string(), v.clone()),
+                None => p.selection.remove(group),
+            };
+            store.save();
+            old
+        };
+        if let Some(params) = self.last_apply.locked().as_mut() {
+            match pick {
+                Some(v) => params["selection"][group] = v.into(),
+                None => {
+                    if let Some(m) = params["selection"].as_object_mut() {
+                        m.remove(group);
+                    }
+                }
+            }
+        }
+        old
+    }
+
+    /// The tapped pick shows at once, before the Core takes it.
+    fn show_pick(self: &Arc<Self>, group: &str, pick: &str) {
+        {
+            let mut groups = self.groups.locked();
+            let Some(list) = groups.get_mut("groups").and_then(Value::as_array_mut) else {
+                return;
+            };
+            let Some(g) = list.iter_mut().find(|g| g["name"] == group) else {
+                return;
+            };
+            if g.get("fixed").is_some() {
+                g["fixed"] = pick.into();
+            }
+            if !pick.is_empty() {
+                g["now"] = pick.into();
+            }
+        }
+        self.publish_groups();
+    }
+
+    /// `changeProxy`: a failed pick goes back to the one before the taps.
+    fn change_proxy(self: &Arc<Self>, group: String, next: String, rollback: Option<String>) {
+        self.state_sync.locked().select_started(&group);
+        let r = self
+            .bridge()
+            .and_then(|b| b.call("proxy.select", json!({"group": group, "proxy": next}), CALL));
+        let seq = r.as_ref().ok().and_then(|r| r.get("seq")?.as_u64());
+        let held = self.state_sync.locked().select_ended(&group, seq);
+        self.write_state(held);
+        self.sync_shared_state_soon();
+        self.update_groups_debounce();
+        let r = match r {
+            Ok(r) => r,
+            Err(_) => {
+                self.set_selection(&group, rollback);
+                return self.toast("切换代理失败，已恢复上一次的选择");
+            }
+        };
+        if r.get("changed").and_then(Value::as_bool) != Some(true) {
+            return;
+        }
+        let close = self.store.locked().state.settings.general.close_connections;
+        if let Ok(b) = self.bridge() {
+            let _ = match close {
+                true => b.call("connection.close", json!({"all": true}), CALL),
+                false => b.call("network.reset", json!({}), CALL),
+            };
+        }
+        self.route_picked();
+        self.probe_ip();
     }
 
     /// `delayTestPageGroup`: the group's nodes the search shows, each measured once as
@@ -2542,36 +3220,38 @@ impl App {
         if !self.testing_groups.locked().insert(group.clone()) {
             return;
         }
-        let (targets, url) = {
-            let groups = proxies::Groups::parse(&self.groups.locked());
+        let targets = {
+            let groups = self.current_groups();
             let query = self.proxy_query.locked().clone();
-            (
-                proxies::targets(&groups, &group, &query),
-                groups.test_url(&group),
-            )
+            let fallback = profile::test_url(&self.store.locked().state.settings);
+            proxies::targets(&groups, &group, &query, &fallback)
         };
-        self.run_delays(targets, url, Some(group));
+        self.run_delays(targets, Some(group));
     }
 
     /// `proxyDelayTest`: the one card's delay.
     fn test_node(self: &Arc<Self>, group: String, node: String) {
-        let (target, url) = {
-            let groups = proxies::Groups::parse(&self.groups.locked());
-            (groups.real(&node), groups.test_url(&group))
+        let targets = {
+            let groups = self.current_groups();
+            let fallback = profile::test_url(&self.store.locked().state.settings);
+            proxies::resolve(&groups, &[node], &groups.test_url(&group, &fallback))
         };
-        if target.is_empty() {
-            return;
-        }
-        self.run_delays(vec![target], url, None);
+        self.run_delays(targets, None);
     }
 
-    fn run_delays(self: &Arc<Self>, names: Vec<String>, url: String, group: Option<String>) {
-        {
+    /// `_runDelayTests`: one proxy by `delay.test`, more by `delay.run` per URL in turn.
+    /// A test that fails or is cut off leaves the delay it had.
+    fn run_delays(self: &Arc<Self>, targets: Vec<proxies::Target>, group: Option<String>) {
+        let before: HashMap<String, Option<i32>> = {
             let mut delays = self.delays.locked();
-            for n in &names {
-                delays.insert(n.clone(), proxies::DELAY_QUEUED);
-            }
-        }
+            targets
+                .iter()
+                .map(|t| {
+                    let old = delays.insert(t.key.clone(), proxies::DELAY_QUEUED);
+                    (t.key.clone(), old.filter(|d| *d > proxies::DELAY_RUNNING))
+                })
+                .collect()
+        };
         self.publish_groups();
         let timeout = self
             .store
@@ -2581,50 +3261,151 @@ impl App {
             .general
             .delay_test_timeout
             .max(1) as u64;
-        let workers = DELAY_WORKERS.min(names.len()).max(1);
-        let queue = Arc::new(Mutex::new(VecDeque::from(names)));
-        let left = Arc::new(AtomicU64::new(workers as u64));
-        let group = Arc::new(group);
-        for _ in 0..workers {
-            let (queue, left, url, group) =
-                (queue.clone(), left.clone(), url.clone(), group.clone());
-            self.spawn(move |app| {
-                loop {
-                    let Some(name) = queue.locked().pop_front() else {
+        let epoch = self.delay_epoch.load(Ordering::SeqCst);
+        self.spawn(move |app| {
+            if targets.len() == 1 {
+                app.run_delay_test(&targets[0], timeout, epoch);
+            } else {
+                for batch in proxies::by_url(targets) {
+                    let _turn = app.delay_runs.locked();
+                    if app.delay_epoch.load(Ordering::SeqCst) != epoch
+                        || !app.run_delay_batch(&batch, timeout, epoch)
+                    {
                         break;
-                    };
-                    app.delays
-                        .locked()
-                        .insert(name.clone(), proxies::DELAY_RUNNING);
-                    app.publish_groups();
-                    let value = app
-                        .bridge()
-                        .and_then(|b| {
-                            b.call(
-                                "delay.test",
-                                json!({"proxy": name, "url": url, "timeout": timeout}),
-                                Duration::from_millis(timeout + 7000),
-                            )
-                        })
-                        .ok()
-                        .and_then(|r| r.get("value").and_then(Value::as_i64))
-                        .unwrap_or(-2) as i32;
-                    app.delays
-                        .locked()
-                        .insert(name, if value == 0 { -2 } else { value });
-                    app.publish_groups();
-                }
-                if left.fetch_sub(1, Ordering::SeqCst) == 1 {
-                    // `sortNum`: sorting by delay moves the cards once the test is done.
-                    let snapshot = app.delays.locked().clone();
-                    *app.sorted_delays.locked() = snapshot;
-                    if let Some(g) = group.as_ref() {
-                        app.testing_groups.locked().remove(g);
                     }
-                    app.publish_groups();
                 }
-            });
+            }
+            if app.delay_epoch.load(Ordering::SeqCst) != epoch {
+                return;
+            }
+            {
+                let mut delays = app.delays.locked();
+                for (key, old) in before {
+                    if delays
+                        .get(&key)
+                        .is_some_and(|d| *d <= proxies::DELAY_RUNNING)
+                    {
+                        match old {
+                            Some(d) => delays.insert(key, d),
+                            None => delays.remove(&key),
+                        };
+                    }
+                }
+            }
+            if let Some(g) = &group {
+                app.testing_groups.locked().remove(g);
+            }
+            app.resort_delays();
+            app.publish_groups();
+        });
+    }
+
+    /// `sortNum`: delays as of the last finished test, so cards move once nothing measures.
+    fn resort_delays(&self) {
+        if !self.testing_groups.locked().is_empty() {
+            return;
         }
+        let delays = self.delays.locked().clone();
+        if proxies::settled(&delays) {
+            *self.sorted_delays.locked() = delays;
+        }
+    }
+
+    pub(crate) fn resort_delays_soon(self: &Arc<Self>) {
+        core_feeds_app::debounce(self, "resort-delays", Duration::from_secs(1), |app| {
+            app.resort_delays();
+            app.publish_groups();
+        });
+    }
+
+    fn set_delay(&self, key: String, value: i64, epoch: u64) {
+        let value = value as i32;
+        let mut delays = self.delays.locked();
+        if self.delay_epoch.load(Ordering::SeqCst) == epoch {
+            delays.insert(key, value);
+        }
+    }
+
+    fn run_delay_test(self: &Arc<Self>, t: &proxies::Target, timeout: u64, epoch: u64) {
+        self.delays
+            .locked()
+            .insert(t.key.clone(), proxies::DELAY_RUNNING);
+        self.publish_groups();
+        let r = self.bridge().and_then(|b| {
+            b.call(
+                "delay.test",
+                json!({"proxy": t.name, "url": t.url, "timeout": timeout}),
+                DELAY_TEST_GUARD,
+            )
+        });
+        if let Some(v) = r.ok().and_then(|r| r.get("value")?.as_i64()) {
+            self.set_delay(t.key.clone(), v, epoch);
+        }
+    }
+
+    /// `_runDelayGroup`: one `delay.run` on the batch's URL, at most
+    /// `maxConcurrentDelayTests` at once, the page redrawn at most every render throttle.
+    fn run_delay_batch(
+        self: &Arc<Self>,
+        batch: &[proxies::Target],
+        timeout: u64,
+        epoch: u64,
+    ) -> bool {
+        let Ok(bridge) = self.bridge() else {
+            return false;
+        };
+        let width = batch.len().min(MAX_CONCURRENT_DELAY_TESTS);
+        {
+            let mut delays = self.delays.locked();
+            for t in &batch[..width] {
+                delays.insert(t.key.clone(), proxies::DELAY_RUNNING);
+            }
+        }
+        self.publish_groups_soon();
+        let url = batch[0].url.clone();
+        let queued: Arc<Mutex<VecDeque<String>>> = Arc::new(Mutex::new(
+            batch[width..].iter().map(|t| t.key.clone()).collect(),
+        ));
+        let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+        let done_tx = Mutex::new(done_tx);
+        let weak = Arc::downgrade(self);
+        let key_url = url.clone();
+        let watch = bridge.watch(
+            "delay.run",
+            json!({
+                "proxies": batch.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+                "url": url,
+                "timeout": timeout,
+                "concurrency": width,
+            }),
+            Box::new(move |e| {
+                let Some(app) = weak.upgrade() else { return };
+                match e.get("type").and_then(Value::as_str) {
+                    Some("result") => {
+                        let name = e.get("name").and_then(Value::as_str).unwrap_or("");
+                        let value = e.get("value").and_then(Value::as_i64).unwrap_or(-2);
+                        app.set_delay(proxies::delay_key(&key_url, name), value, epoch);
+                        if let Some(next) = queued.locked().pop_front() {
+                            app.set_delay(next, proxies::DELAY_RUNNING.into(), epoch);
+                        }
+                        app.publish_groups_soon();
+                    }
+                    Some("done") => {
+                        let _ = done_tx.locked().send(());
+                    }
+                    _ => {}
+                }
+            }),
+        );
+        let Ok(watch) = watch else { return true };
+        let rounds = batch.len().div_ceil(width) as u64;
+        let guard = Duration::from_millis(timeout * rounds * 2 + 5000);
+        let finished = done_rx.recv_timeout(guard).is_ok();
+        bridge.unwatch(watch);
+        if !finished {
+            self.app_log("warning", format!("Delay run on {url} ran past its guard"));
+        }
+        finished
     }
 
     fn set_proxy_style(self: &Arc<Self>, key: &str, value: i32) {
@@ -2649,15 +3430,36 @@ impl App {
     fn toggle_group(self: &Arc<Self>, group: String) {
         {
             let mut store = self.store.locked();
-            let unfold = &mut store.state.settings.proxies.unfold;
-            if let Some(i) = unfold.iter().position(|g| *g == group) {
-                unfold.remove(i);
+            let Some(id) = store.state.active.clone() else {
+                return;
+            };
+            let Some(p) = store.profile_mut(&id) else {
+                return;
+            };
+            if let Some(i) = p.unfold.iter().position(|g| *g == group) {
+                p.unfold.remove(i);
             } else {
-                unfold.push(group);
+                p.unfold.push(group);
             }
             store.save();
         }
         self.publish_groups();
+    }
+
+    /// `updateCurrentGroupName`: the open tab is kept with the profile.
+    fn group_opened(self: &Arc<Self>, group: String) {
+        let mut store = self.store.locked();
+        let Some(id) = store.state.active.clone() else {
+            return;
+        };
+        let Some(p) = store.profile_mut(&id) else {
+            return;
+        };
+        if group.is_empty() || p.current_group.as_deref() == Some(group.as_str()) {
+            return;
+        }
+        p.current_group = Some(group);
+        store.save_later();
     }
 
     fn search_proxies(self: &Arc<Self>, query: String) {
@@ -2750,12 +3552,18 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         alive: AtomicBool::new(true),
         configured: AtomicBool::new(false),
         last_apply: Mutex::new(None),
+        applied_digest: Mutex::new(None),
+        last_push: Mutex::new(Duration::ZERO),
         applies: profile::ApplyTurns::default(),
+        force_apply: AtomicBool::new(false),
         run_state: Mutex::new("OFFLINE".into()),
         groups: Mutex::new(Value::Null),
+        picks: Mutex::new(HashMap::new()),
         delays: Mutex::new(HashMap::new()),
         sorted_delays: Mutex::new(HashMap::new()),
         testing_groups: Mutex::new(HashSet::new()),
+        delay_epoch: AtomicU64::new(0),
+        delay_runs: Mutex::new(()),
         icons_scheduled: AtomicBool::new(false),
         proxy_query: Mutex::new(String::new()),
         traffic_up: Mutex::new(VecDeque::new()),
@@ -2786,12 +3594,28 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         app_version: Mutex::new(String::new()),
         logo_taps: Mutex::new((0, None)),
         started_once: AtomicBool::new(false),
+        vpn_starting: AtomicBool::new(false),
         boot: Mutex::new(boot_guard::Decision::default()),
         boot_pending: Mutex::new(None),
         init_bridge: Mutex::new(None),
         streams: Mutex::new(Vec::new()),
         in_background: AtomicBool::new(false),
+        traffic_watch: Mutex::new(None),
+        log_watch: Mutex::new(None),
+        counters_watch: Mutex::new(None),
+        counters_wanted: AtomicBool::new(false),
+        events_watch: Mutex::new(None),
+        routes: Mutex::new(Default::default()),
+        traffic_at: Mutex::new(None),
         ages_minute: AtomicU64::new(0),
+        debounces: Mutex::new(HashMap::new()),
+        groups_flush: AtomicBool::new(false),
+        state_sync: Mutex::new(state_sync::StateSync::default()),
+        running_vpn: Mutex::new(None),
+        shown_vpn: Mutex::new(None),
+        toast_action: Mutex::new(None),
+        toast_link: Mutex::new(String::new()),
+        throttled: Mutex::new(HashMap::new()),
     });
 
     app.bind_init_error(&ui);
@@ -2810,6 +3634,8 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     });
     let a = app.clone();
     ui.on_toggle_vpn(move || a.toggle_vpn());
+    let a = app.clone();
+    ui.on_toast_tapped(move || a.toast_tapped());
     let a = app.clone();
     ui.on_set_mode(move |m| a.set_mode(m));
     let a = app.clone();
@@ -2951,6 +3777,8 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     let a = app.clone();
     ui.on_toggle_group(move |g| a.toggle_group(g.into()));
     let a = app.clone();
+    ui.on_group_opened(move |g| a.group_opened(g.into()));
+    let a = app.clone();
     ui.on_proxy_style_changed(move |k, v| a.set_proxy_style(&k, v));
     let a = app.clone();
     ui.on_search_proxies(move |q| a.search_proxies(q.into()));
@@ -2992,6 +3820,14 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     });
 
     Ok((ui, app))
+}
+
+/// Whether the profile in use is a custom one, which a renamed provider reaches.
+fn active_custom(state: &store::State) -> bool {
+    state
+        .profiles
+        .iter()
+        .any(|p| Some(p.id.as_str()) == state.active.as_deref() && p.is_custom())
 }
 
 #[cfg(test)]

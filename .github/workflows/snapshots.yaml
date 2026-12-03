@@ -1,0 +1,43 @@
+name: snapshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Comma-separated page names to render (empty renders all)
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: snapshots
+          workspaces: ui
+      - name: Render pages
+        working-directory: ui
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q libfontconfig-dev fonts-noto-cjk
+          mkdir -p ../shots
+          cargo run --locked --example snapshot -- ../shots "$ONLY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snapshots
+          path: shots/
+      - name: Publish to a branch
+        run: |
+          cd shots
+          git init -q -b shots
+          git add .
+          git -c user.name="fk-box bot" -c user.email="bot@fk-box" commit -qm "snapshots for ${GITHUB_SHA::7}"
+          git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/heads/snapshots/${{ github.run_id }}"

@@ -466,6 +466,9 @@ impl App {
             ui.set_ctx_y(anchor.get_y());
             ui.set_ctx_w(anchor.get_w());
             ui.set_ctx_h(anchor.get_h());
+            ui.set_ctx_point(anchor.get_point());
+            ui.set_ctx_row_top(anchor.get_row_top());
+            ui.set_ctx_row_bottom(anchor.get_row_bottom());
             ui.set_ctx_kind(kind.into());
         });
     }
@@ -623,7 +626,7 @@ impl App {
                         )
                     })
                     .collect();
-                self.show_choice("代理类型", items);
+                self.show_menu("代理类型", items);
             }
             "pr-f:content" => self.open_input("pr-in:content", "内容", "", &d.rule.content),
             "pr-f:rule-set" => {
@@ -640,7 +643,7 @@ impl App {
                         ..Default::default()
                     });
                 }
-                self.show_choice("规则集", items);
+                self.show_menu("规则集", items);
             }
             "pr-f:target" => self.show_rule_targets(&pid, &d),
             "pr-delete" => self.confirm(
@@ -696,7 +699,7 @@ impl App {
                 .map(|(n, k)| (n.clone(), k.clone()))
                 .collect(),
         );
-        self.show_choice("分流策略", items);
+        self.show_menu("分流策略", items);
     }
 
     fn presets_clicked(self: &Arc<Self>, pid: &str, id: &str) {

@@ -7,7 +7,7 @@ three parts:
   the shell's `NativeActivity`. The pages follow FlClash's, page for page.
 - `android/`: the Kotlin shell, four Gradle modules (`:app`, `:service`, `:core`, `:common`) that own the VPN consent,
   the VPN and proxy services, the quick settings tile, and the local socket the UI talks through.
-- `concord/`: the Core, Concord, a Rust submodule (`chen08209/concord`) that reads Clash configuration and speaks
+- `concord/`: the Core, Concord, a Rust submodule (`concord-net/concord`, checked out from the mirror `koko123as/concord-kite`) that reads Clash configuration and speaks
   JSON-RPC 2.0. `:core` builds it into `libconcord.so` with the JNI glue `libcore_jni.so` from `android/core/jni`.
 
 CI builds and releases only an arm64-v8a APK. There is no desktop client; `services/helper` and the packaging metadata

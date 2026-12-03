@@ -63,9 +63,9 @@ internal interface AppGateway {
 }
 
 /**
- * The Slint UI asks for the VPN and notification permissions itself (UiBridge `vpn.start`) and
- * follows [ServiceState.runState] over the bridge, so no UI gateway is handed to the machine: the
- * tile, shortcuts and quick actions start from the saved shared state.
+ * The Slint UI asks for the VPN and notification permissions itself (UiBridge `vpn.start`), so a
+ * start from the tile, a shortcut or always-on VPN goes to the UI while one is connected, and from
+ * the saved shared state otherwise.
  */
 internal object AndroidServiceStateHost : ServiceStateHost {
     override val scope: CoroutineScope
@@ -94,11 +94,14 @@ internal object AndroidServiceStateHost : ServiceStateHost {
     override fun isVpnPermissionGranted(): Boolean =
         VpnService.prepare(GlobalState.application) == null
 
-    override fun tile(): TileGateway? = null
+    override fun tile(): TileGateway? =
+        if (UiBridge.hasUi) TileGateway(UiBridge::requestStart) else null
 
     override fun app(): AppGateway? = null
 
-    override fun notifyStopped(failure: StartFailure?) = Unit
+    override fun notifyStopped(failure: StartFailure?) {
+        UiBridge.reportStopped(failure?.code)
+    }
 
     override suspend fun quickSetup(initParams: String, setupParams: String): Result<String> =
         ServiceController.quickSetup(initParams, setupParams)

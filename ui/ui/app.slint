@@ -25,6 +25,8 @@ export struct Scheme {
 export global Type {
     in property <float> scale: 1;
     in property <string> family;
+    // The fixed-width face, for the hex dump's columns.
+    in property <string> mono;
 }
 
 export global Theme {
@@ -248,8 +250,15 @@ export struct DashAdd {
 // `MemoryDetailSheet`'s figures, formatted.
 export struct DashMemory {
     total: string,
+    total-value: string,
+    total-unit: string,
     app: string,
     shared: bool,
+    core: string,
+    core-shown: bool,
+    app-ratio: float,
+    app-label: string,
+    core-label: string,
 }
 
 // `MemoryDetailSheet` from `core.stats`: `core-shown` false leaves 内核 out, and
@@ -267,6 +276,9 @@ export struct MemoryDetail {
     shared: bool,
     app-ratio: float,
     estimate: string,
+    app-row: string,
+    app-label: string,
+    core-label: string,
     core-shown: bool,
     core-running: bool,
     core-total: string,
@@ -805,6 +817,25 @@ export global Anchor {
     in-out property <length> y;
     in-out property <length> w;
     in-out property <length> h;
+    in-out property <bool> point;
+    in-out property <bool> avoid;
+    in-out property <length> row-top;
+    in-out property <length> row-bottom;
+    public function at(x: length, y: length, w: length, h: length) {
+        Anchor.x = x;
+        Anchor.y = y;
+        Anchor.w = w;
+        Anchor.h = h;
+        Anchor.point = false;
+    }
+    // A hold at `x`, `y` on the row spanning `top` to `bottom`, placed as `MenuAnchor.press`.
+    public function press(x: length, y: length, top: length, bottom: length) {
+        Anchor.at(x, y, 0px, 0px);
+        Anchor.point = true;
+        Anchor.avoid = true;
+        Anchor.row-top = top;
+        Anchor.row-bottom = bottom;
+    }
 }
 
 // The services' marks, from assets/images/services (Simple Icons, 24 by 24, filled), and
@@ -1192,7 +1223,7 @@ component StatusCard inherits DashCard {
                 VerticalLayout {
                     spacing: 2px;
                     Text { text: "运行时长"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; }
-                    Text { text: root.run-time; font-size: 15px * Type.scale; font-weight: 600; color: Theme.s.on-surface; }
+                    Text { text: root.run-time; font-size: 15px * Type.scale; font-weight: 600; color: Theme.s.on-surface; min-width: max(self.preferred-width, self.text.character-count * 15px * Type.scale * 0.6); }
                 }
                 VerticalLayout {
                     spacing: 2px;
@@ -1378,12 +1409,11 @@ component ModeBar inherits DashCard {
 
 // `VpnCard` / `VpnTile`: the switch that starts and stops the VPN.
 component VpnCard inherits DashCard {
-    in property <string> run-state;
+    in property <bool> on;
     in property <bool> slim;
     callback toggle();
-    property <bool> on: run-state == "STARTED" || run-state == "STARTING";
     height: slim ? 60px : 84px;
-    tapped => { if (root.run-state != "OFFLINE") { root.toggle(); } }
+    tapped => { root.toggle(); }
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 16px;
@@ -1572,35 +1602,65 @@ component IpDashCard inherits DashCard {
     in property <bool> allow-lan;
     in property <string> port;
     in property <bool> fill;
+    in property <bool> compact;
     callback copy(string);
     callback set-lan(bool);
     property <string> address: root.ip == "" ? "" : root.allow-lan ? root.ip + ":" + root.port : root.ip;
+    property <length> figure: (root.fill ? 22px : 28px) * Type.scale;
+    property <length> figure-top: !root.fill ? 12px : root.compact ? 8px : 10px;
+    // `_LanRowMetrics`: compact 8/6 padding, radius 16 and a 32 badge; else 10/10/12, 20, 38.
+    property <length> row-pad-x: root.compact ? 8px : 10px;
+    property <length> row-pad-r: root.compact ? 8px : 12px;
+    property <length> row-pad-y: root.compact ? 6px : 10px;
+    property <length> row-icon: root.compact ? 32px : 38px;
+    property <length> row-start: root.compact ? 12px : 14px;
+    // `DashboardSwitchRow.iconFits`: the badge goes before the title would be cut.
+    property <bool> show-icon: self.width - 32px - root.row-pad-x - root.row-pad-r - root.row-icon - 24px - 52px >= lan-measure.preferred-width;
+    // `DashboardFitText`: shrink down to 0.75, then cut short.
+    property <float> fit: ip-measure.preferred-width <= 0 ? 1 : max(0.75, min(1, (self.width - 32px) / ip-measure.preferred-width));
     height: root.fill ? 176px : ipc-col.preferred-height;
+    ip-measure := Text { visible: false; text: root.address; font-size: root.figure; font-weight: 700; }
+    lan-measure := Text { visible: false; text: "局域网代理"; font-size: 14px * Type.scale; }
     ipc-col := VerticalLayout {
         padding: 16px;
-        spacing: 10px;
         DashHeader {
             glyph: Icons.devices;
             title: "内网 IP";
             VerticalLayout { alignment: center; IconButton { width: 30px; height: 30px; glyph: Icons.copy; enabled: root.address != ""; clicked => { root.copy(root.address); } } }
         }
+        Rectangle { height: root.figure-top; }
         Text {
             text: root.address == "" ? "无网络" : root.address;
-            font-size: 22px * Type.scale;
+            font-size: root.address == "" ? root.figure : root.figure * root.fit;
             font-weight: 700;
             color: root.address == "" ? Theme.s.on-surface-variant : Theme.s.on-surface;
             overflow: elide;
         }
-        if root.fill: Rectangle { vertical-stretch: 1; }
+        Rectangle { min-height: root.fill ? 0px : 14px; vertical-stretch: root.fill ? 1 : 0; }
+        // `DashboardSwitchRow`: the whole row toggles; the badge fills while the LAN may connect.
         Rectangle {
-            height: 48px;
-            border-radius: 16px;
+            border-radius: root.compact ? 16px : 20px;
             background: Theme.s.block;
+            TouchArea { clicked => { root.set-lan(!root.allow-lan); } }
             HorizontalLayout {
-                padding-left: 14px;
-                padding-right: 10px;
-                spacing: 8px;
-                Text { text: "局域网代理"; font-size: 14px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                padding-left: root.show-icon ? root.row-pad-x : root.row-start;
+                padding-right: root.row-pad-r;
+                padding-top: root.row-pad-y;
+                padding-bottom: root.row-pad-y;
+                spacing: 12px;
+                if root.show-icon: Rectangle {
+                    width: root.row-icon;
+                    height: root.row-icon;
+                    border-radius: self.width / 2;
+                    background: root.allow-lan ? Theme.s.primary : Theme.s.card;
+                    Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; glyph: Icons.wifi; size: root.row-icon / 2; tint: root.allow-lan ? Theme.s.on-primary : Theme.s.on-surface-variant; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Text { text: "局域网代理"; font-size: 14px * Type.scale; color: Theme.s.on-surface; overflow: elide; }
+                    Text { text: root.allow-lan ? "端口 " + root.port : "已关闭"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; overflow: elide; }
+                }
                 VerticalLayout { alignment: center; Switch { checked: root.allow-lan; toggled(v) => { root.set-lan(v); } } }
             }
         }
@@ -1760,17 +1820,77 @@ component StatsDashCard inherits DashCard {
     }
 }
 
-// `MemoryInfo`: what the app and its Core hold in memory.
+// `MemoryInfo`: what the app and its Core hold in memory, as a bar and its legend.
+// `_MemorySummary`: the total as a figure and its unit, the `ProportionBar` and a dot,
+// label and size per part; a phone stacks them at fixed gaps, a wide card spaces them.
 component MemoryDashCard inherits DashCard {
-    in property <string> memory;
-    height: 120px;
-    VerticalLayout {
+    in property <DashMemory> memory;
+    in property <bool> wide;
+    in property <bool> compact;
+    property <length> figure-size: (root.wide ? 22px : 28px) * Type.scale;
+    property <color> series2: Theme.s.primary.with-alpha(0.45);
+    height: mem-col.preferred-height;
+    mem-col := VerticalLayout {
         padding: 16px;
-        spacing: 10px;
-        alignment: start;
-        DashHeader { glyph: Icons.memory; title: "内存信息"; }
-        Text { text: root.memory == "" ? "—" : root.memory; font-size: 22px * Type.scale; font-weight: 700; color: Theme.s.on-surface; }
-        Text { text: "常驻内存（含内核）"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; }
+        DashHeader { glyph: Icons.memory; title: "内存信息"; chevron: true; }
+        Rectangle { height: root.wide ? 6px : 12px; }
+        // The unit sits 6px after the figure. Its width is the measured one, or the digits'
+        // own when a device draws bold digits wider than it measures (as `SpeedTile`).
+        Rectangle {
+            height: total.preferred-height;
+            total := Text {
+                width: max(self.preferred-width, self.text.character-count * root.figure-size * 0.6);
+                x: 0;
+                y: 0;
+                text: root.memory.total-value == "" ? "—" : root.memory.total-value;
+                font-size: root.figure-size;
+                font-weight: 700;
+                color: Theme.s.on-surface;
+            }
+            if root.memory.total-unit != "": Text {
+                x: total.width + 6px;
+                y: total.preferred-height - self.preferred-height - root.figure-size * 0.12;
+                text: root.memory.total-unit;
+                font-size: 13px * Type.scale;
+                font-weight: 600;
+                color: Theme.s.on-surface-variant;
+            }
+        }
+        Rectangle { min-height: root.wide ? 0px : 14px; vertical-stretch: 1; }
+        // `ProportionBar`: the app's share, then the Core's.
+        Rectangle {
+            height: 8px;
+            border-radius: 4px;
+            background: root.memory.core-shown ? root.series2 : Theme.s.primary;
+            clip: true;
+            Rectangle { x: 0; width: parent.width * root.memory.app-ratio; background: Theme.s.primary; }
+        }
+        Rectangle { height: root.compact ? 8px : 10px; }
+        // `Wrap(spacing: 16, runSpacing: 4)`: the Core's part moves under the app's when both
+        // do not fit on one line.
+        legend := Rectangle {
+            property <bool> wrap: root.memory.core-shown && app-part.preferred-width + 16px + core-part.preferred-width > self.width;
+            height: !root.memory.core-shown ? app-part.preferred-height : self.wrap ? app-part.preferred-height + 4px + core-part.preferred-height : max(app-part.preferred-height, core-part.preferred-height);
+            app-part := HorizontalLayout {
+                x: 0;
+                y: 0;
+                width: self.preferred-width;
+                spacing: 6px;
+                VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.s.primary; } }
+                Text { text: root.memory.app-label; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+                Text { text: root.memory.app == "" ? "—" : root.memory.app; font-size: 13px * Type.scale; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; min-width: max(self.preferred-width, self.text.character-count * 13px * Type.scale * 0.62) * 1.1; }
+            }
+            core-part := HorizontalLayout {
+                x: legend.wrap ? 0 : app-part.preferred-width + 16px;
+                y: legend.wrap ? app-part.preferred-height + 4px : 0;
+                width: self.preferred-width;
+                visible: root.memory.core-shown;
+                spacing: 6px;
+                VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.series2; } }
+                Text { text: root.memory.core-label; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+                Text { text: root.memory.core; font-size: 13px * Type.scale; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; min-width: max(self.preferred-width, self.text.character-count * 13px * Type.scale * 0.62) * 1.1; }
+            }
+        }
     }
 }
 
@@ -1847,6 +1967,38 @@ export global SheetDrag {
         if (t - last-t <= 0ms) { return was; }
         let now = (y - last-y) / 1px * 1000 / ((t - last-t) / 1ms);
         return t - last-t < 40ms ? (was + now) / 2 : now;
+    }
+}
+
+// `showModalBottomSheet`'s drag over a sheet's grabber and title bar: `drag` follows the
+// finger, and the release asks `dismiss` when `SheetDrag.closes`.
+component SheetGrab inherits TouchArea {
+    in property <length> extent;
+    out property <length> drag;
+    callback dismiss();
+    property <float> fling;
+    property <length> last-y;
+    property <duration> last-t;
+    y: 0;
+    height: 60px;
+    moved => {
+        root.drag += self.mouse-y - self.pressed-y;
+        root.fling = SheetDrag.speed(self.absolute-position.y + self.mouse-y, animation-tick(), root.last-y, root.last-t, root.fling);
+        root.last-y = self.absolute-position.y + self.mouse-y;
+        root.last-t = animation-tick();
+    }
+    pointer-event(e) => {
+        if (e.kind == PointerEventKind.down) {
+            root.fling = 0;
+            root.last-y = self.absolute-position.y + self.mouse-y;
+            root.last-t = animation-tick();
+        }
+        if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+            let d = root.drag;
+            let v = animation-tick() - root.last-t > 100ms ? 0 : root.fling;
+            root.drag = 0px;
+            if (SheetDrag.closes(d, root.extent, v)) { root.dismiss(); }
+        }
     }
 }
 
@@ -2663,7 +2815,7 @@ component Dashboard inherits Rectangle {
     in property <[string]> widgets;
     in property <[DashAdd]> addable;
     in property <string> local-ip;
-    in property <string> memory;
+    in property <DashMemory> memory;
     in property <int> mode;
     in property <[DashService]> services;
     in property <string> service-verdict;
@@ -2672,8 +2824,10 @@ component Dashboard inherits Rectangle {
     in property <bool> allow-lan;
     in property <string> port;
     in property <bool> hide-ip;
+    in property <bool> vpn-enabled;
     in-out property <bool> editing;
     callback toggle-vpn();
+    callback set-vpn(bool);
     callback set-mode(int);
     callback open-profiles();
     callback sync-profile(string);
@@ -2718,27 +2872,30 @@ component Dashboard inherits Rectangle {
     callback table-reset();
     property <length> view-h;
     property <length> rows-h: 28px + root.top-h + root.control-h + root.middle-h + root.gap * 3;
-    property <length> table-min: 20px + (root.compact ? 16px : 18px) + 12px + 32px + (root.compact ? 32px : 34px) * 3;
+    property <length> table-min: (20px + (root.compact ? 16px : 18px) + 12px + 32px + (root.compact ? 32px : 34px) * 3) * root.ds;
     property <bool> tables-fit: root.wide && root.columns == 4 && root.view-h >= root.rows-h + root.table-min;
     changed tables-fit => { root.table-shown(self.tables-fit); }
     // `DashboardDensity`: a phone column under 640, else the fixed grid of 2 or 4 columns,
     // compact under 1040 with four columns or under 824 high.
-    property <bool> wide: self.width >= 640px;
-    property <int> columns: self.width < 860px ? 2 : 4;
-    property <bool> compact: (root.columns == 4 && self.width < 1040px) || self.height < 824px;
+    // `DashboardDensityScope.scale`: the size is read in unscaled pixels, and every fixed
+    // height below grows by the text scale so its text fits.
+    property <float> ds: max(1, Type.scale);
+    property <bool> wide: self.width / root.ds >= 640px;
+    property <int> columns: self.width / root.ds < 860px ? 2 : 4;
+    property <bool> compact: (root.columns == 4 && self.width / root.ds < 1040px) || self.height / root.ds < 824px;
     property <length> gap: self.width < 600px ? 8px : self.width < 840px ? 12px : 16px;
     property <length> side: max(16px, (self.width - 560px) / 2);
-    property <length> cw: min((self.width - 40px - gap * (columns - 1)) / columns, 440px);
+    property <length> cw: min((self.width - 40px - gap * (columns - 1)) / columns, 440px * root.ds);
     property <length> inset: (self.width - 40px - gap * (columns - 1) - cw * columns) / 2;
     // `_DesktopDashboard`'s rows: 208/64/176, compact 176/56/152; the summaries 120/112.
-    property <length> top-h: root.compact ? 176px : 208px;
-    property <length> control-h: root.compact ? 56px : 64px;
-    property <length> middle-h: root.compact ? 152px : 176px;
-    property <length> summary-h: root.compact ? 112px : 120px;
+    property <length> top-h: (root.compact ? 176px : 208px) * root.ds;
+    property <length> control-h: (root.compact ? 56px : 64px) * root.ds;
+    property <length> middle-h: (root.compact ? 152px : 176px) * root.ds;
+    property <length> summary-h: (root.compact ? 112px : 120px) * root.ds;
     in property <bool> widgets-has-service;
     property <bool> shows-service: root.wide || root.widgets-has-service;
     // `ServiceStatusCard.columns`: one beside another card, two when a column is wide enough.
-    property <int> service-columns: !root.wide ? 2 : root.columns == 4 && root.cw >= 290px ? 2 : 1;
+    property <int> service-columns: !root.wide ? 2 : root.columns == 4 && root.cw >= 290px * root.ds ? 2 : 1;
     changed wide => { root.layout(root.wide, root.service-columns, root.shows-service); }
     changed service-columns => { root.layout(root.wide, root.service-columns, root.shows-service); }
     changed shows-service => { root.layout(root.wide, root.service-columns, root.shows-service); }
@@ -2844,7 +3001,7 @@ component Dashboard inherits Rectangle {
                         }
                         if w == "speed": SpeedCard { traffic: root.traffic; }
                         if w == "mode": ModeCard { mode: root.mode; no-profile: root.profile.id == ""; set-mode(m) => { root.set-mode(m); } }
-                        if w == "vpn": VpnCard { run-state: root.run-state; toggle => { root.toggle-vpn(); } }
+                        if w == "vpn": VpnCard { on: root.vpn-enabled; toggle => { root.set-vpn(!root.vpn-enabled); } }
                         if w == "service": ServiceDashCard {
                             services: root.services;
                             verdict: root.service-verdict;
@@ -2975,12 +3132,12 @@ component Dashboard inherits Rectangle {
                     SpeedTile { width: root.cw; header: true; peak: true; upload: false; traffic: root.traffic; }
                 }
                 if root.columns == 2: ModeBar { height: root.control-h; mode: root.mode; no-profile: root.profile.id == ""; set-mode(m) => { root.set-mode(m); } }
-                if root.columns == 2: VpnCard { height: root.control-h; slim: true; run-state: root.run-state; toggle => { root.toggle-vpn(); } }
+                if root.columns == 2: VpnCard { height: root.control-h; slim: true; on: root.vpn-enabled; toggle => { root.set-vpn(!root.vpn-enabled); } }
                 if root.columns == 4: HorizontalLayout {
                     height: root.control-h;
                     spacing: root.gap;
                     ModeBar { width: root.span(2); mode: root.mode; no-profile: root.profile.id == ""; set-mode(m) => { root.set-mode(m); } }
-                    VpnCard { width: root.span(2); height: root.control-h; slim: true; run-state: root.run-state; toggle => { root.toggle-vpn(); } }
+                    VpnCard { width: root.span(2); height: root.control-h; slim: true; on: root.vpn-enabled; toggle => { root.set-vpn(!root.vpn-enabled); } }
                 }
                 HorizontalLayout {
                     height: root.middle-h;
@@ -2988,6 +3145,7 @@ component Dashboard inherits Rectangle {
                     IpDashCard {
                         width: root.cw;
                         fill: true;
+                        compact: root.compact;
                         height: root.middle-h;
                         ip: root.local-ip;
                         allow-lan: root.allow-lan;
@@ -3016,7 +3174,7 @@ component Dashboard inherits Rectangle {
                         retry => { root.retry-services(); }
                         open => { root.open-services(); }
                     }
-                    if root.columns == 4: MemoryDashCard { width: root.cw; height: root.middle-h; memory: root.memory; tapped => { root.open-memory(); } }
+                    if root.columns == 4: MemoryDashCard { width: root.cw; height: root.middle-h; wide: true; compact: root.compact; memory: root.memory; tapped => { root.open-memory(); } }
                 }
                 if root.columns == 2: HorizontalLayout {
                     height: root.middle-h;
@@ -3034,7 +3192,7 @@ component Dashboard inherits Rectangle {
                         retry => { root.retry-services(); }
                         open => { root.open-services(); }
                     }
-                    MemoryDashCard { width: root.cw; height: root.middle-h; memory: root.memory; tapped => { root.open-memory(); } }
+                    MemoryDashCard { width: root.cw; height: root.middle-h; wide: true; compact: root.compact; memory: root.memory; tapped => { root.open-memory(); } }
                 }
                 if root.tables-fit: HorizontalLayout {
                     height: root.view-h - root.rows-h;
@@ -3461,6 +3619,7 @@ component Proxies inherits Rectangle {
                 alignment: center;
                 horizontal-stretch: 1;
                 Rectangle {
+                    clip: true;
                     height: 44px;
                     border-radius: 22px;
                     background: Theme.s.block;
@@ -3474,8 +3633,13 @@ component Proxies inherits Rectangle {
                         height: parent.height;
                     }
                     search-input := TextInput {
-                        x: 16px;
-                        width: parent.width - 32px;
+                        property <length> computed-x;
+                        property <length> room: parent.width - 32px;
+                        x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
+                        width: max(self.room - self.text-cursor-width, self.preferred-width);
+                        cursor-position-changed(pos) => {
+                            if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
+                        }
                         height: parent.height;
                         vertical-alignment: center;
                         single-line: true;
@@ -4005,10 +4169,7 @@ component GroupRowView inherits Rectangle {
         running: !root.selecting && gr-ta.pressed && !root.long-fired;
         triggered => {
             root.long-fired = true;
-            Anchor.x = root.absolute-position.x;
-            Anchor.y = root.absolute-position.y;
-            Anchor.w = root.width;
-            Anchor.h = root.height;
+            Anchor.press(gr-ta.absolute-position.x + gr-ta.pressed-x, gr-ta.absolute-position.y + gr-ta.pressed-y, root.absolute-position.y, root.absolute-position.y + root.height);
             root.clicked("long:" + root.item.id);
         }
     }
@@ -4199,7 +4360,15 @@ component Field inherits VerticalLayout {
     in property <InputType> input-type: InputType.text;
     in-out property <string> text <=> input.text;
     callback accepted();
-    public function focus-input() { input.focus(); }
+    // Flutter's autofocus finds no selection yet and puts the cursor at the end of the text,
+    // scrolled into view; a cursor placed before is kept.
+    public function focus-input() {
+        input.focus();
+        if (input.cursor-position-byte-offset == 0 && input.anchor-position-byte-offset == 0) {
+            input.set-selection-offsets(2147483647, 2147483647);
+            input.computed-x = input.room - input.width - input.text-cursor-width;
+        }
+    }
     spacing: 6px;
     if root.label != "": Text { text: root.label; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; }
     Rectangle {
@@ -4216,11 +4385,23 @@ component Field inherits VerticalLayout {
             color: Theme.s.on-surface-variant;
             font-size: 15px * Type.scale;
         }
+        // A single line scrolls sideways to keep the cursor in view, as std `LineEdit`.
         input := TextInput {
-            x: 14px;
+            property <length> computed-x;
+            property <length> room: parent.width - 28px;
+            property <bool> one-line: !root.multi && !root.grows;
+            x: 14px + (self.one-line ? min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x)) : 0px);
             y: root.multi || root.grows ? 12px : 0px;
-            width: parent.width - 28px;
+            width: self.one-line ? max(self.room - self.text-cursor-width, self.preferred-width) : self.room;
             height: root.multi || root.grows ? parent.height - 24px : parent.height;
+            cursor-position-changed(pos) => {
+                if (!self.one-line) { return; }
+                if (pos.x + self.computed-x < 0px) {
+                    self.computed-x = -pos.x;
+                } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) {
+                    self.computed-x = self.room - pos.x - self.text-cursor-width;
+                }
+            }
             vertical-alignment: root.multi || root.grows ? top : center;
             single-line: !root.multi && !root.grows;
             wrap: root.grows ? char-wrap : root.multi ? word-wrap : no-wrap;
@@ -4317,10 +4498,7 @@ component EditProfilePage inherits Rectangle {
                         running: file-ta.pressed && !root.file-long;
                         triggered => {
                             root.file-long = true;
-                            Anchor.x = file-card.absolute-position.x;
-                            Anchor.y = file-card.absolute-position.y;
-                            Anchor.w = file-card.width;
-                            Anchor.h = file-card.height;
+                            Anchor.at(file-card.absolute-position.x, file-card.absolute-position.y, file-card.width, file-card.height);
                             root.file-menu();
                         }
                     }
@@ -4507,25 +4685,61 @@ component Dialog inherits Rectangle {
     in property <string> title;
     in property <length> keyboard;
     in property <length> top;
+    in property <length> bottom;
     in property <bool> dismissable: true;
     callback dismiss();
+    // `AlertDialog` inside the safe area and above the keyboard, 24 from each edge; what does
+    // not fit scrolls, inside a `DialogBody` given `body-max` with the title and actions fixed.
+    property <length> card-max: max(120px, root.height - max(root.keyboard, root.bottom) - root.top - 48px);
+    out property <length> body-max: max(48px, root.card-max - 40px - title-box.preferred-height - 52px);
+    // `DialogRoute`'s 150ms ease-out fade in; the card follows the keyboard as its inset moves.
+    property <float> shown: 0;
+    init => { self.shown = 1; }
+    animate shown { duration: 150ms; easing: ease-out; }
+    opacity: root.shown;
     background: #00000066;
     TouchArea { clicked => { if (root.dismissable) { root.dismiss(); } } }
     Rectangle {
         x: 24px;
         width: parent.width - 48px;
-        height: body.preferred-height;
+        height: min(body.preferred-height, root.card-max);
         y: max(root.top + 24px, (parent.height - root.keyboard - self.height) / 2);
+        animate y { duration: 220ms; easing: ease-out; }
         background: Theme.s.card;
         border-radius: 24px;
+        clip: true;
         TouchArea { }
-        body := VerticalLayout {
-            padding: 24px;
-            padding-bottom: 16px;
-            spacing: 16px;
-            if root.title != "": Text { text: root.title; font-size: 22px * Type.scale; color: Theme.s.on-surface; wrap: word-wrap; }
-            @children
+        card-fl := Flickable {
+            content-height: body.preferred-height;
+            interactive: body.preferred-height > self.height;
+            body := VerticalLayout {
+                width: card-fl.width;
+                padding: 24px;
+                padding-bottom: 16px;
+                title-box := VerticalLayout {
+                    padding-bottom: root.title != "" ? 16px : 0px;
+                    if root.title != "": Text { text: root.title; font-size: 22px * Type.scale; color: Theme.s.on-surface; wrap: word-wrap; }
+                }
+                VerticalLayout {
+                    spacing: 16px;
+                    @children
+                }
+            }
         }
+    }
+}
+
+// The content of a `Dialog`, up to its `body-max` and scrolling past it, as `AlertDialog`'s
+// scrollable content between the fixed title and actions.
+component DialogBody inherits Flickable {
+    in property <length> limit;
+    height: min(col.preferred-height, root.limit);
+    content-height: col.preferred-height;
+    interactive: col.preferred-height > root.limit;
+    col := VerticalLayout {
+        width: root.width;
+        spacing: 16px;
+        @children
     }
 }
 
@@ -4572,13 +4786,15 @@ component IpQualitySheet inherits Rectangle {
     Rectangle {
         width: root.wide ? SideSheet.width(parent.width) : min(parent.width, 640px);
         x: root.wide ? parent.width - self.width : (parent.width - self.width) / 2;
-        y: root.wide ? 0 : max(root.top-inset + 24px, parent.height - ipq-col.preferred-height - 60px);
-        height: parent.height - self.y;
+        property <length> top: max(root.top-inset + 24px, parent.height - ipq-col.preferred-height - 60px);
+        y: root.wide ? 0 : self.top + max(ipq-grab.drag, 0px);
+        height: parent.height - (root.wide ? 0 : self.top);
         background: Theme.s.page;
         border-top-left-radius: root.wide ? 0 : 24px;
         border-top-right-radius: root.wide ? 0 : 24px;
         clip: true;
         TouchArea { }
+        ipq-grab := SheetGrab { enabled: !root.wide; extent: parent.height; dismiss => { root.close(); } }
         VerticalLayout {
             Rectangle {
                 height: root.wide ? root.top-inset + 8px : 16px;
@@ -4793,7 +5009,7 @@ component SetRowView inherits Rectangle {
     callback clicked(string);
     callback toggled(string, bool);
     property <bool> pictured: root.item.image != "";
-    // A MITM hostname row (`kind` "host-select") is monospace and selectable.
+    // A MITM hostname row (`kind` "host-select") is selectable.
     property <bool> mono: root.item.kind == "host" || root.item.kind == "host-select";
     property <bool> selectable: root.item.kind == "select" || root.item.kind == "host-select";
     property <bool> eye: root.item.kind == "value" && (root.item.glyph == "eye" || root.item.glyph == "eye-off");
@@ -4860,8 +5076,8 @@ component SetRowView inherits Rectangle {
             HorizontalLayout {
                 spacing: 6px;
                 if !root.mono: Text { text: root.item.title; font-size: 16px * Type.scale; color: root.item.kind == "danger" ? Theme.s.error : root.item.lead == "add" ? Theme.s.primary : Theme.s.on-surface; overflow: elide; horizontal-stretch: root.item.chip == "" ? 1 : 0; }
-                // A MITM host (`MitmHostRowItem`), in the monospaced face.
-                if root.mono: Text { text: root.item.title; font-size: 16px * Type.scale; font-family: "monospace"; color: Theme.s.on-surface; overflow: elide; horizontal-stretch: 1; }
+                // A MITM host (`MitmHostRowItem`).
+                if root.mono: Text { text: root.item.title; font-size: 16px * Type.scale; color: Theme.s.on-surface; overflow: elide; horizontal-stretch: 1; }
                 if root.item.chip != "": VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
@@ -4881,8 +5097,8 @@ component SetRowView inherits Rectangle {
             if root.item.subtitle != "" && root.exit: Text { text: root.item.subtitle; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
         }
         if root.item.trailing != "" && !root.exit: Text { text: root.item.trailing; font-size: (root.item.kind == "options" ? 16px : 13px) * Type.scale; color: root.mono ? Theme.warning : Theme.s.on-surface-variant; vertical-alignment: center; }
-        // The target in monospace, red once it names nothing the profile has.
-        if root.exit: Text { text: root.item.trailing; font-size: 15px * Type.scale; font-family: "monospace"; color: root.item.invalid ? Theme.s.error : Theme.s.tertiary; vertical-alignment: center; }
+        // The target, red once it names nothing the profile has.
+        if root.exit: Text { text: root.item.trailing; font-size: 15px * Type.scale; color: root.item.invalid ? Theme.s.error : Theme.s.tertiary; vertical-alignment: center; }
         if root.item.invalid && !root.exit && root.item.kind != "issue" && root.item.kind != "resource": VerticalLayout {
             alignment: center;
             Icon { glyph: Icons.error; size: 20px; tint: Theme.s.error; }
@@ -4964,12 +5180,7 @@ component SetRowView inherits Rectangle {
         }
         clicked => {
             if (root.long-fired) { return; }
-            if (root.item.kind == "options") {
-                Anchor.x = root.absolute-position.x;
-                Anchor.y = root.absolute-position.y;
-                Anchor.w = root.width;
-                Anchor.h = root.height;
-            }
+            Anchor.at(root.absolute-position.x, root.absolute-position.y, root.width, root.height);
             if (root.item.kind == "toggle") {
                 root.toggled(root.item.id, !root.item.on);
             } else {
@@ -4987,10 +5198,7 @@ component SetRowView inherits Rectangle {
         running: root.long-press && ta.pressed && !root.long-fired;
         triggered => {
             root.long-fired = true;
-            Anchor.x = root.absolute-position.x;
-            Anchor.y = root.absolute-position.y;
-            Anchor.w = root.width;
-            Anchor.h = root.height;
+            Anchor.press(ta.absolute-position.x + ta.pressed-x, ta.absolute-position.y + ta.pressed-y, root.absolute-position.y, root.absolute-position.y + root.height);
             root.clicked("long:" + root.item.id);
         }
     }
@@ -5267,6 +5475,7 @@ component SearchBar inherits HorizontalLayout {
         alignment: center;
         horizontal-stretch: 1;
         Rectangle {
+            clip: true;
             height: 44px;
             border-radius: 22px;
             background: Theme.s.block;
@@ -5280,8 +5489,13 @@ component SearchBar inherits HorizontalLayout {
                 height: parent.height;
             }
             is-input := TextInput {
-                x: 16px;
-                width: parent.width - 32px;
+                property <length> computed-x;
+                property <length> room: parent.width - 32px;
+                x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
+                width: max(self.room - self.text-cursor-width, self.preferred-width);
+                cursor-position-changed(pos) => {
+                    if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
+                }
                 height: parent.height;
                 vertical-alignment: center;
                 single-line: true;
@@ -5347,10 +5561,7 @@ component SettingsPage inherits Rectangle {
                     glyph: root.action-glyph;
                     tint: Theme.s.on-surface;
                     clicked => {
-                        Anchor.x = self.absolute-position.x;
-                        Anchor.y = self.absolute-position.y;
-                        Anchor.w = self.width;
-                        Anchor.h = self.height;
+                        Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
                         root.action();
                     }
                 }
@@ -5763,7 +5974,7 @@ component MemberPickerPage inherits Rectangle {
                                             spacing: 2px;
                                             horizontal-stretch: 1;
                                             Text { text: r.title; font-size: 16px * Type.scale; color: Theme.s.on-surface; overflow: elide; }
-                                            if r.subtitle != "": Text { text: r.subtitle; font-size: 13px * Type.scale; font-family: r.mono ? "monospace" : Type.family; color: r.mono ? Theme.s.primary : Theme.s.on-surface-variant; overflow: elide; }
+                                            if r.subtitle != "": Text { text: r.subtitle; font-size: 13px * Type.scale; color: r.mono ? Theme.s.primary : Theme.s.on-surface-variant; overflow: elide; }
                                         }
                                         if r.selected: VerticalLayout { alignment: center; Icon { glyph: Icons.check; size: 20px; tint: Theme.s.primary; } }
                                     }
@@ -6051,8 +6262,8 @@ component RuleRowView inherits Rectangle {
                 alignment: center;
                 spacing: 2px;
                 horizontal-stretch: 1;
-                Text { text: root.item.name; font-family: "monospace"; font-size: 14px * Type.scale; color: Theme.s.on-surface; overflow: elide; }
-                if root.item.content != "": Text { text: root.item.content; font-family: "monospace"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; overflow: elide; }
+                Text { text: root.item.name; font-size: 14px * Type.scale; color: Theme.s.on-surface; overflow: elide; }
+                if root.item.content != "": Text { text: root.item.content; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; overflow: elide; }
             }
             HorizontalLayout {
                 horizontal-stretch: 0;
@@ -6065,7 +6276,6 @@ component RuleRowView inherits Rectangle {
                 }
                 Text {
                     text: root.item.target;
-                    font-family: "monospace";
                     font-size: 14px * Type.scale;
                     color: root.item.tone == 1 ? Theme.success : root.item.tone == 2 ? Theme.warning : root.item.tone == 3 ? Theme.s.tertiary : root.item.tone == 4 ? Theme.s.error : Theme.s.on-surface;
                     vertical-alignment: center;
@@ -6089,10 +6299,7 @@ component RuleRowView inherits Rectangle {
                     root.hold(rr-ta.absolute-position.y + rr-ta.mouse-y);
                     return;
                 }
-                Anchor.x = root.absolute-position.x + 16px;
-                Anchor.y = root.absolute-position.y;
-                Anchor.w = root.width - 32px;
-                Anchor.h = root.height;
+                Anchor.press(rr-ta.absolute-position.x + rr-ta.pressed-x, rr-ta.absolute-position.y + rr-ta.pressed-y, root.absolute-position.y, root.absolute-position.y + root.height);
                 root.clicked("long:" + root.item.id);
             }
         }
@@ -6282,10 +6489,7 @@ component ProfileRulesPage inherits Rectangle {
                     glyph: Icons.add-circle;
                     tint: Theme.s.on-surface;
                     clicked => {
-                        Anchor.x = self.absolute-position.x;
-                        Anchor.y = self.absolute-position.y;
-                        Anchor.w = self.width;
-                        Anchor.h = self.height;
+                        Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
                         root.act("add");
                     }
                 }
@@ -6656,8 +6860,8 @@ component Logs inherits Rectangle {
             can-back: true;
             back => { root.back(); }
             VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
-            if root.offered.length > 0: VerticalLayout { alignment: center; IconButton { glyph: Icons.filter; tint: Theme.s.on-surface; clicked => { Anchor.x = self.absolute-position.x; Anchor.y = self.absolute-position.y; Anchor.w = self.width; Anchor.h = self.height; root.open-filters(); } } }
-            VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { Anchor.x = self.absolute-position.x; Anchor.y = self.absolute-position.y; Anchor.w = self.width; Anchor.h = self.height; root.open-menu(); } } }
+            if root.offered.length > 0: VerticalLayout { alignment: center; IconButton { glyph: Icons.filter; tint: Theme.s.on-surface; clicked => { Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-filters(); } } }
+            VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-menu(); } } }
         }
         if root.searching: HorizontalLayout {
             height: 56px;
@@ -6672,6 +6876,7 @@ component Logs inherits Rectangle {
                 alignment: center;
                 horizontal-stretch: 1;
                 Rectangle {
+                    clip: true;
                     height: 44px;
                     border-radius: 22px;
                     background: Theme.s.block;
@@ -6685,8 +6890,13 @@ component Logs inherits Rectangle {
                         height: parent.height;
                     }
                     log-input := TextInput {
-                        x: 16px;
-                        width: parent.width - 32px;
+                        property <length> computed-x;
+                        property <length> room: parent.width - 32px;
+                        x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
+                        width: max(self.room - self.text-cursor-width, self.preferred-width);
+                        cursor-position-changed(pos) => {
+                            if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
+                        }
                         height: parent.height;
                         vertical-alignment: center;
                         single-line: true;
@@ -6697,8 +6907,8 @@ component Logs inherits Rectangle {
                     }
                 }
             }
-            if root.offered.length > 0: VerticalLayout { alignment: center; IconButton { glyph: Icons.filter; tint: Theme.s.on-surface; clicked => { Anchor.x = self.absolute-position.x; Anchor.y = self.absolute-position.y; Anchor.w = self.width; Anchor.h = self.height; root.open-filters(); } } }
-            VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { Anchor.x = self.absolute-position.x; Anchor.y = self.absolute-position.y; Anchor.w = self.width; Anchor.h = self.height; root.open-menu(); } } }
+            if root.offered.length > 0: VerticalLayout { alignment: center; IconButton { glyph: Icons.filter; tint: Theme.s.on-surface; clicked => { Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-filters(); } } }
+            VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-menu(); } } }
         }
         // `_KeywordStrip`
         if root.filters.length > 0: Flickable {
@@ -7207,10 +7417,7 @@ component SwatchGrid inherits Rectangle {
         item: sw;
         clicked => { root.picked(i); }
         long-pressed => {
-            Anchor.x = self.absolute-position.x;
-            Anchor.y = self.absolute-position.y;
-            Anchor.w = self.width;
-            Anchor.h = self.height;
+            Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
             root.menu(i);
         }
     }
@@ -7247,10 +7454,7 @@ component OptionsRow inherits Rectangle {
     }
     ta := TouchArea {
         clicked => {
-            Anchor.x = root.absolute-position.x;
-            Anchor.y = root.absolute-position.y;
-            Anchor.w = root.width;
-            Anchor.h = root.height;
+            Anchor.at(root.absolute-position.x, root.absolute-position.y, root.width, root.height);
             root.clicked();
         }
     }
@@ -7577,6 +7781,7 @@ component FontPage inherits Rectangle {
                 alignment: center;
                 horizontal-stretch: 1;
                 Rectangle {
+                    clip: true;
                     height: 44px;
                     border-radius: 22px;
                     background: Theme.s.block;
@@ -7590,8 +7795,13 @@ component FontPage inherits Rectangle {
                         height: parent.height;
                     }
                     ff-input := TextInput {
-                        x: 16px;
-                        width: parent.width - 32px;
+                        property <length> computed-x;
+                        property <length> room: parent.width - 32px;
+                        x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
+                        width: max(self.room - self.text-cursor-width, self.preferred-width);
+                        cursor-position-changed(pos) => {
+                            if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
+                        }
                         height: parent.height;
                         vertical-alignment: center;
                         single-line: true;
@@ -7966,18 +8176,28 @@ component ColorPage inherits Rectangle {
                                     padding-right: 12px;
                                     spacing: 2px;
                                     Text { text: "#"; font-size: 16px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; horizontal-stretch: 0; }
-                                    hex-input := TextInput {
+                                    Rectangle {
                                         horizontal-stretch: 1;
-                                        text <=> root.hex;
-                                        font-size: 16px * Type.scale;
-                                        color: Theme.s.on-surface;
-                                        vertical-alignment: center;
-                                        single-line: true;
-                                        input-type: text;
-                                        edited => {
-                                            let clean = root.hex-filter(self.text);
-                                            if (clean != self.text) { self.text = clean; }
-                                            root.hex-edited(clean);
+                                        clip: true;
+                                        hex-input := TextInput {
+                                            property <length> computed-x;
+                                            x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.computed-x));
+                                            width: max(parent.width - self.text-cursor-width, self.preferred-width);
+                                            height: parent.height;
+                                            cursor-position-changed(pos) => {
+                                                if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > parent.width - self.text-cursor-width) { self.computed-x = parent.width - pos.x - self.text-cursor-width; }
+                                            }
+                                            text <=> root.hex;
+                                            font-size: 16px * Type.scale;
+                                            color: Theme.s.on-surface;
+                                            vertical-alignment: center;
+                                            single-line: true;
+                                            input-type: text;
+                                            edited => {
+                                                let clean = root.hex-filter(self.text);
+                                                if (clean != self.text) { self.text = clean; }
+                                                root.hex-edited(clean);
+                                            }
                                         }
                                     }
                                 }
@@ -8582,7 +8802,7 @@ component DetailRowView inherits Rectangle {
         }
         if root.item.kind == "code": HorizontalLayout {
             padding: 12px;
-            Text { text: root.item.value; font-family: "monospace"; font-size: 12px * Type.scale; color: Theme.s.on-surface; wrap: word-wrap; }
+            Text { text: root.item.value; font-size: 12px * Type.scale; color: Theme.s.on-surface; wrap: word-wrap; }
         }
         if root.item.kind == "image": Rectangle {
             height: min(240px, root.item.image.height * 1px) + 24px;
@@ -8632,7 +8852,7 @@ component HexPage inherits Rectangle {
     changed cols => { root.columns(root.cols); }
     init => { root.columns(root.cols); }
     background: Theme.s.page;
-    probe := Text { visible: false; text: "0000000000"; font-family: "monospace"; font-size: 12px * Type.scale; }
+    probe := Text { visible: false; text: "0000000000"; font-family: Type.mono; font-size: 12px * Type.scale; }
     VerticalLayout {
         AppBar {
             title: root.title;
@@ -8652,7 +8872,7 @@ component HexPage inherits Rectangle {
                 height: probe.preferred-height + 4px;
                 padding-left: root.margin;
                 padding-right: root.margin;
-                Text { text: line; font-family: "monospace"; font-size: 12px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; overflow: clip; }
+                Text { text: line; font-family: Type.mono; font-size: 12px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; overflow: clip; }
             }
         }
         Rectangle { height: Dock.pad; }
@@ -8687,7 +8907,7 @@ component DetailView inherits Rectangle {
                 if root.detail.subtitle != "" || root.detail.labels.length > 0: RecordLabelLine { text: root.detail.subtitle; labels: root.detail.labels; font-size: 13px * Type.scale; }
             }
             if root.detail.closable: VerticalLayout { alignment: center; IconButton { glyph: Icons.block; tint: Theme.s.error; clicked => { root.close(); } } }
-            if root.head-menu && root.detail.menu: VerticalLayout { alignment: center; IconButton { glyph: Icons.more; clicked => { root.menu(); } } }
+            if root.head-menu && root.detail.menu: VerticalLayout { alignment: center; IconButton { glyph: Icons.more; clicked => { MenuAnchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.menu(); } } }
         }
         if root.detail.tabs.length > 1: HorizontalLayout {
             padding-left: 16px;
@@ -8821,8 +9041,10 @@ component ReqList inherits Rectangle {
     in property <int> shift-seq;
     callback select(int);
     callback menu(int);
+    callback following-changed(bool);
     property <bool> following: true;
 
+    changed following => { root.following-changed(root.following); }
     changed segment => {
         root.following = true;
         lv.content-y = 0;
@@ -8914,6 +9136,7 @@ component AccessPage inherits Rectangle {
                 alignment: center;
                 horizontal-stretch: 1;
                 Rectangle {
+                    clip: true;
                     height: 44px;
                     border-radius: 22px;
                     background: Theme.s.block;
@@ -8927,8 +9150,13 @@ component AccessPage inherits Rectangle {
                         height: parent.height;
                     }
                     acc-input := TextInput {
-                        x: 16px;
-                        width: parent.width - 32px;
+                        property <length> computed-x;
+                        property <length> room: parent.width - 32px;
+                        x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
+                        width: max(self.room - self.text-cursor-width, self.preferred-width);
+                        cursor-position-changed(pos) => {
+                            if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
+                        }
                         height: parent.height;
                         vertical-alignment: center;
                         single-line: true;
@@ -9090,6 +9318,7 @@ component RequestsPage inherits Rectangle {
     callback clear-conditions();
     callback select(int, bool);
     callback row-menu(int);
+    callback following(bool);
     callback detail-tab(int);
     callback detail-close();
     callback detail-menu();
@@ -9118,6 +9347,7 @@ component RequestsPage inherits Rectangle {
                 alignment: center;
                 horizontal-stretch: 1;
                 Rectangle {
+                    clip: true;
                     height: 44px;
                     border-radius: 22px;
                     background: Theme.s.block;
@@ -9131,8 +9361,13 @@ component RequestsPage inherits Rectangle {
                         height: parent.height;
                     }
                     req-input := TextInput {
-                        x: 16px;
-                        width: parent.width - 32px;
+                        property <length> computed-x;
+                        property <length> room: parent.width - 32px;
+                        x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
+                        width: max(self.room - self.text-cursor-width, self.preferred-width);
+                        cursor-position-changed(pos) => {
+                            if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
+                        }
                         height: parent.height;
                         vertical-alignment: center;
                         single-line: true;
@@ -9171,6 +9406,7 @@ component RequestsPage inherits Rectangle {
             empty-desc: root.empty-desc;
             select(id) => { root.select(id, false); }
             menu(id) => { root.row-menu(id); }
+            following-changed(on) => { root.following(on); }
         }
         if root.split: HorizontalLayout {
             vertical-stretch: 1;
@@ -9201,6 +9437,7 @@ component RequestsPage inherits Rectangle {
                     empty-desc: root.empty-desc;
                     select(id) => { root.select(id, true); }
                     menu(id) => { root.row-menu(id); }
+                    following-changed(on) => { root.following(on); }
                 }
             }
             VerticalLayout {
@@ -9264,6 +9501,7 @@ component ResourceRow inherits Rectangle {
     rta := TouchArea {
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) {
+                MenuAnchor.press(root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y, root.absolute-position.y, root.absolute-position.y + root.height, e.button != PointerEventButton.right);
                 if (e.button == PointerEventButton.right) {
                     root.fired = true;
                     root.menu(root.item.key);
@@ -9449,12 +9687,13 @@ component ActionSheet inherits Rectangle {
     background: #00000066;
     TouchArea { clicked => { root.dismiss(); } }
     Rectangle {
-        y: parent.height - self.height;
+        y: parent.height - self.height + max(as-grab.drag, 0px);
         height: min((root.error != "" ? 12px + 40px + 280px : hold.shown ? 12px + (root.title != "" ? 40px : 0px) + 160px : sheet-col.preferred-height) + root.bottom-inset, parent.height - 48px);
         background: Theme.s.card;
         border-top-left-radius: 24px;
         border-top-right-radius: 24px;
         TouchArea { }
+        as-grab := SheetGrab { height: 52px; extent: parent.height; dismiss => { root.dismiss(); } }
         if root.error != "": VerticalLayout {
             height: parent.height - root.bottom-inset;
             padding-top: 12px;
@@ -9703,6 +9942,7 @@ component FindField inherits Rectangle {
         spacing: 8px;
         VerticalLayout { alignment: center; Icon { glyph: root.glyph; size: 18px; tint: Theme.s.on-surface-variant; } }
         Rectangle {
+            clip: true;
             horizontal-stretch: 1;
             Text {
                 x: 0;
@@ -9716,10 +9956,15 @@ component FindField inherits Rectangle {
                 overflow: elide;
             }
             input := TextInput {
-                width: parent.width;
+                property <length> computed-x;
+                x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.computed-x));
+                width: max(parent.width - self.text-cursor-width, self.preferred-width);
                 height: parent.height;
                 vertical-alignment: center;
                 single-line: true;
+                cursor-position-changed(pos) => {
+                    if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > parent.width - self.text-cursor-width) { self.computed-x = parent.width - pos.x - self.text-cursor-width; }
+                }
                 font-size: 15px * Type.scale;
                 color: Theme.s.on-surface;
                 selection-background-color: Theme.s.primary-container;
@@ -9983,6 +10228,7 @@ component EditorPage inherits Rectangle {
             }
             if root.title-editable: Rectangle {
                 horizontal-stretch: 1;
+                clip: true;
                 if root.title == "": Text {
                     x: 0;
                     width: parent.width;
@@ -9992,7 +10238,12 @@ component EditorPage inherits Rectangle {
                     vertical-alignment: center;
                 }
                 TextInput {
-                    width: parent.width;
+                    property <length> computed-x;
+                    x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.computed-x));
+                    width: max(parent.width - self.text-cursor-width, self.preferred-width);
+                    cursor-position-changed(pos) => {
+                        if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > parent.width - self.text-cursor-width) { self.computed-x = parent.width - pos.x - self.text-cursor-width; }
+                    }
                     text <=> root.title;
                     single-line: true;
                     font-size: 22px * Type.scale;
@@ -10056,7 +10307,6 @@ component EditorPage inherits Rectangle {
                         read-only: root.readonly;
                         single-line: false;
                         wrap: EditorKit.wrap ? TextWrap.word-wrap : TextWrap.no-wrap;
-                        font-family: "monospace";
                         font-size: EditorKit.font-px * Type.scale;
                         color: Theme.s.on-surface;
                         selection-background-color: Theme.s.primary-container;
@@ -10112,7 +10362,6 @@ component EditorPage inherits Rectangle {
                                     spacing: 16px;
                                     Text {
                                         text: s.label;
-                                        font-family: "monospace";
                                         font-size: editor.font-size;
                                         color: Theme.s.on-surface;
                                         vertical-alignment: center;
@@ -10121,7 +10370,6 @@ component EditorPage inherits Rectangle {
                                     }
                                     if s.detail != "": Text {
                                         text: s.detail;
-                                        font-family: "monospace";
                                         font-size: editor.font-size * 0.85;
                                         color: Theme.s.on-surface-variant;
                                         vertical-alignment: center;
@@ -10377,6 +10625,8 @@ export component AppWindow inherits Window {
     callback dash-service-toggle(string, bool);
     in property <DashStats> dash-stats;
     in property <bool> dash-allow-lan;
+    in property <bool> dash-vpn-enabled;
+    callback dash-set-vpn(bool);
     in property <string> dash-port: "7890";
     in property <bool> dash-hide-ip;
     in-out property <bool> ip-sheet-open;
@@ -10400,7 +10650,7 @@ export component AppWindow inherits Window {
     in property <MemoryDetail> mem-detail;
     property <string> mem-total: root.mem-detail.ready ? root.mem-detail.total : root.dash-mem.total;
     property <string> mem-app: root.mem-detail.ready ? root.mem-detail.app : root.dash-mem.app;
-    property <bool> mem-shared: root.mem-detail.ready ? root.mem-detail.shared : root.dash-mem.shared;
+    property <string> mem-app-label: root.mem-detail.ready ? root.mem-detail.app-label : root.dash-mem.app-label;
     callback memory-shown(bool);
     changed mem-sheet-open => { root.memory-shown(self.mem-sheet-open); }
     in property <DashMemory> dash-mem;
@@ -10440,7 +10690,6 @@ export component AppWindow inherits Window {
     callback dash-table-resize-end();
     callback dash-table-reset();
     in property <string> dash-local-ip;
-    in property <string> dash-memory;
     in property <string> dash-run-time: "00:00:00";
     in-out property <bool> dash-editing;
     callback edit-dashboard(string, string);
@@ -10658,6 +10907,10 @@ export component AppWindow inherits Window {
     in-out property <length> ctx-y;
     in-out property <length> ctx-w;
     in-out property <length> ctx-h;
+    // `Anchor.press` placement of the row menu, set with `ctx-x` from Rust.
+    in-out property <bool> ctx-point;
+    in-out property <length> ctx-row-top;
+    in-out property <length> ctx-row-bottom;
     callback ctx-picked(string, string, string, string);
     // A settings page in its sort mode, and the rows it reorders.
     in-out property <bool> set-sorting;
@@ -10677,6 +10930,8 @@ export component AppWindow inherits Window {
     callback search-proxies(string);
     callback locate(string) -> length;
     in-out property <string> current-group;
+    callback group-opened(string);
+    changed current-group => { root.group-opened(self.current-group); }
     in property <bool> testing;
     in property <string> proxies-hint: "暂无数据";
     callback open-group(string);
@@ -10810,6 +11065,7 @@ export component AppWindow inherits Window {
     callback req-clear-conditions();
     callback req-select(int, bool);
     callback req-row-menu(int);
+    callback req-following(bool);
     callback req-detail-tab(int);
     callback req-detail-close();
     callback req-detail-menu();
@@ -10888,9 +11144,11 @@ export component AppWindow inherits Window {
     in-out property <string> port-mixed;
     in-out property <string> port-http;
     in-out property <string> port-socks;
-    pure callback ports-check(string, string, string) -> string;
-    callback ports-submit(string, string, string);
-    property <string> ports-error: root.ports-open ? root.ports-check(root.port-mixed, root.port-http, root.port-socks) : "";
+    in-out property <string> port-redir;
+    in-out property <string> port-tproxy;
+    pure callback ports-check(string, string, string, string, string) -> string;
+    callback ports-submit(string, string, string, string, string);
+    property <string> ports-error: root.ports-open ? root.ports-check(root.port-mixed, root.port-http, root.port-socks, root.port-redir, root.port-tproxy) : "";
     in property <bool> pure-black;
     in property <string> app-version;
     in property <image> app-icon;
@@ -10968,6 +11226,7 @@ export component AppWindow inherits Window {
     property <string> dav-error: root.dav-open ? root.dav-check(root.dav-uri, root.dav-user, root.dav-pass) : "";
     // Feedback
     in property <string> toast;
+    callback toast-tapped();
 
     callback page-shown();
     changed req-visible => { if (root.req-visible) { root.page-shown(); } }
@@ -11205,7 +11464,9 @@ export component AppWindow inherits Window {
     changed height => { root.window-resized(); }
     property <length> top-inset: root.insets-known ? root.inset-top : max(root.safe-area-insets.top, 0px);
     property <length> bottom-inset: root.insets-known ? root.inset-bottom : max(root.safe-area-insets.bottom, 0px);
-    property <length> keyboard: root.virtual-keyboard-size.height > 0 ? root.virtual-keyboard-size.height : 0px;
+    // `WindowEdges.kt`: Android TV's floating keyboard covers about the lower half and reports no inset.
+    in property <bool> floating-keyboard;
+    property <length> keyboard: root.virtual-keyboard-size.height > 0 ? root.virtual-keyboard-size.height : root.floating-keyboard ? root.height * 0.5 : 0px;
 
     forward-focus: keys;
     keys := FocusScope {
@@ -11360,9 +11621,11 @@ export component AppWindow inherits Window {
                     service-warn: root.dash-service-warn;
                     stats: root.dash-stats;
                     allow-lan: root.dash-allow-lan;
+                    vpn-enabled: root.dash-vpn-enabled;
+                    set-vpn(on) => { root.dash-set-vpn(on); }
                     port: root.dash-port;
                     hide-ip: root.dash-hide-ip;
-                    memory: root.dash-memory;
+                    memory: root.dash-mem;
                     mode: root.mode;
                     editing <=> root.dash-editing;
                     toggle-vpn => { root.toggle-vpn(); }
@@ -11440,6 +11703,7 @@ export component AppWindow inherits Window {
                     // `_menuItems`: 选中 for a selector, 首选 for a group that picks by itself.
                     node-menu(g, k, n, x, y, w, h) => {
                         root.ctx-kind = "node";
+                        root.ctx-point = false;
                         root.ctx-a = g;
                         root.ctx-b = n.name;
                         root.ctx-names = [];
@@ -11459,6 +11723,7 @@ export component AppWindow inherits Window {
                     }
                     group-menu(x, y, w, h) => {
                         root.ctx-kind = "group";
+                        root.ctx-point = false;
                         root.ctx-items = [];
                         root.ctx-names = root.proxy-group-names;
                         root.ctx-x = x;
@@ -11996,6 +12261,7 @@ export component AppWindow inherits Window {
                         root.req-select(id, split);
                     }
                     row-menu(id) => { root.req-row-menu(id); }
+                    following(on) => { root.req-following(on); }
                     detail-tab(i) => { root.req-detail-tab(i); }
                     detail-close => { root.req-detail-close(); }
                     detail-menu => { root.req-detail-menu(); }
@@ -12117,6 +12383,7 @@ export component AppWindow inherits Window {
                     height: toast-text.preferred-height + 20px;
                     border-radius: 8px;
                     background: Theme.s.on-surface;
+                    TouchArea { clicked => { root.toast-tapped(); } }
                     toast-text := Text {
                         x: 16px;
                         width: parent.width - 32px;
@@ -12213,6 +12480,7 @@ export component AppWindow inherits Window {
                     root.req-select(id, false);
                 }
                 row-menu(id) => { root.req-row-menu(id); }
+                following(on) => { root.req-following(on); }
                 detail-tab(i) => { root.req-detail-tab(i); }
                 detail-close => { root.req-detail-close(); }
                 detail-menu => { root.req-detail-menu(); }
@@ -12244,6 +12512,7 @@ export component AppWindow inherits Window {
                 locate(g) => { return root.locate(g); }
                 node-menu(g, k, n, x, y, w, h) => {
                     root.ctx-kind = "node";
+                    root.ctx-point = false;
                     root.ctx-a = g;
                     root.ctx-b = n.name;
                     root.ctx-names = [];
@@ -12263,6 +12532,7 @@ export component AppWindow inherits Window {
                 }
                 group-menu(x, y, w, h) => {
                     root.ctx-kind = "group";
+                    root.ctx-point = false;
                     root.ctx-items = [];
                     root.ctx-names = root.proxy-group-names;
                     root.ctx-x = x;
@@ -12537,42 +12807,50 @@ export component AppWindow inherits Window {
 
         // 从链接导入 (showNamedUrlsForm): a name, the link and an age key, or a batch of links.
         // Kept in the tree so the inputs keep their text and focus.
-        Dialog {
+        link-dlg := Dialog {
             visible: root.link-open;
-            title: "从链接导入";
+            title: root.link-batch ? "批量导入" : "从链接导入";
             keyboard: root.keyboard;
             top: root.top-inset;
             dismiss => { root.link-open = false; }
-            link-name := Field { label: "名称"; placeholder: "可选"; visible: !root.link-batch; height: root.link-batch ? 0 : self.preferred-height; }
-            link-url := Field {
-                label: "链接";
-                placeholder: root.link-batch ? "每行一个链接" : "订阅链接或代理分享链接";
-                multi: root.link-batch;
-                changed text => { if root.link-batch { root.link-batch-edited(self.text); } }
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: link-dlg.body-max;
+                link-name := Field { label: "名称"; placeholder: "可选"; visible: !root.link-batch; height: root.link-batch ? 0 : self.preferred-height; }
+                link-url := Field {
+                    label: "链接";
+                    placeholder: root.link-batch ? "每行一个链接" : "必填";
+                    multi: root.link-batch;
+                    changed text => { if root.link-batch { root.link-batch-edited(self.text); } }
+                }
+                // `BatchSection`'s footer.
+                if root.link-batch && root.link-batch-tip != "": Text { text: root.link-batch-tip; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
+                link-age := Field { label: "age 私钥"; placeholder: "可选"; visible: !root.link-batch; height: root.link-batch ? 0 : self.preferred-height; }
             }
-            // `BatchSection`'s footer.
-            if root.link-batch && root.link-batch-tip != "": Text { text: root.link-batch-tip; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
-            link-age := Field { label: "age 私钥"; placeholder: "可选"; visible: !root.link-batch; height: root.link-batch ? 0 : self.preferred-height; }
             HorizontalLayout {
                 spacing: 8px;
-                TextButton { text: root.link-batch ? "单个导入" : "批量导入"; clicked => { root.link-batch = !root.link-batch; root.link-batch-edited(root.link-batch ? link-url.text : ""); } }
+                TextButton { text: root.link-batch ? "单条导入" : "批量导入"; clicked => { root.link-batch = !root.link-batch; root.link-batch-edited(root.link-batch ? link-url.text : ""); } }
                 Rectangle { horizontal-stretch: 1; }
                 TextButton { text: "取消"; clicked => { root.link-open = false; } }
                 TextButton {
-                    text: "导入";
+                    text: "提交";
                     enabled: !root.adding && link-url.text != "";
                     clicked => { root.import-links(link-name.text, link-url.text, link-age.text, root.link-batch); }
                 }
             }
         }
 
-        if root.age-open: Dialog {
+        if root.age-open: age-dlg := Dialog {
             title: "age 私钥";
             keyboard: root.keyboard;
             top: root.top-inset;
             dismissable: false;
-            Text { text: "该配置已用 age 加密，需要 age 私钥才能解密"; wrap: word-wrap; color: Theme.s.on-surface-variant; }
-            age-key := Field { placeholder: "AGE-SECRET-KEY-…"; }
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: age-dlg.body-max;
+                Text { text: "该配置已用 age 加密，需要 age 私钥才能解密"; wrap: word-wrap; color: Theme.s.on-surface-variant; }
+                age-key := Field { placeholder: "AGE-SECRET-KEY-…"; }
+            }
             HorizontalLayout {
                 alignment: end;
                 spacing: 8px;
@@ -12589,7 +12867,7 @@ export component AppWindow inherits Window {
                 alignment: center;
                 Image { source: root.qr-image; width: root.qr-kind == "send" ? 200px : 240px; height: self.width; image-rendering: pixelated; }
             }
-            Text { text: root.qr-kind == "send" ? root.qr-text : "在另一台设备上用 FlClash 扫码即可导入此配置。"; wrap: word-wrap; color: Theme.s.on-surface-variant; horizontal-alignment: center; }
+            Text { text: root.qr-kind == "send" ? root.qr-text : "在另一台设备上用 SeasonCat 扫码即可导入此配置。"; wrap: word-wrap; color: Theme.s.on-surface-variant; horizontal-alignment: center; }
             HorizontalLayout {
                 alignment: end;
                 TextButton { text: root.qr-kind == "send" ? "取消" : "确定"; clicked => { root.qr-open = false; root.qr-closed(); } }
@@ -12712,7 +12990,7 @@ export component AppWindow inherits Window {
                 Rectangle {
                     height: 8px;
                     border-radius: 4px;
-                    background: Theme.s.tertiary;
+                    background: Theme.s.primary.with-alpha(0.45);
                     clip: true;
                     Rectangle { x: 0; width: root.mem-detail.ready ? parent.width * root.mem-detail.app-ratio : parent.width; background: Theme.s.primary; }
                 }
@@ -12720,8 +12998,8 @@ export component AppWindow inherits Window {
                     spacing: 6px;
                     alignment: start;
                     VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.s.primary; } }
-                    Text { text: root.mem-shared ? "应用及共享" : "应用"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; }
-                    Text { text: root.mem-app; font-size: 12px * Type.scale; font-weight: 600; color: Theme.s.on-surface; }
+                    Text { text: root.mem-app-label; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; }
+                    Text { text: root.mem-app; font-size: 12px * Type.scale; font-weight: 600; color: Theme.s.on-surface; min-width: max(self.preferred-width, self.text.character-count * 12px * Type.scale * 0.62) * 1.1; }
                 }
                 Text { text: root.mem-detail.ready ? root.mem-detail.estimate : "基于进程常驻内存估算，可能与系统显示的数值不同。"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
             }
@@ -12729,7 +13007,7 @@ export component AppWindow inherits Window {
             HorizontalLayout {
                 padding-left: 4px;
                 padding-right: 4px;
-                Text { text: root.mem-shared ? "应用及共享" : "应用"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; horizontal-stretch: 1; }
+                Text { text: root.mem-app-label; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; horizontal-stretch: 1; }
                 Text { text: root.mem-app; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; }
             }
             Rectangle {
@@ -12740,7 +13018,7 @@ export component AppWindow inherits Window {
                     padding-left: 16px;
                     padding-right: 16px;
                     padding-bottom: 12px;
-                    SheetRow { label: "常驻内存"; value: root.mem-app; }
+                    SheetRow { label: root.mem-detail.ready ? root.mem-detail.app-row : "常驻内存"; value: root.mem-app; }
                     Rectangle { height: 4px; border-radius: 2px; background: Theme.s.primary; }
                 }
             }
@@ -12748,7 +13026,7 @@ export component AppWindow inherits Window {
             if root.mem-detail.ready && root.mem-detail.core-shown: HorizontalLayout {
                 padding-left: 4px;
                 padding-right: 4px;
-                Text { text: "内核"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; horizontal-stretch: 1; }
+                Text { text: root.mem-detail.core-label; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; horizontal-stretch: 1; }
                 Text { text: root.mem-detail.core-total; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; }
             }
             if root.mem-detail.ready && root.mem-detail.core-shown: Rectangle {
@@ -12907,10 +13185,7 @@ export component AppWindow inherits Window {
                                 running: pv-ta.pressed && !parent.long-fired && !pr.busy;
                                 triggered => {
                                     parent.long-fired = true;
-                                    Anchor.x = parent.absolute-position.x;
-                                    Anchor.y = parent.absolute-position.y;
-                                    Anchor.w = parent.width;
-                                    Anchor.h = parent.height;
+                                    Anchor.press(pv-ta.absolute-position.x + pv-ta.pressed-x, pv-ta.absolute-position.y + pv-ta.pressed-y, parent.absolute-position.y, parent.absolute-position.y + parent.height);
                                     root.provider-act("menu", pr.name);
                                 }
                             }
@@ -12939,13 +13214,14 @@ export component AppWindow inherits Window {
             Rectangle {
                 width: root.wide ? SideSheet.width(parent.width) : min(parent.width, 640px);
                 x: root.wide ? parent.width - self.width : (parent.width - self.width) / 2;
-                y: root.wide ? 0 : root.top-inset + 24px;
-                height: parent.height - self.y;
+                y: root.wide ? 0 : root.top-inset + 24px + max(ld-grab.drag, 0px);
+                height: parent.height - (root.wide ? 0 : root.top-inset + 24px);
                 background: Theme.s.page;
                 border-top-left-radius: root.wide ? 0 : 24px;
                 border-top-right-radius: root.wide ? 0 : 24px;
                 clip: true;
                 TouchArea { }
+                ld-grab := SheetGrab { enabled: !root.wide; extent: parent.height; dismiss => { root.log-detail-open = false; } }
                 VerticalLayout {
                     Rectangle {
                         height: root.wide ? root.top-inset + 8px : 16px;
@@ -13017,13 +13293,14 @@ export component AppWindow inherits Window {
             Rectangle {
                 width: root.wide ? SideSheet.width(parent.width) : parent.width;
                 x: root.wide ? parent.width - self.width : 0;
-                y: root.wide ? 0 : root.top-inset + 24px;
-                height: parent.height - self.y;
+                y: root.wide ? 0 : root.top-inset + 24px + max(rq-grab.drag, 0px);
+                height: parent.height - (root.wide ? 0 : root.top-inset + 24px);
                 background: Theme.s.card;
                 border-top-left-radius: root.wide ? 0 : 24px;
                 border-top-right-radius: root.wide ? 0 : 24px;
                 clip: true;
                 TouchArea { }
+                rq-grab := SheetGrab { enabled: !root.wide; extent: parent.height; dismiss => { root.req-sheet-open = false; root.req-sheet-closed(); } }
                 VerticalLayout {
                     Rectangle {
                         height: root.wide ? root.top-inset + 8px : 16px;
@@ -13034,7 +13311,7 @@ export component AppWindow inherits Window {
                         padding-left: 20px;
                         padding-right: 8px;
                         Text { text: root.req-detail.sheet-title; font-size: 17px * Type.scale; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-                        if root.req-detail.menu: VerticalLayout { alignment: center; IconButton { glyph: Icons.more; clicked => { root.req-detail-menu(); } } }
+                        if root.req-detail.menu: VerticalLayout { alignment: center; IconButton { glyph: Icons.more; clicked => { MenuAnchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.req-detail-menu(); } } }
                         VerticalLayout { alignment: center; IconButton { glyph: Icons.close; clicked => { root.req-sheet-open = false; root.req-sheet-closed(); } } }
                     }
                     DetailView {
@@ -13098,66 +13375,70 @@ export component AppWindow inherits Window {
             dismiss => { root.req-actions-open = false; }
         }
 
-        if root.cond-open: Dialog {
+        if root.cond-open: cond-dlg := Dialog {
             title: root.cond-editing ? "编辑条件" : "添加条件";
             keyboard: root.keyboard;
             top: root.top-inset;
             dismiss => { root.cond-open = false; }
-            VerticalLayout {
-                spacing: 6px;
-                HorizontalLayout { padding-left: 14px; Text { text: "字段"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; } }
-                ChoiceGrid {
-                    choices: root.cond-fields;
-                    value: root.cond-field;
-                    picked(i) => { root.cond-field = i; root.cond-changed(); }
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: cond-dlg.body-max;
+                VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout { padding-left: 14px; Text { text: "字段"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; } }
+                    ChoiceGrid {
+                        choices: root.cond-fields;
+                        value: root.cond-field;
+                        picked(i) => { root.cond-field = i; root.cond-changed(); }
+                    }
                 }
-            }
-            VerticalLayout {
-                spacing: 6px;
-                HorizontalLayout { padding-left: 14px; Text { text: "条件"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; } }
-                ChoiceGrid {
-                    choices: ["包含", "不包含", "等于", "不等于"];
-                    value: root.cond-op;
-                    picked(i) => { root.cond-op = i; root.cond-changed(); }
+                VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout { padding-left: 14px; Text { text: "条件"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; } }
+                    ChoiceGrid {
+                        choices: ["包含", "不包含", "等于", "不等于"];
+                        value: root.cond-op;
+                        picked(i) => { root.cond-op = i; root.cond-changed(); }
+                    }
                 }
-            }
-            Field {
-                label: "值";
-                text <=> root.cond-value;
-                accepted => { if (root.cond-ready) { root.cond-submit(); } }
-                init => { self.focus-input(); }
-            }
-            if root.cond-suggestions.length > 0: VerticalLayout {
-                spacing: 6px;
-                HorizontalLayout { padding-left: 14px; Text { text: root.cond-values-in; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; } }
-                Flickable {
-                    height: 32px;
-                    content-width: sugg.preferred-width;
-                    interactive: sugg.preferred-width > self.width;
-                    sugg := HorizontalLayout {
-                        spacing: 6px;
-                        for g in root.cond-suggestions: Rectangle {
-                            height: 32px;
-                            width: sugg-row.preferred-width;
-                            border-radius: 16px;
-                            background: sta.pressed ? Theme.s.inset : Theme.s.block;
-                            sugg-row := HorizontalLayout {
-                                padding-left: 12px;
-                                padding-right: 12px;
-                                spacing: 6px;
-                                Text { text: g.value; font-size: 13px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; }
-                                Text { text: g.count; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+                Field {
+                    label: "值";
+                    text <=> root.cond-value;
+                    accepted => { if (root.cond-ready) { root.cond-submit(); } }
+                    init => { self.focus-input(); }
+                }
+                if root.cond-suggestions.length > 0: VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout { padding-left: 14px; Text { text: root.cond-values-in; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; } }
+                    Flickable {
+                        height: 32px;
+                        content-width: sugg.preferred-width;
+                        interactive: sugg.preferred-width > self.width;
+                        sugg := HorizontalLayout {
+                            spacing: 6px;
+                            for g in root.cond-suggestions: Rectangle {
+                                height: 32px;
+                                width: sugg-row.preferred-width;
+                                border-radius: 16px;
+                                background: sta.pressed ? Theme.s.inset : Theme.s.block;
+                                sugg-row := HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    spacing: 6px;
+                                    Text { text: g.value; font-size: 13px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; }
+                                    Text { text: g.count; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+                                }
+                                sta := TouchArea { clicked => { root.cond-value = g.value; } }
                             }
-                            sta := TouchArea { clicked => { root.cond-value = g.value; } }
                         }
                     }
                 }
-            }
-            VerticalLayout {
-                padding-left: 14px;
-                spacing: 4px;
-                Text { text: root.cond-shows; font-size: 13px * Type.scale; font-weight: 600; color: Theme.s.on-surface; }
-                Text { text: root.cond-tip; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
+                VerticalLayout {
+                    padding-left: 14px;
+                    spacing: 4px;
+                    Text { text: root.cond-shows; font-size: 13px * Type.scale; font-weight: 600; color: Theme.s.on-surface; }
+                    Text { text: root.cond-tip; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
+                }
             }
             HorizontalLayout {
                 alignment: end;
@@ -13167,22 +13448,26 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.res-dialog != "": Dialog {
+        if root.res-dialog != "": res-dlg := Dialog {
             title: root.res-dialog-title;
             keyboard: root.keyboard;
             top: root.top-inset;
             dismiss => { root.res-dialog = ""; }
-            HorizontalLayout {
-                spacing: 12px;
-                Field {
-                    horizontal-stretch: 1;
-                    text <=> root.res-dialog-value;
-                    input-type: root.res-dialog == "interval" ? InputType.number : InputType.text;
-                    init => { self.focus-input(); }
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: res-dlg.body-max;
+                HorizontalLayout {
+                    spacing: 12px;
+                    Field {
+                        horizontal-stretch: 1;
+                        text <=> root.res-dialog-value;
+                        input-type: root.res-dialog == "interval" ? InputType.number : InputType.text;
+                        init => { self.focus-input(); }
+                    }
+                    if root.res-dialog == "interval": Text { text: "小时"; font-size: 15px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
                 }
-                if root.res-dialog == "interval": Text { text: "小时"; font-size: 15px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+                if root.res-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.res-error; font-size: 13px * Type.scale; color: Theme.s.error; } }
             }
-            if root.res-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.res-error; font-size: 13px * Type.scale; color: Theme.s.error; } }
             HorizontalLayout {
                 spacing: 8px;
                 if root.res-dialog-default != "": TextButton { text: "重置"; clicked => { root.res-dialog-value = root.res-dialog-default; } }
@@ -13199,11 +13484,15 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.confirm-open: Dialog {
+        if root.confirm-open: confirm-dlg := Dialog {
             title: root.confirm-title;
             top: root.top-inset;
             dismissable: false;
-            Text { text: root.confirm-text; wrap: word-wrap; color: Theme.s.on-surface-variant; font-size: 15px * Type.scale; }
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: confirm-dlg.body-max;
+                Text { text: root.confirm-text; wrap: word-wrap; color: Theme.s.on-surface-variant; font-size: 15px * Type.scale; }
+            }
             HorizontalLayout {
                 alignment: end;
                 spacing: 8px;
@@ -13226,6 +13515,10 @@ export component AppWindow inherits Window {
             ay: root.ctx-y;
             aw: root.ctx-w;
             ah: root.ctx-h;
+            point: root.ctx-point;
+            avoid: true;
+            row-top: root.ctx-row-top;
+            row-bottom: root.ctx-row-bottom;
             picked(id) => {
                 let kind = root.ctx-kind;
                 root.ctx-kind = "";
@@ -13251,6 +13544,10 @@ export component AppWindow inherits Window {
             ay: Anchor.y;
             aw: Anchor.w;
             ah: Anchor.h;
+            point: Anchor.point;
+            avoid: Anchor.avoid;
+            row-top: Anchor.row-top;
+            row-bottom: Anchor.row-bottom;
             picked(id) => {
                 root.edit-file-menu = false;
                 if (id == "edit") { root.edit-file(); }
@@ -13265,29 +13562,37 @@ export component AppWindow inherits Window {
             ay: Anchor.y;
             aw: Anchor.w;
             ah: Anchor.h;
+            point: Anchor.point;
+            avoid: Anchor.avoid;
+            row-top: Anchor.row-top;
+            row-bottom: Anchor.row-bottom;
             picked(id) => { root.choice-open = false; root.choice-picked(id); }
             dismiss => { root.choice-open = false; }
         }
 
-        if root.choice-open && root.choice-dialog: Dialog {
+        if root.choice-open && root.choice-dialog: choice-dlg := Dialog {
             title: root.choice-title;
             top: root.top-inset;
             dismiss => { root.choice-open = false; }
-            VerticalLayout {
-                for it in root.choice-items: Rectangle {
-                    height: 52px;
-                    background: cta.pressed ? Theme.s.inset : transparent;
-                    border-radius: 12px;
-                    Text {
-                        x: 0px;
-                        width: parent.width;
-                        text: it.label;
-                        font-size: 16px * Type.scale;
-                        color: Theme.s.on-surface;
-                        vertical-alignment: center;
-                        overflow: elide;
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: choice-dlg.body-max;
+                VerticalLayout {
+                    for it in root.choice-items: Rectangle {
+                        height: 52px;
+                        background: cta.pressed ? Theme.s.inset : transparent;
+                        border-radius: 12px;
+                        Text {
+                            x: 0px;
+                            width: parent.width;
+                            text: it.label;
+                            font-size: 16px * Type.scale;
+                            color: Theme.s.on-surface;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        cta := TouchArea { clicked => { root.choice-open = false; root.choice-picked(it.id); } }
                     }
-                    cta := TouchArea { clicked => { root.choice-open = false; root.choice-picked(it.id); } }
                 }
             }
         }
@@ -13313,11 +13618,15 @@ export component AppWindow inherits Window {
             copy => { root.init-copy(root.init-error); }
             exit => { root.init-exit(); }
         }
-        if root.init-error != "" && root.init-clear-open: Dialog {
+        if root.init-error != "" && root.init-clear-open: clear-dlg := Dialog {
             title: "清除数据";
             top: root.top-inset;
             dismiss => { root.init-clear-open = false; }
-            Text { text: "将删除所有配置、设置和本地数据，随后关闭应用。重新打开即可从头开始。"; wrap: word-wrap; color: Theme.s.on-surface-variant; font-size: 15px * Type.scale; }
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: clear-dlg.body-max;
+                Text { text: "将删除所有配置、设置和本地数据，随后关闭应用。重新打开即可从头开始。"; wrap: word-wrap; color: Theme.s.on-surface-variant; font-size: 15px * Type.scale; }
+            }
             HorizontalLayout {
                 alignment: end;
                 spacing: 8px;
@@ -13325,21 +13634,25 @@ export component AppWindow inherits Window {
                 TextButton { text: "确定"; clicked => { root.init-clear(); } }
             }
         }
-        if root.input-open: Dialog {
+        if root.input-open: input-dlg := Dialog {
             title: root.input-title;
             keyboard: root.keyboard;
             top: root.top-inset;
             dismiss => { root.input-open = false; }
-            Field {
-                label: root.input-label;
-                placeholder: root.input-hint;
-                min-lines: root.input-lines;
-                text <=> root.input-value;
-                input-type: root.input-number ? InputType.number : InputType.text;
-                init => { self.focus-input(); }
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: input-dlg.body-max;
+                Field {
+                    label: root.input-label;
+                    placeholder: root.input-hint;
+                    min-lines: root.input-lines;
+                    text <=> root.input-value;
+                    input-type: root.input-number ? InputType.number : InputType.text;
+                    init => { self.focus-input(); }
+                }
+                if root.input-label2 != "": Field { label: root.input-label2; text <=> root.input-value2; }
+                if root.input-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.input-error; font-size: 13px * Type.scale; color: Theme.s.error; wrap: word-wrap; max-height: 3 * 13px * Type.scale * 1.4; overflow: elide; } }
             }
-            if root.input-label2 != "": Field { label: root.input-label2; text <=> root.input-value2; }
-            if root.input-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.input-error; font-size: 13px * Type.scale; color: Theme.s.error; wrap: word-wrap; max-height: 3 * 13px * Type.scale * 1.4; overflow: elide; } }
             HorizontalLayout {
                 spacing: 8px;
                 if root.input-removable && !root.input-holds: TextButton { text: "删除"; danger: true; clicked => { root.input-open = false; root.input-remove(root.input-key); } }
@@ -13362,18 +13675,24 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.ports-open: Dialog {
+        if root.ports-open: ports-dlg := Dialog {
             title: "端口";
             keyboard: root.keyboard;
             top: root.top-inset;
             dismiss => { root.ports-open = false; }
-            Field { label: "混合端口"; text <=> root.port-mixed; input-type: InputType.number; init => { self.focus-input(); } }
-            Field { label: "端口"; text <=> root.port-http; input-type: InputType.number; }
-            Field { label: "Socks端口"; text <=> root.port-socks; input-type: InputType.number; }
-            if root.ports-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.ports-error; font-size: 13px * Type.scale; color: Theme.s.error; wrap: word-wrap; } }
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: ports-dlg.body-max;
+                Field { label: "混合端口"; text <=> root.port-mixed; input-type: InputType.number; init => { self.focus-input(); } }
+                Field { label: "端口"; text <=> root.port-http; input-type: InputType.number; }
+                Field { label: "Socks端口"; text <=> root.port-socks; input-type: InputType.number; }
+                Field { label: "Redir端口"; text <=> root.port-redir; input-type: InputType.number; }
+                Field { label: "Tproxy端口"; text <=> root.port-tproxy; input-type: InputType.number; }
+                if root.ports-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.ports-error; font-size: 13px * Type.scale; color: Theme.s.error; wrap: word-wrap; } }
+            }
             HorizontalLayout {
                 spacing: 8px;
-                TextButton { text: "重置"; clicked => { root.port-mixed = "7890"; root.port-http = "0"; root.port-socks = "0"; } }
+                TextButton { text: "重置"; clicked => { root.port-mixed = "7890"; root.port-http = "0"; root.port-socks = "0"; root.port-redir = "0"; root.port-tproxy = "0"; } }
                 Rectangle { horizontal-stretch: 1; }
                 TextButton { text: "取消"; clicked => { root.ports-open = false; } }
                 TextButton {
@@ -13381,21 +13700,25 @@ export component AppWindow inherits Window {
                     enabled: root.ports-error == "";
                     clicked => {
                         root.ports-open = false;
-                        root.ports-submit(root.port-mixed, root.port-http, root.port-socks);
+                        root.ports-submit(root.port-mixed, root.port-http, root.port-socks, root.port-redir, root.port-tproxy);
                     }
                 }
             }
         }
 
-        if root.dav-open: Dialog {
+        if root.dav-open: dav-dlg := Dialog {
             title: "WebDAV配置";
             keyboard: root.keyboard;
             top: root.top-inset;
             dismiss => { root.dav-open = false; }
-            Field { label: "地址"; text <=> root.dav-uri; init => { self.focus-input(); } }
-            Field { label: "账号"; text <=> root.dav-user; }
-            Field { label: "密码"; text <=> root.dav-pass; input-type: InputType.password; }
-            if root.dav-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.dav-error; font-size: 13px * Type.scale; color: Theme.s.error; wrap: word-wrap; } }
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: dav-dlg.body-max;
+                Field { label: "地址"; text <=> root.dav-uri; init => { self.focus-input(); } }
+                Field { label: "账号"; text <=> root.dav-user; }
+                Field { label: "密码"; text <=> root.dav-pass; input-type: InputType.password; }
+                if root.dav-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.dav-error; font-size: 13px * Type.scale; color: Theme.s.error; wrap: word-wrap; } }
+            }
             HorizontalLayout {
                 spacing: 8px;
                 if root.dav-bound: TextButton { text: "删除"; danger: true; clicked => { root.dav-open = false; root.dav-delete(); } }
@@ -13454,11 +13777,15 @@ export component AppWindow inherits Window {
             discard => { root.live-discard(); }
         }
 
-        if root.alert-open: Dialog {
+        if root.alert-open: alert-dlg := Dialog {
             title: root.alert-title;
             top: root.top-inset;
             dismiss => { root.alert-open = false; }
-            Text { text: root.alert-text; wrap: word-wrap; color: Theme.s.on-surface-variant; font-size: 15px * Type.scale; }
+            bottom: root.bottom-inset;
+            DialogBody {
+                limit: alert-dlg.body-max;
+                Text { text: root.alert-text; wrap: word-wrap; color: Theme.s.on-surface-variant; font-size: 15px * Type.scale; }
+            }
             HorizontalLayout {
                 alignment: end;
                 TextButton { text: "确定"; clicked => { root.alert-open = false; } }

@@ -17,6 +17,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// `_defaultTimeout`, which a service probe's call keeps.
+const SERVICE_PROBE_GUARD: Duration = Duration::from_secs(180);
+
 /// One service's last answer: the Core's status, delay, where it saw the request from and
 /// the node it left through; `failed` when the call failed.
 #[derive(Clone, Default)]
@@ -34,6 +37,9 @@ pub(crate) struct Services {
     pub checks: std::collections::HashMap<String, ServiceState>,
     /// The services a check is out for.
     pub probing: std::collections::HashSet<String>,
+    /// `outboundIpProbeProvider` by node: where a service with no address of its own leaves.
+    pub node_ips: std::collections::HashMap<String, (String, String)>,
+    pub node_probing: std::collections::HashSet<String>,
 }
 
 use dashboard::service_shown as shown_count;
@@ -42,7 +48,94 @@ static MEMORY_SHOWN: AtomicBool = AtomicBool::new(false);
 static MEMORY_BUSY: AtomicBool = AtomicBool::new(false);
 static MEMORY_POLLED: Mutex<Option<Instant>> = Mutex::new(None);
 
-fn memory_detail(snap: &dashboard::MemorySnapshot) -> MemoryDetail {
+/// Whether the card splits the process by kind of memory: the Core shares the process and
+/// reports nothing that is its own.
+fn by_kind(
+    snap: &dashboard::MemorySnapshot,
+    process: Option<dashboard::ProcessMemory>,
+) -> Option<dashboard::ProcessMemory> {
+    process.filter(|p| snap.core_in_process && snap.core_total == 0 && p.rss > 0)
+}
+
+fn dash_memory(
+    snap: &dashboard::MemorySnapshot,
+    process: Option<dashboard::ProcessMemory>,
+) -> crate::DashMemory {
+    if let Some(p) = by_kind(snap, process) {
+        let total = crate::size(p.rss);
+        let (total_value, total_unit) = dashboard::split_unit(&total);
+        return crate::DashMemory {
+            total: total.clone().into(),
+            total_value: total_value.into(),
+            total_unit: total_unit.into(),
+            app: crate::size(p.working()).into(),
+            shared: true,
+            core: crate::size(p.file).into(),
+            core_shown: p.file > 0,
+            app_ratio: (p.working() as f64 / p.rss as f64).clamp(0.0, 1.0) as f32,
+            app_label: "应用与内核".into(),
+            core_label: "代码与资源".into(),
+        };
+    }
+    let (core_shown, app_ratio) = snap.summary_parts();
+    let size = |bytes: i64| {
+        if snap.total() > 0 {
+            crate::size(bytes)
+        } else {
+            String::new()
+        }
+    };
+    let total = size(snap.total());
+    let (total_value, total_unit) = dashboard::split_unit(&total);
+    crate::DashMemory {
+        total: total.into(),
+        total_value: total_value.into(),
+        total_unit: total_unit.into(),
+        app: size(snap.app).into(),
+        shared: snap.core_in_process,
+        core: size(snap.core_total).into(),
+        core_shown,
+        app_ratio,
+        app_label: if snap.core_in_process {
+            "应用及共享"
+        } else {
+            "应用"
+        }
+        .into(),
+        core_label: "内核".into(),
+    }
+}
+
+fn memory_detail(
+    snap: &dashboard::MemorySnapshot,
+    process: Option<dashboard::ProcessMemory>,
+) -> MemoryDetail {
+    if let Some(p) = by_kind(snap, process) {
+        let rows: Vec<MemoryRow> = p
+            .rows()
+            .into_iter()
+            .map(|(label, bytes)| MemoryRow {
+                label: label.into(),
+                value: crate::size(bytes).into(),
+                ratio: (bytes as f64 / p.rss as f64).clamp(0.0, 1.0) as f32,
+            })
+            .collect();
+        return MemoryDetail {
+            total: crate::size(p.rss).into(),
+            app: crate::size(p.working()).into(),
+            shared: true,
+            app_ratio: (p.working() as f64 / p.rss as f64).clamp(0.0, 1.0) as f32,
+            estimate: p.estimate_text().into(),
+            app_row: "堆、栈与共享内存".into(),
+            app_label: "应用与内核".into(),
+            core_label: "按类型".into(),
+            core_shown: true,
+            core_running: true,
+            core_total: crate::size(p.rss).into(),
+            core_rows: ModelRc::new(VecModel::from(rows)),
+            ready: true,
+        };
+    }
     let total = snap.total();
     let ratio = |bytes: i64| {
         if total > 0 {
@@ -73,6 +166,14 @@ fn memory_detail(snap: &dashboard::MemorySnapshot) -> MemoryDetail {
         shared: snap.core_in_process,
         app_ratio: ratio(snap.app),
         estimate: snap.estimate_text().into(),
+        app_row: "常驻内存".into(),
+        app_label: if snap.core_in_process {
+            "应用及共享"
+        } else {
+            "应用"
+        }
+        .into(),
+        core_label: "内核".into(),
         core_shown: core_rows.as_ref().is_none_or(|r| !r.is_empty()),
         core_running: core_rows.is_some(),
         core_total: crate::size(core_total).into(),
@@ -258,7 +359,12 @@ impl App {
         });
         let a = self.clone();
         ui.on_dash_set_lan(move |on| {
-            a.update_general(Effect::Reapply, |g| g.allow_lan = on);
+            a.update_general(Effect::Patch, |g| g.allow_lan = on);
+            a.publish_dash_flags();
+        });
+        let a = self.clone();
+        ui.on_dash_set_vpn(move |on| {
+            a.update_settings(Effect::None, |s| s.network.vpn = on);
             a.publish_dash_flags();
         });
         let a = self.clone();
@@ -318,29 +424,8 @@ impl App {
 
     /// `MemorySnapshot.resolve` on Android: the Core shares the process, so the process
     /// RSS is the app and shared total.
+    /// `MemoryInfo.poll`, and `MemoryDetailSheet.poll` while it shows.
     pub(crate) fn publish_memory(self: &Arc<Self>) {
-        self.poll_memory_detail();
-        let rss = dashboard::resident_memory().unwrap_or(0);
-        let text = if rss > 0 {
-            crate::size(rss)
-        } else {
-            String::new()
-        };
-        self.ui(move |ui| {
-            ui.set_dash_mem(crate::DashMemory {
-                total: text.clone().into(),
-                app: text.into(),
-                shared: true,
-            });
-        });
-    }
-
-    /// `MemoryDetailSheet.poll`: `core.stats` every two seconds while the sheet shows, off
-    /// the thread that called.
-    fn poll_memory_detail(self: &Arc<Self>) {
-        if !MEMORY_SHOWN.load(Ordering::SeqCst) {
-            return;
-        }
         {
             let mut last = MEMORY_POLLED.locked();
             if last.is_some_and(|t| t.elapsed() < Duration::from_secs(2))
@@ -359,10 +444,43 @@ impl App {
                     .map(|v| Some(dashboard::CoreMemory::parse(&v))),
             };
             MEMORY_BUSY.store(false, Ordering::SeqCst);
-            let Some(core) = core else { return };
             let rss = dashboard::resident_memory().unwrap_or(0);
-            let snap = dashboard::MemorySnapshot::resolve(rss, core, true);
-            app.ui(move |ui| ui.set_mem_detail(memory_detail(&snap)));
+            let snap = dashboard::MemorySnapshot::resolve(rss, core.flatten(), true);
+            let process = dashboard::ProcessMemory::read();
+            let card = dash_memory(&snap, process);
+            let detail = core
+                .filter(|_| MEMORY_SHOWN.load(Ordering::SeqCst))
+                .map(|_| snap);
+            app.ui(move |ui| {
+                ui.set_dash_mem(card);
+                if let Some(snap) = detail {
+                    ui.set_mem_detail(memory_detail(&snap, process));
+                }
+            });
+        });
+    }
+
+    /// `serviceStartTime`: a UI joining a running VPN counts from the service's start.
+    pub(crate) fn sync_run_time(self: &Arc<Self>) {
+        self.spawn(|app| {
+            let Ok(answer) = app
+                .bridge()
+                .and_then(|b| b.shell("vpn.runTime", json!({}), Duration::from_secs(10)))
+            else {
+                return;
+            };
+            let now = crate::requests_app::now_ms();
+            let Some(at) = answer
+                .get("startedAt")
+                .and_then(Value::as_i64)
+                .filter(|&ms| dashboard::run_elapsed(ms, now).is_some())
+            else {
+                return;
+            };
+            let mut started = app.started_at.locked();
+            if started.is_some() {
+                *started = Some(at);
+            }
         });
     }
 
@@ -370,7 +488,7 @@ impl App {
         MEMORY_SHOWN.store(shown, Ordering::SeqCst);
         if shown {
             MEMORY_POLLED.locked().take();
-            self.poll_memory_detail();
+            self.publish_memory();
         }
     }
 
@@ -474,7 +592,7 @@ impl App {
             });
             ui.set_ip_sheet_open(true);
         });
-        self.lookup_sheet_quality(ip);
+        self.lookup_sheet_quality(ip, false);
     }
 
     /// The sheet's ⟳: `ref.invalidate(ipQualityProvider(ip))` for the address it shows.
@@ -498,14 +616,15 @@ impl App {
                 }
                 s.probing = true;
                 ui.set_ipq_other(s);
-                a.lookup_sheet_quality(ipq_ip.to_string());
+                a.lookup_sheet_quality(ipq_ip.to_string(), true);
             }
         });
     }
 
-    fn lookup_sheet_quality(self: &Arc<Self>, ip: String) {
+    fn lookup_sheet_quality(self: &Arc<Self>, ip: String, refresh: bool) {
         self.spawn(move |app| {
-            let quality = dashboard::lookup_quality(&ip);
+            let file = app.store.locked().dir.join(dashboard::QUALITY_FILE);
+            let quality = dashboard::cached_quality(&ip, refresh, &file);
             app.ui(move |ui| {
                 if ui.get_ipq_ip().as_str() != ip {
                     return;
@@ -557,12 +676,18 @@ impl App {
     }
 
     pub(crate) fn publish_dash_flags(self: &Arc<Self>) {
-        let (lan, hide, port) = {
+        let (lan, hide, port, vpn) = {
             let s = &self.store.locked().state.settings;
-            (s.general.allow_lan, s.hide_ip, s.general.mixed_port)
+            (
+                s.general.allow_lan,
+                s.hide_ip,
+                s.general.mixed_port,
+                s.network.vpn,
+            )
         };
         self.ui(move |ui| {
             ui.set_dash_allow_lan(lan);
+            ui.set_dash_vpn_enabled(vpn);
             ui.set_dash_port(port.to_string().into());
             ui.set_dash_hide_ip(hide);
         });
@@ -621,67 +746,139 @@ impl App {
             } else {
                 "DIRECT"
             };
-        self.spawn(move |app| {
-            let result = app.bridge().and_then(|b| {
-                b.call(
-                    "probe.services",
-                    json!({"proxy": proxy, "names": names, "timeout": 10_000}),
-                    Duration::from_secs(20),
-                )
+        // `RoutedProbe`: one call per service, so a slow one holds back no other.
+        for name in names {
+            self.spawn(move |app| {
+                let names = vec![name];
+                let result = app.bridge().and_then(|b| {
+                    b.call(
+                        "probe.services",
+                        json!({"proxy": proxy, "names": names, "timeout": 10_000}),
+                        SERVICE_PROBE_GUARD,
+                    )
+                });
+                app.take_service_answer(&names, result);
             });
-            {
-                let mut s = app.services.locked();
-                for n in &names {
-                    s.probing.remove(n);
-                }
-                match result {
-                    Ok(r) => {
-                        for item in r
-                            .get("items")
-                            .and_then(Value::as_array)
-                            .into_iter()
-                            .flatten()
-                        {
-                            let text = |k: &str| {
-                                item.get(k)
-                                    .and_then(Value::as_str)
-                                    .unwrap_or("")
-                                    .to_string()
-                            };
-                            let node = item
-                                .get("chains")
-                                .and_then(Value::as_array)
-                                .and_then(|c| c.first())
+        }
+    }
+
+    fn take_service_answer(self: &Arc<Self>, names: &[String], result: Result<Value, String>) {
+        let app = self;
+        {
+            let mut s = app.services.locked();
+            for n in names {
+                s.probing.remove(n);
+            }
+            match result {
+                Ok(r) => {
+                    for item in r
+                        .get("items")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                    {
+                        let text = |k: &str| {
+                            item.get(k)
                                 .and_then(Value::as_str)
                                 .unwrap_or("")
-                                .to_string();
-                            s.checks.insert(
-                                text("name"),
-                                ServiceState {
-                                    status: item
-                                        .get("status")
-                                        .and_then(Value::as_str)
-                                        .map(Into::into),
-                                    delay: item.get("delay").and_then(Value::as_i64).unwrap_or(0),
-                                    region: text("region"),
-                                    ip: text("ip"),
-                                    node,
-                                    failed: false,
-                                },
-                            );
+                                .to_string()
+                        };
+                        let node = item
+                            .get("chains")
+                            .and_then(Value::as_array)
+                            .and_then(|c| c.first())
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_string();
+                        let status = text("status");
+                        let failed = matches!(status.as_str(), "timeout" | "failed" | "");
+                        let verdict = app.route_answer(
+                            &text("name"),
+                            item,
+                            "hits",
+                            failed,
+                            status == "timeout",
+                        );
+                        if !verdict.show {
+                            s.probing.insert(text("name"));
+                            continue;
                         }
+                        s.checks.insert(
+                            text("name"),
+                            ServiceState {
+                                status: item.get("status").and_then(Value::as_str).map(Into::into),
+                                delay: item.get("delay").and_then(Value::as_i64).unwrap_or(0),
+                                region: text("region"),
+                                ip: text("ip"),
+                                node,
+                                failed: false,
+                            },
+                        );
                     }
-                    Err(_) => {
-                        for n in &names {
-                            let e = s.checks.entry(n.clone()).or_default();
-                            e.failed = true;
-                            e.status = None;
+                }
+                Err(_) => {
+                    for n in names {
+                        if !app.route_answer(n, &Value::Null, "hits", true, false).show {
+                            s.probing.insert(n.clone());
+                            continue;
                         }
+                        let e = s.checks.entry(n.clone()).or_default();
+                        e.failed = true;
+                        e.status = None;
                     }
                 }
             }
-            app.publish_services();
-        });
+        }
+        app.publish_services();
+        app.probe_node_ips();
+    }
+
+    /// `_NodeAddressWatch`: the exit address of each node a service named without an address.
+    fn probe_node_ips(self: &Arc<Self>) {
+        let nodes: Vec<String> = {
+            let mut s = self.services.locked();
+            let wanted: std::collections::BTreeSet<String> = s
+                .checks
+                .values()
+                .filter(|c| c.ip.is_empty() && !c.node.is_empty())
+                .map(|c| c.node.clone())
+                .filter(|n| !s.node_probing.contains(n))
+                .collect();
+            s.node_probing.extend(wanted.iter().cloned());
+            wanted.into_iter().collect()
+        };
+        for node in nodes {
+            self.spawn(move |app| {
+                let found = app
+                    .bridge()
+                    .and_then(|b| {
+                        b.call(
+                            "probe.outboundIp",
+                            json!({"proxy": node, "urls": dashboard::IP_SOURCES, "timeout": 6000}),
+                            Duration::from_secs(12),
+                        )
+                    })
+                    .ok()
+                    .and_then(|r| {
+                        let url = r.get("url").and_then(Value::as_str).unwrap_or("");
+                        let body = r.get("body").and_then(Value::as_str).unwrap_or("");
+                        dashboard::parse_ip(url, body)
+                    });
+                {
+                    let mut s = app.services.locked();
+                    s.node_probing.remove(&node);
+                    match found {
+                        Some(ip) => {
+                            s.node_ips.insert(node, ip);
+                        }
+                        None => {
+                            s.node_ips.remove(&node);
+                        }
+                    }
+                }
+                app.publish_services();
+            });
+        }
     }
 
     pub(crate) fn publish_services(self: &Arc<Self>) {
@@ -692,7 +889,15 @@ impl App {
         let (cells, rows, verdict, checking) = {
             let s = self.services.locked();
             let cell = |id: &str, label: &str| {
-                let c = s.checks.get(id).cloned().unwrap_or_default();
+                let mut c = s.checks.get(id).cloned().unwrap_or_default();
+                if c.ip.is_empty() {
+                    if let Some((ip, cc)) = s.node_ips.get(&c.node) {
+                        c.ip = ip.clone();
+                        if !cc.is_empty() {
+                            c.region = cc.clone();
+                        }
+                    }
+                }
                 let probing = s.probing.contains(id);
                 let (text, tone) =
                     dashboard::service_status(c.status.as_deref(), c.delay, probing, c.failed);
@@ -876,8 +1081,8 @@ impl App {
             let req = self.req.locked();
             DashStats {
                 connections: dashboard::count(req.conns.active_count()).into(),
-                requests: dashboard::count(req.conns.conns.len()).into(),
-                dns: dashboard::count(req.dns.queries.len()).into(),
+                requests: dashboard::count(req.conns.opened).into(),
+                dns: dashboard::count(req.dns.seen).into(),
             }
         };
         self.ui(move |ui| ui.set_dash_stats(stats));

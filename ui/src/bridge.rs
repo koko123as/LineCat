@@ -27,6 +27,8 @@ type Stream = std::os::unix::net::UnixStream;
 
 pub type Handler = Box<dyn Fn(Value) + Send + Sync>;
 pub type Resynced = Box<dyn Fn() + Send + Sync>;
+/// `WatchFrame.dropped`: what the Core's queue left out of a frame.
+pub type Dropped = Box<dyn Fn(u64) + Send + Sync>;
 /// A subscription as [`Bridge::unwatch`] names it; it outlives the reopens a resync makes.
 pub type WatchId = u64;
 
@@ -40,10 +42,11 @@ struct Watch {
     params: Value,
     handler: Arc<Handler>,
     resynced: Option<Arc<Resynced>>,
+    dropped: Option<Arc<Dropped>>,
 }
 
 enum Pending {
-    Call(Sender<Result<Value, String>>),
+    Call(Sender<Result<Value, CoreError>>),
     Watch(Watch),
 }
 
@@ -55,6 +58,8 @@ struct Inner {
     subs: Mutex<HashMap<u64, Watch>>,
     /// Each live subscription's key and the request that opened it last.
     live: Mutex<HashMap<WatchId, u64>>,
+    /// Paused subscriptions and the credit they hold back.
+    paused: Mutex<HashMap<WatchId, u64>>,
     shell_pending: Mutex<HashMap<u64, Sender<Value>>>,
     on_shell_event: Mutex<Option<Handler>>,
     closed: AtomicBool,
@@ -126,6 +131,7 @@ impl Bridge {
             pending: Mutex::new(HashMap::new()),
             subs: Mutex::new(HashMap::new()),
             live: Mutex::new(HashMap::new()),
+            paused: Mutex::new(HashMap::new()),
             shell_pending: Mutex::new(HashMap::new()),
             on_shell_event: Mutex::new(None),
             closed: AtomicBool::new(false),
@@ -174,13 +180,14 @@ impl Bridge {
         let pending: Vec<_> = self.0.pending.locked().drain().collect();
         for (_, p) in pending {
             if let Pending::Call(tx) = p {
-                let _ = tx.send(Err(why.to_string()));
+                let _ = tx.send(Err(CoreError::local(why)));
             }
         }
         self.0.shell_pending.locked().clear();
         let mut live = self.0.live.locked();
         live.clear();
         self.0.subs.locked().clear();
+        self.0.paused.locked().clear();
         drop(live);
         if let Some(h) = self.0.on_shell_event.locked().as_ref() {
             h(json!({"ev": "closed"}));
@@ -212,7 +219,7 @@ impl Bridge {
                 return;
             };
             let result = match message.get("error") {
-                Some(error) => Err(error_text(error)),
+                Some(error) => Err(CoreError::of(error)),
                 None => Ok(message.get("result").cloned().unwrap_or(Value::Null)),
             };
             match entry {
@@ -265,15 +272,57 @@ impl Bridge {
             });
             return;
         }
-        let handler = self.0.subs.locked().get(&sub).map(|w| w.handler.clone());
-        let (Some(handler), Some(data)) = (handler, params.get("data")) else {
+        let watch = self
+            .0
+            .subs
+            .locked()
+            .get(&sub)
+            .map(|w| (w.handler.clone(), w.key, w.dropped.clone()));
+        let Some((handler, key, dropped)) = watch else {
             return;
         };
-        match data {
+        let lost = params.get("dropped").and_then(Value::as_u64).unwrap_or(0);
+        if let (Some(dropped), true) = (dropped, lost > 0) {
+            dropped(lost);
+        }
+        let Some(data) = params.get("data") else {
+            return;
+        };
+        // A pull stream samples only on credit, so a handler that panics still returns it.
+        let _ = crate::panics::catch(|| match data {
             Value::Array(items) => items.iter().for_each(|item| handler(item.clone())),
             other => handler(other.clone()),
+        });
+        {
+            let mut paused = self.0.paused.locked();
+            if let Some(owed) = paused.get_mut(&key) {
+                *owed += 1;
+                return;
+            }
         }
         let _ = self.notify("$/credit", json!({"sub": sub, "n": 1}));
+    }
+
+    /// Dart's `StreamSubscription.pause` over a credit stream: the batches already granted
+    /// still arrive, then the Core holds the rest (counting what its queue drops).
+    pub fn pause(&self, key: WatchId) {
+        self.0.paused.locked().entry(key).or_insert(0);
+    }
+
+    pub fn resume(&self, key: WatchId) {
+        let Some(owed) = self.0.paused.locked().remove(&key) else {
+            return;
+        };
+        let sub = self
+            .0
+            .subs
+            .locked()
+            .iter()
+            .find(|(_, w)| w.key == key)
+            .map(|(sub, _)| *sub);
+        if let (Some(sub), true) = (sub, owed > 0) {
+            let _ = self.notify("$/credit", json!({"sub": sub, "n": owed}));
+        }
     }
 
     fn envelope(id: u64, method: &str, params: Value) -> Value {
@@ -296,21 +345,31 @@ impl Bridge {
 
     /// A Core call; blocks the calling thread, so never call it on the UI thread.
     pub fn call(&self, method: &str, params: Value, timeout: Duration) -> Result<Value, String> {
+        self.call_coded(method, params, timeout)
+            .map_err(|e| e.message)
+    }
+
+    pub fn call_coded(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Value, CoreError> {
         if self.is_closed() {
-            return Err("未连接到内核".into());
+            return Err(CoreError::local("未连接到内核"));
         }
         let id = self.0.next_id.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = channel();
         self.0.pending.locked().insert(id, Pending::Call(tx));
         if let Err(e) = self.send(CH_CORE, &Self::envelope(id, method, params)) {
             self.0.pending.locked().remove(&id);
-            return Err(e);
+            return Err(CoreError::local(e));
         }
         match rx.recv_timeout(timeout) {
             Ok(r) => r,
             Err(_) => {
                 self.0.pending.locked().remove(&id);
-                Err(format!("{method} 超时"))
+                Err(CoreError::local(format!("{method} 超时")))
             }
         }
     }
@@ -324,6 +383,7 @@ impl Bridge {
                 params,
                 handler: Arc::new(handler),
                 resynced: None,
+                dropped: None,
             },
             true,
         )
@@ -344,6 +404,28 @@ impl Bridge {
                 params,
                 handler: Arc::new(handler),
                 resynced: Some(Arc::new(resynced)),
+                dropped: None,
+            },
+            true,
+        )
+    }
+
+    /// `watch`, with `dropped` told how many events each frame left out.
+    pub fn watch_counting(
+        &self,
+        method: &str,
+        params: Value,
+        handler: Handler,
+        dropped: Dropped,
+    ) -> Result<WatchId, String> {
+        self.open(
+            Watch {
+                key: self.0.next_id.fetch_add(1, Ordering::SeqCst),
+                method: method.into(),
+                params,
+                handler: Arc::new(handler),
+                resynced: None,
+                dropped: Some(Arc::new(dropped)),
             },
             true,
         )
@@ -378,6 +460,7 @@ impl Bridge {
             let Some(id) = live.remove(&key) else { return };
             self.0.pending.locked().remove(&id);
             self.0.subs.locked().retain(|_, w| w.key != key);
+            self.0.paused.locked().remove(&key);
             id
         };
         if !self.is_closed() {
@@ -412,6 +495,43 @@ impl Bridge {
                 .unwrap_or("失败")
                 .to_string())
         }
+    }
+}
+
+/// `CoreMethodException`: `kind` and `reason` are empty for a failure on this side.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CoreError {
+    pub kind: String,
+    pub reason: String,
+    pub message: String,
+}
+
+impl CoreError {
+    pub fn of(error: &Value) -> CoreError {
+        let field = |key: &str| {
+            error
+                .pointer(&format!("/data/{key}"))
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string()
+        };
+        CoreError {
+            kind: field("kind"),
+            reason: field("reason"),
+            message: error_text(error),
+        }
+    }
+
+    pub fn local(message: impl Into<String>) -> CoreError {
+        CoreError {
+            kind: String::new(),
+            reason: String::new(),
+            message: message.into(),
+        }
+    }
+
+    pub fn is_rejected(&self) -> bool {
+        self.kind == "rejected"
     }
 }
 
@@ -456,6 +576,14 @@ mod tests {
     fn core_error_prefers_the_issue() {
         let e = json!({"code": 1, "message": "invalid", "data": {"kind": "invalid", "issues": [{"message": "bad proxy"}]}});
         assert_eq!(error_text(&e), "bad proxy");
+        assert!(!CoreError::of(&e).is_rejected());
+        let r = json!({"code": -32011, "message": "m", "data": {"kind": "rejected", "reason": "rule_set_empty"}});
+        let r = CoreError::of(&r);
+        assert!(r.is_rejected());
+        assert_eq!(
+            (r.reason.as_str(), r.message.as_str()),
+            ("rule_set_empty", "m")
+        );
     }
 
     #[cfg(target_os = "linux")]
@@ -553,5 +681,56 @@ mod tests {
             .unwrap();
         assert!(read_frame(&mut theirs).is_err());
         assert_eq!(seen.load(Ordering::SeqCst), 1);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_paused_stream_holds_its_credit_until_resumed() {
+        let (ours, mut theirs) = Stream::pair().unwrap();
+        theirs
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let bridge = Bridge::start(ours).unwrap();
+        let seen = Arc::new(AtomicU64::new(0));
+        let s = seen.clone();
+        let key = bridge
+            .watch(
+                "dns.watch",
+                json!({}),
+                Box::new(move |_| {
+                    s.fetch_add(1, Ordering::SeqCst);
+                }),
+            )
+            .unwrap();
+        let read = |s: &mut Stream| -> Value {
+            let (_, payload) = read_frame(s).unwrap();
+            serde_json::from_slice(&payload).unwrap()
+        };
+        let send = |s: &mut Stream, v: Value| {
+            write_frame(s, CH_CORE, &serde_json::to_vec(&v).unwrap()).unwrap();
+        };
+        let opened = read(&mut theirs);
+        send(
+            &mut theirs,
+            json!({"jsonrpc": "2.0", "id": opened["id"], "result": {"sub": 5}}),
+        );
+        bridge.pause(key);
+        let event =
+            json!({"jsonrpc": "2.0", "method": "$/event", "params": {"sub": 5, "data": [{}]}});
+        send(&mut theirs, event.clone());
+        send(&mut theirs, event);
+        theirs
+            .set_read_timeout(Some(Duration::from_millis(200)))
+            .unwrap();
+        assert!(read_frame(&mut theirs).is_err());
+        assert_eq!(seen.load(Ordering::SeqCst), 2);
+        theirs
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        bridge.resume(key);
+        let credit = read(&mut theirs);
+        assert_eq!(credit["method"], "$/credit");
+        assert_eq!(credit["params"]["sub"], 5);
+        assert_eq!(credit["params"]["n"], 2);
     }
 }

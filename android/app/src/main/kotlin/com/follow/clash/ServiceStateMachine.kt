@@ -26,10 +26,11 @@ enum class RunState {
 
 internal typealias RunRequest = RunIntentArbiter.Token
 
-internal const val MISSING_CONFIG_MESSAGE = "No configuration found."
-internal const val INVALID_CONFIG_MESSAGE = "Invalid configuration."
-internal const val VPN_PERMISSION_MESSAGE = "VPN permission required."
-internal const val START_FAILED_MESSAGE = "Failed to start service."
+// The UI speaks only Chinese, so the native toasts do too, whatever the system locale.
+internal const val MISSING_CONFIG_MESSAGE = "没有可用的配置文件"
+internal const val INVALID_CONFIG_MESSAGE = "配置无效"
+internal const val VPN_PERMISSION_MESSAGE = "需要VPN权限"
+internal const val START_FAILED_MESSAGE = "VPN 服务无法启动。"
 
 private enum class StartOutcome {
     STARTED,
@@ -61,6 +62,10 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
 
     @Volatile
     private var transition: RunState? = null
+
+    // STARTING from the request on: the native setup before the service can take seconds.
+    @Volatile
+    private var pendingStart: RunRequest? = null
 
     val runState = mutableRunState.asStateFlow()
 
@@ -103,6 +108,7 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
         }
         val tile = host.tile()
         if (tile != null) {
+            host.showToast(sharedState.startTip)
             tile.handleStart()
             return
         }
@@ -223,15 +229,18 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
         val failure = try {
             startPreparationLock.withLock { runStart(request) }
         } catch (error: CancellationException) {
+            settleStart(request)
             throw error
         } catch (error: Exception) {
             host.log("Unable to process service start request: $error")
             StartFailure.SERVICE
         }
+        settleStart(request)
         return if (failure == null) StartOutcome.STARTED else abandon(request, failure)
     }
 
     private suspend fun abandon(request: RunRequest, failure: StartFailure? = null): StartOutcome {
+        settleStart(request)
         val dropped = arbiter.resetToStopped(request)
         reconcileStopped()
         if (!dropped) {
@@ -316,6 +325,7 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
     @Synchronized
     private fun publish() {
         mutableRunState.value = transition ?: when {
+            host.runtime == null && pendingStart?.let(::isCurrent) == true -> RunState.STARTING
             host.runtime == null -> RunState.STOPPED
             isRunRequested -> RunState.STARTED
             else -> RunState.STOPPING
@@ -351,7 +361,17 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
     }
 
     private fun createRequest(running: Boolean): RunRequest =
-        arbiter.request(running).also { publish() }
+        arbiter.request(running).also {
+            pendingStart = it.takeIf { running }
+            publish()
+        }
+
+    private fun settleStart(request: RunRequest) {
+        if (pendingStart === request) {
+            pendingStart = null
+            publish()
+        }
+    }
 
     private fun isCurrent(request: RunRequest): Boolean = arbiter.isCurrent(request)
 

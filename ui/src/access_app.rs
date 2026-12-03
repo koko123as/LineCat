@@ -94,6 +94,16 @@ impl App {
         self.spawn(|app| app.load_packages());
     }
 
+    /// `_reloadPackages`: an app installed or removed reloads a list already read.
+    pub(crate) fn packages_changed(self: &Arc<Self>) {
+        if page().locked().packages.is_empty() {
+            return;
+        }
+        crate::core_feeds_app::debounce(self, "packages", Duration::from_secs(2), |app| {
+            app.load_packages()
+        });
+    }
+
     fn load_packages(self: &Arc<Self>) {
         let result = self
             .bridge()
@@ -204,6 +214,7 @@ impl App {
             store.save();
         }
         self.publish_access();
+        self.sync_shared_state_soon();
     }
 
     /// `_handleBack`: unsaved changes ask first.
@@ -241,6 +252,9 @@ impl App {
             ui.set_ctx_y(at.get_y());
             ui.set_ctx_w(at.get_w());
             ui.set_ctx_h(at.get_h());
+            ui.set_ctx_point(at.get_point());
+            ui.set_ctx_row_top(at.get_row_top());
+            ui.set_ctx_row_bottom(at.get_row_bottom());
             ui.set_ctx_a("".into());
             ui.set_ctx_items(ModelRc::new(VecModel::from(items)));
             ui.set_ctx_names(ModelRc::default());

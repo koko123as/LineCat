@@ -689,6 +689,9 @@ impl App {
             ui.set_ctx_y(anchor.get_y());
             ui.set_ctx_w(anchor.get_w());
             ui.set_ctx_h(anchor.get_h());
+            ui.set_ctx_point(anchor.get_point());
+            ui.set_ctx_row_top(anchor.get_row_top());
+            ui.set_ctx_row_bottom(anchor.get_row_bottom());
             ui.set_ctx_kind("cp".into());
         });
     }
@@ -719,6 +722,13 @@ impl App {
             }
             closing
         };
+        {
+            let mut store = self.store.locked();
+            store
+                .state
+                .proxy_dialers
+                .retain(|d| !ids.contains(&d.proxy_id));
+        }
         self.update_custom_proxies(move |s| s.retain(|p| !ids.contains(&p.id)));
         if closing {
             self.ui(|ui| ui.set_tools_page(LIST.into()));
@@ -737,7 +747,7 @@ impl App {
         match id {
             "action" => self.spawn(|app| app.save_custom_proxy()),
             "action2" => self.open_link_dialog(),
-            "cp-add" => self.open_option_sheet(&d),
+            "cp-add" => self.open_option_menu(&d),
             "cp-delete" => {
                 let id = p.id.clone();
                 let text = self.delete_message(&[id.clone()].into(), "确定删除当前代理吗？");
@@ -759,9 +769,10 @@ impl App {
                 let kind = p.kind();
                 let items = cp::TYPES
                     .iter()
+                    .filter(|t| crate::core_caps::supports(|c| c.proxy_type(t)))
                     .map(|t| check_item(format!("cp-type:{t}"), t, *t == kind))
                     .collect();
-                self.show_choice("代理类型", items);
+                self.show_menu("代理类型", items);
             }
             id => {
                 if let Some(f) = id.strip_prefix("remove:").and_then(field_of) {
@@ -780,7 +791,7 @@ impl App {
     }
 
     /// `_handleAddOption`: the options not listed yet, under their sections.
-    fn open_option_sheet(self: &Arc<Self>, d: &Draft) {
+    fn open_option_menu(self: &Arc<Self>, d: &Draft) {
         let mut last: Option<Section> = None;
         let items = d
             .addable()
@@ -797,7 +808,7 @@ impl App {
                 }
             })
             .collect();
-        self.show_choice("添加设置项", items);
+        self.show_menu("添加设置项", items);
     }
 
     fn open_field(self: &Arc<Self>, d: &Draft, f: &'static cp::Field) {
@@ -814,9 +825,10 @@ impl App {
                 let items = p
                     .choices(f)
                     .into_iter()
+                    .filter(|c| supported_choice(f.name, c))
                     .map(|c| check_item(format!("cp-choice:{}\t{c}", f.name), c, c == text))
                     .collect();
-                self.show_choice(f.label, items);
+                self.show_menu(f.label, items);
             }
             Kind::List => self.open_field_editor(f, &p.strings_of(f.path).join("\n")),
             Kind::Map => self.open_field_editor(f, &cp::map_text(&p.string_map_of(f))),
@@ -987,11 +999,42 @@ impl App {
             .locked()
             .insert(key_of(&saved.definition), String::new());
         state().locked().draft = None;
+        let (old, new) = (
+            proxies
+                .iter()
+                .find(|p| p.id == saved.id)
+                .map(CustomProxy::name)
+                .unwrap_or_default(),
+            saved.name(),
+        );
         self.update_custom_proxies(move |s| match s.iter_mut().find(|p| p.id == saved.id) {
             Some(p) => *p = saved,
             None => s.push(saved),
         });
+        if !old.is_empty() && old != new && self.rename_in_profiles(&old, &new) {
+            self.publish_custom();
+        }
         self.ui(|ui| ui.set_tools_page(LIST.into()));
+    }
+
+    /// `CustomProxies.put`'s rename: every custom profile follows the new name.
+    pub(crate) fn rename_in_profiles(&self, old: &str, new: &str) -> bool {
+        let mut store = self.store.locked();
+        let ids: Vec<String> = store
+            .state
+            .profiles
+            .iter()
+            .filter(|p| p.is_custom())
+            .map(|p| p.id.clone())
+            .collect();
+        let mut changed = false;
+        for id in ids {
+            changed |= crate::proxy_groups::rename_proxy(&mut store.state, &id, old, new, false);
+        }
+        if changed {
+            store.save();
+        }
+        changed
     }
 }
 
@@ -1003,6 +1046,15 @@ fn check_item(id: String, label: &str, checked: bool) -> ActionItem {
         checked,
         enabled: true,
         ..Default::default()
+    }
+}
+
+/// `CoreCapabilities.supportedChoices`: transports and SS plugins the Core does not build.
+fn supported_choice(field: &str, choice: &str) -> bool {
+    match field {
+        "network" => crate::core_caps::supports(|c| c.network(choice)),
+        "plugin" => crate::core_caps::supports(|c| c.ss_plugin(choice)),
+        _ => true,
     }
 }
 

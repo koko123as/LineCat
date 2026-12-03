@@ -171,6 +171,9 @@ impl App {
             ui.set_ctx_y(anchor.get_y());
             ui.set_ctx_w(anchor.get_w());
             ui.set_ctx_h(anchor.get_h());
+            ui.set_ctx_point(anchor.get_point());
+            ui.set_ctx_row_top(anchor.get_row_top());
+            ui.set_ctx_row_bottom(anchor.get_row_bottom());
             ui.set_ctx_kind("provider".into());
         });
     }
@@ -203,17 +206,39 @@ impl App {
         }
     }
 
-    /// `ProxiesAction.updateProvider`: an app rule set downloads again through its own page,
-    /// anything else is the Core's `provider.update`.
+    /// `CoreManager._onLoaded`; `sync_providers` is `syncProviders` after a resync.
+    pub(crate) fn provider_loaded(self: &Arc<Self>, name: &str) {
+        if self.ext_provider(name).is_some() {
+            self.refresh_provider(name);
+            self.publish_ext_providers();
+        }
+    }
+
+    pub(crate) fn sync_providers(self: &Arc<Self>) {
+        if shown().locked().providers.is_empty() {
+            return;
+        }
+        let list = self
+            .bridge()
+            .and_then(|b| b.call("provider.list", json!({}), CALL))
+            .ok()
+            .and_then(|r| r.get("providers").and_then(Value::as_array).cloned());
+        if let Some(list) = list {
+            self.set_ext_providers(&list);
+        }
+    }
+
+    /// `ProxiesAction.updateProvider`: an app rule set downloads first; the Core then reads
+    /// the provider again unless the set changed and the profile is applied instead.
     fn update_provider(self: &Arc<Self>, name: &str) -> Result<(), String> {
         let app_set = shown().locked().app_sets.get(name).cloned();
-        match app_set {
-            Some(id) => self.update_rule_set(&id)?,
-            None => {
-                self.bridge()?
-                    .call("provider.update", json!({"name": name}), CALL)?;
+        if let Some(id) = app_set {
+            if !self.sync_remote_rule_set(&id)? {
+                return Ok(());
             }
         }
+        self.bridge()?
+            .call("provider.update", json!({"name": name}), CALL)?;
         self.refresh_provider(name);
         Ok(())
     }

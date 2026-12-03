@@ -4,17 +4,19 @@
 use crate::panics::LockExt;
 use crate::requests_view::{self, Ctx, ShownBody, CONNECTIONS, DNS, HTTP};
 use crate::{
-    http_body, http_capture, profile, proxies, resources, store, ActionItem, App, AppWindow,
-    ResourceItem, CALL,
+    http_body, http_capture, profile, resources, store, ActionItem, App, AppWindow, ResourceItem,
+    CALL,
 };
 use serde_json::{json, Value};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// An image body larger than this shows by its bytes alone.
 const MAX_PREVIEW_PIXELS: u64 = 4 << 20;
+/// `Debouncer`'s default, which `updateConfigDebounce` uses.
+const PATCH_DEBOUNCE: Duration = Duration::from_millis(600);
 
 fn shown_body(raw: &http_body::Raw, content_type: &str) -> ShownBody {
     let content = http_body::read(raw, content_type);
@@ -111,7 +113,7 @@ impl App {
         let conns = Arc::downgrade(self);
         let mut ids = vec![bridge.watch(
             "connection.watch",
-            json!({}),
+            json!({"counters": false, "maxBatchMs": 0}),
             Box::new(move |event| {
                 if let Some(app) = conns.upgrade() {
                     let mut req = app.req.locked();
@@ -121,7 +123,8 @@ impl App {
             }),
         )?];
         let dns = Arc::downgrade(self);
-        ids.push(bridge.watch(
+        let lost = Arc::downgrade(self);
+        ids.push(bridge.watch_counting(
             "dns.watch",
             json!({}),
             Box::new(move |event| {
@@ -129,23 +132,35 @@ impl App {
                     app.req.locked().dns.push(&event);
                 }
             }),
+            Box::new(move |n| {
+                if let Some(app) = lost.upgrade() {
+                    app.req.locked().dns.dropped(n);
+                }
+            }),
         )?);
         let events = Arc::downgrade(self);
         let resynced = Arc::downgrade(self);
-        ids.push(bridge.watch_resyncing(
+        let events_id = bridge.watch_resyncing(
             "events.watch",
-            json!({"delays": false, "state": false}),
+            json!({"delays": true, "state": true}),
             Box::new(move |event| {
                 if let Some(app) = events.upgrade() {
-                    app.core_event(&event);
+                    if !app.state_event(&event) {
+                        app.core_event(&event);
+                    }
                 }
             }),
             Box::new(move || {
                 if let Some(app) = resynced.upgrade() {
                     app.forget_geo_updates();
+                    app.events_resynced();
+                    app.spawn(|app| app.sync_providers());
                 }
             }),
-        )?);
+        )?;
+        *self.events_watch.locked() = Some(events_id);
+        ids.push(events_id);
+        self.resync_state();
         Ok(ids)
     }
 
@@ -161,7 +176,23 @@ impl App {
         if text("type") == "resourceUpdate" && text("kind") == "mitmModule" {
             return self.mitm_resource_event(&text("name"), &text("phase"));
         }
-        if text("type") != "resourceUpdate" || text("kind") != "geo" {
+        match text("type").as_str() {
+            "dialerLoop" => {
+                let name = text("name");
+                if self.throttle("dialer-loop", Duration::from_secs(3)) {
+                    self.toast(format!("经 {name} 拨号会绕回使用它的代理，连接已中止"));
+                }
+                return;
+            }
+            "scriptNotification" => return self.script_notification(event),
+            "resourceUpdate" => {}
+            _ => return,
+        }
+        if text("kind") != "geo" {
+            if matches!(text("phase").as_str(), "updated" | "unchanged") {
+                let name = text("name");
+                self.spawn(move |app| app.provider_loaded(&name));
+            }
             return;
         }
         let name = text("name").to_uppercase();
@@ -180,6 +211,40 @@ impl App {
         }
     }
 
+    /// `_onScriptNotification`: while the app shows, a tap opens the notice's web link.
+    fn script_notification(self: &Arc<Self>, event: &Value) {
+        let text = |k: &str| event.get(k).and_then(Value::as_str).unwrap_or("");
+        let body: Vec<&str> = [text("title"), text("subtitle"), text("body")]
+            .into_iter()
+            .filter(|t| !t.is_empty())
+            .collect();
+        if body.is_empty()
+            || self.in_background.load(Ordering::SeqCst)
+            || !self.throttle("script-notification", Duration::from_secs(1))
+        {
+            return;
+        }
+        let message = format!("脚本 {}\n{}", text("script"), body.join("\n"));
+        match crate::requests_view::web_link(text("url")) {
+            Some(url) => {
+                *self.toast_link.locked() = url;
+                self.banner(message, "open-link");
+            }
+            None => self.toast(message),
+        }
+    }
+
+    /// `Throttler.call(fire: true)`: the first call runs, the rest within `wait` do not.
+    pub(crate) fn throttle(&self, tag: &'static str, wait: Duration) -> bool {
+        let mut last = self.throttled.locked();
+        let now = std::time::Instant::now();
+        if last.get(tag).is_some_and(|t| now.duration_since(*t) < wait) {
+            return false;
+        }
+        last.insert(tag, now);
+        true
+    }
+
     /// `forgetUpdates`: an update whose end was among the lost events would never clear.
     pub(crate) fn forget_geo_updates(self: &Arc<Self>) {
         self.geo_busy.locked().clear();
@@ -193,6 +258,7 @@ impl App {
 
     /// One tick of the requests page while it shows: the HTTP pass, then the page.
     pub(crate) fn tick_requests(self: &Arc<Self>, ui: &AppWindow) {
+        self.sync_counters(ui);
         if ui.get_req_visible() {
             let reading_http =
                 self.req.locked().segment == HTTP && http_capture::capturing(&self.mitm());
@@ -206,6 +272,66 @@ impl App {
         }
         if ui.get_tab() == 3 && ui.get_tools_page() == "resources" {
             self.publish_resources(ui);
+        }
+    }
+
+    /// `ConnectionCountersMixin`: the requests page, or the dashboard's table of connections
+    /// or requests, holds the counters on.
+    fn sync_counters(self: &Arc<Self>, ui: &AppWindow) {
+        let table = {
+            let t = self.dash_table.locked();
+            t.shown && t.feed != crate::dash_table::Feed::Dns
+        };
+        let wanted = ui.get_req_visible() || (ui.get_tab() == 0 && table);
+        if wanted == self.counters_wanted.swap(wanted, Ordering::SeqCst) {
+            return;
+        }
+        self.spawn(|app| app.apply_counters_demand());
+    }
+
+    fn apply_counters_demand(self: &Arc<Self>) {
+        let Ok(bridge) = self.bridge() else { return };
+        if !self.counters_wanted.load(Ordering::SeqCst) {
+            let old = {
+                let mut streams = self.streams.locked();
+                let old = self.counters_watch.locked().take();
+                streams.retain(|s| Some(*s) != old);
+                old
+            };
+            if let Some(id) = old {
+                bridge.unwatch(id);
+            }
+            return;
+        }
+        if self.counters_watch.locked().is_some() {
+            return;
+        }
+        let conns = Arc::downgrade(self);
+        let Ok(id) = bridge.watch(
+            "connection.watch",
+            json!({"counters": true, "maxBatchMs": 100}),
+            Box::new(move |event| {
+                if let Some(app) = conns.upgrade() {
+                    app.req.locked().conns.take_counters(&event, now_ms());
+                }
+            }),
+        ) else {
+            return;
+        };
+        let kept = {
+            let mut streams = self.streams.locked();
+            let mut current = self.counters_watch.locked();
+            let open = !streams.is_empty() && !self.in_background.load(Ordering::SeqCst);
+            if open && current.is_none() && self.counters_wanted.load(Ordering::SeqCst) {
+                *current = Some(id);
+                streams.push(id);
+                true
+            } else {
+                false
+            }
+        };
+        if !kept {
+            bridge.unwatch(id);
         }
     }
 
@@ -246,8 +372,9 @@ impl App {
     pub(crate) fn publish_requests(self: &Arc<Self>, ui: &AppWindow) {
         let mitm = self.mitm();
         let shows_http = http_capture::capturing(&mitm);
-        let groups = proxies::Groups::parse(&self.groups.locked());
+        let groups = self.current_groups();
         let delays = self.delays.locked().clone();
+        let test_url = crate::profile::test_url(&self.store.locked().state.settings);
         let now = now_ms();
         let cx = Ctx {
             now,
@@ -255,6 +382,7 @@ impl App {
             capturing: shows_http,
             groups: &groups,
             delays: &delays,
+            test_url: &test_url,
             mitm_hosts: mitm.enable.then_some(mitm.hostname.as_slice()),
         };
         let mut req = self.req.locked();
@@ -640,13 +768,43 @@ impl App {
         if !self.configured.load(Ordering::SeqCst) {
             return;
         }
+        self.state_sync.locked().patch_scheduled();
         self.spawn(move |app| {
-            if let Err(e) = app
+            let token = app.state_sync.locked().patch_started();
+            match app
                 .bridge()
                 .and_then(|b| b.call("config.patch", params, CALL))
             {
-                app.toast(e);
+                Ok(done) => {
+                    let seq = done.get("seq").and_then(Value::as_u64).unwrap_or(0);
+                    app.state_sync.locked().patched(token, seq);
+                }
+                Err(e) => {
+                    app.state_sync.locked().patched(token, 0);
+                    app.toast(e);
+                }
             }
+        });
+    }
+
+    /// `updateConfigDebounce`: settings the Core takes live, the kept apply params with them.
+    pub(crate) fn patch_settings(self: &Arc<Self>) {
+        if !self.configured.load(Ordering::SeqCst) {
+            return;
+        }
+        self.state_sync.locked().patch_scheduled();
+        crate::core_feeds_app::debounce(self, "config-patch", PATCH_DEBOUNCE, |app| {
+            let settings = app.store.locked().state.settings.clone();
+            let patch = profile::config_patch(&settings, http_capture::capturing(&settings.mitm));
+            let kept = app.last_apply.locked().as_mut().map(|params| {
+                profile::keep_patch(params, &patch);
+                params.clone()
+            });
+            if let Some(params) = kept {
+                app.remember_applied(&params);
+            }
+            app.sync_shared_state_soon();
+            app.patch(patch);
         });
     }
 
@@ -654,11 +812,13 @@ impl App {
         if !self.configured.load(Ordering::SeqCst) {
             return;
         }
-        self.spawn(|app| {
-            if let Err(e) = app.apply_active() {
-                app.toast(e);
-            }
-        });
+        self.apply_debounce();
+    }
+
+    pub(crate) fn reapply_forced(self: &Arc<Self>) {
+        if self.configured.load(Ordering::SeqCst) {
+            self.apply_debounce_forced();
+        }
     }
 
     fn patch_geo(self: &Arc<Self>) {
@@ -1086,6 +1246,17 @@ impl App {
                 req.row_actions(req.segment, id as i64)
             };
             a.show_actions(items);
+        });
+        let a = self.clone();
+        ui.on_req_following(move |on| {
+            let trimmed = {
+                let mut req = a.req.locked();
+                let held = !on && req.segment == DNS;
+                req.dns.hold(held)
+            };
+            if trimmed {
+                a.republish();
+            }
         });
         let a = self.clone();
         ui.on_req_detail_tab(move |i| {

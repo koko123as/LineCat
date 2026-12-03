@@ -281,6 +281,7 @@ impl App {
         }
         {
             let mut store = self.store.locked();
+            let label = store.state.unique_profile_name(id, &label, "");
             if let Some(p) = store.profile_mut(id) {
                 p.name = label;
             }

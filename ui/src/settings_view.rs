@@ -41,6 +41,11 @@ fn options(id: &str, title: &str, value: &str) -> SetRow {
     }
 }
 
+/// A row that opens something, with its state under the title.
+pub fn open_row(id: &str, title: &str, subtitle: &str) -> SetRow {
+    row(id, "open", "", title, subtitle)
+}
+
 fn value(id: &str, title: &str, subtitle: &str) -> SetRow {
     row(id, "value", "", title, subtitle)
 }
@@ -91,6 +96,11 @@ pub fn tools(settings: &Settings, mobile: bool, pages: &[&str]) -> Vec<SetSectio
 
 /// `GeneralView` on Android.
 pub fn general(settings: &Settings) -> Vec<SetSection> {
+    general_with(settings, Vec::new())
+}
+
+/// [general] with the in-app kernel update's rows opening the 内核 section.
+pub fn general_with(settings: &Settings, kernel: Vec<SetRow>) -> Vec<SetSection> {
     let g = &settings.general;
     let mut inbound = vec![
         value("port", "端口", &g.mixed_port.to_string()),
@@ -119,13 +129,14 @@ pub fn general(settings: &Settings) -> Vec<SetSection> {
     } else {
         format!("{} 项", g.hosts.len())
     };
-    let (core, core_footer) = crate::overrides::GENERAL.inline(
+    let (mut core, core_footer) = crate::overrides::GENERAL.inline(
         &settings.general_override,
         vec![
             row("hosts", "open", "", "Hosts", &hosts),
             toggle("append-system-dns", "追加系统DNS", g.append_system_dns),
         ],
     );
+    core.splice(0..0, kernel);
     vec![
         section(
             "启动与后台",
@@ -337,11 +348,10 @@ pub fn list(items: &[String], desc: &str) -> Vec<SetSection> {
     vec![section("", desc, rows)]
 }
 
-/// `PortForm._validate` on Android (mixed, http and socks): each in 1024..=49151, the
-/// last two may be 0 (off), and no two the same.
-pub fn check_ports(values: [&str; 3]) -> Result<[i64; 3], String> {
-    const LABELS: [&str; 3] = ["混合端口", "端口", "Socks端口"];
-    let mut out = [0i64; 3];
+/// `PortForm._validate` on Android: 1024..=49151, 0 (off) but for mixed, no two the same.
+pub fn check_ports(values: [&str; 5]) -> Result<[i64; 5], String> {
+    const LABELS: [&str; 5] = ["混合端口", "端口", "Socks端口", "Redir端口", "Tproxy端口"];
+    let mut out = [0i64; 5];
     for (i, v) in values.iter().enumerate() {
         let v = v.trim();
         let label = LABELS[i];
@@ -470,6 +480,10 @@ pub fn choices(settings: &Settings, key: &str) -> Vec<(String, String, bool)> {
             .collect(),
         "congestion" => crate::store::CONGESTION_CONTROLLERS
             .iter()
+            .filter(|c| {
+                **c == settings.network.congestion_controller
+                    || crate::core_caps::supports(|k| k.congestion(c))
+            })
             .map(|c| {
                 let on = *c == settings.network.congestion_controller;
                 (c.to_string(), c.to_string(), on)
@@ -502,7 +516,7 @@ pub fn check_input(key: &str, value: &str) -> Result<String, String> {
             }
             let target = k["list:".len()..].rsplit_once(':').map_or("", |(t, _)| t);
             if target.starts_with("route-") && !valid_cidr(value) {
-                return Err("请输入有效的 CIDR".into());
+                return Err("请输入 CIDR 格式的 IP 段，如 192.168.0.0/16".into());
             }
             if let Some((id, path)) = target.split_once(':') {
                 if let Some(spec) = crate::overrides::spec(id) {
@@ -552,7 +566,10 @@ mod tests {
     #[test]
     fn cidr_and_network_rows() {
         use super::*;
-        assert_eq!(check_ports(["7890", "0", "0"]), Ok([7890, 0, 0]));
+        assert_eq!(
+            check_ports(["7890", "0", "0", "0", "0"]),
+            Ok([7890, 0, 0, 0, 0])
+        );
         let mut s = Settings::default();
         s.general.user_agents = vec!["a/1".into(), "b/2".into()];
         s.general.global_ua = Some("b/2".into());
@@ -562,17 +579,28 @@ mod tests {
         assert_eq!(rows[2].id, "ua:1");
         assert!(check_input("ua-edit:0", " ").is_err());
         assert_eq!(
-            check_ports(["7890", "7890", "0"]).unwrap_err(),
+            check_ports(["7890", "7890", "0", "0", "0"]).unwrap_err(),
             "请输入不同的端口"
         );
         assert_eq!(
-            check_ports(["0", "0", "0"]).unwrap_err(),
+            check_ports(["0", "0", "0", "0", "0"]).unwrap_err(),
             "混合端口 必须在 1024 到 49151 之间"
         );
-        assert_eq!(check_ports(["7890", "", "0"]).unwrap_err(), "端口不能为空");
         assert_eq!(
-            check_ports(["7890", "x", "0"]).unwrap_err(),
+            check_ports(["7890", "", "0", "0", "0"]).unwrap_err(),
+            "端口不能为空"
+        );
+        assert_eq!(
+            check_ports(["7890", "x", "0", "0", "0"]).unwrap_err(),
             "端口必须为数字"
+        );
+        assert_eq!(
+            check_ports(["7890", "0", "0", "7892", "7892"]).unwrap_err(),
+            "请输入不同的端口"
+        );
+        assert_eq!(
+            check_ports(["7890", "0", "0", "80", "0"]).unwrap_err(),
+            "Redir端口 必须在 1024 到 49151 之间"
         );
         assert!(valid_cidr("10.0.0.0/8"));
         assert!(valid_cidr("fd00::/8"));

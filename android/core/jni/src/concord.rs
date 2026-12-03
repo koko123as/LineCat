@@ -1,4 +1,5 @@
-use std::ffi::{c_char, c_void};
+use std::ffi::{CStr, c_char, c_void};
+use std::sync::OnceLock;
 
 pub type Callback = unsafe extern "C" fn(context: *mut c_void);
 
@@ -23,16 +24,87 @@ pub struct PlatformHost {
 
 pub type Deliver = unsafe extern "C" fn(context: *mut c_void, data: *const u8, len: usize) -> bool;
 
-#[link(name = "concord")]
+type Start = unsafe extern "C" fn(on_thread_start: Option<Callback>, context: *mut c_void) -> i32;
+type SetPlatformHost = unsafe extern "C" fn(host: *const PlatformHost) -> i32;
+type OpenCallback =
+    unsafe extern "C" fn(deliver: Deliver, context: *mut c_void, release: Option<Callback>) -> u64;
+type SendFrame = unsafe extern "C" fn(session: u64, data: *const u8, len: usize) -> i32;
+type Close = unsafe extern "C" fn(session: u64);
+type AdoptFd = unsafe extern "C" fn(fd: i32) -> u64;
+
+/// Concord's C ABI, resolved from whichever `libconcord.so` [load] opened: the APK's own or
+/// one the in-app kernel update put under the app's files.
+pub struct Api {
+    pub start: Start,
+    pub set_platform_host: SetPlatformHost,
+    pub open_callback: OpenCallback,
+    pub send: SendFrame,
+    pub close: Close,
+    pub adopt_fd: AdoptFd,
+}
+
+const RTLD_NOW: i32 = 2;
+
+#[link(name = "dl")]
 unsafe extern "C" {
-    pub fn concord_start(on_thread_start: Option<Callback>, context: *mut c_void) -> i32;
-    pub fn concord_set_platform_host(host: *const PlatformHost) -> i32;
-    pub fn concord_open_callback(
-        deliver: Deliver,
-        context: *mut c_void,
-        release: Option<Callback>,
-    ) -> u64;
-    pub fn concord_send(session: u64, data: *const u8, len: usize) -> i32;
-    pub fn concord_close(session: u64);
-    pub fn concord_adopt_fd(fd: i32) -> u64;
+    fn dlopen(filename: *const c_char, flag: i32) -> *mut c_void;
+    fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+    fn dlerror() -> *const c_char;
+}
+
+static API: OnceLock<Api> = OnceLock::new();
+
+pub fn api() -> Option<&'static Api> {
+    API.get()
+}
+
+fn last_error() -> String {
+    let e = unsafe { dlerror() };
+    if e.is_null() {
+        return "unknown".into();
+    }
+    unsafe { CStr::from_ptr(e) }.to_string_lossy().into_owned()
+}
+
+/// Why a library could not serve as the Core, numbered as `KernelLoader` reads them.
+pub enum LoadError {
+    Open(String),
+    Symbol(&'static str),
+}
+
+/// Opens `library` (a path, or the bare name for the APK's copy) and resolves every
+/// function of the ABI. Nothing is kept until [keep] takes the library that started.
+pub fn load(library: &CStr) -> Result<Api, LoadError> {
+    let handle = unsafe { dlopen(library.as_ptr(), RTLD_NOW) };
+    if handle.is_null() {
+        return Err(LoadError::Open(last_error()));
+    }
+    let find = |name: &'static CStr| {
+        let f = unsafe { dlsym(handle, name.as_ptr()) };
+        if f.is_null() {
+            Err(LoadError::Symbol(name.to_str().unwrap_or("?")))
+        } else {
+            Ok(f)
+        }
+    };
+    let api = unsafe {
+        Api {
+            start: std::mem::transmute::<*mut c_void, Start>(find(c"concord_start")?),
+            set_platform_host: std::mem::transmute::<*mut c_void, SetPlatformHost>(find(
+                c"concord_set_platform_host",
+            )?),
+            open_callback: std::mem::transmute::<*mut c_void, OpenCallback>(find(
+                c"concord_open_callback",
+            )?),
+            send: std::mem::transmute::<*mut c_void, SendFrame>(find(c"concord_send")?),
+            close: std::mem::transmute::<*mut c_void, Close>(find(c"concord_close")?),
+            adopt_fd: std::mem::transmute::<*mut c_void, AdoptFd>(find(c"concord_adopt_fd")?),
+        }
+    };
+    Ok(api)
+}
+
+/// Keeps the library whose start succeeded for the life of the process.
+pub fn keep(api: Api) {
+    let _ = API.set(api);
 }

@@ -9,11 +9,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
-/// `productName` and the version stay FlClash's v0.9.4, not the app's (Gradle's versionName),
-/// so subscription servers answer as they answer FlClash. FlClash: lib/common/package.dart.
-pub const USER_AGENT: &str = "FlClash/v0.9.4 clash-verge Platform/android";
+/// `PackageInfo.ua`: FlClash's product name with the app's `versionName`, so subscription
+/// servers answer as they answer FlClash. FlClash: lib/common/package.dart.
+pub const USER_AGENT: &str = concat!(
+    "FlClash/v",
+    env!("APP_VERSION_NAME"),
+    " clash-verge Platform/android"
+);
 pub const DEFAULT_TEST_URL: &str = "https://www.gstatic.com/generate_204";
-const MAX_PROFILE_BYTES: u64 = 32 << 20;
 
 pub struct Download {
     pub bytes: Vec<u8>,
@@ -69,11 +72,26 @@ pub fn is_url(s: &str) -> bool {
 pub struct UrlInput {
     pub entries: Vec<String>,
     pub skipped_existing: usize,
-    pub invalid: Option<String>,
+    /// The line (from 1) of each link that is neither a url nor a share link.
+    pub invalid: Vec<usize>,
 }
 
 impl UrlInput {
     /// `batchPreviewTip`.
+    /// `BatchInput.issuesOf`: the first three, one "第 {line} 行：…" each.
+    pub fn issues(&self) -> Option<String> {
+        if self.invalid.is_empty() {
+            return None;
+        }
+        let lines: Vec<String> = self
+            .invalid
+            .iter()
+            .take(3)
+            .map(|&l| crate::share_links::line_issue(l, INVALID_LINK))
+            .collect();
+        Some(lines.join("\n"))
+    }
+
     pub fn preview(&self) -> String {
         format!(
             "将添加 {} 项，跳过 {} 项已存在",
@@ -103,10 +121,13 @@ fn unquote(value: &str) -> &str {
     value
 }
 
+/// `invalidLinkTip`.
+pub const INVALID_LINK: &str = "不是有效的订阅链接或代理分享链接";
+
 pub fn parse_url_input(text: &str, existing: &HashSet<String>) -> UrlInput {
     let mut input = UrlInput::default();
     let mut seen = HashSet::new();
-    for line in text.lines().map(strip_line_markup) {
+    for (index, line) in text.lines().map(strip_line_markup).enumerate() {
         let parts: Vec<&str> = if is_share_link(line) {
             vec![line]
         } else {
@@ -114,7 +135,7 @@ pub fn parse_url_input(text: &str, existing: &HashSet<String>) -> UrlInput {
         };
         for url in parts.into_iter().map(unquote).filter(|u| !u.is_empty()) {
             if !is_url(url) && !is_share_link(url) {
-                input.invalid.get_or_insert_with(|| url.to_string());
+                input.invalid.push(index + 1);
                 continue;
             }
             if !seen.insert(url.to_string()) {
@@ -222,10 +243,116 @@ pub fn share_link_proxies(
     Ok((proxies, label))
 }
 
+/// What `Request._clashDio` needs to reach the web the way FlClash does.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DownloadRoute {
+    pub running: bool,
+    pub mixed_port: i64,
+    /// `user:password` the mixed port asks for, if any.
+    pub credential: String,
+    pub user_agent: String,
+}
+
+static DOWNLOAD_ROUTE: std::sync::Mutex<Option<DownloadRoute>> = std::sync::Mutex::new(None);
+
+pub fn set_download_route(route: DownloadRoute) {
+    *DOWNLOAD_ROUTE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(route);
+}
+
+/// `findProxyForReader`: through the mixed port while a run is on and not suspended.
+pub fn download_proxy(route: &DownloadRoute, parked: bool, host: &str) -> Option<String> {
+    if !route.running || parked || host == "localhost" || route.mixed_port <= 0 {
+        return None;
+    }
+    let user = match route.credential.split_once(':') {
+        Some((name, pass)) => format!("{}:{}@", url_escape(name), url_escape(pass)),
+        None => String::new(),
+    };
+    Some(format!("http://{user}127.0.0.1:{}", route.mixed_port))
+}
+
+fn url_escape(text: &str) -> String {
+    text.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// `downloadTarget`: credentials in the URL go as a Basic authorization instead.
+pub fn download_target(url: &str) -> (String, Option<String>) {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return (url.into(), None);
+    };
+    let (authority, tail) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    let Some((info, host)) = authority.rsplit_once('@').filter(|(i, _)| !i.is_empty()) else {
+        return (url.into(), None);
+    };
+    let credentials: Vec<String> = info.split(':').map(percent_decode).collect();
+    let basic = crate::backup::base64(credentials.join(":").as_bytes());
+    (
+        format!("{scheme}://{host}{tail}"),
+        Some(format!("Basic {basic}")),
+    )
+}
+
+/// `Uri.parse`: what a URL cannot carry as it is goes percent-escaped; an escape stays.
+pub fn escape_url(url: &str) -> String {
+    let mut out = String::with_capacity(url.len());
+    for b in url.trim().bytes() {
+        if b > 0x20 && b < 0x7f && !b"\"<>\\^`{|}".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+fn download_route() -> DownloadRoute {
+    DOWNLOAD_ROUTE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+        .unwrap_or_default()
+}
+
+fn route_proxy(route: &DownloadRoute, url: &str) -> Option<ureq::Proxy> {
+    let host = url
+        .split_once("://")
+        .map_or(url, |(_, rest)| rest)
+        .split(['/', ':', '?', '#'])
+        .next()
+        .unwrap_or("");
+    download_proxy(route, crate::on_demand_app::parked(), host)
+        .and_then(|p| ureq::Proxy::new(&p).ok())
+}
+
+pub fn release_proxy(url: &str) -> Option<ureq::Proxy> {
+    route_proxy(&download_route(), url)
+}
+
 /// `check` off is `checkCertificate` off: the certificate goes unverified.
 pub fn download(url: &str, check: bool) -> Result<Download, String> {
+    let (url, authorization) = download_target(url);
+    let url = escape_url(&url);
+    let url = url.as_str();
+    let route = download_route();
+    let proxy = route_proxy(&route, url);
+    let user_agent = if route.user_agent.is_empty() {
+        USER_AGENT
+    } else {
+        route.user_agent.as_str()
+    };
     let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(30)))
+        .proxy(proxy)
+        .redirect_auth_headers(ureq::config::RedirectAuthHeaders::SameHost)
+        .timeout_global(Some(Duration::from_secs(20)))
         .tls_config(
             ureq::tls::TlsConfig::builder()
                 .disable_verification(!check)
@@ -233,11 +360,11 @@ pub fn download(url: &str, check: bool) -> Result<Download, String> {
         )
         .build()
         .into();
-    let mut response = agent
-        .get(url)
-        .header("User-Agent", USER_AGENT)
-        .call()
-        .map_err(|e| format!("下载失败: {e}"))?;
+    let mut request = agent.get(url).header("User-Agent", user_agent);
+    if let Some(a) = &authorization {
+        request = request.header("Authorization", a);
+    }
+    let mut response = request.call().map_err(|e| format!("下载失败: {e}"))?;
     let name = response
         .headers()
         .get("content-disposition")
@@ -251,7 +378,7 @@ pub fn download(url: &str, check: bool) -> Result<Download, String> {
     let bytes = response
         .body_mut()
         .with_config()
-        .limit(MAX_PROFILE_BYTES)
+        .limit(u64::MAX)
         .read_to_vec()
         .map_err(|e| format!("下载失败: {e}"))?;
     Ok(Download {
@@ -379,6 +506,14 @@ pub fn overlay_for(
     ] {
         c.insert(key.into(), "".into());
     }
+    let spaced_inbound = c
+        .get("iptables")
+        .and_then(|t| t.get("inbound-interface"))
+        .and_then(Value::as_str)
+        .is_some_and(|i| i.contains(' '));
+    if spaced_inbound {
+        c.insert("iptables".into(), json!({ "enable": false }));
+    }
     let set = |c: &mut Map<String, Value>, k: &str, v: Value| {
         c.insert(k.into(), v);
     };
@@ -387,16 +522,24 @@ pub fn overlay_for(
         "log-level",
         settings.general.log_level.as_str().into(),
     );
-    set(&mut c, "keep-alive-interval", 30.into());
-    set(&mut c, "keep-alive-idle", 15.into());
-    set(&mut c, "disable-keep-alive", false.into());
-    set(&mut c, "routing-mark", 0.into());
     let general = &settings.general;
+    set(
+        &mut c,
+        "keep-alive-interval",
+        general.keep_alive_interval.into(),
+    );
+    set(&mut c, "keep-alive-idle", general.keep_alive_idle.into());
+    set(
+        &mut c,
+        "disable-keep-alive",
+        general.disable_keep_alive.into(),
+    );
+    set(&mut c, "routing-mark", 0.into());
     set(&mut c, "mixed-port", general.mixed_port.into());
     set(&mut c, "port", general.http_port.into());
     set(&mut c, "socks-port", general.socks_port.into());
-    set(&mut c, "redir-port", 0.into());
-    set(&mut c, "tproxy-port", 0.into());
+    set(&mut c, "redir-port", general.redir_port.into());
+    set(&mut c, "tproxy-port", general.tproxy_port.into());
     set(&mut c, "allow-lan", general.allow_lan.into());
     set(&mut c, "authentication", json!(authentication(general)));
     set(&mut c, "skip-auth-prefixes", json!([]));
@@ -433,7 +576,7 @@ pub fn overlay_for(
             .iter()
             .map(|r| Value::from(r.as_str())),
     );
-    if network.bypass_private_route {
+    if network.bypass_private_route && !cfg!(target_os = "android") {
         excluded.extend(PRIVATE_ROUTES.iter().map(|r| Value::from(*r)));
     }
     tun.insert("route-exclude-address".into(), Value::Array(excluded));
@@ -527,6 +670,71 @@ pub fn options(settings: &crate::store::Settings, mitm_capture: bool) -> Value {
     })
 }
 
+/// `configPatchOf`: what the Core takes live, without a `config.apply`.
+pub fn config_patch(settings: &crate::store::Settings, mitm_capture: bool) -> Value {
+    let g = &settings.general;
+    let mut patch = json!({
+        "tun": { "enable": false, "device": "FlClash", "autoRoute": true },
+        "allowLan": g.allow_lan,
+        "mixedPort": g.mixed_port,
+        "findProcessMode": if g.find_process_always { "always" } else { "strict" },
+        "mode": crate::store::mode_name(settings.mode),
+        "logLevel": g.log_level,
+        "authentication": authentication(g),
+        "geoAutoUpdate": settings.geo_auto_update,
+        "geoUpdateInterval": settings.geo_update_interval,
+        "geoxUrl": settings.geox_url,
+        "options": options(settings, mitm_capture),
+        "externalController": "",
+        "secret": "",
+    });
+    let host = host_settings(g);
+    for (k, v) in host.as_object().into_iter().flatten() {
+        patch[k.as_str()] = v.clone();
+    }
+    let mut picked = Map::new();
+    crate::overrides::GENERAL.apply(&settings.general_override, &mut picked);
+    for (from, to) in [
+        ("ipv6", "ipv6"),
+        ("tcp-concurrent", "tcpConcurrent"),
+        ("unified-delay", "unifiedDelay"),
+    ] {
+        if let Some(v) = picked.remove(from) {
+            patch[to] = v;
+        }
+    }
+    patch
+}
+
+/// A patch carried into the kept apply params, so a later start replays it.
+pub fn keep_patch(params: &mut Value, patch: &Value) {
+    for (from, to) in [
+        ("allowLan", "allow-lan"),
+        ("mixedPort", "mixed-port"),
+        ("findProcessMode", "find-process-mode"),
+        ("mode", "mode"),
+        ("logLevel", "log-level"),
+        ("authentication", "authentication"),
+        ("geoAutoUpdate", "geo-auto-update"),
+        ("geoUpdateInterval", "geo-update-interval"),
+        ("geoxUrl", "geox-url"),
+        ("ipv6", "ipv6"),
+        ("tcpConcurrent", "tcp-concurrent"),
+        ("unifiedDelay", "unified-delay"),
+    ] {
+        if let Some(v) = patch.get(from) {
+            params["overlay"][to] = v.clone();
+        }
+    }
+    params["options"] = patch["options"].clone();
+    params["host"] = json!({
+        "externalController": patch["externalController"],
+        "secret": patch["secret"],
+        "externalControllerCors": patch["externalControllerCors"],
+        "hostCredential": patch["hostCredential"],
+    });
+}
+
 /// `authentication` as `user:pass` entries, from `NetworkProps.authentication`.
 pub fn authentication(general: &crate::store::General) -> Vec<String> {
     let a = &general.authentication;
@@ -550,26 +758,20 @@ pub fn host_value(value: &str) -> Value {
     }
 }
 
-/// `hostSettingsOf`: the external controller only the host sets, never a profile. None,
-/// while it was never turned on, keeps the Core's own.
-pub fn host_settings(general: &crate::store::General) -> Option<Value> {
+/// `hostSettingsOf`: the external controller only the host sets, never a profile.
+pub fn host_settings(general: &crate::store::General) -> Value {
     let open = general.external_controller && !general.secret.is_empty();
-    (open || !general.secret.is_empty()).then(|| {
-        json!({
-            "externalController": if open { "127.0.0.1:9090" } else { "" },
-            "secret": general.secret,
-            "externalControllerCors": {
-                "allowOrigins": if general.external_controller_cors { json!(["*"]) } else { json!([]) },
-                "allowPrivateNetwork": general.external_controller_cors,
-            },
-            "hostCredential": "",
-        })
+    json!({
+        "externalController": if open { "127.0.0.1:9090" } else { "" },
+        "secret": general.secret,
+        "externalControllerCors": {
+            "allowOrigins": if general.external_controller_cors { json!(["*"]) } else { json!([]) },
+            "allowPrivateNetwork": general.external_controller_cors,
+        },
+        "hostCredential": "",
     })
 }
 
-/// `vpnOptionsProvider` with FlClash's defaults (VpnProps, NetworkProps, Tun). An empty
-/// route list routes everything; the private ranges stay out through the overlay's
-/// `route-exclude-address`, which the Core applies to the TUN.
 /// FlClash's `sharedStateProvider`, sent by both `vpn.start` and `vpn.sync`.
 pub fn shared_state(
     profile_name: &str,
@@ -585,9 +787,33 @@ pub fn shared_state(
         "showStopAction": settings.general.show_notification_stop_action,
         // `SharedState.mitm`: the service polls memory only while MITM is on.
         "mitm": settings.mitm.enable,
+        // `sharedStateProvider` writes these in the app's language, which a quick start keeps.
+        "stopText": "暂停",
+        "startTip": "正在启动VPN…",
+        "stopTip": "正在停止VPN…",
     })
 }
 
+/// `vpnRouteAddress`: Android's VPN cannot exclude a route, so exclusions are cut out of the list.
+pub fn vpn_route_address(
+    network: &crate::store::Network,
+    modules: &crate::mitm_network::Network,
+) -> Vec<String> {
+    let routes = modules.vpn_route_address(&network.route_address);
+    let mut excluded = network.route_exclude_address.clone();
+    if let Some(edit) = &modules.route_exclude_address {
+        excluded.extend(edit.values());
+    }
+    if network.bypass_private_route {
+        excluded.extend(PRIVATE_ROUTES.iter().map(|r| r.to_string()));
+    }
+    if routes.is_empty() && excluded.is_empty() {
+        return Vec::new();
+    }
+    crate::cidr::subtract(&routes, &excluded, true)
+}
+
+/// `vpnOptionsProvider` with FlClash's defaults (VpnProps, NetworkProps, Tun).
 pub fn vpn_options(
     settings: &crate::store::Settings,
     modules: &crate::mitm_network::Network,
@@ -603,11 +829,40 @@ pub fn vpn_options(
         "allowBypass": n.allow_bypass,
         // VpnService.setHttpProxy cannot carry credentials.
         "systemProxy": n.system_proxy && !authenticated,
-        "bypassDomain": n.bypass_domain,
-        "routeAddress": modules.vpn_route_address(&n.route_address),
+        "bypassDomain": modules
+            .bypass_domain
+            .as_ref()
+            .map_or_else(|| n.bypass_domain.clone(), |e| e.apply_to(&n.bypass_domain)),
+        "routeAddress": vpn_route_address(n, modules),
         "mtu": n.mtu,
         "congestionController": n.congestion_controller,
     })
+}
+
+/// `VpnOptionsExt.effective`: only what starting the VPN service reads, for telling whether
+/// a running VPN needs a restart to take a change.
+pub fn effective_vpn(options: &Value) -> Value {
+    if options["enable"] != true {
+        return json!({"enable": false});
+    }
+    let mut out = options.clone();
+    if options["systemProxy"] != true {
+        out["port"] = 0.into();
+        out["bypassDomain"] = json!([]);
+    }
+    let access = &options["accessControlProps"];
+    out["accessControlProps"] = if access["enable"] == true {
+        let accepts = access["mode"] == "acceptSelected";
+        json!({
+            "enable": true,
+            "mode": access["mode"],
+            "acceptList": if accepts { access["acceptList"].clone() } else { json!([]) },
+            "rejectList": if accepts { json!([]) } else { access["rejectList"].clone() },
+        })
+    } else {
+        json!({"enable": false})
+    };
+    out
 }
 
 /// FlClash: lib/models/config.dart (`defaultBypassDomain`).
@@ -670,8 +925,81 @@ impl ApplyTurns {
     }
 }
 
+/// What `lastConfigMd5` stands for: the profile file and the overlay built over it, as
+/// FlClash hashes the yaml alone. The selection, the options and the host settings reach the
+/// Core without an apply. FNV-1a, since it only has to tell one config from the next.
+pub fn config_digest(params: &Value, profile: &std::path::Path) -> String {
+    let file = std::fs::read(profile).unwrap_or_default();
+    let config = json!({"profile": params["profile"], "overlay": params["overlay"]});
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in config.to_string().bytes().chain([0]).chain(file) {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+/// `maxConcurrentImports`.
+pub const MAX_CONCURRENT_IMPORTS: usize = 4;
+
+/// `batchRun`: `f` over `items`, at most `limit` at a time, the results in the items' order.
+pub fn run_batch<T: Sync, R: Send>(
+    items: &[T],
+    limit: usize,
+    f: impl Fn(&T) -> R + Sync,
+) -> Vec<R> {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let results: Vec<Mutex<Option<R>>> = items.iter().map(|_| Mutex::new(None)).collect();
+    std::thread::scope(|scope| {
+        for _ in 0..limit.min(items.len()) {
+            scope.spawn(|| {
+                let mut i = next.fetch_add(1, Ordering::SeqCst);
+                while let Some(item) = items.get(i) {
+                    let result = f(item);
+                    *results[i].locked() = Some(result);
+                    i = next.fetch_add(1, Ordering::SeqCst);
+                }
+            });
+        }
+    });
+    results
+        .into_iter()
+        .filter_map(|r| r.into_inner().ok().flatten())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_batch_keeps_the_order_within_its_limit() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        let (running, peak) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        let items: Vec<u32> = (0..12).collect();
+        let doubled = super::run_batch(&items, 4, |n| {
+            peak.fetch_max(running.fetch_add(1, SeqCst) + 1, SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            running.fetch_sub(1, SeqCst);
+            n * 2
+        });
+        assert_eq!(doubled, items.iter().map(|n| n * 2).collect::<Vec<_>>());
+        assert!(peak.load(SeqCst) <= 4);
+    }
+
+    #[test]
+    fn url_credentials_become_basic_authorization() {
+        assert_eq!(
+            super::download_target("https://u%40x:p%3Aw@a.test:8443/s?t=1"),
+            (
+                "https://a.test:8443/s?t=1".to_string(),
+                Some(format!("Basic {}", crate::backup::base64(b"u@x:p:w")))
+            )
+        );
+        assert_eq!(
+            super::download_target("https://a.test/s?mail=a@b"),
+            ("https://a.test/s?mail=a@b".to_string(), None)
+        );
+    }
+
     use super::*;
 
     #[test]
@@ -713,10 +1041,14 @@ mod tests {
             vec!["https://b.example/sub", "ss://YWVzOmFiYw@h:1#n m"]
         );
         assert_eq!(input.skipped_existing, 1);
-        assert_eq!(input.invalid, None);
+        assert!(input.invalid.is_empty());
         assert_eq!(input.preview(), "将添加 2 项，跳过 1 项已存在");
-        let bad = parse_url_input("https://c.example nope", &HashSet::new());
-        assert_eq!(bad.invalid.as_deref(), Some("nope"));
+        let bad = parse_url_input("https://c.example nope\nx\ny\nz", &HashSet::new());
+        assert_eq!(bad.invalid, vec![1, 2, 3, 4]);
+        assert_eq!(
+            bad.issues().as_deref(),
+            Some("第 1 行：不是有效的订阅链接或代理分享链接\n第 2 行：不是有效的订阅链接或代理分享链接\n第 3 行：不是有效的订阅链接或代理分享链接")
+        );
         assert_eq!(bad.entries, vec!["https://c.example"]);
     }
 
@@ -730,6 +1062,7 @@ mod tests {
         assert_eq!(s["setupParams"], setup);
         assert_eq!(s["showStopAction"], false);
         assert_eq!(s["mitm"], false);
+        assert_eq!(s["stopText"], "暂停");
         assert!(s["vpnOptions"].is_object());
         settings.mitm.enable = true;
         let s = shared_state("机场 B", &settings, &Default::default(), setup);
@@ -741,6 +1074,7 @@ mod tests {
         let mut settings = crate::store::Settings::default();
         let g = &mut settings.general;
         g.mixed_port = 7899;
+        g.redir_port = 7892;
         g.allow_lan = true;
         g.find_process_always = true;
         g.global_ua = Some("sample/1.0".into());
@@ -756,6 +1090,10 @@ mod tests {
         g.delay_test_timeout = 2000;
         let c = overlay(&json!({"hosts": {"c.test": "4.4.4.4"}}), "rule", &settings);
         assert_eq!(c["mixed-port"], 7899);
+        assert_eq!(
+            (c["redir-port"].clone(), c["tproxy-port"].clone()),
+            (json!(7892), json!(0))
+        );
         assert_eq!(c["allow-lan"], true);
         assert_eq!(c["find-process-mode"], "always");
         assert_eq!(c["global-ua"], "sample/1.0");
@@ -773,17 +1111,121 @@ mod tests {
     }
 
     #[test]
+    fn module_bypass_domains_edit_the_vpn_list() {
+        let mut settings = crate::store::Settings::default();
+        settings.network.bypass_domain = vec!["a.test".into()];
+        let modules = crate::mitm_network::Network {
+            bypass_domain: Some(crate::mitm_network::ListEdit {
+                replace: false,
+                before: vec![],
+                after: vec!["b.test".into()],
+            }),
+            ..Default::default()
+        };
+        assert_eq!(
+            vpn_options(&settings, &modules)["bypassDomain"],
+            json!(["a.test", "b.test"])
+        );
+        assert_eq!(
+            vpn_options(&settings, &Default::default())["bypassDomain"],
+            json!(["a.test"])
+        );
+    }
+
+    #[test]
+    fn only_what_the_service_reads_calls_for_a_restart() {
+        let mut settings = crate::store::Settings::default();
+        let none = crate::mitm_network::Network::default();
+        let before = effective_vpn(&vpn_options(&settings, &none));
+        settings.network.system_proxy = false;
+        settings.network.bypass_domain.push("a.test".into());
+        settings.general.mixed_port += 1;
+        let after = effective_vpn(&vpn_options(&settings, &none));
+        assert_eq!(after["port"], 0);
+        settings.network.bypass_domain.push("b.test".into());
+        assert_eq!(after, effective_vpn(&vpn_options(&settings, &none)));
+        settings.network.mtu += 1;
+        assert_ne!(after, effective_vpn(&vpn_options(&settings, &none)));
+        settings.network.vpn = false;
+        assert_eq!(
+            effective_vpn(&vpn_options(&settings, &none)),
+            json!({"enable": false})
+        );
+        assert!(before["enable"] == true);
+    }
+
+    #[test]
+    fn urls_are_escaped_as_uri_parse_does() {
+        assert_eq!(
+            escape_url("https://h.example/订阅 1?a=b%20c"),
+            "https://h.example/%E8%AE%A2%E9%98%85%201?a=b%20c"
+        );
+        assert_eq!(escape_url(" https://h/x|y "), "https://h/x%7Cy");
+    }
+
+    #[test]
+    fn downloads_go_through_the_mixed_port_while_running() {
+        let mut route = DownloadRoute {
+            running: true,
+            mixed_port: 7890,
+            ..Default::default()
+        };
+        assert_eq!(
+            download_proxy(&route, false, "a.test").as_deref(),
+            Some("http://127.0.0.1:7890")
+        );
+        assert!(download_proxy(&route, true, "a.test").is_none());
+        assert!(download_proxy(&route, false, "localhost").is_none());
+        route.credential = "me:p@ss".into();
+        assert_eq!(
+            download_proxy(&route, false, "a.test").as_deref(),
+            Some("http://me:p%40ss@127.0.0.1:7890")
+        );
+        route.running = false;
+        assert!(download_proxy(&route, false, "a.test").is_none());
+    }
+
+    #[test]
+    fn the_vpn_routes_leave_out_every_excluded_block() {
+        let s = |items: &[&str]| -> Vec<String> { items.iter().map(|i| i.to_string()).collect() };
+        let mut n = crate::store::Network {
+            bypass_private_route: false,
+            ..Default::default()
+        };
+        let none = crate::mitm_network::Network::default();
+        assert!(vpn_route_address(&n, &none).is_empty());
+        n.route_exclude_address = s(&["0.0.0.0/1"]);
+        assert_eq!(vpn_route_address(&n, &none), s(&["128.0.0.0/1", "::/0"]));
+        n.route_address = s(&["10.0.0.0/8"]);
+        n.route_exclude_address = s(&["10.0.0.0/9"]);
+        assert_eq!(vpn_route_address(&n, &none), s(&["10.128.0.0/9", "::/0"]));
+        n.bypass_private_route = true;
+        let routes = vpn_route_address(&n, &none);
+        assert!(routes.iter().all(|r| r.contains(':')));
+        assert!(!routes.contains(&"::/0".to_string()));
+        n.route_address.clear();
+        n.route_exclude_address.clear();
+        let routes = vpn_route_address(&n, &none);
+        assert!(!routes
+            .iter()
+            .any(|r| r.starts_with("10.") || r.starts_with("192.168.")));
+        assert!(routes.contains(&"8.0.0.0/7".to_string()));
+    }
+
+    #[test]
     fn the_controller_goes_to_the_host_once_set() {
         let mut g = crate::store::General::default();
-        assert!(host_settings(&g).is_none());
+        assert_eq!(host_settings(&g)["externalController"], "");
+        assert_eq!(host_settings(&g)["secret"], "");
         g.external_controller = true;
+        assert_eq!(host_settings(&g)["externalController"], "");
         g.secret = "s".into();
         g.external_controller_cors = true;
-        let h = host_settings(&g).unwrap();
+        let h = host_settings(&g);
         assert_eq!(h["externalController"], "127.0.0.1:9090");
         assert_eq!(h["externalControllerCors"]["allowOrigins"], json!(["*"]));
         g.external_controller = false;
-        assert_eq!(host_settings(&g).unwrap()["externalController"], "");
+        assert_eq!(host_settings(&g)["externalController"], "");
     }
 
     #[test]
@@ -957,5 +1399,57 @@ mod tests {
         assert_eq!(options(&s, false)["testUrl"], "https://cp.example/204");
         GENERAL.remove(&mut s.general_override, "test-url");
         assert_eq!(test_url(&s), DEFAULT_TEST_URL);
+    }
+
+    #[test]
+    fn a_patch_carries_the_live_settings_into_the_kept_apply() {
+        let mut s = crate::store::Settings::default();
+        s.general.allow_lan = true;
+        s.general.log_level = "debug".into();
+        s.general.secret = "k".into();
+        s.general.external_controller = true;
+        let patch = config_patch(&s, false);
+        assert_eq!(patch["allowLan"], true);
+        assert_eq!(patch["logLevel"], "debug");
+        assert_eq!(patch["externalController"], "127.0.0.1:9090");
+        let mut params =
+            json!({"overlay": {"allow-lan": false, "log-level": "error"}, "options": {}});
+        keep_patch(&mut params, &patch);
+        assert_eq!(params["overlay"]["allow-lan"], true);
+        assert_eq!(params["overlay"]["log-level"], "debug");
+        assert_eq!(params["host"]["secret"], "k");
+        s.general.secret.clear();
+        keep_patch(&mut params, &config_patch(&s, false));
+        assert_eq!(params["host"]["secret"], "");
+        assert_eq!(params["host"]["externalController"], "");
+    }
+
+    #[test]
+    fn the_user_agent_carries_the_app_version() {
+        let version = env!("APP_VERSION_NAME");
+        assert!(!version.is_empty() && !version.starts_with('v'));
+        assert_eq!(
+            USER_AGENT,
+            format!("FlClash/v{version} clash-verge Platform/android")
+        );
+    }
+
+    #[test]
+    fn the_config_digest_follows_the_overlay_and_the_file() {
+        let dir = std::env::temp_dir().join(format!("digest-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("p.yaml");
+        std::fs::write(&file, "a: 1").unwrap();
+        let params = json!({"overlay": {"mode": "rule"}, "selection": {"g": "a"}});
+        let first = config_digest(&params, &file);
+        let picked = json!({"overlay": {"mode": "rule"}, "selection": {"g": "b"}, "host": {}});
+        assert_eq!(first, config_digest(&picked, &file));
+        assert_ne!(
+            first,
+            config_digest(&json!({"overlay": {"mode": "global"}}), &file)
+        );
+        std::fs::write(&file, "a: 2").unwrap();
+        assert_ne!(first, config_digest(&params, &file));
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

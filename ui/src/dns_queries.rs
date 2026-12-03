@@ -6,7 +6,9 @@ use serde_json::Value;
 use std::collections::VecDeque;
 
 /// `maxDnsQueriesLength`.
-pub const MAX_QUERIES: usize = 3000;
+pub const MAX_QUERIES: usize = 1024;
+/// `pausedMaxDnsQueriesLength`: what the log keeps while the list is scrolled off the newest.
+pub const HELD_MAX_QUERIES: usize = 2 * MAX_QUERIES;
 
 /// `DnsField`.
 pub const FIELDS: &[(&str, &str)] = &[
@@ -154,18 +156,47 @@ impl Record for Query {
 pub struct Log {
     pub queries: VecDeque<Query>,
     next: i64,
+    /// `dnsQueryCountProvider`: every query of this run, those the Core dropped too.
+    pub seen: usize,
+    pub held: bool,
 }
 
 impl Log {
     pub fn push(&mut self, v: &Value) {
         if let Some(mut q) = Query::parse(v) {
+            self.seen += 1;
             self.next += 1;
             q.seq = self.next;
             self.queries.push_back(q);
-            while self.queries.len() > MAX_QUERIES {
-                self.queries.pop_front();
-            }
+            self.trim();
         }
+    }
+
+    fn trim(&mut self) {
+        let max = if self.held {
+            HELD_MAX_QUERIES
+        } else {
+            MAX_QUERIES
+        };
+        while self.queries.len() > max {
+            self.queries.pop_front();
+        }
+    }
+
+    pub fn hold(&mut self, held: bool) -> bool {
+        let before = self.queries.len();
+        self.held = held;
+        self.trim();
+        self.queries.len() != before
+    }
+
+    /// `startOver` for a new Core session; the count goes on.
+    pub fn start_over(&mut self) {
+        self.queries.clear();
+    }
+
+    pub fn dropped(&mut self, n: u64) {
+        self.seen += n as usize;
     }
 
     pub fn by_ids(&self, ids: &[i64]) -> Vec<&Query> {
@@ -236,6 +267,13 @@ mod tests {
         }
         assert_eq!(log.queries.len(), MAX_QUERIES);
         assert_eq!(log.queries[0].domain, "3.com");
+        log.hold(true);
+        for i in 0..(2 * MAX_QUERIES) {
+            log.push(&q(&format!("{i}.net"), "NOERROR", i % 2 == 1));
+        }
+        assert_eq!(log.queries.len(), HELD_MAX_QUERIES);
+        assert!(log.hold(false));
+        assert_eq!(log.queries.len(), MAX_QUERIES);
         log.push(&q("x.org", "SERVFAIL", false));
         let all = Filters::default();
         assert_eq!(log.shown("x.org", &all).len(), 1);

@@ -6,10 +6,13 @@ use crate::{NodeItem, ProxyGroup};
 use serde_json::Value;
 use slint::{ModelRc, VecModel};
 use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 
 /// Delay states kept beside the measured values (`DelayTestPhase`).
 pub const DELAY_RUNNING: i32 = -3;
 pub const DELAY_QUEUED: i32 = -4;
+/// What a card shows for a test the Core answered with 0 (`delayFailureText`).
+const DELAY_FAILED: i32 = -2;
 
 /// Built-in adapters whose delay probe always fails, so a timeout says nothing.
 const UNPROBEABLE: &[&str] = &[
@@ -108,7 +111,7 @@ impl Groups {
                 n.get("type").and_then(Value::as_str),
             ) {
                 kinds.entry(name.into()).or_insert_with(|| kind.into());
-                if let Some(p) = n.get("provider-name").and_then(Value::as_str) {
+                if let Some(p) = n.get("provider").and_then(Value::as_str) {
                     providers.insert(name.to_string(), p.to_string());
                 }
             }
@@ -130,8 +133,21 @@ impl Groups {
         }
     }
 
-    /// The groups the page lists in a mode: Global only GLOBAL, Rule every visible group
-    /// but GLOBAL, Direct none.
+    /// `getCurrentSelectedName`: the saved pick while still a member, else the Core's `now`.
+    pub fn with_selection(
+        mut self,
+        selection: &std::collections::BTreeMap<String, String>,
+    ) -> Self {
+        for g in self.groups.values_mut().filter(|g| !g.computed()) {
+            let saved = selection.get(&g.name).filter(|p| !p.is_empty());
+            if let Some(pick) = saved.filter(|p| g.all.is_empty() || g.all.contains(p)) {
+                g.now = pick.clone();
+            }
+        }
+        self
+    }
+
+    /// `currentGroupsState`: Global lists every group, Rule those not hidden, Direct none.
     pub fn visible(&self, mode: i32) -> Vec<&Group> {
         if mode == 2 {
             return vec![];
@@ -139,13 +155,7 @@ impl Groups {
         self.order
             .iter()
             .filter_map(|n| self.groups.get(n))
-            .filter(|g| {
-                if mode == 1 {
-                    g.name == "GLOBAL"
-                } else {
-                    g.name != "GLOBAL" && !g.hidden
-                }
-            })
+            .filter(|g| if mode == 1 { true } else { !g.hidden })
             .collect()
     }
 
@@ -163,13 +173,71 @@ impl Groups {
         current
     }
 
-    pub fn test_url(&self, group: &str) -> String {
+    pub fn test_url(&self, group: &str, fallback: &str) -> String {
         self.groups
             .get(group)
             .map(|g| g.test_url.clone())
             .filter(|u| !u.is_empty())
-            .unwrap_or_else(|| crate::profile::DEFAULT_TEST_URL.to_string())
+            .unwrap_or_else(|| fallback.to_string())
     }
+
+    /// `getRealSelectedProxyState`, with the test URL of the last group on the way.
+    pub fn real_state(&self, name: &str) -> (String, String) {
+        let mut current = name.to_string();
+        let mut url = String::new();
+        for _ in 0..16 {
+            match self.groups.get(&current) {
+                Some(g) if !g.now.is_empty() && g.now != current => {
+                    url = g.test_url.clone();
+                    current = g.now.clone();
+                }
+                Some(_) => return (String::new(), url),
+                None => return (current, url),
+            }
+        }
+        (current, url)
+    }
+
+    pub fn delay_target(&self, name: &str, group_url: &str) -> Option<(String, String)> {
+        let (real, url) = self.real_state(name);
+        if real.is_empty() {
+            return None;
+        }
+        let url = if url.is_empty() { group_url } else { &url };
+        Some((delay_key(url, &real), url.to_string()))
+    }
+
+    pub fn matches(&self, query: &str, name: &str) -> bool {
+        let kind = self.kinds.get(name).map(String::as_str).unwrap_or("");
+        matches(query, &format!("{name}\n{kind}"))
+    }
+
+    /// `delayProvider`.
+    pub fn delay(&self, delays: &HashMap<String, i32>, name: &str, group_url: &str) -> i32 {
+        self.delay_target(name, group_url)
+            .and_then(|(key, _)| delays.get(&key).copied())
+            .unwrap_or(0)
+    }
+
+    /// The card's figure: an absent delay is 0, so an answered 0 shows as 失败.
+    pub fn shown_delay(&self, delays: &HashMap<String, i32>, name: &str, group_url: &str) -> i32 {
+        match self
+            .delay_target(name, group_url)
+            .and_then(|(key, _)| delays.get(&key).copied())
+        {
+            Some(0) => DELAY_FAILED,
+            d => d.unwrap_or(0),
+        }
+    }
+}
+
+/// `delayTestKey`: delays are kept per test URL, as a group may test with its own.
+pub fn delay_key(url: &str, name: &str) -> String {
+    format!("{url}\u{0}{name}")
+}
+
+pub fn key_name(key: &str) -> &str {
+    key.split_once('\u{0}').map_or(key, |(_, n)| n)
 }
 
 /// `SearchQuery.matches`: every word, case-insensitive.
@@ -178,6 +246,11 @@ pub fn matches(query: &str, name: &str) -> bool {
     query
         .split_whitespace()
         .all(|w| name.contains(&w.to_lowercase()))
+}
+
+/// No test is under way, so the delays can be what sorting reads.
+pub fn settled(delays: &HashMap<String, i32>) -> bool {
+    !delays.values().any(|d| *d <= DELAY_RUNNING)
 }
 
 fn priority(delay: i32) -> i32 {
@@ -198,45 +271,50 @@ pub struct View<'a> {
     /// The delays as the last finished test left them, which sorting reads so the
     /// cards do not jump while a test runs (`delaysAtLastTestBatch`).
     pub sorted_by: &'a HashMap<String, i32>,
+    pub test_url: &'a str,
     pub style: &'a ProxiesStyle,
     pub query: &'a str,
     pub testing: &'a HashSet<String>,
     pub custom_profile: bool,
+    /// The current profile's `unfoldSet`.
+    pub unfold: &'a [String],
 }
 
 impl View<'_> {
-    fn delay_of(&self, map: &HashMap<String, i32>, name: &str) -> i32 {
-        let real = self.groups.real(name);
-        if real.is_empty() {
-            return 0;
-        }
-        map.get(&real).copied().unwrap_or(0)
-    }
-
     pub fn build(&self) -> Vec<ProxyGroup> {
         let searching = !self.query.trim().is_empty();
         let mut out = Vec::new();
         for g in self.groups.visible(self.mode) {
+            let url = self.groups.test_url(&g.name, self.test_url);
+            let delay_of = |map, n: &str| self.groups.delay(map, n, &url);
             let mut names: Vec<&String> = g
                 .all
                 .iter()
-                .filter(|n| !searching || matches(self.query, n))
+                .filter(|n| !searching || self.groups.matches(self.query, n))
                 .collect();
             if searching && names.is_empty() {
                 continue;
             }
             if self.style.hide_timeout {
+                let all = names.clone();
                 names.retain(|n| {
                     if **n == g.now || self.groups.groups.contains_key(*n) {
                         return true;
                     }
                     let kind = self.groups.kinds.get(*n).map(String::as_str).unwrap_or("");
-                    UNPROBEABLE.contains(&kind) || self.delay_of(self.sorted_by, n) >= 0
+                    let tested = self
+                        .groups
+                        .delay_target(n, &url)
+                        .and_then(|(key, _)| self.sorted_by.get(&key).copied());
+                    UNPROBEABLE.contains(&kind) || tested.is_none_or(|d| d > 0)
                 });
+                if names.is_empty() {
+                    names = all;
+                }
             }
             match self.style.sort {
                 1 => names.sort_by_key(|n| {
-                    let d = self.delay_of(self.sorted_by, n);
+                    let d = delay_of(self.sorted_by, n);
                     (priority(d), d, !self.groups.groups.contains_key(*n))
                 }),
                 2 => names.sort(),
@@ -257,7 +335,7 @@ impl View<'_> {
                     NodeItem {
                         name: n.as_str().into(),
                         kind: desc.into(),
-                        delay: self.delay_of(self.delays, n),
+                        delay: self.groups.shown_delay(self.delays, n, &url),
                         selected: **n == g.now,
                         pinned: g.computed() && **n == g.fixed,
                         addable: addable_to_local(self.groups, n, self.custom_profile),
@@ -272,7 +350,7 @@ impl View<'_> {
                 count: g.all.len() as i32,
                 monogram: first.into(),
                 icon: g.picture().into(),
-                expanded: self.style.unfold.iter().any(|u| u == &g.name),
+                expanded: self.unfold.iter().any(|u| u == &g.name),
                 testing: self.testing.contains(&g.name),
                 nodes: ModelRc::new(VecModel::from(nodes)),
             });
@@ -297,19 +375,51 @@ pub fn addable_to_local(groups: &Groups, name: &str, custom_profile: bool) -> bo
         && !GROUP_TYPES.contains(&kind)
 }
 
-/// The proxies a group's delay test measures: its nodes (only the ones the search shows),
-/// each as the proxy it stands for, once.
-pub fn targets(groups: &Groups, group: &str, query: &str) -> Vec<String> {
+#[derive(Clone, Debug, PartialEq)]
+pub struct Target {
+    pub name: String,
+    pub url: String,
+    pub key: String,
+}
+
+/// `_resolveDelayTestTargets`: each name as the proxy it stands for, once per URL.
+pub fn resolve(groups: &Groups, names: &[String], group_url: &str) -> Vec<Target> {
+    let mut seen = HashSet::new();
+    names
+        .iter()
+        .filter_map(|n| {
+            let (key, url) = groups.delay_target(n, group_url)?;
+            seen.insert(key.clone()).then(|| Target {
+                name: key_name(&key).to_string(),
+                url,
+                key,
+            })
+        })
+        .collect()
+}
+
+pub fn targets(groups: &Groups, group: &str, query: &str, fallback: &str) -> Vec<Target> {
     let Some(g) = groups.groups.get(group) else {
         return vec![];
     };
-    let mut seen = HashSet::new();
-    g.all
+    let names: Vec<String> = g
+        .all
         .iter()
-        .filter(|n| query.trim().is_empty() || matches(query, n))
-        .map(|n| groups.real(n))
-        .filter(|r| !r.is_empty() && seen.insert(r.clone()))
-        .collect()
+        .filter(|n| query.trim().is_empty() || groups.matches(query, n))
+        .cloned()
+        .collect();
+    resolve(groups, &names, &groups.test_url(group, fallback))
+}
+
+pub fn by_url(targets: Vec<Target>) -> Vec<Vec<Target>> {
+    let mut out: Vec<Vec<Target>> = Vec::new();
+    for t in targets {
+        match out.iter_mut().find(|b| b[0].url == t.url) {
+            Some(b) => b.push(t),
+            None => out.push(vec![t]),
+        }
+    }
+    out
 }
 
 /// `getProxiesColumns` for a view this wide, in logical pixels.
@@ -372,23 +482,62 @@ pub fn locate(
     y + HEADER + GAP + row(&groups[at])
 }
 
+/// `updateGroups`' `retry`: an empty or failed answer is asked again, three times in all.
+pub const GROUPS_ATTEMPTS: usize = 3;
+pub const GROUPS_RETRY: Duration = Duration::from_millis(200);
+
+pub fn no_groups(answer: &Result<Value, String>) -> bool {
+    answer.as_ref().map_or(true, |v| {
+        v.get("groups")
+            .and_then(Value::as_array)
+            .is_none_or(|g| g.is_empty())
+    })
+}
+
+pub fn retry<T>(
+    attempts: usize,
+    delay: Duration,
+    mut task: impl FnMut() -> T,
+    again: impl Fn(&T) -> bool,
+) -> T {
+    let mut n = 1;
+    loop {
+        let res = task();
+        if n >= attempts || !again(&res) {
+            return res;
+        }
+        n += 1;
+        std::thread::sleep(delay);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
 
+    const DEF: &str = "https://d.example/";
+
+    fn k(url: &str, name: &str) -> String {
+        delay_key(url, name)
+    }
+
+    fn names_of(t: &[Target]) -> Vec<&str> {
+        t.iter().map(|t| t.name.as_str()).collect()
+    }
+
     fn sample() -> Groups {
         Groups::parse(&json!({
             "order": ["GLOBAL", "节点选择", "自动", "隐藏"],
             "groups": [
-                {"name": "GLOBAL", "type": "Selector", "now": "节点选择", "all": ["节点选择", "DIRECT"], "testUrl": "", "hidden": false},
+                {"name": "GLOBAL", "type": "Selector", "now": "节点选择", "all": ["节点选择", "DIRECT"], "testUrl": "", "hidden": true},
                 {"name": "节点选择", "type": "Selector", "now": "自动", "all": ["自动", "香港", "日本", "美国"], "testUrl": "", "hidden": false, "icon": "https://a.test/select.png"},
                 {"name": "自动", "type": "URLTest", "now": "日本", "fixed": "日本", "all": ["香港", "日本"], "testUrl": "https://t.example/", "hidden": false, "icon": "auto"},
                 {"name": "隐藏", "type": "Selector", "now": "香港", "all": ["香港"], "testUrl": "", "hidden": true}
             ],
             "nodes": [
                 {"name": "香港", "type": "Shadowsocks"}, {"name": "日本", "type": "Trojan"},
-                {"name": "美国", "type": "VMess"}, {"name": "DIRECT", "type": "Direct"}
+                {"name": "美国", "type": "VMess", "provider": "订阅"}, {"name": "DIRECT", "type": "Direct"}
             ]
         }))
     }
@@ -405,10 +554,12 @@ mod tests {
             mode: 0,
             delays: d,
             sorted_by: d,
+            test_url: DEF,
             style: s,
             query: q,
             testing: t,
             custom_profile: false,
+            unfold: &[],
         }
         .build()
     }
@@ -440,6 +591,13 @@ mod tests {
     }
 
     #[test]
+    fn a_node_keeps_its_provider() {
+        let g = sample();
+        assert_eq!(g.providers.get("美国").map(String::as_str), Some("订阅"));
+        assert!(!g.providers.contains_key("香港"));
+    }
+
+    #[test]
     fn groups_follow_the_mode() {
         let g = sample();
         let names = |m| {
@@ -449,7 +607,7 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(names(0), ["节点选择", "自动"]);
-        assert_eq!(names(1), ["GLOBAL"]);
+        assert_eq!(names(1), ["GLOBAL", "节点选择", "自动", "隐藏"]);
         assert!(names(2).is_empty());
     }
 
@@ -458,7 +616,7 @@ mod tests {
         let g = sample();
         assert_eq!(g.real("节点选择"), "日本");
         assert_eq!(g.real("香港"), "香港");
-        let d = HashMap::from([("日本".to_string(), 120)]);
+        let d = HashMap::from([(k("https://t.example/", "日本"), 120)]);
         let s = ProxiesStyle::default();
         let t = HashSet::new();
         let v = view(&g, &d, &s, "", &t);
@@ -470,16 +628,58 @@ mod tests {
         assert!(first.selected);
         let auto = v[1].nodes.row_data(1).unwrap();
         assert!(auto.pinned && auto.selected);
-        assert_eq!(targets(&g, "节点选择", ""), ["日本", "香港", "美国"]);
+        let t = targets(&g, "节点选择", "", DEF);
+        // `_resolveDelayTestTargets` keeps one per URL and name: 自动 tests 日本 on its own URL.
+        assert_eq!(names_of(&t), ["日本", "香港", "日本", "美国"]);
+        assert_eq!(t[0].url, "https://t.example/");
+        assert_eq!(t[1].url, DEF);
+        let batches = by_url(t);
+        assert_eq!(batches.len(), 2);
+        assert_eq!(names_of(&batches[1]), ["香港", "日本", "美国"]);
+        assert_eq!(
+            g.real_state("GLOBAL"),
+            ("日本".into(), "https://t.example/".into())
+        );
+    }
+
+    #[test]
+    fn a_saved_pick_shows_while_it_is_a_member() {
+        let g = Groups::parse(&json!({"groups": [
+            {"name": "S", "type": "Selector", "now": "a", "all": ["a", "b"]},
+            {"name": "U", "type": "URLTest", "now": "a", "all": ["a", "b"]},
+        ]}));
+        let picks = std::collections::BTreeMap::from([
+            ("S".to_string(), "b".to_string()),
+            ("U".to_string(), "b".to_string()),
+        ]);
+        let g = g.with_selection(&picks);
+        assert_eq!(
+            (g.groups["S"].now.as_str(), g.groups["U"].now.as_str()),
+            ("b", "a")
+        );
+        let gone = std::collections::BTreeMap::from([("S".to_string(), "z".to_string())]);
+        let g = g.with_selection(&gone);
+        assert_eq!(g.groups["S"].now, "b");
+    }
+
+    #[test]
+    fn delays_settle_once_no_test_runs() {
+        let mut d = HashMap::from([("a".to_string(), 80), ("b".to_string(), -1)]);
+        assert!(settled(&d));
+        d.insert("c".into(), DELAY_QUEUED);
+        assert!(!settled(&d));
+        d.insert("c".into(), DELAY_RUNNING);
+        assert!(!settled(&d));
     }
 
     #[test]
     fn search_sort_and_hide() {
         let g = sample();
         let d = HashMap::from([
-            ("香港".to_string(), 300),
-            ("日本".to_string(), 80),
-            ("美国".to_string(), -1),
+            (k(DEF, "香港"), 300),
+            (k(DEF, "日本"), 80),
+            (k("https://t.example/", "日本"), 80),
+            (k(DEF, "美国"), -1),
         ]);
         let t = HashSet::new();
         let mut s = ProxiesStyle {
@@ -492,10 +692,22 @@ mod tests {
         s.hide_timeout = true;
         let v = view(&g, &d, &s, "", &t);
         assert_eq!(names(&v[0]), ["日本", "自动", "香港"]);
+        let mut failed = d.clone();
+        failed.insert(k(DEF, "香港"), 0);
+        let v = view(&g, &failed, &s, "", &t);
+        assert_eq!(names(&v[0]), ["日本", "自动"]);
         let v = view(&g, &d, &ProxiesStyle::default(), "香", &t);
         assert_eq!(v.len(), 2);
         assert_eq!(names(&v[0]), ["香港"]);
-        assert_eq!(targets(&g, "节点选择", "日"), ["日本"]);
+        assert_eq!(names_of(&targets(&g, "节点选择", "日", DEF)), ["日本"]);
+        let v = view(&g, &d, &ProxiesStyle::default(), "trojan", &t);
+        assert_eq!(names(&v[0]), ["日本"]);
+        let s = ProxiesStyle {
+            hide_timeout: true,
+            ..Default::default()
+        };
+        let v = view(&g, &d, &s, "美国", &t);
+        assert_eq!(names(&v[0]), ["美国"]);
     }
 
     #[test]
@@ -527,5 +739,36 @@ mod tests {
         assert_eq!(locate(&groups, "d", false, 2, 2, 76.0), 8.0 + 74.0 + 72.0);
         assert_eq!(locate(&groups, "c", true, 2, 2, 76.0), 8.0 + 84.0);
         assert_eq!(locate(&groups, "zz", false, 2, 2, 76.0), 0.0);
+    }
+
+    #[test]
+    fn empty_groups_are_asked_again_three_times_in_all() {
+        let mut calls = 0;
+        let res = retry(
+            GROUPS_ATTEMPTS,
+            Duration::ZERO,
+            || {
+                calls += 1;
+                Ok(json!({"groups": []}))
+            },
+            no_groups,
+        );
+        assert_eq!(calls, 3);
+        assert!(no_groups(&res));
+        let mut calls = 0;
+        let res = retry(
+            GROUPS_ATTEMPTS,
+            Duration::ZERO,
+            || {
+                calls += 1;
+                match calls {
+                    1 => Err("down".to_string()),
+                    _ => Ok(json!({"groups": [{"name": "a"}]})),
+                }
+            },
+            no_groups,
+        );
+        assert_eq!(calls, 2);
+        assert!(!no_groups(&res));
     }
 }

@@ -236,6 +236,8 @@ pub(crate) enum Effect {
     None,
     /// The Core takes it with the next `config.apply`.
     Reapply,
+    /// `updateParamsProvider`: the Core takes it live, with `config.patch`.
+    Patch,
 }
 
 fn models(sections: Vec<SetSection>) -> ModelRc<SetSection> {
@@ -315,19 +317,21 @@ impl App {
                 .unwrap_or_default()
                 .into()
         });
-        ui.on_ports_check(|m, h, s| {
-            settings_view::check_ports([&m, &h, &s])
+        ui.on_ports_check(|m, h, s, r, t| {
+            settings_view::check_ports([&m, &h, &s, &r, &t])
                 .err()
                 .unwrap_or_default()
                 .into()
         });
         let a = self.clone();
-        ui.on_ports_submit(move |m, h, s| {
-            if let Ok([m, h, s]) = settings_view::check_ports([&m, &h, &s]) {
+        ui.on_ports_submit(move |m, h, s, r, t| {
+            if let Ok([m, h, s, r, t]) = settings_view::check_ports([&m, &h, &s, &r, &t]) {
                 a.update_general(Effect::Reapply, |g| {
                     g.mixed_port = m;
                     g.http_port = h;
                     g.socks_port = s;
+                    g.redir_port = r;
+                    g.tproxy_port = t;
                 });
             }
         });
@@ -406,6 +410,9 @@ impl App {
 
     /// The tools list and the open settings page, from the settings as they are.
     pub(crate) fn publish_settings(self: &Arc<Self>) {
+        self.sync_download_route();
+        self.sync_shared_state_soon();
+        self.publish_dash_flags();
         let settings = self.store.locked().state.settings.clone();
         let app = self.clone();
         self.ui(move |ui| {
@@ -417,7 +424,7 @@ impl App {
             ui.set_pure_black(settings.pure_black);
             let page = ui.get_tools_page();
             let sections = match page.as_str() {
-                "general" => settings_view::general(&settings),
+                "general" => settings_view::general_with(&settings, app.kernel_rows()),
                 "developer" => {
                     settings_view::developer(&settings, crate::update::self_update_arch().is_some())
                 }
@@ -565,8 +572,10 @@ impl App {
             store.save_later();
         }
         self.publish_settings();
-        if effect == Effect::Reapply {
-            self.reapply();
+        match effect {
+            Effect::Reapply => self.reapply(),
+            Effect::Patch => self.patch_settings(),
+            Effect::None => {}
         }
     }
 
@@ -668,6 +677,9 @@ impl App {
                         ui.set_ctx_y(anchor.get_y());
                         ui.set_ctx_w(anchor.get_w());
                         ui.set_ctx_h(anchor.get_h());
+                        ui.set_ctx_point(anchor.get_point());
+                        ui.set_ctx_row_top(anchor.get_row_top());
+                        ui.set_ctx_row_bottom(anchor.get_row_bottom());
                         ui.set_ctx_kind("ua".into());
                     });
                 }
@@ -697,13 +709,21 @@ impl App {
             }
             ("general", "delay-timeout") => self.open_choice("delay-timeout", "延迟测试超时"),
             ("general", "port") => {
-                let ports = [g.mixed_port, g.http_port, g.socks_port]
-                    .map(|p| SharedString::from(p.to_string()));
+                let ports = [
+                    g.mixed_port,
+                    g.http_port,
+                    g.socks_port,
+                    g.redir_port,
+                    g.tproxy_port,
+                ]
+                .map(|p| SharedString::from(p.to_string()));
                 self.ui(move |ui| {
-                    let [m, h, s] = ports;
+                    let [m, h, s, r, t] = ports;
                     ui.set_port_mixed(m);
                     ui.set_port_http(h);
                     ui.set_port_socks(s);
+                    ui.set_port_redir(r);
+                    ui.set_port_tproxy(t);
                     ui.set_ports_open(true);
                 });
             }
@@ -750,6 +770,7 @@ impl App {
                 }
             }
             ("general", "hosts") => self.open_map("hosts", "general"),
+            ("general", "kernel") => self.kernel_tapped(),
             ("map", "add") => {
                 let key = targets().locked().map.0.clone();
                 self.open_input_with(&format!("map:{key}\t"), "添加", "键", "", "值", "", false)
@@ -828,19 +849,21 @@ impl App {
                 self.update_general(Effect::None, |g| g.show_notification_stop_action = on)
             }
             ("general", "check-certificate") => {
-                self.update_general(Effect::Reapply, |g| g.check_certificate = on)
+                self.update_general(Effect::Patch, |g| g.check_certificate = on)
             }
-            ("general", "allow-lan") => self.update_general(Effect::Reapply, |g| g.allow_lan = on),
-            ("general", "external-controller") => self.update_general(Effect::Reapply, |g| {
+            ("general", "allow-lan") => self.update_general(Effect::Patch, |g| g.allow_lan = on),
+            ("general", "external-controller") => self.update_general(Effect::Patch, |g| {
                 g.external_controller = on;
-                if on && g.secret.is_empty() {
-                    g.secret = settings_view::random_secret(16);
+                if !on {
+                    g.secret.clear();
+                } else if g.secret.is_empty() {
+                    g.secret = settings_view::random_secret(32);
                 }
             }),
             ("general", "controller-cors") => {
-                self.update_general(Effect::Reapply, |g| g.external_controller_cors = on)
+                self.update_general(Effect::Patch, |g| g.external_controller_cors = on)
             }
-            ("general", "authentication") => self.update_general(Effect::Reapply, |g| {
+            ("general", "authentication") => self.update_general(Effect::Patch, |g| {
                 g.authentication.enable = on;
                 if on && g.authentication.username.is_empty() {
                     g.authentication.username = settings_view::random_secret(8);
@@ -848,18 +871,19 @@ impl App {
                 }
             }),
             ("general", "find-process") => {
-                self.update_general(Effect::Reapply, |g| g.find_process_always = on)
+                self.update_general(Effect::Patch, |g| g.find_process_always = on)
             }
             ("general", "close-connections") => {
                 self.update_general(Effect::None, |g| g.close_connections = on)
             }
             ("general", "only-proxy") => {
-                self.update_general(Effect::None, |g| g.only_statistics_proxy = on)
+                self.update_general(Effect::None, |g| g.only_statistics_proxy = on);
+                self.resubscribe_traffic();
             }
             ("general", "append-system-dns") => {
                 self.update_general(Effect::Reapply, |g| g.append_system_dns = on)
             }
-            ("network", id) => self.update_settings(Effect::Reapply, |s| {
+            ("network", id) => self.update_settings(Effect::None, |s| {
                 let n = &mut s.network;
                 match id {
                     "vpn" => n.vpn = on,
@@ -871,7 +895,11 @@ impl App {
                     _ => {}
                 }
             }),
-            ("general", "open-logs") => self.update_general(Effect::None, |g| g.open_logs = on),
+            ("general", "open-logs") => {
+                self.update_general(Effect::None, |g| g.open_logs = on);
+                self.sync_log_feed();
+                self.show_warnings();
+            }
             (page, id) if overrides::spec(page).is_some() => self.override_set(page, id, on.into()),
             _ => {}
         }
@@ -898,7 +926,7 @@ impl App {
         match key {
             "delay-timeout" => {
                 if let Ok(ms) = value.parse::<i64>() {
-                    self.update_general(Effect::Reapply, |g| g.delay_test_timeout = ms);
+                    self.update_general(Effect::Patch, |g| g.delay_test_timeout = ms);
                 }
             }
             "acc" => self.access_menu_picked(&value),
@@ -911,6 +939,7 @@ impl App {
                 crate::backup::RestoreOption::OnlyProfiles
             }),
             "restore-strategy" => self.set_restore_strategy(value == "override"),
+            "kernel-menu" => self.kernel_menu_picked(&value),
             "ov" => {
                 if let Some((target, option)) = value.rsplit_once(':') {
                     if let Some((id, path)) = target.split_once(':') {
@@ -956,7 +985,7 @@ impl App {
             return;
         }
         match key {
-            "secret" => self.update_general(Effect::Reapply, |g| g.secret = value),
+            "secret" => self.update_general(Effect::Patch, |g| g.secret = value),
             "dav-file" => self.set_dav_file(&value),
             "mtu" => {
                 if let Ok(mtu) = value.parse::<i64>() {
@@ -964,10 +993,10 @@ impl App {
                 }
             }
             "auth-user" => {
-                self.update_general(Effect::Reapply, |g| g.authentication.username = value)
+                self.update_general(Effect::Patch, |g| g.authentication.username = value)
             }
             "auth-pass" => {
-                self.update_general(Effect::Reapply, |g| g.authentication.password = value)
+                self.update_general(Effect::Patch, |g| g.authentication.password = value)
             }
             "user-agent-add" => {
                 self.update_general(Effect::None, |g| {
@@ -1103,18 +1132,12 @@ impl App {
                         id: format!("ovadd:{page}:{}", k.path).into(),
                         heading: heading.into(),
                         label: k.label.into(),
-                        subtitle: k.desc.into(),
                         enabled: true,
                         ..Default::default()
                     }
                 })
                 .collect();
-            let title: SharedString = spec.add.into();
-            self.ui(move |ui| {
-                ui.set_choice_title(title);
-                ui.set_choice_items(ModelRc::new(VecModel::from(items)));
-                ui.set_choice_open(true);
-            });
+            self.show_menu(spec.add, items);
             return;
         }
         if let Some(path) = id.strip_prefix("remove:") {
@@ -1221,9 +1244,31 @@ impl App {
     }
 
     /// `handleClear`: every setting and profile goes, then the app exits.
+    /// `handleClear`: the provider files of every profile, gone ones too, then `clearAppData`.
     pub(crate) fn clear_data(self: &Arc<Self>) {
         self.spawn(|app| {
+            let mut ids: Vec<i64> = {
+                let store = app.store.locked();
+                store
+                    .state
+                    .profiles
+                    .iter()
+                    .filter_map(|p| p.id.parse().ok())
+                    .collect()
+            };
+            let providers = app.core_home.locked().join("profiles").join("providers");
+            for entry in std::fs::read_dir(providers).into_iter().flatten().flatten() {
+                match entry.file_name().to_string_lossy().parse::<i64>() {
+                    Ok(id) if id > 0 => ids.push(id),
+                    _ => {}
+                }
+            }
+            ids.sort_unstable();
+            ids.dedup();
             if let Ok(b) = app.bridge() {
+                for id in ids {
+                    let _ = b.call("profile.clearEffect", json!({ "profileId": id }), CALL);
+                }
                 let _ = b.shell("vpn.stop", json!({}), Duration::from_secs(20));
             }
             let dir = app.store.locked().dir.clone();
@@ -1279,12 +1324,19 @@ impl App {
             if auto_check {
                 self.check_update(false);
             }
-            self.show_boot_tip();
+            let trouble = self.store.locked().trouble.clone();
+            match trouble {
+                Some(trouble) => {
+                    let (title, text) = trouble.tip();
+                    self.alert(title, text);
+                }
+                None => self.show_boot_tip(),
+            }
             let running = self.run_state.locked().as_str() == "STARTED";
             if general.auto_run
                 && !running
+                && !self.kernel_resume_pending()
                 && !self.boot_degraded()
-                && self.store.locked().active().is_some()
             {
                 self.toggle_vpn();
             }

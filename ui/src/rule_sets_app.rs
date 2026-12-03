@@ -273,6 +273,9 @@ impl App {
             ui.set_ctx_y(anchor.get_y());
             ui.set_ctx_w(anchor.get_w());
             ui.set_ctx_h(anchor.get_h());
+            ui.set_ctx_point(anchor.get_point());
+            ui.set_ctx_row_top(anchor.get_row_top());
+            ui.set_ctx_row_bottom(anchor.get_row_bottom());
             ui.set_ctx_kind("rs".into());
         });
     }
@@ -624,7 +627,7 @@ impl App {
                 if reread && unchanged {
                     self.reload_if_rule_set_named(&label);
                 } else {
-                    self.apply_if_rule_set_named(&labels);
+                    self.apply_if_rule_set_named(&labels, reread);
                 }
                 true
             }
@@ -649,14 +652,36 @@ impl App {
             self.reload_if_rule_set_named(&s.label);
             return Ok(());
         }
+        self.store_synced_rule_set(next);
+        Ok(())
+    }
+
+    /// `syncRemote`: true when the download left the set as it was, so the caller has the
+    /// Core read it again; a changed set is stored and the profile applied instead.
+    pub(crate) fn sync_remote_rule_set(self: &Arc<Self>, id: &str) -> Result<bool, String> {
+        let Some(s) = self
+            .rule_sets()
+            .into_iter()
+            .find(|x| x.id == id && x.is_remote())
+        else {
+            return Ok(true);
+        };
+        let next = self.compile_rule_set(s.clone(), Some(&s), None, true)?;
+        if next == s {
+            return Ok(true);
+        }
+        self.store_synced_rule_set(next);
+        Ok(false)
+    }
+
+    fn store_synced_rule_set(self: &Arc<Self>, next: RuleSet) {
         let label = next.label.clone();
         self.update_rule_sets(move |sets| {
             if let Some(x) = sets.iter_mut().find(|x| x.id == next.id) {
                 *x = next;
             }
         });
-        self.apply_if_rule_set_named(&[label]);
-        Ok(())
+        self.apply_if_rule_set_named(&[label], true);
     }
 
     fn compile_rule_set(
@@ -794,9 +819,15 @@ impl App {
         self.ui(|ui| ui.set_meta_rev(ui.get_meta_rev() + 1));
     }
 
-    /// `applyIfReferenced`: the active custom profile applied again when it names a set.
-    fn apply_if_rule_set_named(self: &Arc<Self>, labels: &[String]) {
-        if self.active_uses_rule_set(labels) {
+    /// `applyIfReferenced`: the active custom profile applied again when it names a set;
+    /// `force` when the set's content changed under the same path.
+    fn apply_if_rule_set_named(self: &Arc<Self>, labels: &[String], force: bool) {
+        if !self.active_uses_rule_set(labels) {
+            return;
+        }
+        if force {
+            self.reapply_forced();
+        } else {
             self.reapply();
         }
     }
@@ -811,8 +842,9 @@ impl App {
             let reloaded = app
                 .bridge()
                 .and_then(|b| b.call("provider.update", json!({"name": label}), CALL));
-            if reloaded.is_err() {
-                app.reapply();
+            if let Err(e) = reloaded {
+                app.app_log("warning", format!("reload {label} failed: {e}"));
+                app.reapply_forced();
             }
         });
     }

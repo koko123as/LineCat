@@ -761,6 +761,13 @@ impl App {
         }
     }
 
+    /// `mitmCaProvider`: read once, then kept until it is generated again.
+    pub(crate) fn ensure_certificate(self: &Arc<Self>) {
+        if !matches!(state().locked().cert, Some(Ok(_))) {
+            self.load_certificate();
+        }
+    }
+
     fn load_certificate(self: &Arc<Self>) {
         let cert = self
             .bridge()
@@ -925,15 +932,9 @@ impl App {
                     app.load_certificate();
                 }
                 let cert = state().locked().cert.clone();
-                match cert {
-                    Some(Ok(Some(_))) => {}
-                    Some(Ok(None)) => {
-                        if !app.generate_certificate("生成证书") {
-                            return;
-                        }
-                    }
-                    Some(Err(e)) => return app.toast(e),
-                    None => return,
+                // `hasCertificate` reads a failed lookup as no certificate, so one is made.
+                if !matches!(cert, Some(Ok(Some(_)))) && !app.generate_certificate("生成证书") {
+                    return;
                 }
                 app.update_settings(Effect::Reapply, |s| s.mitm.enable = true);
                 app.publish_mitm_consent();
@@ -999,6 +1000,9 @@ impl App {
             ui.set_ctx_y(anchor.get_y());
             ui.set_ctx_w(anchor.get_w());
             ui.set_ctx_h(anchor.get_h());
+            ui.set_ctx_point(anchor.get_point());
+            ui.set_ctx_row_top(anchor.get_row_top());
+            ui.set_ctx_row_bottom(anchor.get_row_bottom());
             ui.set_ctx_kind(kind);
         });
     }
@@ -1290,7 +1294,11 @@ impl App {
     // -------------------------------------------------------------- modules
 
     fn update_modules(self: &Arc<Self>, f: impl FnOnce(&mut Vec<MitmModule>)) {
-        self.update_settings(Effect::Reapply, |s| f(&mut s.mitm_modules));
+        let effect = match self.store.locked().state.settings.mitm.enable {
+            true => Effect::Reapply,
+            false => Effect::None,
+        };
+        self.update_settings(effect, |s| f(&mut s.mitm_modules));
         self.ui(|ui| ui.set_meta_rev(ui.get_meta_rev() + 1));
         self.publish_mitm_consent();
     }
@@ -1787,6 +1795,45 @@ impl App {
             }
         }
         result
+    }
+
+    /// `recheckConsent`: each module read again, one that cannot be read asking for consent.
+    pub(crate) fn recheck_module_consent(self: &Arc<Self>) {
+        for m in self.mitm_settings().mitm_modules {
+            let read = std::fs::read_to_string(self.module_path(&m))
+                .map_err(|e| e.to_string())
+                .and_then(|text| self.read_text(&text, &m.arguments, &m.attachments()));
+            let checked = match &read {
+                Ok(read) => mitm::with_read(m.clone(), read),
+                Err(_) => MitmModule {
+                    asks_consent: true,
+                    ..m.clone()
+                },
+            };
+            if checked != m {
+                self.put_module(checked, false);
+            }
+        }
+    }
+
+    /// `clean`: the module files a restore that replaced the list left behind.
+    pub(crate) fn clean_module_files(self: &Arc<Self>) {
+        let names: Vec<String> = self
+            .mitm_settings()
+            .mitm_modules
+            .iter()
+            .map(MitmModule::file_name)
+            .collect();
+        let Ok(dir) = std::fs::read_dir(self.modules_dir()) else {
+            return;
+        };
+        for entry in dir.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let file = entry.file_type().is_ok_and(|t| t.is_file());
+            if file && !names.contains(&name) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
     }
 
     /// `autoUpdate`: with MITM on, each remote module past the update interval while
