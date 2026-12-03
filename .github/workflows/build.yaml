@@ -143,6 +143,10 @@ jobs:
 
       - name: Run tests
         working-directory: concord
+        # Upstream 9c417da's e2e suite overflows a 2 MiB Tokio worker stack in debug builds,
+        # in its own CI too; release builds are unaffected.
+        env:
+          RUST_MIN_STACK: 8388608
         run: cargo test --workspace
 
       - name: Check crate layers
