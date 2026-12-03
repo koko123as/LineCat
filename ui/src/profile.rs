@@ -364,8 +364,7 @@ fn route_proxy(route: &DownloadRoute, url: &str) -> Option<ureq::Proxy> {
         .and_then(|p| ureq::Proxy::new(&p).ok())
 }
 
-/// `FlClashHttpOverrides`: every request the app makes itself goes as a download does, and
-/// checks certificates as `checkCertificate` says. `url` only tells a loopback host apart.
+/// `FlClashHttpOverrides`: the app's own requests go as a download does; `url` spots loopback.
 pub fn app_agent(url: &str) -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
     ureq::Agent::config_builder()
         .proxy(route_proxy(&download_route(), url))
