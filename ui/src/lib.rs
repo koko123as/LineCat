@@ -151,7 +151,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use store::Store;
 
 const CALL: Duration = Duration::from_secs(180);
-const APPLY: Duration = Duration::from_secs(120);
+const APPLY: Duration = Duration::from_secs(180);
 const MIN_APPLY_DEBOUNCE: Duration = Duration::from_secs(2);
 const MAX_APPLY_DEBOUNCE: Duration = Duration::from_secs(10);
 /// `Debouncer`'s default, which `changeProxyDebounce` uses.
