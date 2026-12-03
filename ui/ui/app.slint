@@ -4344,7 +4344,15 @@ component Field inherits VerticalLayout {
     in property <InputType> input-type: InputType.text;
     in-out property <string> text <=> input.text;
     callback accepted();
-    public function focus-input() { input.focus(); }
+    // Flutter's autofocus finds no selection yet and puts the cursor at the end of the text,
+    // scrolled into view; a cursor placed before is kept.
+    public function focus-input() {
+        input.focus();
+        if (input.cursor-position-byte-offset == 0 && input.anchor-position-byte-offset == 0) {
+            input.set-selection-offsets(2147483647, 2147483647);
+            input.computed-x = input.room - input.width - input.text-cursor-width;
+        }
+    }
     spacing: 6px;
     if root.label != "": Text { text: root.label; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; }
     Rectangle {
@@ -8146,18 +8154,28 @@ component ColorPage inherits Rectangle {
                                     padding-right: 12px;
                                     spacing: 2px;
                                     Text { text: "#"; font-size: 16px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; horizontal-stretch: 0; }
-                                    hex-input := TextInput {
+                                    Rectangle {
                                         horizontal-stretch: 1;
-                                        text <=> root.hex;
-                                        font-size: 16px * Type.scale;
-                                        color: Theme.s.on-surface;
-                                        vertical-alignment: center;
-                                        single-line: true;
-                                        input-type: text;
-                                        edited => {
-                                            let clean = root.hex-filter(self.text);
-                                            if (clean != self.text) { self.text = clean; }
-                                            root.hex-edited(clean);
+                                        clip: true;
+                                        hex-input := TextInput {
+                                            property <length> computed-x;
+                                            x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.computed-x));
+                                            width: max(parent.width - self.text-cursor-width, self.preferred-width);
+                                            height: parent.height;
+                                            cursor-position-changed(pos) => {
+                                                if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > parent.width - self.text-cursor-width) { self.computed-x = parent.width - pos.x - self.text-cursor-width; }
+                                            }
+                                            text <=> root.hex;
+                                            font-size: 16px * Type.scale;
+                                            color: Theme.s.on-surface;
+                                            vertical-alignment: center;
+                                            single-line: true;
+                                            input-type: text;
+                                            edited => {
+                                                let clean = root.hex-filter(self.text);
+                                                if (clean != self.text) { self.text = clean; }
+                                                root.hex-edited(clean);
+                                            }
                                         }
                                     }
                                 }
@@ -10196,6 +10214,7 @@ component EditorPage inherits Rectangle {
             }
             if root.title-editable: Rectangle {
                 horizontal-stretch: 1;
+                clip: true;
                 if root.title == "": Text {
                     x: 0;
                     width: parent.width;
@@ -10205,7 +10224,12 @@ component EditorPage inherits Rectangle {
                     vertical-alignment: center;
                 }
                 TextInput {
-                    width: parent.width;
+                    property <length> computed-x;
+                    x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.computed-x));
+                    width: max(parent.width - self.text-cursor-width, self.preferred-width);
+                    cursor-position-changed(pos) => {
+                        if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > parent.width - self.text-cursor-width) { self.computed-x = parent.width - pos.x - self.text-cursor-width; }
+                    }
                     text <=> root.title;
                     single-line: true;
                     font-size: 22px * Type.scale;
