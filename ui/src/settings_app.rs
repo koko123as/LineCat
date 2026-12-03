@@ -1270,6 +1270,7 @@ impl App {
                     let _ = b.call("profile.clearEffect", json!({ "profileId": id }), CALL);
                 }
                 let _ = b.shell("vpn.stop", json!({}), Duration::from_secs(20));
+                let _ = b.shell("app.clearPreferences", json!({}), CALL);
             }
             let dir = app.store.locked().dir.clone();
             let _ = std::fs::remove_dir_all(&dir);

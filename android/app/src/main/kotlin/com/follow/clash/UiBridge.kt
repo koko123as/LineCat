@@ -9,6 +9,7 @@ import android.net.LocalSocket
 import android.os.Build
 import android.os.Process
 import androidx.core.content.IntentCompat
+import androidx.core.content.edit
 import androidx.core.graphics.drawable.toBitmap
 import com.follow.clash.common.GlobalState
 import com.follow.clash.common.PendingCallback
@@ -645,6 +646,14 @@ object UiBridge {
                     }
                 }
             }
+            ok()
+        }
+
+        // `clearPreferences` in `clearAppData`: the tile's quick start goes with the data.
+        "app.clearPreferences" -> {
+            GlobalState.application
+                .getSharedPreferences(QUICK_START_PREFERENCES, Context.MODE_PRIVATE)
+                .edit(commit = true) { clear() }
             ok()
         }
 
