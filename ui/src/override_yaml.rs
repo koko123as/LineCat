@@ -249,6 +249,91 @@ pub fn apply_document(
     Ok(Some((keys, model)))
 }
 
+/// The keys a YAML text writes under `section`, and under each of their maps one level down
+/// as `key.field`; None when the section is written inline, which a line scan cannot read.
+pub fn written_keys(text: &str, section: &str) -> Option<std::collections::BTreeSet<String>> {
+    let indent = |l: &str| l.len() - l.trim_start().len();
+    let key_of = |l: &str| -> Option<String> {
+        let t = l.trim_start();
+        let t = t.strip_prefix("- ").unwrap_or(t);
+        let (k, _) = t.split_once(':')?;
+        let k = k.trim().trim_matches(|c| c == '\'' || c == '"');
+        (!k.is_empty() && !k.starts_with('#')).then(|| k.to_string())
+    };
+    let mut keys = std::collections::BTreeSet::new();
+    let mut lines = text
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'));
+    loop {
+        let Some(l) = lines.next() else {
+            return Some(keys);
+        };
+        if indent(l) == 0 && key_of(l).as_deref() == Some(section) {
+            let rest = l.split_once(':').map_or("", |(_, r)| r.trim());
+            if !rest.is_empty() && !rest.starts_with('#') && !rest.starts_with('&') {
+                return None;
+            }
+            break;
+        }
+    }
+    let (mut top, mut parent, mut child) = (None, None::<String>, None);
+    for l in lines {
+        let n = indent(l);
+        if n == 0 {
+            break;
+        }
+        let top = *top.get_or_insert(n);
+        if n == top {
+            parent = key_of(l);
+            child = None;
+            if let Some(k) = &parent {
+                keys.insert(k.clone());
+            }
+        } else if n > top {
+            let at = *child.get_or_insert(n);
+            if let (true, Some(p), Some(k)) = (n == at, &parent, key_of(l)) {
+                keys.insert(format!("{p}.{k}"));
+            }
+        }
+    }
+    Some(keys)
+}
+
+/// A section the Core read, less what it filled in from its defaults: a key stays when the
+/// text wrote it, or, with no text to go by, when its value differs from the default.
+pub fn unfilled(
+    section: &Map<String, Value>,
+    defaults: Option<&Map<String, Value>>,
+    written: Option<&std::collections::BTreeSet<String>>,
+    prefix: &str,
+) -> Map<String, Value> {
+    let mut out = Map::new();
+    for (k, v) in section {
+        let path = format!("{prefix}{k}");
+        let default = defaults.and_then(|d| d.get(k));
+        let kept = match written {
+            Some(w) => w.contains(&path),
+            None => default != Some(v),
+        };
+        if !kept {
+            continue;
+        }
+        let sub = format!("{path}.");
+        let default_map = default.and_then(Value::as_object);
+        let nested = match (v.as_object(), written) {
+            (Some(m), Some(w)) if w.iter().any(|p| p.starts_with(&sub)) => {
+                Value::Object(unfilled(m, default_map, written, &sub))
+            }
+            (Some(m), None) if default_map.is_some() => {
+                Value::Object(unfilled(m, default_map, None, &sub))
+            }
+            _ => v.clone(),
+        };
+        out.insert(k.clone(), nested);
+    }
+    out
+}
+
 /// `_handleQuickEditPop`: the document's keys replace the listed ones; keys the page did
 /// not list stay.
 pub fn quick_edit(
@@ -335,5 +420,31 @@ mod tests {
         assert_eq!(next.model["port"], json!(123));
         let cleared = quick_edit(&NTP, &s, &Value::Null).unwrap();
         assert!(cleared.keys.is_empty() && cleared.model.is_empty());
+    }
+
+    #[test]
+    fn an_import_keeps_only_the_dns_keys_the_file_wrote() {
+        let text = "proxies:\n  - name: a\ndns:\n  enable: true\n  # note\n  fallback-filter:\n    geoip: false\n  'ipv6': false\nrules: []\n";
+        let written = written_keys(text, "dns").unwrap();
+        let want: Vec<&str> = vec!["enable", "fallback-filter", "fallback-filter.geoip", "ipv6"];
+        assert_eq!(written.iter().map(String::as_str).collect::<Vec<_>>(), want);
+        assert!(written_keys("proxies: []\n", "dns").unwrap().is_empty());
+        assert_eq!(written_keys("dns: {enable: true}\n", "dns"), None);
+
+        let read = serde_json::json!({"enable": true, "ipv6": false, "listen": null,
+            "cache-size": 0, "fallback-filter": {"geoip": false, "geoip-code": ""}});
+        let defaults = serde_json::json!({"enable": false, "ipv6": false, "listen": null,
+            "cache-size": 0, "fallback-filter": {"geoip": true, "geoip-code": ""}});
+        let (read, defaults) = (read.as_object().unwrap(), defaults.as_object().unwrap());
+        let kept = unfilled(read, Some(defaults), Some(&written), "");
+        assert_eq!(
+            Value::Object(kept),
+            serde_json::json!({"enable": true, "ipv6": false, "fallback-filter": {"geoip": false}})
+        );
+        let guessed = unfilled(read, Some(defaults), None, "");
+        assert_eq!(
+            Value::Object(guessed),
+            serde_json::json!({"enable": true, "fallback-filter": {"geoip": false}})
+        );
     }
 }

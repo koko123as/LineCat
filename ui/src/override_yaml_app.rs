@@ -75,6 +75,23 @@ impl App {
         }
     }
 
+    /// The mapping `config.read` gives for an empty config: the defaults the Core fills a
+    /// section it reads with, read once.
+    pub(crate) fn config_defaults(&self) -> Option<Value> {
+        static DEFAULTS: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+        if let Some(d) = DEFAULTS.get() {
+            return Some(d.clone());
+        }
+        let path = self.store.locked().dir.join("defaults.yaml");
+        let read = std::fs::write(&path, "")
+            .map_err(|e| e.to_string())
+            .and_then(|_| self.bridge())
+            .and_then(|b| b.call("config.read", json!({"profile": profile_ref(&path)}), CALL));
+        let _ = std::fs::remove_file(&path);
+        let config = read.ok()?.get("config").cloned()?;
+        Some(DEFAULTS.get_or_init(|| config).clone())
+    }
+
     fn read_override(
         &self,
         spec: &Spec,
@@ -87,11 +104,20 @@ impl App {
             .and_then(|_| self.bridge())
             .and_then(|b| b.call("config.read", json!({"profile": profile_ref(&path)}), CALL));
         let _ = std::fs::remove_file(&path);
-        let doc = parsed?
-            .get("config")
-            .and_then(|c| c.get(oy::document_key(spec)))
-            .cloned()
-            .unwrap_or(Value::Null);
+        let key = oy::document_key(spec);
+        let doc = match parsed?.get("config").and_then(|c| c.get(key)) {
+            Some(Value::Object(m)) => {
+                let written = oy::written_keys(&oy::document(spec, text), key);
+                let defaults = self.config_defaults();
+                let defaults = defaults
+                    .as_ref()
+                    .and_then(|d| d.get(key))
+                    .and_then(Value::as_object);
+                Value::Object(oy::unfilled(m, defaults, written.as_ref(), ""))
+            }
+            Some(v) => v.clone(),
+            None => Value::Null,
+        };
         if doc.is_null() && !text.trim().is_empty() {
             return Err("无法读取内容".into());
         }

@@ -230,6 +230,10 @@ impl App {
     /// `readCustomImport`, then `_import`'s replace confirm when the profile holds anything.
     fn custom_import_read(self: &Arc<Self>, profile_id: String) {
         let path = self.import_path();
+        let text = std::fs::read(&path)
+            .ok()
+            .and_then(|b| String::from_utf8(b).ok())
+            .filter(|t| !t.contains("age-encryption.org"));
         let read = self.bridge().and_then(|b| {
             b.call(
                 "config.read",
@@ -238,10 +242,11 @@ impl App {
             )
         });
         let _ = std::fs::remove_file(&path);
-        let document = match read {
+        let mut document = match read {
             Ok(r) => r.get("config").cloned().unwrap_or(Value::Null),
             Err(_) => Value::Null,
         };
+        self.drop_filled_sections(&mut document, text.as_deref());
         let import = match ci::read(&document, &self.import_app_side(&profile_id)) {
             Ok(import) => import,
             Err(e) => return self.import_failed(e.message()),
@@ -260,6 +265,31 @@ impl App {
                 "ci-replace",
                 String::new(),
             );
+        }
+    }
+
+    /// `readCustomProfileImport` reads the file itself, so a section the file leaves out
+    /// brings no keys; the Core's reading fills each with its defaults, which go again here.
+    fn drop_filled_sections(&self, document: &mut Value, text: Option<&str>) {
+        let defaults = self.config_defaults();
+        let Some(doc) = document.as_object_mut() else {
+            return;
+        };
+        for key in ["dns", "ntp", "sniffer", "tun"] {
+            let Some(Value::Object(section)) = doc.get(key) else {
+                continue;
+            };
+            let written = text.and_then(|t| crate::override_yaml::written_keys(t, key));
+            let d = defaults
+                .as_ref()
+                .and_then(|d| d.get(key))
+                .and_then(Value::as_object);
+            let kept = crate::override_yaml::unfilled(section, d, written.as_ref(), "");
+            if kept.is_empty() {
+                doc.remove(key);
+            } else {
+                doc.insert(key.into(), Value::Object(kept));
+            }
         }
     }
 
