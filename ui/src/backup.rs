@@ -22,6 +22,8 @@ use std::time::Duration;
 
 /// `sideBySideName`: the folder the backup goes in on the server.
 pub const DAV_ROOT: &str = "SeasonCat";
+const FLCLASH_DAV_ROOTS: [&str; 2] = ["FlClash rs", "FlClash"];
+const NOT_FOUND: &str = "HTTP 404";
 /// `defaultDavFileName`.
 pub const DAV_FILE_NAME: &str = "backup.zip";
 const STATE_ENTRY: &str = "seasoncat.json";
@@ -1046,7 +1048,15 @@ impl DavClient {
     }
 
     fn file(&self) -> String {
-        format!("/{DAV_ROOT}/{}", encode_segment(&self.dav.file_name))
+        self.file_in(DAV_ROOT)
+    }
+
+    fn file_in(&self, root: &str) -> String {
+        format!(
+            "/{}/{}",
+            encode_segment(root),
+            encode_segment(&self.dav.file_name)
+        )
     }
 
     pub fn upload(&self, bytes: Vec<u8>) -> Result<(), String> {
@@ -1060,8 +1070,16 @@ impl DavClient {
         self.ok("PUT", &self.file(), bytes).map(|_| ())
     }
 
+    /// FlClash's own folders are read when ours has no backup; uploads stay in ours.
     pub fn download(&self) -> Result<Vec<u8>, String> {
-        self.ok("GET", &self.file(), Vec::new())
+        let mut result = self.ok("GET", &self.file(), Vec::new());
+        for root in FLCLASH_DAV_ROOTS {
+            if !matches!(&result, Err(e) if e == NOT_FOUND) {
+                break;
+            }
+            result = self.ok("GET", &self.file_in(root), Vec::new());
+        }
+        result
     }
 }
 
