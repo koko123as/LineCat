@@ -326,7 +326,17 @@ impl App {
         let a = self.clone();
         ui.on_ports_submit(move |m, h, s, r, t| {
             if let Ok([m, h, s, r, t]) = settings_view::check_ports([&m, &h, &s, &r, &t]) {
-                a.update_general(Effect::Reapply, |g| {
+                // `setupOnly` drops the mixed port: it alone goes live by `config.patch`.
+                let effect = {
+                    let store = a.store.locked();
+                    let g = &store.state.settings.general;
+                    if [g.http_port, g.socks_port, g.redir_port, g.tproxy_port] == [h, s, r, t] {
+                        Effect::Patch
+                    } else {
+                        Effect::Reapply
+                    }
+                };
+                a.update_general(effect, |g| {
                     g.mixed_port = m;
                     g.http_port = h;
                     g.socks_port = s;
@@ -572,6 +582,7 @@ impl App {
             store.save_later();
         }
         self.publish_settings();
+        self.sync_download_route();
         match effect {
             Effect::Reapply => self.reapply(),
             Effect::Patch => self.patch_settings(),
