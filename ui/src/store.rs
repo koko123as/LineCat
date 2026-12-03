@@ -716,6 +716,9 @@ impl Store {
 
     /// The new custom page's discard on dispose, for a process that ended with it open.
     fn discard_new_custom(&mut self) {
+        if self.read_only {
+            return;
+        }
         let Some((id, label)) = self.state.new_custom.take() else {
             return;
         };
