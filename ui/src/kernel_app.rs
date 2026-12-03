@@ -174,6 +174,15 @@ fn download(tag: &str, path: &Path, mut progress: impl FnMut(u64, u64)) -> Resul
     file.sync_all().map_err(|e| e.to_string())
 }
 
+/// A kernel's commit time, which its release is built from, as local "yyyy-MM-dd HH:mm".
+fn released(secs: i64) -> Option<String> {
+    if secs <= 0 {
+        return None;
+    }
+    let full = crate::full_time(secs * 1000);
+    full.get(..16).map(str::to_string)
+}
+
 fn percent(received: u64, total: u64) -> String {
     if total == 0 {
         return format!("下载中 {}", crate::size(received as i64));
@@ -234,7 +243,7 @@ impl App {
     /// The rows the 内核 section opens with.
     pub(crate) fn kernel_rows(&self) -> Vec<SetRow> {
         let loaded = self.kernel_loaded();
-        let (commit, _) = loaded.running();
+        let (commit, time) = loaded.running();
         let pending = self.kernel_pending();
         let subtitle = if let Some(busy) = BUSY.locked().clone() {
             busy
@@ -245,7 +254,9 @@ impl App {
         } else if loaded.fallback.is_some() {
             "下载的内核未能启动".to_string()
         } else {
-            String::new()
+            released(time)
+                .map(|t| format!("发布于 {t}"))
+                .unwrap_or_default()
         };
         let title = format!("内核版本 {}", kernel::short(&commit));
         vec![crate::settings_view::open_row("kernel", &title, &subtitle)]
@@ -365,10 +376,15 @@ impl App {
         report: &Report,
         verdict: Verdict,
     ) {
+        let (commit, time) = self.kernel_loaded().running();
+        let named = |commit: &str, time: i64| match released(time) {
+            Some(t) => format!("{}（{t}）", kernel::short(commit)),
+            None => kernel::short(commit).to_string(),
+        };
         let head = format!(
             "{} → {}，约 {}。",
-            kernel::short(&self.kernel_loaded().running().0),
-            kernel::short(&manifest.upstream),
+            named(&commit, time),
+            named(&manifest.upstream, manifest.time),
             crate::size(size as i64)
         );
         if report.blocked() {
@@ -622,4 +638,14 @@ fn manifest_json(m: &Manifest) -> String {
         "files": files,
     })
     .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_kernel_shows_its_release_time_to_the_minute() {
+        assert_eq!(super::released(0), None);
+        let t = super::released(1_764_720_000).unwrap();
+        assert_eq!((t.len(), &t[4..5], &t[13..14]), (16, "-", ":"));
+    }
 }
