@@ -1,8 +1,9 @@
 //! FlClash rs `CoreManager._openFeeds`: the feeds that last the whole connection.
 
-use crate::bridge::Bridge;
+use crate::bridge::{Bridge, WatchId};
 use crate::panics::LockExt;
 use crate::state_sync::{self, StateEvent, Write};
+use crate::streams_app::Stale;
 use crate::{App, CALL};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -38,22 +39,23 @@ impl App {
     }
 
     pub(crate) fn update_groups_debounce(self: &Arc<Self>) {
+        if self.defer_while_away(Stale::Groups) {
+            return;
+        }
         debounce(self, "groups", DEBOUNCE, |app| app.refresh_groups());
     }
 
-    pub(crate) fn watch_proxies(self: &Arc<Self>, bridge: &Bridge) -> Result<(), String> {
+    pub(crate) fn watch_proxies(self: &Arc<Self>, bridge: &Bridge) -> Result<WatchId, String> {
         let weak = Arc::downgrade(self);
-        bridge
-            .watch(
-                "proxy.watch",
-                json!({}),
-                Box::new(move |_| {
-                    if let Some(app) = weak.upgrade() {
-                        app.update_groups_debounce();
-                    }
-                }),
-            )
-            .map(|_| ())
+        bridge.watch(
+            "proxy.watch",
+            json!({}),
+            Box::new(move |_| {
+                if let Some(app) = weak.upgrade() {
+                    app.update_groups_debounce();
+                }
+            }),
+        )
     }
 }
 
@@ -78,8 +80,10 @@ impl App {
                 self.delays
                     .locked()
                     .insert(crate::proxies::delay_key(url, name), value);
-                self.publish_groups_soon();
-                self.resort_delays_soon();
+                if !self.defer_while_away(Stale::Delays) {
+                    self.publish_groups_soon();
+                    self.resort_delays_soon();
+                }
             }
             return true;
         }

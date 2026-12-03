@@ -6,6 +6,7 @@ use crate::dashboard;
 use crate::drag;
 use crate::panics::LockExt;
 use crate::settings_app::Effect;
+use crate::streams_app::Stale;
 use crate::{
     App, AppWindow, DashAdd, DashCell, DashCol, DashProfileDetail, DashRow, DashService, DashStats,
     DashStatus, MemoryDetail, MemoryRow, ProviderRow, ServiceManageRow,
@@ -19,6 +20,9 @@ use std::time::{Duration, Instant};
 
 /// `_defaultTimeout`, which a service probe's call keeps.
 const SERVICE_PROBE_GUARD: Duration = Duration::from_secs(180);
+
+/// The newest `engine.state` faults: their count and the sheet's text.
+static FAULTS: Mutex<(i32, String)> = Mutex::new((0, String::new()));
 
 /// One service's last answer: the Core's status, delay, where it saw the request from and
 /// the node it left through; `failed` when the call failed.
@@ -407,24 +411,28 @@ impl App {
     pub(crate) fn watch_engine(
         self: &Arc<Self>,
         bridge: &crate::bridge::Bridge,
-    ) -> Result<(), String> {
+    ) -> Result<crate::bridge::WatchId, String> {
         let weak = Arc::downgrade(self);
-        bridge
-            .watch(
-                "engine.state",
-                json!({}),
-                Box::new(move |status| {
-                    let Some(app) = weak.upgrade() else { return };
-                    let faults = dashboard::service_faults(&status);
-                    let count = faults.len() as i32;
-                    let text = faults.join("\n\n");
-                    app.ui(move |ui| {
-                        ui.set_dash_fault_count(count);
-                        ui.set_dash_faults_text(text.into());
-                    });
-                }),
-            )
-            .map(|_| ())
+        bridge.watch(
+            "engine.state",
+            json!({}),
+            Box::new(move |status| {
+                let Some(app) = weak.upgrade() else { return };
+                let faults = dashboard::service_faults(&status);
+                *FAULTS.locked() = (faults.len() as i32, faults.join("\n\n"));
+                if !app.defer_while_away(Stale::Faults) {
+                    app.publish_faults();
+                }
+            }),
+        )
+    }
+
+    pub(crate) fn publish_faults(&self) {
+        let (count, text) = FAULTS.locked().clone();
+        self.ui(move |ui| {
+            ui.set_dash_fault_count(count);
+            ui.set_dash_faults_text(text.into());
+        });
     }
 
     /// `MemorySnapshot.resolve` on Android: the Core shares the process, so the process
@@ -890,12 +898,15 @@ impl App {
                 }
             }
         }
+        if app.defer_while_away(Stale::Services) {
+            return;
+        }
         app.publish_services();
         app.probe_node_ips();
     }
 
     /// `_NodeAddressWatch`: the exit address of each node a service named without an address.
-    fn probe_node_ips(self: &Arc<Self>) {
+    pub(crate) fn probe_node_ips(self: &Arc<Self>) {
         let nodes: Vec<String> = {
             let mut s = self.services.locked();
             let wanted: std::collections::BTreeSet<String> = s
@@ -943,6 +954,9 @@ impl App {
     }
 
     pub(crate) fn publish_services(self: &Arc<Self>) {
+        if self.defer_while_away(Stale::Services) {
+            return;
+        }
         let (wide, columns, _) = *self.dash_layout.locked();
         let shown = shown_count(wide, columns);
         let ordered = self.ordered_services();

@@ -141,13 +141,14 @@ mod update_app;
 slint::include_modules!();
 
 use crate::panics::LockExt;
+use crate::streams_app::Stale;
 use bridge::Bridge;
 use serde_json::{json, Value};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use store::Store;
 
@@ -242,6 +243,8 @@ struct App {
     store: Mutex<Store>,
     bridge: Mutex<Option<Bridge>>,
     alive: AtomicBool,
+    /// Wakes the auto update loop when the Core link comes up or the window goes away.
+    nudge: (Mutex<()>, Condvar),
     configured: AtomicBool,
     last_apply: Mutex<Option<Value>>,
     /// `lastConfigMd5`: the digest of the config the Core holds, see `profile::config_digest`.
@@ -724,9 +727,9 @@ impl App {
                     if self.bridge().is_ok() {
                         self.finish_boot();
                     }
-                    while self.alive.load(Ordering::SeqCst) && !bridge.is_closed() {
-                        std::thread::sleep(Duration::from_millis(500));
-                    }
+                    while self.alive.load(Ordering::SeqCst)
+                        && !bridge.wait_closed(Duration::from_secs(30))
+                    {}
                     bridge.close();
                     *self.bridge.locked() = None;
                     self.req
@@ -854,6 +857,7 @@ impl App {
             CALL,
         )?;
         *self.bridge.locked() = Some(bridge.clone());
+        self.nudge();
         self.set_core(live_status::Core::Running, None);
         let engine = greeting
             .pointer("/engine/state")
@@ -876,8 +880,8 @@ impl App {
             req.dns.start_over();
         }
         self.open_streams(bridge)?;
-        self.watch_engine(bridge)?;
-        self.watch_proxies(bridge)?;
+        let quiet = vec![self.watch_engine(bridge)?, self.watch_proxies(bridge)?];
+        self.keep_quiet(bridge, quiet);
         if engine == "configured" || engine == "running" {
             self.configured.store(true, Ordering::SeqCst);
             if self.store.locked().active().is_some() {
@@ -1317,9 +1321,12 @@ impl App {
     }
 
     /// `_invalidate`: an address found before the route moved is no longer the exit, and
-    /// an answer still out for it lands nowhere.
+    /// an answer still out for it lands nowhere. The card clears when the probe starts.
     pub(crate) fn clear_outbound_ip(self: &Arc<Self>) {
         self.ip_seq.fetch_add(1, Ordering::SeqCst);
+        if self.in_background.load(Ordering::SeqCst) {
+            return;
+        }
         self.ui(|ui| {
             ui.set_dash_status(DashStatus {
                 probing: true,
@@ -1736,6 +1743,9 @@ impl App {
     }
 
     fn refresh_profiles(&self) {
+        if self.defer_while_away(Stale::Profiles) {
+            return;
+        }
         let (items, dash) = {
             let store = self.store.locked();
             let busy = self.busy.locked();
@@ -2416,20 +2426,32 @@ impl App {
     fn auto_update_loop(self: Arc<Self>) {
         const ROUND_GAP: Duration = Duration::from_secs(20 * 60);
         while self.alive.load(Ordering::SeqCst) && self.bridge().is_err() {
-            std::thread::sleep(Duration::from_secs(1));
+            self.doze(Duration::from_secs(30));
         }
         while self.alive.load(Ordering::SeqCst) {
             if self.bridge().is_ok() {
                 self.auto_update_round();
             }
             let next = std::time::Instant::now() + ROUND_GAP;
-            while std::time::Instant::now() < next {
-                if !self.alive.load(Ordering::SeqCst) {
-                    return;
-                }
-                std::thread::sleep(Duration::from_secs(1));
+            while self.alive.load(Ordering::SeqCst) {
+                let Some(left) = next.checked_duration_since(std::time::Instant::now()) else {
+                    break;
+                };
+                self.doze(left);
             }
         }
+    }
+
+    /// Sleeps up to [limit], or until [Self::nudge].
+    fn doze(&self, limit: Duration) {
+        let (lock, cv) = &self.nudge;
+        drop(cv.wait_timeout(lock.locked(), limit));
+    }
+
+    fn nudge(&self) {
+        let (lock, cv) = &self.nudge;
+        let _guard = lock.locked();
+        cv.notify_all();
     }
 
     fn auto_update_round(self: &Arc<Self>) {
@@ -3563,6 +3585,7 @@ struct Closing(Arc<App>);
 impl Drop for Closing {
     fn drop(&mut self) {
         self.0.alive.store(false, Ordering::SeqCst);
+        self.0.nudge();
         if let Some(b) = self.0.bridge.locked().take() {
             b.close();
         }
@@ -3586,6 +3609,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         store: Mutex::new(store),
         bridge: Mutex::new(None),
         alive: AtomicBool::new(true),
+        nudge: (Mutex::new(()), Condvar::new()),
         configured: AtomicBool::new(false),
         last_apply: Mutex::new(None),
         applied_digest: Mutex::new(None),

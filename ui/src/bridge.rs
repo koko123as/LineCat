@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 pub const CH_CORE: u8 = 0;
@@ -63,6 +63,7 @@ struct Inner {
     shell_pending: Mutex<HashMap<u64, Sender<Value>>>,
     on_shell_event: Mutex<Option<Handler>>,
     closed: AtomicBool,
+    ended: (Mutex<()>, Condvar),
 }
 
 #[derive(Clone)]
@@ -135,6 +136,7 @@ impl Bridge {
             shell_pending: Mutex::new(HashMap::new()),
             on_shell_event: Mutex::new(None),
             closed: AtomicBool::new(false),
+            ended: (Mutex::new(()), Condvar::new()),
         });
         let bridge = Bridge(inner);
         let weak = Arc::downgrade(&bridge.0);
@@ -157,6 +159,24 @@ impl Bridge {
         self.0.closed.load(Ordering::SeqCst)
     }
 
+    /// Sleeps until the link closes or [limit] passes, and says whether it closed.
+    pub fn wait_closed(&self, limit: Duration) -> bool {
+        let (lock, ended) = &self.0.ended;
+        let guard = lock.locked();
+        if self.is_closed() {
+            return true;
+        }
+        drop(ended.wait_timeout(guard, limit));
+        self.is_closed()
+    }
+
+    fn mark_closed(&self) {
+        self.0.closed.store(true, Ordering::SeqCst);
+        let (lock, ended) = &self.0.ended;
+        let _guard = lock.locked();
+        ended.notify_all();
+    }
+
     pub fn close(&self) {
         let _ = self.0.shutdown.shutdown(std::net::Shutdown::Both);
         self.fail_all("closed");
@@ -170,13 +190,13 @@ impl Bridge {
         let bytes = serde_json::to_vec(value).map_err(|e| e.to_string())?;
         let mut w = self.0.writer.locked();
         write_frame(&mut *w, channel, &bytes).map_err(|e| {
-            self.0.closed.store(true, Ordering::SeqCst);
+            self.mark_closed();
             e.to_string()
         })
     }
 
     fn fail_all(&self, why: &str) {
-        self.0.closed.store(true, Ordering::SeqCst);
+        self.mark_closed();
         let pending: Vec<_> = self.0.pending.locked().drain().collect();
         for (_, p) in pending {
             if let Pending::Call(tx) = p {

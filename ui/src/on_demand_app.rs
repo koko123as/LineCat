@@ -4,6 +4,7 @@
 
 use crate::on_demand::{self, Permission};
 use crate::panics::LockExt;
+use crate::streams_app::Stale;
 use crate::{App, PageMeta, CALL};
 use serde_json::{json, Value};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -87,10 +88,12 @@ impl App {
             same
         };
         self.update_ssid();
-        self.publish_local_ip();
+        if !self.defer_while_away(Stale::LocalIp) {
+            self.publish_local_ip();
+        }
+        // `bumpHostEpoch`: the route tracker asks again once the switch settles.
         if same_vpn {
-            self.probe_ip();
-            self.probe_services();
+            self.bump_host_epoch();
         }
     }
 
@@ -182,7 +185,9 @@ impl App {
     /// `batteryOptimizationIgnoredProvider`'s stream between resumes.
     pub(crate) fn battery_changed(self: &Arc<Self>, ignored: Option<bool>) {
         state().locked().battery = ignored;
-        self.publish_on_demand();
+        if !self.defer_while_away(Stale::OnDemand) {
+            self.publish_on_demand();
+        }
     }
 
     fn request_battery(self: &Arc<Self>) {

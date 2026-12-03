@@ -5,12 +5,30 @@ use crate::bridge::{Bridge, WatchId};
 use crate::panics::LockExt;
 use crate::{App, AppWindow};
 use serde_json::{json, Value};
-use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// The traffic stream sends every second; this long without a sample means it stalled.
 const TRAFFIC_STALL: Duration = Duration::from_secs(5);
+
+/// A page an event changed in the background, drawn once on coming back.
+#[derive(Clone, Copy)]
+pub(crate) enum Stale {
+    Groups = 1,
+    Delays = 2,
+    Profiles = 4,
+    Packages = 8,
+    OnDemand = 16,
+    LocalIp = 32,
+    Faults = 64,
+    Services = 128,
+}
+
+static STALE: AtomicU8 = AtomicU8::new(0);
+
+/// The Core's latest-value streams only the pages read: held with the page streams.
+static QUIET: Mutex<Vec<WatchId>> = Mutex::new(Vec::new());
 
 thread_local! {
     static TICKER: slint::Timer = slint::Timer::default();
@@ -293,6 +311,56 @@ impl App {
         }
         let app = self.clone();
         self.ui(move |ui| start_ticker(&app, &ui));
+        self.catch_up();
+    }
+
+    /// In the background a page skips its redraw and is drawn on coming back.
+    pub(crate) fn defer_while_away(&self, stale: Stale) -> bool {
+        if !self.in_background.load(Ordering::SeqCst) {
+            return false;
+        }
+        STALE.fetch_or(stale as u8, Ordering::SeqCst);
+        true
+    }
+
+    fn catch_up(self: &Arc<Self>) {
+        let stale = STALE.swap(0, Ordering::SeqCst);
+        let has = |s: Stale| stale & s as u8 != 0;
+        if has(Stale::Groups) {
+            self.update_groups_debounce();
+        }
+        if has(Stale::Delays) {
+            self.resort_delays_soon();
+        }
+        if has(Stale::Profiles) {
+            self.refresh_profiles();
+        }
+        if has(Stale::Packages) {
+            self.packages_changed();
+        }
+        if has(Stale::OnDemand) {
+            self.publish_on_demand();
+        }
+        if has(Stale::LocalIp) {
+            self.publish_local_ip();
+        }
+        if has(Stale::Faults) {
+            self.publish_faults();
+        }
+        if has(Stale::Services) {
+            self.publish_services();
+            self.probe_node_ips();
+        }
+    }
+
+    /// `proxy.watch` and `engine.state`, paused with the page streams.
+    pub(crate) fn keep_quiet(&self, bridge: &Bridge, ids: Vec<WatchId>) {
+        if self.in_background.load(Ordering::SeqCst) {
+            for id in &ids {
+                bridge.pause(*id);
+            }
+        }
+        *QUIET.locked() = ids;
     }
 
     pub(crate) fn on_pause(self: &Arc<Self>) {
@@ -301,7 +369,8 @@ impl App {
         }
         match self.bridge() {
             Ok(bridge) => {
-                for id in self.away_streams() {
+                let quiet = QUIET.locked().clone();
+                for id in self.away_streams().into_iter().chain(quiet) {
                     bridge.pause(id);
                 }
             }
@@ -331,8 +400,13 @@ impl App {
             app.tick_requests(&ui);
         });
         self.spawn(|app| {
+            app.catch_up();
             let Ok(bridge) = app.bridge() else { return };
             app.forget_geo_updates();
+            let quiet = QUIET.locked().clone();
+            for id in quiet {
+                bridge.resume(id);
+            }
             let away = app.away_streams();
             if away.is_empty() {
                 let _ = app.open_streams(&bridge);

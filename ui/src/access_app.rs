@@ -3,6 +3,7 @@
 
 use crate::access::{self, AccessControl, Mode, Package, Sort};
 use crate::panics::LockExt;
+use crate::streams_app::Stale;
 use crate::{AccessRow, ActionItem, App, AppWindow, CALL};
 use serde_json::{json, Value};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -96,7 +97,7 @@ impl App {
 
     /// `_reloadPackages`: an app installed or removed reloads a list already read.
     pub(crate) fn packages_changed(self: &Arc<Self>) {
-        if page().locked().packages.is_empty() {
+        if page().locked().packages.is_empty() || self.defer_while_away(Stale::Packages) {
             return;
         }
         crate::core_feeds_app::debounce(self, "packages", Duration::from_secs(2), |app| {

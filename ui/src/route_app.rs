@@ -38,31 +38,52 @@ impl App {
     }
 
     fn on_route(self: &Arc<Self>, stamp: &Value) {
-        let (delay, settle) = {
+        let moved = {
             let mut p = self.routes.locked();
             let next = p.route.apply(stamp);
             let change = p.route.change(&next);
             let first = !p.route.synced;
             p.route = next;
-            let delay = match change {
-                Change::Moved => route_probe::MOVE_SETTLE,
-                Change::Versioned => route_probe::SETTLE,
-                _ => return,
-            };
+            if !matches!(change, Change::Moved | Change::Versioned) {
+                return;
+            }
             if first {
                 p.moved = false;
                 return;
             }
-            if change == Change::Moved {
-                p.moved = true;
-            }
+            change == Change::Moved
+        };
+        self.settle_route(moved);
+    }
+
+    /// `bumpHostEpoch`: the device switched networks under the same VPN state.
+    pub(crate) fn bump_host_epoch(self: &Arc<Self>) {
+        let synced = {
+            let mut p = self.routes.locked();
+            p.route.host_epoch += 1;
+            p.route.synced
+        };
+        if synced {
+            self.settle_route(true);
+        }
+    }
+
+    fn settle_route(self: &Arc<Self>, moved: bool) {
+        let delay = if moved {
+            route_probe::MOVE_SETTLE
+        } else {
+            route_probe::SETTLE
+        };
+        let settle = {
+            let mut p = self.routes.locked();
+            p.moved |= moved;
             // `_settleWithin`: an open window no longer than this one is not restarted.
             if p.settle_len.is_some_and(|len| len <= delay) {
                 return;
             }
             p.settle += 1;
             p.settle_len = Some(delay);
-            (delay, p.settle)
+            p.settle
         };
         self.after(delay, move |app| {
             let moved = {
