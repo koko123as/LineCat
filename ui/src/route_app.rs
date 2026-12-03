@@ -92,6 +92,7 @@ impl App {
     fn reprobe_routed(self: &Arc<Self>) {
         if self.in_background.load(Ordering::SeqCst) {
             self.routes.locked().dirty = true;
+            self.clear_outbound_ip();
             return;
         }
         {

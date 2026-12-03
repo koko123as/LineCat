@@ -1316,10 +1316,25 @@ impl App {
         self.probe_outbound_ip(false);
     }
 
+    /// `_invalidate`: an address found before the route moved is no longer the exit, and
+    /// an answer still out for it lands nowhere.
+    pub(crate) fn clear_outbound_ip(self: &Arc<Self>) {
+        self.ip_seq.fetch_add(1, Ordering::SeqCst);
+        self.ui(|ui| {
+            ui.set_dash_status(DashStatus {
+                probing: true,
+                ..Default::default()
+            });
+        });
+    }
+
     /// A tap on the status card's flag shows 检测中… until the probe ends and a toast when it fails.
     fn probe_outbound_ip(self: &Arc<Self>, tapped: bool) {
         if self.in_background.load(Ordering::SeqCst) {
             IP_RETRY.store(true, Ordering::SeqCst);
+            if !tapped {
+                self.clear_outbound_ip();
+            }
             return;
         }
         IP_RETRY.store(false, Ordering::SeqCst);
@@ -1330,7 +1345,10 @@ impl App {
             "DIRECT"
         };
         self.ui(move |ui| {
-            let mut s = ui.get_dash_status();
+            let mut s = match tapped {
+                true => ui.get_dash_status(),
+                false => DashStatus::default(),
+            };
             s.probing = true;
             s.refreshing = tapped;
             ui.set_dash_status(s);
