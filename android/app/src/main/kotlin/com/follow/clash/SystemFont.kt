@@ -29,7 +29,7 @@ object SystemFont {
     fun export(context: Context) {
         val files = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) shaped(context) else declared()
-        }.getOrDefault(emptyList()).distinct().filter { it.isFile && it.canRead() }
+        }.getOrDefault(emptyList()).distinct().filter { it.isFile && readable(it) }
         if (files.isEmpty()) return
         runCatching {
             Os.setenv("SLINT_DEFAULT_FONT", files.first().path, true)
@@ -41,7 +41,7 @@ object SystemFont {
 
     @RequiresApi(Build.VERSION_CODES.S)
     private fun shaped(context: Context): List<File> {
-        val latin = WEIGHTS.mapNotNull { fontOf(LATIN, it) }.mapNotNull { fileOf(context, it) }
+        val latin = WEIGHTS.mapNotNull { fontOf(LATIN, it) }.mapNotNull { faceOf(context, it) }
         // The UI is Simplified Chinese, so Han takes zh-Hans glyphs unless the device reads another CJK language.
         val locales = LocaleList.getDefault().takeIf { it.size() > 0 && it[0].language in CJK }
             ?: LocaleList(Locale.SIMPLIFIED_CHINESE)
@@ -60,20 +60,30 @@ object SystemFont {
         return if (glyphs.glyphCount() > 0) glyphs.getFont(0) else null
     }
 
-    /** Slint chains every face of a collection in file order, so a later face is copied out as a font of its own. */
+    /** Slint opens each path itself and silently skips one this process may not read (a font updated under /data/fonts),
+     *  and chains every face of a collection in file order; both get the face copied out of the font's buffer. */
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun faceOf(context: Context, font: Font): File? {
-        if (font.ttcIndex == 0) return fileOf(context, font)
+        val file = font.file
+        if (font.ttcIndex == 0 && file != null && readable(file)) return file
         val source = font.buffer.duplicate().order(ByteOrder.BIG_ENDIAN).apply { rewind() }
-        val name = font.file?.nameWithoutExtension ?: "system-${source.remaining()}"
+        val name = file?.let { "${it.nameWithoutExtension}-${Integer.toHexString(it.path.hashCode())}" }
+            ?: "system-${font.style.weight}"
         val out = File(context.noBackupFilesDir, "fonts/$name-${font.ttcIndex}-${source.remaining()}.ttf")
         if (out.isFile && out.length() > 0) return out
-        val bytes = extractFace(source, font.ttcIndex) ?: return null
+        val bytes = if (font.ttcIndex == 0) {
+            ByteArray(source.remaining()).also { source.get(it) }
+        } else {
+            extractFace(source, font.ttcIndex) ?: return null
+        }
         out.parentFile?.mkdirs()
         val tmp = File(out.path + ".tmp")
         tmp.writeBytes(bytes)
         return out.takeIf { tmp.renameTo(it) }
     }
+
+    private fun readable(file: File): Boolean =
+        runCatching { file.inputStream().use { it.read() >= 0 } }.getOrDefault(false)
 
     /** One face of a TrueType collection as a standalone sfnt: its table directory and the tables it points at. */
     private fun extractFace(src: ByteBuffer, index: Int): ByteArray? {
@@ -98,18 +108,6 @@ object SystemFont {
             offset += (length + 3) and 3.inv()
         }
         return out.array()
-    }
-
-    @RequiresApi(Build.VERSION_CODES.Q)
-    private fun fileOf(context: Context, font: Font): File? {
-        font.file?.let { return it }
-        val buffer = font.buffer.duplicate().apply { rewind() }
-        val out = File(context.noBackupFilesDir, "fonts/system-${font.style.weight}-${buffer.remaining()}.ttf")
-        if (out.length() == buffer.remaining().toLong()) return out
-        out.parentFile?.mkdirs()
-        val bytes = ByteArray(buffer.remaining()).also { buffer.get(it) }
-        out.writeBytes(bytes)
-        return out
     }
 
     private fun declared(): List<File> {
