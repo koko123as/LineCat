@@ -6,6 +6,7 @@ use crate::rule_sets::{self, RuleSet};
 use crate::{ActionItem, Anchor, App, PageMeta, SetRow, SetSection, CALL};
 use serde_json::{json, Value};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -24,6 +25,17 @@ struct Editing {
 fn editing() -> &'static Mutex<Editing> {
     static E: OnceLock<Mutex<Editing>> = OnceLock::new();
     E.get_or_init(Default::default)
+}
+
+/// The ids of the sets picked for deleting together.
+fn selected() -> &'static Mutex<BTreeSet<String>> {
+    static S: OnceLock<Mutex<BTreeSet<String>>> = OnceLock::new();
+    S.get_or_init(Default::default)
+}
+
+fn is_selecting(sets: &[RuleSet]) -> bool {
+    let selected = selected().locked();
+    sets.iter().any(|s| selected.contains(&s.id))
 }
 
 /// Another page takes the tools editor: neither a rule set nor a MITM text saves its text.
@@ -46,6 +58,7 @@ pub fn page_meta(sets: &[RuleSet], page: &str) -> Option<PageMeta> {
         empty: "暂无规则集".into(),
         action_empty: true,
         long_press: true,
+        selecting: is_selecting(sets),
         ..Default::default()
     })
 }
@@ -64,11 +77,13 @@ pub fn sections(sets: &[RuleSet], dir: &std::path::Path, page: &str) -> Option<V
     if sets.is_empty() {
         return Some(Vec::new());
     }
+    let selected = selected().locked();
     let rows: Vec<SetRow> = sets
         .iter()
         .map(|s| SetRow {
             id: format!("rs:{}", s.id).into(),
-            kind: "action".into(),
+            kind: "select".into(),
+            on: selected.contains(&s.id),
             title: s.label.as_str().into(),
             subtitle: if s.is_remote() { "远程" } else { "本地" }.into(),
             chip: s.behavior.as_str().into(),
@@ -149,13 +164,29 @@ impl App {
                 let titles = self.rule_set_titles();
                 self.ui(move |ui| ui.set_set_sort_titles(ModelRc::new(VecModel::from(titles))));
             }
+        } else if let Some(sid) = id.strip_prefix("select:rs:") {
+            self.toggle_rule_set(sid);
+        } else if id == "sel-clear" {
+            self.set_rule_sets_selected(BTreeSet::new());
+        } else if id == "sel-all" {
+            let all: BTreeSet<String> = sets.iter().map(|s| s.id.clone()).collect();
+            let next = if all.is_subset(&selected().locked()) {
+                BTreeSet::new()
+            } else {
+                all
+            };
+            self.set_rule_sets_selected(next);
+        } else if id == "sel-delete" {
+            self.delete_selected_rule_sets(&sets);
         } else if let Some(sid) = id.strip_prefix("long:rs:") {
             let Some(i) = sets.iter().position(|s| s.id == sid) else {
                 return true;
             };
             self.rule_set_menu(i, &sets[i]);
         } else if let Some(sid) = id.strip_prefix("rs:") {
-            if let Some(s) = sets.iter().find(|s| s.id == sid).cloned() {
+            if is_selecting(&sets) {
+                self.toggle_rule_set(sid);
+            } else if let Some(s) = sets.iter().find(|s| s.id == sid).cloned() {
                 if s.is_editable() {
                     self.open_rule_set_editor(Some(&s));
                 } else {
@@ -164,6 +195,51 @@ impl App {
             }
         }
         true
+    }
+
+    fn toggle_rule_set(self: &Arc<Self>, id: &str) {
+        let mut next = selected().locked().clone();
+        if !next.remove(id) {
+            next.insert(id.to_string());
+        }
+        self.set_rule_sets_selected(next);
+    }
+
+    fn set_rule_sets_selected(self: &Arc<Self>, next: BTreeSet<String>) {
+        *selected().locked() = next;
+        self.publish_settings();
+        self.ui(|ui| ui.set_meta_rev(ui.get_meta_rev() + 1));
+    }
+
+    /// The single delete's question, for every picked set at once.
+    fn delete_selected_rule_sets(self: &Arc<Self>, sets: &[RuleSet]) {
+        let picked: Vec<&RuleSet> = {
+            let selected = selected().locked();
+            sets.iter().filter(|s| selected.contains(&s.id)).collect()
+        };
+        if picked.is_empty() {
+            return;
+        }
+        let users: BTreeSet<String> = {
+            let store = self.store.locked();
+            picked
+                .iter()
+                .flat_map(|s| crate::profile_rules::profiles_using(&store.state, &s.label))
+                .collect()
+        };
+        let text = if users.is_empty() {
+            "确定删除选中的规则集吗？".to_string()
+        } else {
+            let labels: Vec<&str> = picked.iter().map(|s| s.label.as_str()).collect();
+            let users: Vec<String> = users.into_iter().collect();
+            format!(
+                "{} 仍被 {} 使用，删除后这些配置会异常。确定删除吗？",
+                labels.join(", "),
+                users.join(", ")
+            )
+        };
+        let ids: Vec<&str> = picked.iter().map(|s| s.id.as_str()).collect();
+        self.confirm_labeled("提示", text, "rs-delete", ids.join(","), ("删除", "", true));
     }
 
     /// `_buildMenuItems`, anchored at the row.
@@ -706,13 +782,16 @@ impl App {
             .map(|s| s.id)
     }
 
-    pub(crate) fn delete_rule_set(self: &Arc<Self>, id: &str) {
-        let Some(s) = self.rule_sets().into_iter().find(|s| s.id == id) else {
-            return;
-        };
-        clear_files(&self.rule_sets_dir(), &s);
-        let id = id.to_string();
-        self.update_rule_sets(move |sets| sets.retain(|x| x.id != id));
+    /// `rs-delete` confirmed: one set, or the picked ones joined by commas.
+    pub(crate) fn delete_rule_set(self: &Arc<Self>, ids: &str) {
+        let ids: BTreeSet<String> = ids.split(',').map(str::to_string).collect();
+        let dir = self.rule_sets_dir();
+        for s in self.rule_sets().iter().filter(|s| ids.contains(&s.id)) {
+            clear_files(&dir, s);
+        }
+        selected().locked().retain(|id| !ids.contains(id));
+        self.update_rule_sets(move |sets| sets.retain(|x| !ids.contains(&x.id)));
+        self.ui(|ui| ui.set_meta_rev(ui.get_meta_rev() + 1));
     }
 
     /// `applyIfReferenced`: the active custom profile applied again when it names a set.
@@ -779,5 +858,29 @@ fn new_set(label: &str, url: &str) -> RuleSet {
         label: label.to_string(),
         url: url.to_string(),
         ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use slint::Model;
+
+    #[test]
+    fn picked_sets_put_the_page_in_selecting() {
+        let set = |id: &str| RuleSet {
+            id: id.into(),
+            ..new_set(id, "")
+        };
+        let sets = vec![set("1"), set("2")];
+        let dir = std::env::temp_dir();
+        assert!(!page_meta(&sets, "rule-sets").unwrap().selecting);
+        selected().locked().insert(sets[1].id.clone());
+        assert!(page_meta(&sets, "rule-sets").unwrap().selecting);
+        let rows = sections(&sets, &dir, "rule-sets").unwrap()[0].rows.clone();
+        let on: Vec<bool> = (0..2).map(|i| rows.row_data(i).unwrap().on).collect();
+        assert_eq!(on, [false, true]);
+        assert!(rows.row_data(0).unwrap().kind == "select");
+        selected().locked().clear();
     }
 }
