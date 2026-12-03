@@ -646,8 +646,38 @@ fn write_state(dir: &Path, written: &Mutex<u64>, (generation, bytes): Snapshot) 
     }
     *last = generation;
     let tmp = dir.join("state.json.part");
-    if std::fs::write(&tmp, bytes).is_ok() {
-        let _ = std::fs::rename(&tmp, dir.join("state.json"));
+    if let Err(e) = write_synced(&tmp, &bytes, &dir.join("state.json")) {
+        let _ = std::fs::remove_file(&tmp);
+        report_write_failure(format!("state.json write failed: {e}"));
+    }
+}
+
+/// FlClash's `writeAsStringAtomically`: the temp file reaches the disk before it replaces the old one.
+fn write_synced(tmp: &Path, bytes: &[u8], target: &Path) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut file = std::fs::File::create(tmp)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    std::fs::rename(tmp, target)?;
+    if let Some(dir) = target.parent() {
+        let _ = std::fs::File::open(dir).and_then(|d| d.sync_all());
+    }
+    Ok(())
+}
+
+type FailureHook = Box<dyn Fn(String) + Send + Sync>;
+
+static WRITE_FAILURE: OnceLock<FailureHook> = OnceLock::new();
+
+pub fn on_write_failure(hook: impl Fn(String) + Send + Sync + 'static) {
+    let _ = WRITE_FAILURE.set(Box::new(hook));
+}
+
+fn report_write_failure(text: String) {
+    match WRITE_FAILURE.get() {
+        Some(hook) => hook(text),
+        None => eprintln!("{text}"),
     }
 }
 

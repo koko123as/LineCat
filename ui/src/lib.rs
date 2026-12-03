@@ -3618,6 +3618,12 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         throttled: Mutex::new(HashMap::new()),
     });
 
+    let weak = Arc::downgrade(&app);
+    store::on_write_failure(move |text| {
+        if let Some(app) = weak.upgrade() {
+            app.app_log("error", text);
+        }
+    });
     app.bind_init_error(&ui);
     apply_theme(&ui, &settings);
     ui.set_mode(settings.mode);
