@@ -4,10 +4,10 @@
 //!
 //! FlClash's archive carries its database; this app keeps its state in `ui/state.json`, so
 //! the archive holds that file and the profiles beside it. A FlClash archive's database is
-//! read into the same state (`flclash_db`), and of its `config.json` only what
-//! [flclash_settings] maps.
+//! read into the same state (`flclash_db`), its `config.json` onto the settings (`flclash_config`).
 
 use crate::dav_auth::{cnonce, covers_whole, Challenge};
+use crate::flclash_config;
 use crate::flclash_db;
 use crate::mitm;
 use crate::panics::LockExt;
@@ -328,17 +328,21 @@ pub struct Restored {
     pub rule_sets: Vec<(String, Vec<u8>)>,
     /// `unusableMixedPort`: the archive's mixed port, as written, when it was no port.
     pub mixed_port_reset: Option<String>,
+    /// A FlClash archive's config, written over the current settings by an `All` restore.
+    pub settings_patch: Option<flclash_config::Patch>,
 }
 
 fn reset_mixed_port(archive: &mut Value) -> Option<String> {
-    let general = archive.pointer_mut("/state/settings/general")?;
-    let raw = general.get("mixed_port")?;
+    reset_port(archive.pointer_mut("/state/settings/general/mixed_port")?)
+}
+
+fn reset_port(raw: &mut Value) -> Option<String> {
     let usable = raw.as_i64().is_some_and(|p| (1..=65535).contains(&p));
     if usable {
         return None;
     }
     let shown = raw.as_str().map_or_else(|| raw.to_string(), str::to_string);
-    general["mixed_port"] = crate::store::General::default().mixed_port.into();
+    *raw = crate::store::General::default().mixed_port.into();
     Some(shown)
 }
 
@@ -349,45 +353,11 @@ fn plain_name(name: &str) -> bool {
 const FLCLASH_CONFIG: &str = "config.json";
 const FLCLASH_DATABASE: &str = "database.sqlite";
 
-/// `config.json`'s settings over the defaults, in this app's shape.
-fn flclash_settings(config: &Value) -> Option<Value> {
-    let mut state = serde_json::to_value(State::default()).ok()?;
-    let settings = &mut state["settings"];
-    if let Some(dav) = config.get("davProps").filter(|d| d.is_object()) {
-        settings["dav"] = dav.clone();
-    }
-    if let Some(access) = config.pointer("/vpnProps/accessControlProps") {
-        if serde_json::from_value::<crate::access::AccessControl>(access.clone()).is_ok() {
-            settings["access_control"] = access.clone();
-        }
-    }
-    let patch = config.get("patchClashConfig").cloned().unwrap_or_default();
-    let general = &mut settings["general"];
-    if let Some(port) = patch.get("mixed-port") {
-        general["mixed_port"] = port.clone();
-    }
-    if let Some(allow) = patch.get("allow-lan").and_then(Value::as_bool) {
-        general["allow_lan"] = allow.into();
-    }
-    if let Some(level) = patch.get("log-level").and_then(Value::as_str) {
-        general["log_level"] = level.into();
-    }
-    if let Some(find) = patch.get("find-process-mode").and_then(Value::as_str) {
-        general["find_process_always"] = (find == "always").into();
-    }
-    let mode = match patch.get("mode").and_then(Value::as_str) {
-        Some("global") => 1,
-        Some("direct") => 2,
-        _ => 0,
-    };
-    settings["mode"] = mode.into();
-    Some(state)
-}
-
 /// What a FlClash archive makes here: the state, its entries renamed to this app's paths and
 /// the scripts a version 0 config kept inline.
 struct FlclashImport {
     archive: Value,
+    settings: flclash_config::Patch,
     renames: Vec<(String, String)>,
     scripts: Vec<(String, Vec<u8>)>,
 }
@@ -569,7 +539,7 @@ fn flclash_import(entries: &[(String, Vec<u8>)]) -> Result<FlclashImport, String
         .get("version")
         .and_then(Value::as_i64)
         .ok_or("无效备份文件")?;
-    let mut state = flclash_settings(&config).ok_or("无效备份文件")?;
+    let mut state = serde_json::to_value(State::default()).map_err(|e| e.to_string())?;
     let database = entries.iter().find(|(n, _)| n == FLCLASH_DATABASE);
     let mut renames = Vec::new();
     let mut scripts = Vec::new();
@@ -629,6 +599,7 @@ fn flclash_import(entries: &[(String, Vec<u8>)]) -> Result<FlclashImport, String
     }
     Ok(FlclashImport {
         archive: json!({ "version": ARCHIVE_VERSION, "state": state }),
+        settings: flclash_config::settings_patch(&config),
         renames,
         scripts,
     })
@@ -637,6 +608,7 @@ fn flclash_import(entries: &[(String, Vec<u8>)]) -> Result<FlclashImport, String
 /// `restoreTask`: the archive read back; the errors are `BackupFailure`'s messages.
 pub fn read(bytes: &[u8]) -> Result<Restored, String> {
     let mut entries = unzip(bytes).ok_or("无效备份文件")?;
+    let mut settings_patch = None;
     let mut json: Value = match entries.iter().find(|(n, _)| n == STATE_ENTRY) {
         Some(state) => serde_json::from_slice(&state.1).map_err(|_| "无效备份文件")?,
         None => {
@@ -653,10 +625,17 @@ pub fn read(bytes: &[u8]) -> Result<Restored, String> {
                 kept.push((format!("{SCRIPTS_DIR}/{id}.js"), content));
             }
             entries = kept;
+            settings_patch = Some(import.settings);
             import.archive
         }
     };
-    let mixed_port_reset = reset_mixed_port(&mut json);
+    let mut mixed_port_reset = reset_mixed_port(&mut json);
+    if let Some(patch) = settings_patch.as_mut() {
+        let port = patch
+            .iter_mut()
+            .find(|(p, _)| *p == flclash_config::MIXED_PORT);
+        mixed_port_reset = port.and_then(|(_, raw)| reset_port(raw));
+    }
     let mut archive: Archive = serde_json::from_value(json).map_err(|_| "无效备份文件")?;
     archive.state.migrate();
     if archive.version > ARCHIVE_VERSION {
@@ -701,6 +680,7 @@ pub fn read(bytes: &[u8]) -> Result<Restored, String> {
         scripts,
         rule_sets,
         mixed_port_reset,
+        settings_patch,
     })
 }
 
@@ -732,9 +712,19 @@ fn no_rows(s: &State) -> bool {
         && t.added_rules.is_empty()
 }
 
+pub fn apply(current: &mut State, restored: State, option: RestoreOption, override_all: bool) {
+    apply_with(current, restored, None, option, override_all);
+}
+
 /// `applyRestore`: FlClash's database rows join or replace under either option; `All` also
 /// brings the config, keeping a missing WebDAV binding, an empty app list and icon sets.
-pub fn apply(current: &mut State, restored: State, option: RestoreOption, override_all: bool) {
+pub fn apply_with(
+    current: &mut State,
+    restored: State,
+    patch: Option<&flclash_config::Patch>,
+    option: RestoreOption,
+    override_all: bool,
+) {
     // `Database.restore` leaves the rows alone when the backup carries none.
     let override_all = override_all && !no_rows(&restored);
     let mut settings = restored.settings;
@@ -817,6 +807,9 @@ pub fn apply(current: &mut State, restored: State, option: RestoreOption, overri
         current.active = current.profiles.first().map(|p| p.id.clone());
     }
     if option == RestoreOption::All {
+        if let Some(patch) = patch {
+            settings = flclash_config::apply(&current.settings, patch);
+        }
         let kept = &current.settings;
         settings.scripts = kept.scripts.clone();
         settings.rule_sets = kept.rule_sets.clone();
@@ -1178,10 +1171,8 @@ mod tests {
         assert_eq!(state.proxy_groups[0].name(), "Proxy");
         assert_eq!(state.proxy_dialers.len(), 1);
         assert_eq!(state.disabled_rules.len(), 1);
-        assert_eq!(state.settings.general.mixed_port, 7893);
-        assert!(state.settings.general.allow_lan);
-        assert_eq!(state.settings.mode, 1);
-        assert_eq!(state.settings.dav.as_ref().unwrap().password, "p");
+        let patch = restored.settings_patch.as_ref();
+        assert!(patch.is_some());
 
         let mut here = State {
             profiles: vec![profile("p0", "zero"), profile("17", "old")],
@@ -1192,17 +1183,28 @@ mod tests {
             id: "1".into(),
             ..Default::default()
         }];
-        apply(&mut here, state.clone(), RestoreOption::OnlyProfiles, false);
+        here.settings.hide_ip = true;
+        apply_with(
+            &mut here,
+            state.clone(),
+            patch,
+            RestoreOption::OnlyProfiles,
+            false,
+        );
         let names: Vec<&str> = here.profiles.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, ["zero", "Sub", "Mine"]);
         assert_eq!(here.active.as_deref(), Some("p0"));
         assert_eq!(here.settings.scripts.len(), 2);
         assert_eq!(here.settings.general.mixed_port, 7890);
-        apply(&mut here, state.clone(), RestoreOption::All, true);
+        apply_with(&mut here, state.clone(), patch, RestoreOption::All, true);
         assert_eq!(here.profiles.len(), 2);
         assert_eq!(here.settings.scripts.len(), 1);
         assert_eq!(here.active.as_deref(), Some("17"));
-        assert_eq!(here.settings.general.mixed_port, 7893);
+        let settings = &here.settings;
+        assert_eq!(settings.general.mixed_port, 7893);
+        assert!(settings.general.allow_lan && settings.hide_ip);
+        assert_eq!(settings.mode, 1);
+        assert_eq!(settings.dav.as_ref().unwrap().password, "p");
     }
 
     #[test]
