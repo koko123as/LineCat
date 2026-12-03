@@ -386,11 +386,7 @@ pub fn download(url: &str, check: bool) -> Result<Download, String> {
     let agent: ureq::Agent = app_agent(url)
         .redirect_auth_headers(ureq::config::RedirectAuthHeaders::SameHost)
         .timeout_global(Some(Duration::from_secs(20)))
-        .tls_config(
-            ureq::tls::TlsConfig::builder()
-                .disable_verification(!check)
-                .build(),
-        )
+        .tls_config(crate::store::tls_config_for(check))
         .build()
         .into();
     let mut request = agent.get(url).header("User-Agent", user_agent);

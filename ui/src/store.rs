@@ -697,9 +697,91 @@ pub fn check_certificate() -> bool {
 }
 
 pub fn tls_config() -> ureq::tls::TlsConfig {
-    ureq::tls::TlsConfig::builder()
-        .disable_verification(!check_certificate())
-        .build()
+    tls_config_for(check_certificate())
+}
+
+pub fn tls_config_for(check: bool) -> ureq::tls::TlsConfig {
+    let builder = ureq::tls::TlsConfig::builder().disable_verification(!check);
+    if check {
+        builder.root_certs(trusted_roots()).build()
+    } else {
+        builder.build()
+    }
+}
+
+/// `trustCoreRoots`: the bundle the core embeds, filled only by release CI.
+const CORE_ROOTS: &[u8] = include_bytes!("../../concord/assets/ca-certificates.crt");
+
+/// `TrustedCertificateStore`: the system's CAs less those turned off, and the user's own.
+fn root_dirs() -> ([PathBuf; 3], PathBuf) {
+    let user = unsafe { libc::getuid() } / 100_000;
+    let user_dir = PathBuf::from(format!("/data/misc/user/{user}"));
+    (
+        [
+            "/apex/com.android.conscrypt/cacerts".into(),
+            "/system/etc/security/cacerts".into(),
+            user_dir.join("cacerts-added"),
+        ],
+        user_dir.join("cacerts-removed"),
+    )
+}
+
+/// Mozilla's (`webpki-roots`) only when none of these holds a certificate.
+fn trusted_roots() -> ureq::tls::RootCerts {
+    static ROOTS: Mutex<Option<(Vec<Option<std::time::SystemTime>>, ureq::tls::RootCerts)>> =
+        Mutex::new(None);
+    let (dirs, removed) = root_dirs();
+    let stamp: Vec<_> = dirs
+        .iter()
+        .chain([&removed])
+        .map(|d| std::fs::metadata(d).and_then(|m| m.modified()).ok())
+        .collect();
+    let mut cached = ROOTS.locked();
+    if let Some((at, roots)) = cached.as_ref() {
+        if *at == stamp {
+            return roots.clone();
+        }
+    }
+    let turned_off: std::collections::HashSet<std::ffi::OsString> = std::fs::read_dir(&removed)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.file_name())
+        .collect();
+    let mut certs = certificates(CORE_ROOTS);
+    for (i, dir) in dirs.iter().enumerate() {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let system = i < 2;
+            if system && turned_off.contains(&entry.file_name()) {
+                continue;
+            }
+            if let Ok(bytes) = std::fs::read(entry.path()) {
+                certs.extend(certificates(&bytes));
+            }
+        }
+    }
+    let roots = if certs.is_empty() {
+        ureq::tls::RootCerts::WebPki
+    } else {
+        ureq::tls::RootCerts::from(certs)
+    };
+    *cached = Some((stamp, roots.clone()));
+    roots
+}
+
+/// PEM as the system keeps them, or DER as the user's are written.
+fn certificates(bytes: &[u8]) -> Vec<ureq::tls::Certificate<'static>> {
+    let pem: Vec<_> = ureq::tls::parse_pem(bytes)
+        .map_while(Result::ok)
+        .filter_map(|item| match item {
+            ureq::tls::PemItem::Certificate(c) => Some(c),
+            _ => None,
+        })
+        .collect();
+    if pem.is_empty() && bytes.first() == Some(&0x30) {
+        return vec![ureq::tls::Certificate::from_der(bytes).to_owned()];
+    }
+    pem
 }
 
 fn follow_certificate(state: &State) {
@@ -824,6 +906,18 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn root_certificates_are_read_as_pem_or_der() {
+        let der = [0x30, 0x03, 0x02, 0x01, 0x01];
+        let pem = b"-----BEGIN CERTIFICATE-----\nMAMCAQE=\n-----END CERTIFICATE-----\nCertificate:\n  Data: 1\n";
+        let read = certificates(pem);
+        assert_eq!(read.len(), 1);
+        assert_eq!(read[0].der(), der);
+        assert_eq!(certificates(&der)[0].der(), der);
+        assert!(certificates(b"not a certificate").is_empty());
+        assert!(certificates(b"").is_empty());
+    }
 
     #[test]
     fn state_survives_a_round_trip() {
