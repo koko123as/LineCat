@@ -8,9 +8,8 @@ use std::collections::BTreeSet;
 
 /// `Database.schemaVersion`.
 pub const SCHEMA_VERSION: i64 = 26;
-pub const PROFILE_PREFIX: &str = "flclash-";
 
-/// The rows in this app's shapes; a profile's id gains [PROFILE_PREFIX] everywhere it is named.
+/// The rows in this app's shapes; profiles keep FlClash's numeric ids, as `Database.restore` does.
 #[derive(Debug, Default)]
 pub struct Tables {
     pub profiles: Vec<Value>,
@@ -135,8 +134,8 @@ fn seconds(row: &Row, key: &str) -> u64 {
     int(row, key).map_or(0, |n| n.max(0) as u64)
 }
 
-pub fn profile_id(id: impl std::fmt::Display) -> String {
-    format!("{PROFILE_PREFIX}{id}")
+fn profile_id(id: i64) -> String {
+    id.to_string()
 }
 
 fn get_path<'a>(v: &'a Value, path: &str) -> Option<&'a Value> {
@@ -170,7 +169,7 @@ pub fn overrides(v: &Value) -> Value {
 }
 
 fn profile(row: &Row) -> Option<(i64, Value)> {
-    let raw = int(row, "id")?;
+    let raw = int(row, "id").filter(|n| *n > 0)?;
     let url = text(row, "url");
     let kind = opt_text(row, "type")
         .unwrap_or_else(|| if url.is_empty() { "file" } else { "url" }.to_string());
@@ -556,7 +555,7 @@ pub(crate) mod tests {
         let t = read(&fixture()).unwrap();
         assert_eq!(t.profiles.len(), 2);
         let sub = &t.profiles[0];
-        assert_eq!(sub["id"], "flclash-17");
+        assert_eq!(sub["id"], "17");
         assert_eq!(sub["name"], "Sub");
         assert_eq!(sub["url"], "https://sub.example/a");
         assert_eq!(sub["interval_minutes"], 720);
@@ -586,10 +585,10 @@ pub(crate) mod tests {
         assert_eq!(t.profile_rules.len(), 1);
         assert_eq!(t.profile_rules[0]["action"], "RULE-SET");
         assert_eq!(t.profile_rules[0]["rule_provider"], "ads");
-        assert_eq!(t.profile_rules[0]["profile_id"], "flclash-18");
+        assert_eq!(t.profile_rules[0]["profile_id"], "18");
         assert_eq!(
             t.disabled_rules,
-            [json!({"profile_id": "flclash-17", "rule_id": 1})]
+            [json!({"profile_id": "17", "rule_id": 1})]
         );
         assert_eq!(t.proxy_groups.len(), 1);
         let def = &t.proxy_groups[0]["definition"];
