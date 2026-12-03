@@ -71,12 +71,11 @@ fn newest_tag(agent: &ureq::Agent) -> Result<(String, u64), String> {
 }
 
 fn newest_tag_by_redirect(agent: &ureq::Agent) -> Result<(String, u64), String> {
-    let head: ureq::Agent = ureq::Agent::config_builder()
+    let head: ureq::Agent = crate::profile::app_agent("")
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .http_status_as_error(false)
         .max_redirects(0)
-        .tls_config(crate::store::tls_config())
         .build()
         .into();
     let url = format!("https://github.com/{}/releases/latest", kernel::REPOSITORY);

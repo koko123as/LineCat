@@ -735,10 +735,9 @@ pub fn cached_quality(
 pub fn lookup_quality(ip: &str) -> Result<Quality, QualityFailures> {
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+    let agent: ureq::Agent = crate::profile::app_agent("")
         .timeout_global(Some(Duration::from_secs(8)))
         .http_status_as_error(false)
-        .tls_config(crate::store::tls_config())
         .build()
         .into();
     let (tx, rx) = mpsc::channel::<(&'static str, Result<Quality, SourceStatus>)>();

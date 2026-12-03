@@ -364,8 +364,12 @@ fn route_proxy(route: &DownloadRoute, url: &str) -> Option<ureq::Proxy> {
         .and_then(|p| ureq::Proxy::new(&p).ok())
 }
 
-pub fn release_proxy(url: &str) -> Option<ureq::Proxy> {
-    route_proxy(&download_route(), url)
+/// `FlClashHttpOverrides`: every request the app makes itself goes as a download does, and
+/// checks certificates as `checkCertificate` says. `url` only tells a loopback host apart.
+pub fn app_agent(url: &str) -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
+    ureq::Agent::config_builder()
+        .proxy(route_proxy(&download_route(), url))
+        .tls_config(crate::store::tls_config())
 }
 
 /// `check` off is `checkCertificate` off: the certificate goes unverified.
@@ -374,14 +378,12 @@ pub fn download(url: &str, check: bool) -> Result<Download, String> {
     let url = escape_url(&url);
     let url = url.as_str();
     let route = download_route();
-    let proxy = route_proxy(&route, url);
     let user_agent = if route.user_agent.is_empty() {
         USER_AGENT
     } else {
         route.user_agent.as_str()
     };
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .proxy(proxy)
+    let agent: ureq::Agent = app_agent(url)
         .redirect_auth_headers(ureq::config::RedirectAuthHeaders::SameHost)
         .timeout_global(Some(Duration::from_secs(20)))
         .tls_config(

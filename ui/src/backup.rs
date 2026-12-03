@@ -905,7 +905,7 @@ fn request_path(url: &str) -> &str {
 
 impl DavClient {
     pub fn new(dav: &Dav, check_certificate: bool) -> DavClient {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
+        let agent: ureq::Agent = crate::profile::app_agent(&dav.uri)
             .timeout_connect(Some(DAV_CONNECT_TIMEOUT))
             .timeout_per_read(Some(DAV_IDLE_TIMEOUT))
             .timeout_per_write(Some(DAV_IDLE_TIMEOUT))

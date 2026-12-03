@@ -274,9 +274,8 @@ pub fn load(dir: &Path, url: &str) -> Option<Pixels> {
 }
 
 fn download(url: &str) -> Option<Vec<u8>> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+    let agent: ureq::Agent = crate::profile::app_agent(url)
         .timeout_global(Some(Duration::from_secs(20)))
-        .tls_config(crate::store::tls_config())
         .build()
         .into();
     let mut response = agent
