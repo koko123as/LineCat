@@ -357,7 +357,8 @@ impl App {
                 }
                 let previous = store.state.settings.rule_sets.clone();
                 let over = store.state.settings.restore_override;
-                backup::apply(&mut store.state, restored.state, option, over);
+                let patch = restored.settings_patch.as_ref();
+                backup::apply_with(&mut store.state, restored.state, patch, option, over);
                 // `_clearReplacedProviderCaches`.
                 let kept = &store.state.settings.rule_sets;
                 for gone in previous
