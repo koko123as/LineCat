@@ -517,6 +517,9 @@ pub struct State {
     pub proxy_dialers: Vec<crate::custom_profile::ProxyDialer>,
     pub disabled_rules: Vec<crate::custom_profile::DisabledRule>,
     pub icon_records: Vec<crate::icon_picker::IconRecord>,
+    /// The new custom profile whose page is open, with the label it was created with.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub new_custom: Option<(String, String)>,
 }
 
 pub struct Store {
@@ -566,12 +569,26 @@ impl Store {
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         state.settings.migrate();
-        Store {
+        let mut store = Store {
             dir,
             state,
             generation: AtomicU64::new(0),
             written: Arc::default(),
             writer: OnceLock::new(),
+        };
+        store.discard_new_custom();
+        store
+    }
+
+    /// The new custom page's discard on dispose, for a process that ended with it open.
+    fn discard_new_custom(&mut self) {
+        let Some((id, label)) = self.state.new_custom.take() else {
+            return;
+        };
+        if crate::custom_profile::is_untouched(&self.state, &id, &label) {
+            self.remove(&id);
+        } else {
+            self.save();
         }
     }
 
@@ -725,6 +742,30 @@ mod tests {
         s.migrate();
         assert_eq!(s.general_override.keys, ["ipv6"]);
         assert_eq!(Settings::default().general_override.keys, legacy);
+    }
+
+    #[test]
+    fn an_untouched_new_custom_profile_left_open_is_discarded() {
+        let home = std::env::temp_dir().join(format!("sc-new-custom-{}", std::process::id()));
+        let mut store = Store::open(&home);
+        for id in ["1", "2"] {
+            let p = crate::custom_profile::new_profile(id.into(), "未命名", 1);
+            store.state.profiles.push(p);
+        }
+        store.state.profiles[1].name = "家".into();
+        store.state.new_custom = Some(("1".into(), "未命名".into()));
+        store.save();
+        let again = Store::open(&home);
+        let ids: Vec<&str> = again.state.profiles.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!((ids, &again.state.new_custom), (vec!["2"], &None));
+        store.state.new_custom = Some(("2".into(), "未命名".into()));
+        store.save();
+        let again = Store::open(&home);
+        assert_eq!(
+            (again.state.profiles.len(), &again.state.new_custom),
+            (2, &None)
+        );
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]

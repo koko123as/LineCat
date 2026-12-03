@@ -102,6 +102,11 @@ impl App {
                 is_new,
             }
         };
+        if is_new {
+            let mut store = self.store.locked();
+            store.state.new_custom = Some((page.id.clone(), page.initial_label.clone()));
+            store.save_later();
+        }
         *PAGE.locked() = Some(page);
         self.reset_groups_section();
         self.reset_rules_page();
@@ -162,6 +167,11 @@ impl App {
         let Some(page) = PAGE.locked().take() else {
             return;
         };
+        if page.is_new {
+            let mut store = self.store.locked();
+            store.state.new_custom = None;
+            store.save_later();
+        }
         self.reset_groups_section();
         self.reset_rules_page();
         self.reset_pm();
