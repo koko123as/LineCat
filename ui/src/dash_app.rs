@@ -35,8 +35,13 @@ pub(crate) struct ServiceState {
 #[derive(Default)]
 pub(crate) struct Services {
     pub checks: std::collections::HashMap<String, ServiceState>,
-    /// The services a check is out for.
-    pub probing: std::collections::HashSet<String>,
+    /// `_inFlight`: the round of the check out for each service; only this dedupes.
+    pub in_flight: std::collections::HashMap<String, u64>,
+    /// `ProbePhase.probing`: what the card shows as loading, checks waiting included.
+    pub loading: std::collections::HashSet<String>,
+    /// `_due`: checks asked for while in the background, sent on return.
+    pub due: std::collections::HashSet<String>,
+    pub round: u64,
     /// `outboundIpProbeProvider` by node: where a service with no address of its own leaves.
     pub node_ips: std::collections::HashMap<String, (String, String)>,
     pub node_probing: std::collections::HashSet<String>,
@@ -317,7 +322,7 @@ impl App {
             )
         });
         let a = self.clone();
-        ui.on_dash_probe_services(move || a.probe_services());
+        ui.on_dash_probe_services(move || a.probe_shown(false));
         let a = self.clone();
         ui.on_dash_check_service(move |id| {
             let names: Vec<String> = if id.is_empty() {
@@ -328,7 +333,7 @@ impl App {
             } else {
                 vec![id.to_string()]
             };
-            a.check_services(names);
+            a.check_services(names, false);
         });
         let a = self.clone();
         ui.on_dash_service_move(move |from, to| {
@@ -343,7 +348,7 @@ impl App {
                 s.service_order = order;
             });
             a.publish_services();
-            a.probe_services();
+            a.probe_shown(false);
         });
         let a = self.clone();
         ui.on_dash_service_toggle(move |id, on| {
@@ -355,7 +360,7 @@ impl App {
                 }
             });
             a.publish_services();
-            a.probe_services();
+            a.probe_shown(false);
         });
         let a = self.clone();
         ui.on_dash_set_lan(move |on| {
@@ -712,8 +717,12 @@ impl App {
     }
 
     /// `ServiceStatus.probe`: the services the card shows, checked through the rules while
-    /// running, directly otherwise.
+    /// running, directly otherwise; a check still out is overtaken.
     pub(crate) fn probe_services(self: &Arc<Self>) {
+        self.probe_shown(true);
+    }
+
+    pub(crate) fn probe_shown(self: &Arc<Self>, supersede: bool) {
         if !self.dash_layout.locked().2 {
             return;
         }
@@ -722,24 +731,57 @@ impl App {
             .iter()
             .map(|(i, _)| i.to_string())
             .collect();
-        self.check_services(names);
+        self.check_services(names, supersede);
     }
 
-    /// Checks the named services, leaving out any a check is already out for.
-    pub(crate) fn check_services(self: &Arc<Self>, names: Vec<String>) {
-        let names: Vec<String> = {
-            let mut s = self.services.locked();
-            let fresh: Vec<String> = names
-                .into_iter()
-                .filter(|n| !s.probing.contains(n))
-                .collect();
-            s.probing.extend(fresh.iter().cloned());
-            fresh
+    /// The services shown, loading, out or waiting: everything a route move invalidates.
+    pub(crate) fn watched_services(self: &Arc<Self>) -> Vec<String> {
+        let mut names: Vec<String> = if self.dash_layout.locked().2 {
+            self.shown_services()
+                .iter()
+                .map(|(i, _)| i.to_string())
+                .collect()
+        } else {
+            Vec::new()
         };
-        if names.is_empty() {
+        let s = self.services.locked();
+        for n in s.loading.iter().chain(s.in_flight.keys()).chain(s.due.iter()) {
+            if !names.contains(n) {
+                names.push(n.clone());
+            }
+        }
+        names
+    }
+
+    /// `_schedule`: checks the named services. Without `supersede` one already out is left
+    /// to land; with it a new round is sent and the old answer is dropped.
+    pub(crate) fn check_services(self: &Arc<Self>, names: Vec<String>, supersede: bool) {
+        let background = self.in_background.load(Ordering::SeqCst);
+        let sent: Vec<(String, u64)> = {
+            let mut s = self.services.locked();
+            let mut sent = Vec::new();
+            for n in names {
+                if !supersede && s.in_flight.contains_key(&n) {
+                    continue;
+                }
+                s.loading.insert(n.clone());
+                if background {
+                    s.in_flight.remove(&n);
+                    s.due.insert(n);
+                    continue;
+                }
+                s.due.remove(&n);
+                s.round += 1;
+                let round = s.round;
+                s.in_flight.insert(n.clone(), round);
+                sent.push((n, round));
+            }
+            sent
+        };
+        self.publish_services();
+        if sent.is_empty() {
             return;
         }
-        self.publish_services();
         let proxy =
             if self.run_state.locked().as_str() == "STARTED" && !crate::on_demand_app::parked() {
                 ""
@@ -747,64 +789,85 @@ impl App {
                 "DIRECT"
             };
         // `RoutedProbe`: one call per service, so a slow one holds back no other.
-        for name in names {
+        for (name, round) in sent {
             self.spawn(move |app| {
-                let names = vec![name];
                 let result = app.bridge().and_then(|b| {
                     b.call(
                         "probe.services",
-                        json!({"proxy": proxy, "names": names, "timeout": 10_000}),
+                        json!({"proxy": proxy, "names": [name], "timeout": 10_000}),
                         SERVICE_PROBE_GUARD,
                     )
                 });
-                app.take_service_answer(&names, result);
+                app.take_service_answer(&name, round, result);
             });
         }
     }
 
-    fn take_service_answer(self: &Arc<Self>, names: &[String], result: Result<Value, String>) {
+    /// `_resume`: checks asked for in the background, failures waiting for their next
+    /// attempt, and any loading entry nothing is left to settle.
+    pub(crate) fn resume_services(self: &Arc<Self>, failing: &[String]) {
+        let names: Vec<String> = {
+            let mut s = self.services.locked();
+            let mut names: Vec<String> = s.due.drain().collect();
+            for n in failing.iter().chain(s.loading.iter()) {
+                if !s.in_flight.contains_key(n) && !names.contains(n) {
+                    names.push(n.clone());
+                }
+            }
+            names
+        };
+        if !names.is_empty() {
+            self.check_services(names, false);
+        }
+    }
+
+    fn take_service_answer(
+        self: &Arc<Self>,
+        name: &str,
+        round: u64,
+        result: Result<Value, String>,
+    ) {
         let app = self;
         {
             let mut s = app.services.locked();
-            for n in names {
-                s.probing.remove(n);
+            // An answer overtaken by a newer round lands nowhere.
+            if s.in_flight.get(name) != Some(&round) {
+                return;
             }
-            match result {
-                Ok(r) => {
-                    for item in r
-                        .get("items")
-                        .and_then(Value::as_array)
-                        .into_iter()
-                        .flatten()
-                    {
-                        let text = |k: &str| {
-                            item.get(k)
-                                .and_then(Value::as_str)
-                                .unwrap_or("")
-                                .to_string()
-                        };
-                        let node = item
-                            .get("chains")
-                            .and_then(Value::as_array)
-                            .and_then(|c| c.first())
+            s.in_flight.remove(name);
+            s.loading.remove(name);
+            let item = result.as_ref().ok().and_then(|r| {
+                let items = r.get("items")?.as_array()?;
+                items
+                    .iter()
+                    .find(|i| i.get("name").and_then(Value::as_str) == Some(name))
+                    .or(items.first())
+                    .cloned()
+            });
+            match item {
+                Some(item) => {
+                    let text = |k: &str| {
+                        item.get(k)
                             .and_then(Value::as_str)
                             .unwrap_or("")
-                            .to_string();
-                        let status = text("status");
-                        let failed = matches!(status.as_str(), "timeout" | "failed" | "");
-                        let verdict = app.route_answer(
-                            &text("name"),
-                            item,
-                            "hits",
-                            failed,
-                            status == "timeout",
-                        );
-                        if !verdict.show {
-                            s.probing.insert(text("name"));
-                            continue;
-                        }
+                            .to_string()
+                    };
+                    let node = item
+                        .get("chains")
+                        .and_then(Value::as_array)
+                        .and_then(|c| c.first())
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string();
+                    let status = text("status");
+                    let failed = matches!(status.as_str(), "timeout" | "failed" | "");
+                    let verdict =
+                        app.route_answer(name, &item, "hits", failed, status == "timeout");
+                    if !verdict.show {
+                        s.loading.insert(name.to_string());
+                    } else {
                         s.checks.insert(
-                            text("name"),
+                            name.to_string(),
                             ServiceState {
                                 status: item.get("status").and_then(Value::as_str).map(Into::into),
                                 delay: item.get("delay").and_then(Value::as_i64).unwrap_or(0),
@@ -816,13 +879,11 @@ impl App {
                         );
                     }
                 }
-                Err(_) => {
-                    for n in names {
-                        if !app.route_answer(n, &Value::Null, "hits", true, false).show {
-                            s.probing.insert(n.clone());
-                            continue;
-                        }
-                        let e = s.checks.entry(n.clone()).or_default();
+                None => {
+                    if !app.route_answer(name, &Value::Null, "hits", true, false).show {
+                        s.loading.insert(name.to_string());
+                    } else {
+                        let e = s.checks.entry(name.to_string()).or_default();
                         e.failed = true;
                         e.status = None;
                     }
@@ -898,7 +959,7 @@ impl App {
                         }
                     }
                 }
-                let probing = s.probing.contains(id);
+                let probing = s.loading.contains(id);
                 let (text, tone) =
                     dashboard::service_status(c.status.as_deref(), c.delay, probing, c.failed);
                 DashService {
@@ -937,7 +998,7 @@ impl App {
                     r
                 })
                 .collect();
-            let checking = enabled.iter().any(|(i, _)| s.probing.contains(*i));
+            let checking = enabled.iter().any(|(i, _)| s.loading.contains(*i));
             (cells, rows, dashboard::service_verdict(&answers), checking)
         };
         let manage: Vec<ServiceManageRow> = ordered
@@ -1099,7 +1160,7 @@ impl App {
         };
         if changed && shown && self.configured.load(Ordering::SeqCst) {
             self.publish_services();
-            self.probe_services();
+            self.probe_shown(false);
         }
     }
 }

@@ -102,7 +102,9 @@ impl App {
             p.retries.clear();
         }
         self.probe_ip();
-        self.probe_services();
+        // A failure waiting for its second attempt and a check still out are asked again.
+        let names = self.watched_services();
+        self.check_services(names, true);
     }
 
     /// `_verify`: answers made under an older route version are checked in one
@@ -183,23 +185,36 @@ impl App {
             }
         }
         if !services.is_empty() {
-            self.check_services(services);
+            self.check_services(services, false);
         }
     }
 
-    /// `markPicked`: the user's own switch asks the failing targets again at once.
+    /// `markPicked`: the user's own switch asks the failing, waiting and outstanding
+    /// targets again at once, overtaking any answer still out.
     pub(crate) fn route_picked(self: &Arc<Self>) {
-        let failing = {
+        let mut targets = {
             let mut p = self.routes.locked();
             p.route.picks += 1;
-            let failing = p.failures.failing();
-            for t in &failing {
+            let mut targets = p.failures.failing();
+            targets.extend(p.retries.keys().cloned());
+            for t in &targets {
                 p.failures.forget(t);
                 p.retries.remove(t);
             }
-            failing
+            targets
         };
-        self.reprobe(failing);
+        {
+            let s = self.services.locked();
+            targets.extend(s.in_flight.keys().cloned());
+            targets.extend(s.loading.iter().cloned());
+        }
+        targets.sort();
+        targets.dedup();
+        // The caller asks the outbound IP again itself.
+        targets.retain(|t| t != IP);
+        if !targets.is_empty() {
+            self.check_services(targets, true);
+        }
     }
 
     /// `markResumed`: failed answers are asked again, and everything when the route
@@ -211,9 +226,13 @@ impl App {
         };
         if dirty {
             self.reprobe_routed();
-        } else {
-            self.reprobe(failing);
+            return;
         }
+        if failing.iter().any(|t| t == IP) {
+            self.probe_ip();
+        }
+        let failing: Vec<String> = failing.into_iter().filter(|t| t != IP).collect();
+        self.resume_services(&failing);
     }
 
     /// Records the route an answer was made under and decides whether it shows.
@@ -250,16 +269,18 @@ impl App {
         verdict
     }
 
+    /// `_retry`: a newer run or a route move took the target over. In the background a
+    /// service waits as due; one already out settles on its own.
     fn route_retry(self: &Arc<Self>, target: &str, run: u64) {
-        if self.routes.locked().retries.get(target) != Some(&run)
-            || self.in_background.load(Ordering::SeqCst)
-        {
+        if self.routes.locked().retries.get(target) != Some(&run) {
             return;
         }
         if target == IP {
-            return self.probe_ip();
+            if !self.in_background.load(Ordering::SeqCst) {
+                self.probe_ip();
+            }
+            return;
         }
-        self.services.locked().probing.remove(target);
-        self.check_services(vec![target.to_string()]);
+        self.check_services(vec![target.to_string()], false);
     }
 }
