@@ -2,14 +2,14 @@
 //! `testUpdateDownload`, `_downloadUpdate`, `cancelUpdateDownload`, `discardUpdate` and
 //! `installUpdate`, with the download's state shown on the live status deck.
 
-use crate::bridge::Bridge;
 use crate::live_status::Status;
 use crate::panics::LockExt;
 use crate::settings_app::Effect;
 use crate::update::{self, Failure, Version};
 use crate::{profile, App};
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,7 +19,6 @@ const PER_PAGE: u32 = 100;
 const PAGES: u32 = 5;
 /// The installer waits on the user's confirmation.
 const INSTALL: Duration = Duration::from_secs(600);
-const DOWNLOAD_POLL: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
 pub(crate) struct Download {
@@ -161,78 +160,87 @@ fn newest_listed() -> Result<(String, String), Listing> {
     Err(Listing::Missing("检查更新失败：没有可用的版本".into()))
 }
 
-/// `downloadVerifiedRelease` through the system download service, which cannot skip
-/// certificate checks.
+/// `downloadVerifiedRelease`: the checksums first, then the file, checked against them.
 fn download_verified(
-    bridge: &Bridge,
     tag: &str,
     name: &str,
+    dir: &Path,
     cancel: &AtomicBool,
     mut progress: impl FnMut(u64, u64),
 ) -> Result<PathBuf, Failure> {
     let failed = |e: String| Failure::Failed(e);
-    let network = |e: ureq::Error| failed(format!("校验文件：{}", update::network_message(&e)));
-    let url = update::asset_url(tag, &update::checksums_name(tag));
-    let mut sums = release_agent(&url)
-        .get(&url)
-        .header("User-Agent", update::BROWSER_UA)
-        .call()
-        .map_err(network)?;
-    match sums.status().as_u16() {
-        404 => return Err(Failure::Missing),
-        200 => {}
-        code => {
-            let reason = update::http_status_message(code);
-            return Err(failed(format!("校验文件：{reason}")));
-        }
-    }
-    let sums = sums.body_mut().read_to_string().map_err(network)?;
+    let sums_name = update::checksums_name(tag);
+    let mut sums = release_get(tag, &sums_name)?;
+    let sums = sums
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| failed(format!("{sums_name}：{}", update::network_message(&e))))?;
     let expected = update::checksum(&sums, name).ok_or(Failure::Missing)?;
     if cancel.load(Ordering::SeqCst) {
         return Err(Failure::Cancelled);
     }
-    let queued = bridge
-        .shell(
-            "update.download",
-            json!({
-                "url": update::asset_url(tag, name),
-                "name": name,
-                "userAgent": update::BROWSER_UA,
-            }),
-            crate::CALL,
-        )
-        .map_err(|e| failed(format!("系统下载服务不可用：{e}")))?;
-    let id = queued["id"]
-        .as_i64()
-        .ok_or_else(|| failed("系统下载服务没有返回任务".into()))?;
-    let path = PathBuf::from(queued["path"].as_str().unwrap_or_default());
-    let mut shown = 0u64;
+    let response = release_get(tag, name)?;
+    let total = response
+        .headers()
+        .get("content-length")
+        .and_then(|v| v.to_str().ok()?.parse::<u64>().ok())
+        .unwrap_or(0);
+    let path = dir.join(name);
+    let write = |e: std::io::Error| failed(format!("无法写入更新文件 {name}：{e}"));
+    let mut file = std::fs::File::create(&path).map_err(write)?;
+    let mut reader = response.into_body().into_reader();
+    let mut buf = vec![0u8; 1 << 16];
+    let (mut received, mut shown) = (0u64, 0u64);
+    let step = update::progress_step(total);
     loop {
-        std::thread::sleep(DOWNLOAD_POLL);
         if cancel.load(Ordering::SeqCst) {
             return Err(Failure::Cancelled);
         }
-        let state = bridge
-            .shell("update.query", json!({"id": id}), crate::CALL)
-            .map_err(|e| failed(format!("无法查询系统下载进度：{e}")))?;
-        let received = state["received"].as_u64().unwrap_or(0);
-        let total = state["total"].as_u64().unwrap_or(0);
-        if received.saturating_sub(shown) >= update::progress_step(total) {
+        let n = reader.read(&mut buf).map_err(|e| {
+            let reason = update::network_message(&ureq::Error::from(e));
+            failed(format!("{name}：{reason}"))
+        })?;
+        if n == 0 {
+            break;
+        }
+        file.write_all(&buf[..n]).map_err(write)?;
+        received += n as u64;
+        if received - shown >= step || received == total {
             shown = received;
             progress(received, total);
         }
-        match update::system_download(&state) {
-            update::SystemDownload::Running => {}
-            update::SystemDownload::Done => break,
-            update::SystemDownload::Failed(reason) => return Err(reason),
-        }
     }
+    if total > 0 && received < total {
+        return Err(failed(format!(
+            "{name}：下载不完整（{received} / {total} 字节）"
+        )));
+    }
+    file.sync_all().map_err(write)?;
+    drop(file);
     let bytes =
         std::fs::read(&path).map_err(|e| failed(format!("无法读取下载的文件 {name}：{e}")))?;
     if update::hex(&crate::mitm::sha256(&bytes)) != expected {
         return Err(Failure::NotVerified);
     }
     Ok(path)
+}
+
+/// A release file through `releaseDio`; 404 is `ReleaseFileMissingException`.
+fn release_get(tag: &str, file: &str) -> Result<ureq::http::Response<ureq::Body>, Failure> {
+    let url = update::asset_url(tag, file);
+    let response = release_agent(&url)
+        .get(&url)
+        .header("User-Agent", update::BROWSER_UA)
+        .call()
+        .map_err(|e| Failure::Failed(format!("{file}：{}", update::network_message(&e))))?;
+    match response.status().as_u16() {
+        200 => Ok(response),
+        404 => Err(Failure::Missing),
+        code => Err(Failure::Failed(format!(
+            "{file}：{}",
+            update::http_status_message(code)
+        ))),
+    }
 }
 
 impl App {
@@ -379,16 +387,18 @@ impl App {
                 let _clearing = CLEARING.locked();
                 app.clear_update_downloads_now();
             }
-            let bridge = app.bridge().map_err(Failure::Failed);
-            let result = bridge.and_then(|bridge| {
-                download_verified(&bridge, &tag, &name, &cancel, |received, total| {
-                    app.set_update(Some(Status::Downloading {
-                        tag: tag.clone(),
-                        received: received as i64,
-                        total: total as i64,
-                    }));
-                })
-            });
+            let dir = app.update_dir();
+            let result = std::fs::create_dir_all(&dir)
+                .map_err(|e| Failure::Failed(format!("无法创建更新目录：{e}")))
+                .and_then(|_| {
+                    download_verified(&tag, &name, &dir, &cancel, |received, total| {
+                        app.set_update(Some(Status::Downloading {
+                            tag: tag.clone(),
+                            received: received as i64,
+                            total: total as i64,
+                        }));
+                    })
+                });
             {
                 let mut d = app.update.locked();
                 if d.cancel.as_ref().is_some_and(|c| Arc::ptr_eq(c, &cancel)) {

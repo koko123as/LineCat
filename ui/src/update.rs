@@ -411,44 +411,6 @@ pub fn network_message(error: &ureq::Error) -> String {
     }
 }
 
-/// `queryDownload`: 8 succeeded, 16 failed with an HTTP status or `ERROR_*` as reason.
-pub enum SystemDownload {
-    Running,
-    Done,
-    Failed(Failure),
-}
-
-pub fn system_download(state: &Value) -> SystemDownload {
-    match state.get("status").and_then(Value::as_i64) {
-        Some(8) => SystemDownload::Done,
-        Some(16) => match state.get("reason").and_then(Value::as_i64) {
-            Some(404) => SystemDownload::Failed(Failure::Missing),
-            reason => SystemDownload::Failed(Failure::Failed(system_download_reason(reason))),
-        },
-        Some(_) => SystemDownload::Running,
-        None => SystemDownload::Failed(Failure::Failed("系统下载任务已不存在".into())),
-    }
-}
-
-fn system_download_reason(reason: Option<i64>) -> String {
-    let text = match reason {
-        Some(code @ 400..=599) => return http_status_message(code as u16),
-        Some(1000) => "系统下载出现未知错误（ERROR_UNKNOWN）",
-        Some(1001) => "无法写入下载文件（ERROR_FILE_ERROR）",
-        Some(1002) => "服务器返回了系统下载无法处理的状态（ERROR_UNHANDLED_HTTP_CODE）",
-        Some(1004) => "下载时网络数据出错，连接可能被中断（ERROR_HTTP_DATA_ERROR）",
-        Some(1005) => "重定向次数过多（ERROR_TOO_MANY_REDIRECTS）",
-        Some(1006) => "存储空间不足（ERROR_INSUFFICIENT_SPACE）",
-        Some(1007) => "找不到存储设备（ERROR_DEVICE_NOT_FOUND）",
-        Some(1008) => "下载中断后无法继续（ERROR_CANNOT_RESUME）",
-        Some(1009) => "下载文件已存在（ERROR_FILE_ALREADY_EXISTS）",
-        Some(1010) => "下载被系统阻止（ERROR_BLOCKED）",
-        Some(code) => return format!("系统下载失败（原因 {code}）"),
-        None => "系统下载失败",
-    };
-    text.to_string()
-}
-
 pub fn hex(digest: &[u8]) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -575,34 +537,6 @@ mod tests {
         let plain = "x\n<!-- flclash:changelog:begin -->\n- one\n  - two \n-three\n<!-- flclash:changelog:end -->\n- out";
         assert_eq!(release_text("v2", plain), "v2\n\n- one\n- two");
         assert_eq!(release_body_items("- a\n- b"), vec!["a", "b"]);
-    }
-
-    #[test]
-    fn system_downloads_end_on_success_or_failure() {
-        let at = |v: Value| system_download(&v);
-        assert!(matches!(at(json!({"status": 2})), SystemDownload::Running));
-        assert!(matches!(at(json!({"status": 8})), SystemDownload::Done));
-        assert!(matches!(
-            at(json!({"status": 16, "reason": 404})),
-            SystemDownload::Failed(Failure::Missing)
-        ));
-        let reason = |v: Value| match at(v) {
-            SystemDownload::Failed(Failure::Failed(reason)) => reason,
-            _ => panic!("not a failure"),
-        };
-        assert_eq!(
-            reason(json!({"status": 16, "reason": 1006})),
-            "存储空间不足（ERROR_INSUFFICIENT_SPACE）"
-        );
-        assert_eq!(
-            reason(json!({"status": 16, "reason": 403})),
-            http_status_message(403)
-        );
-        assert_eq!(
-            reason(json!({"status": 16, "reason": 1003})),
-            "系统下载失败（原因 1003）"
-        );
-        assert_eq!(reason(json!({})), "系统下载任务已不存在");
     }
 
     #[test]
