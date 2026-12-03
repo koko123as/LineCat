@@ -753,7 +753,12 @@ impl App {
             Vec::new()
         };
         let s = self.services.locked();
-        for n in s.loading.iter().chain(s.in_flight.keys()).chain(s.due.iter()) {
+        for n in s
+            .loading
+            .iter()
+            .chain(s.in_flight.keys())
+            .chain(s.due.iter())
+        {
             if !names.contains(n) {
                 names.push(n.clone());
             }
@@ -888,7 +893,10 @@ impl App {
                     }
                 }
                 None => {
-                    if !app.route_answer(name, &Value::Null, "hits", true, false).show {
+                    if !app
+                        .route_answer(name, &Value::Null, "hits", true, false)
+                        .show
+                    {
                         s.loading.insert(name.to_string());
                     } else {
                         let e = s.checks.entry(name.to_string()).or_default();
