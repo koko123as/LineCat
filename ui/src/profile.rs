@@ -1337,7 +1337,10 @@ mod tests {
         assert_eq!(o["dns"]["enhanced-mode"], "fake-ip");
         let base = json!({"sniffer": {"sniff": {"HTTP": {"ports": [80, "8080-8880"]}, "TLS": {}}}});
         let o = overlay(&base, "rule", &crate::store::Settings::default());
-        assert_eq!(o["sniffer"]["sniff"]["HTTP"]["ports"], json!(["80", "8080-8880"]));
+        assert_eq!(
+            o["sniffer"]["sniff"]["HTTP"]["ports"],
+            json!(["80", "8080-8880"])
+        );
         assert_eq!(o["sniffer"]["sniff"]["TLS"], json!({}));
     }
 

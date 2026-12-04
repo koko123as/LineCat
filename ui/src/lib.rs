@@ -2737,7 +2737,12 @@ impl App {
                     return self.toast("请输入自动更新间隔时间");
                 }
                 let valid = 1..=store::MAX_UPDATE_MINUTES;
-                if !form.interval.trim().parse::<u64>().is_ok_and(|m| valid.contains(&m)) {
+                if !form
+                    .interval
+                    .trim()
+                    .parse::<u64>()
+                    .is_ok_and(|m| valid.contains(&m))
+                {
                     return self.toast("请输入有效间隔时间格式");
                 }
             }

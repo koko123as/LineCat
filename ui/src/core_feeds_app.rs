@@ -50,7 +50,10 @@ pub(crate) fn debounce(
         if let Some(slot) = app.debounces.locked().get_mut(key) {
             slot.worker = false;
         }
-        app.app_log("warning", format!("Debounce {key} waits for the next event: {e}"));
+        app.app_log(
+            "warning",
+            format!("Debounce {key} waits for the next event: {e}"),
+        );
     }
 }
 

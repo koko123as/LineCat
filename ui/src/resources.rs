@@ -153,7 +153,10 @@ mod tests {
         assert_eq!(check_interval("0"), Err("自动更新间隔必须大于0".into()));
         assert_eq!(check_interval("24"), Ok(24));
         assert_eq!(check_interval("8760"), Ok(8760));
-        assert_eq!(check_interval("8761"), Err("自动更新间隔不能超过8760小时".into()));
+        assert_eq!(
+            check_interval("8761"),
+            Err("自动更新间隔不能超过8760小时".into())
+        );
         assert!(!is_due(Some(1000), i64::MAX, u64::MAX));
         assert_eq!(digits_only("1a2b34567"), "123456");
     }
