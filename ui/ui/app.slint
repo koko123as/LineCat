@@ -10889,6 +10889,7 @@ export component AppWindow inherits Window {
     in-out property <string> confirm-no;
     in-out property <bool> confirm-danger;
     callback confirm-answer(string, string, bool);
+    callback confirm-dismissed();
     // Proxies
     in property <[ProxyGroup]> proxy-groups;
     in property <ProxyStyle> proxy-style: { kind: 1, sort: 0, layout: 1, card: 1, icon: 0, hide-timeout: false };
@@ -11554,7 +11555,7 @@ export component AppWindow inherits Window {
         if (root.group-sheet-open && root.group-sheet-searching) { root.group-sheet-query = ""; root.group-sheet-searching = false; root.search-proxies(""); return; }
         if (root.group-sheet-open) { root.close-group-sheet(); return; }
         if (root.tab == 1 && root.proxy-searching) { proxies-page.query = ""; root.proxy-searching = false; root.search-proxies(""); return; }
-        if (root.confirm-open && (root.confirm-action == "provider-save" || root.confirm-action == "access-save" || root.confirm-action == "pg-save" || root.confirm-action == "pr-save" || root.confirm-action == "script-save" || root.confirm-action == "rs-save")) { root.confirm-open = false; return; }
+        if (root.confirm-open && (root.confirm-action == "provider-save" || root.confirm-action == "access-save" || root.confirm-action == "pg-save" || root.confirm-action == "pr-save" || root.confirm-action == "script-save" || root.confirm-action == "rs-save")) { root.confirm-open = false; root.confirm-dismissed(); return; }
         if (root.confirm-open) {
             root.confirm-open = false;
             root.confirm-answer(root.confirm-action, root.confirm-arg, false);

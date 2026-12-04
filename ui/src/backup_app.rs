@@ -312,6 +312,9 @@ impl App {
 
     /// `_restoreOnWebDAV` / `_restoreOnLocal` once the option is picked.
     pub(crate) fn run_restore(self: &Arc<Self>, option: RestoreOption) {
+        if self.read_only_refused() {
+            return;
+        }
         let remote = *restore_remote().locked();
         self.spawn(move |app| {
             let result = (|| -> Result<Option<Restore>, String> {

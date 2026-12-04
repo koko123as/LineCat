@@ -11,7 +11,8 @@ import java.io.File
  *
  * - `pending/` is a verified download waiting for a restart; it becomes `active/` here.
  * - `active/` is loaded unless `boot` shows two starts in a row that never settled, which
- *   reads as a kernel that crashes the app, or unless it fails to load or start.
+ *   reads as a kernel that crashes the app, or unless it fails to load or start. A start
+ *   whose process last ended without a crash, as [lastExitCrashed] tells, did not fail.
  * - `loaded.json` tells the UI what runs, and why the download was set aside when it was.
  */
 object KernelLoader {
@@ -27,6 +28,10 @@ object KernelLoader {
     @Volatile
     var bundled: String? = null
 
+    // Null when the reason is unknown, before API 30.
+    @Volatile
+    var lastExitCrashed: (() -> Boolean?)? = null
+
     fun start() {
         val root = dir
         if (root == null) {
@@ -41,6 +46,7 @@ object KernelLoader {
         var fallback: String? = null
         var chosen: File? = library.takeIf { it.isFile }
         if (chosen != null) {
+            if (runCatching { lastExitCrashed?.invoke() }.getOrNull() == false) boot.delete()
             if (readUnsettled(boot) >= MAX_UNSETTLED) {
                 fallback = "crashed"
                 chosen = null

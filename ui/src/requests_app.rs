@@ -768,7 +768,8 @@ impl App {
         self.patch_kept(params, None);
     }
 
-    /// `kept`, the apply params with this patch folded in, counts as applied once it lands.
+    /// `kept`, the apply params with this patch folded in, counts as applied once it lands,
+    /// unless an apply has started or replaced them meanwhile.
     fn patch_kept(self: &Arc<Self>, params: Value, kept: Option<Value>) {
         if !self.configured.load(Ordering::SeqCst) {
             return;
@@ -784,7 +785,10 @@ impl App {
                     let seq = done.get("seq").and_then(Value::as_u64).unwrap_or(0);
                     app.state_sync.locked().patched(token, seq);
                     if let Some(kept) = &kept {
-                        app.remember_applied(kept);
+                        let applying = app.state_sync.locked().applying();
+                        if !applying && app.last_apply.locked().as_ref() == Some(kept) {
+                            app.remember_applied(kept);
+                        }
                     }
                 }
                 Err(e) => {

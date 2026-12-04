@@ -275,8 +275,11 @@ struct App {
     busy: Mutex<HashSet<String>>,
     /// Install-config urls waiting for their confirm.
     pending_links: Mutex<VecDeque<String>>,
-    /// Profiles asked to update while busy: they download once more when it ends.
-    rerun: Mutex<HashSet<String>>,
+    /// Confirms that came while an install-config confirm was showing.
+    queued_confirms: Mutex<VecDeque<QueuedConfirm>>,
+    /// Profiles asked to update while busy, with the url and age key asked for: they download
+    /// once more when it ends if that source differs from the one fetched.
+    rerun: Mutex<HashMap<String, (String, String)>>,
     pending_logs: Mutex<Vec<logs::Record>>,
     logs: Mutex<logs_app::LogsState>,
     services: Mutex<dash_app::Services>,
@@ -306,6 +309,9 @@ struct App {
     /// Auto run and the update check go once per process, not on every reconnect.
     started_once: AtomicBool,
     vpn_starting: AtomicBool,
+    /// Counts STOPPED run states, so a start answered after its run already stopped is
+    /// not kept as running.
+    vpn_stops: AtomicU64,
     boot: Mutex<boot_guard::Decision>,
     boot_pending: Mutex<Option<(Option<boot_guard::Record>, i64)>>,
     /// The connection whose setup failed, kept for the start failure page's copy and exit.
@@ -371,6 +377,14 @@ struct EditForm {
     auto: bool,
     interval: String,
     file_changed: bool,
+}
+
+struct QueuedConfirm {
+    title: SharedString,
+    text: SharedString,
+    action: SharedString,
+    arg: SharedString,
+    labels: (SharedString, SharedString, bool),
 }
 
 /// `labels` are the yes and no texts, empty for the action's own, and the danger look.
@@ -798,6 +812,7 @@ impl App {
             }
             "STOPPED" => {
                 *self.started_at.locked() = None;
+                self.vpn_stops.fetch_add(1, Ordering::SeqCst);
                 *self.running_vpn.locked() = None;
                 self.sync_traffic_feed();
                 self.ui(|ui| ui.set_dash_run_time("00:00:00".into()));
@@ -1686,11 +1701,15 @@ impl App {
         let setup = self.last_apply.locked().clone().unwrap_or(Value::Null);
         let state = profile::shared_state(&name, &settings, &self.module_network(), setup);
         let running = profile::effective_vpn(&state["vpnOptions"]);
+        let stops = self.vpn_stops.load(Ordering::SeqCst);
         self.vpn_starting.store(true, Ordering::SeqCst);
         let started = bridge.shell("vpn.start", state, Duration::from_secs(300));
         self.vpn_starting.store(false, Ordering::SeqCst);
         if started?.get("cancelled").and_then(Value::as_bool) != Some(true) {
-            *self.running_vpn.locked() = Some(running);
+            let mut running_vpn = self.running_vpn.locked();
+            if self.vpn_stops.load(Ordering::SeqCst) == stops {
+                *running_vpn = Some(running);
+            }
         }
         match apply {
             Some(apply) => {
@@ -1865,13 +1884,18 @@ impl App {
         self.next_link();
     }
 
+    /// The link stays queued until its confirm is answered, like `await showMessage`.
     fn next_link(self: &Arc<Self>) {
         let app = self.clone();
         self.ui(move |ui| {
             if ui.get_confirm_open() {
                 return;
             }
-            let Some(url) = app.pending_links.locked().pop_front() else {
+            let queued = app.queued_confirms.locked().pop_front();
+            if let Some(c) = queued {
+                return open_confirm(&ui, c.title, c.text, c.action, c.arg, c.labels);
+            }
+            let Some(url) = app.pending_links.locked().front().cloned() else {
                 return;
             };
             let text = format!("是否要通过 {url} 创建配置？");
@@ -1898,7 +1922,18 @@ impl App {
             (title.into(), text.into(), action.into());
         let arg: SharedString = arg.into();
         let labels: (SharedString, SharedString, bool) = (yes.into(), no.into(), danger);
+        let app = self.clone();
         self.ui(move |ui| {
+            if ui.get_confirm_open() && ui.get_confirm_action().as_str() == "install-config" {
+                let c = QueuedConfirm {
+                    title,
+                    text,
+                    action,
+                    arg,
+                    labels,
+                };
+                return app.queued_confirms.locked().push_back(c);
+            }
             open_confirm(&ui, title, text, action, arg, labels);
         });
     }
@@ -2366,7 +2401,7 @@ impl App {
         {
             let mut busy = self.busy.locked();
             if !busy.insert(id.to_string()) {
-                self.rerun.locked().insert(id.to_string());
+                self.rerun.locked().insert(id.to_string(), source);
                 return Ok(None);
             }
         }
@@ -2375,12 +2410,13 @@ impl App {
             let result = self.download_into(id, &source.0, &source.1);
             {
                 let mut busy = self.busy.locked();
-                if !self.rerun.locked().remove(id) {
+                let asked = self.rerun.locked().remove(id);
+                if asked.is_none_or(|asked| asked == source) {
                     busy.remove(id);
                     break result;
                 }
             }
-            // An edit (or another update) came in meanwhile: fetch what it asks for now.
+            // An edit changed the url or age key meanwhile: fetch what it asks for now.
             match self.download_source(id) {
                 Some(next) => source = next,
                 None => {
@@ -2585,11 +2621,11 @@ impl App {
         });
     }
 
-    /// Profiles are not added or deleted while the saved state cannot be written.
+    /// Nothing is written while the saved state cannot be, so no change lands half way.
     fn read_only_refused(self: &Arc<Self>) -> bool {
         let read_only = self.store.locked().read_only();
         if read_only {
-            self.toast("保存的数据当前为只读，无法添加或删除配置");
+            self.toast("保存的数据当前为只读，无法修改");
         }
         read_only
     }
@@ -2718,6 +2754,9 @@ impl App {
     }
 
     fn save_edit(self: &Arc<Self>, form: EditForm, auto_off: bool) {
+        if self.read_only_refused() {
+            return;
+        }
         let id = form.id.clone();
         let Some(current) = self
             .store
@@ -3721,7 +3760,8 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         ip_seq: AtomicU64::new(0),
         busy: Mutex::new(HashSet::new()),
         pending_links: Mutex::new(VecDeque::new()),
-        rerun: Mutex::new(HashSet::new()),
+        queued_confirms: Mutex::new(VecDeque::new()),
+        rerun: Mutex::new(HashMap::new()),
         pending_logs: Mutex::new(Vec::new()),
         logs: Mutex::new(logs_app::LogsState::default()),
         services: Mutex::new(dash_app::Services::default()),
@@ -3745,6 +3785,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         logo_taps: Mutex::new((0, None)),
         started_once: AtomicBool::new(false),
         vpn_starting: AtomicBool::new(false),
+        vpn_stops: AtomicU64::new(0),
         boot: Mutex::new(boot_guard::Decision::default()),
         boot_pending: Mutex::new(None),
         init_bridge: Mutex::new(None),
@@ -3900,11 +3941,19 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     let a = app.clone();
     let w = ui.as_weak();
     ui.on_confirm_answer(move |action, arg, yes| {
+        if action.as_str() == "install-config" {
+            let mut links = a.pending_links.locked();
+            if links.front().is_some_and(|u| u.as_str() == arg.as_str()) {
+                links.pop_front();
+            }
+        }
         if let Some(ui) = w.upgrade() {
             a.confirmed(action.into(), arg.into(), yes, edit_form(&ui));
         }
         a.next_link();
     });
+    let a = app.clone();
+    ui.on_confirm_dismissed(move || a.next_link());
     let a = app.clone();
     ui.on_edit_dashboard(move |action, widget| a.edit_dashboard(&action, &widget));
     let a = app.clone();
