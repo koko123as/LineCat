@@ -4,6 +4,7 @@ import android.app.NativeActivity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.net.VpnService
 import android.os.Build
@@ -12,6 +13,7 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import android.view.WindowManager
 import androidx.core.view.WindowCompat
 
 /**
@@ -73,12 +75,30 @@ class SlintActivity : NativeActivity() {
         // surface NativeActivity takes: in Flyme's small window that surface keeps the full
         // screen's size and is scaled down into the window, shrinking the whole phone layout.
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Android 15 makes the bars transparent by itself; before it the theme paints them.
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         window.takeSurface(null)
         val surface = SurfaceView(this)
         surface.holder.addCallback(this)
         addContentView(surface, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         window.decorView.viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
         if (savedInstanceState == null) receiveLink(intent)
+    }
+
+    /** `SystemUiOverlayStyle`'s icon brightness: dark icons over a light page. */
+    fun barsDark(dark: Boolean) {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

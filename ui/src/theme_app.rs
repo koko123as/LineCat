@@ -4,7 +4,8 @@
 use crate::colors::{self, STYLES};
 use crate::panics::LockExt;
 use crate::theme::Palette;
-use crate::{fonts, store, ActionItem, App, AppWindow, Scheme, Swatch, Theme, Type};
+use crate::{fonts, store, ActionItem, App, AppWindow, Scheme, Swatch, Theme, Type, CALL};
+use serde_json::json;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -194,6 +195,20 @@ impl App {
         self.ui(move |ui| apply(&ui, &settings));
     }
 
+    fn send_bars(self: &Arc<Self>, dark: bool) {
+        self.spawn(move |app| {
+            if let Ok(b) = app.bridge() {
+                let _ = b.shell("window.bars", json!({"dark": dark}), CALL);
+            }
+        });
+    }
+
+    /// The shell starts with the theme's bars, so they are set again on each connection.
+    pub(crate) fn sync_bars(self: &Arc<Self>) {
+        let app = self.clone();
+        self.ui(move |ui| app.send_bars(ui.global::<Theme>().get_is_dark()));
+    }
+
     /// The system's font scale, for text that follows it.
     pub(crate) fn set_system_font_scale(self: &Arc<Self>, scale: f32) {
         let changed = {
@@ -257,6 +272,8 @@ impl App {
     pub(crate) fn bind_theme(self: &Arc<Self>, ui: &AppWindow) {
         let a = self.clone();
         ui.on_set_theme_mode(move |m| a.update_theme(|s| s.theme_mode = m));
+        let a = self.clone();
+        ui.on_bars_dark(move |dark| a.send_bars(dark));
         let a = self.clone();
         ui.on_set_pure_black(move |on| a.update_theme(|s| s.pure_black = on));
         let a = self.clone();

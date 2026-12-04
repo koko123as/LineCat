@@ -1316,6 +1316,7 @@ impl App {
 
     /// What the shell's hello says about the app, and what runs once it is connected.
     pub(crate) fn on_connected(self: &Arc<Self>, hello: &Value) {
+        self.sync_bars();
         if let Some(v) = hello.get("versionName").and_then(Value::as_str) {
             *self.app_version.locked() = v.to_string();
             let label: SharedString = format!("v{}", v.trim_start_matches('v')).into();

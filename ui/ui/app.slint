@@ -10957,6 +10957,10 @@ export component AppWindow inherits Window {
     // Settings
     in property <int> theme-mode;
     callback set-theme-mode(int);
+    // `SystemUiOverlayStyle`: the bars' icons follow the page's brightness.
+    callback bars-dark(bool);
+    property <bool> page-dark: Theme.is-dark;
+    changed page-dark => { root.bars-dark(root.page-dark); }
     // `floatingNavigationBar` and `tabAnimation` (fade, else slide).
     in property <bool> floating-bar: true;
     in property <bool> tab-fade: true;

@@ -673,6 +673,12 @@ object UiBridge {
             ok()
         }
 
+        "window.bars" -> {
+            val dark = request.get("dark")?.asBoolean ?: false
+            withContext(Dispatchers.Main) { activity?.barsDark(dark) }
+            ok()
+        }
+
         // WifiSsidPlugin and BatteryPlugin, for the on-demand page.
         "wifi.ssid" -> {
             val ssid = OnDemandHost.ssid()
