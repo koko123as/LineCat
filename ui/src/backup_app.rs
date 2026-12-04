@@ -277,7 +277,11 @@ impl App {
         self.spawn(move |app| {
             let result = (|| -> Result<bool, String> {
                 let core_home = app.core_home.locked().clone();
-                let bytes = backup::create(&app.store.locked(), &core_home)?;
+                let (dir, state) = {
+                    let store = app.store.locked();
+                    (store.dir.clone(), store.state.clone())
+                };
+                let bytes = backup::create(&dir, &state, &core_home)?;
                 if remote {
                     app.dav_client()?.upload(bytes)?;
                     return Ok(true);
@@ -328,13 +332,14 @@ impl App {
                     bytes?
                 };
                 let restored = backup::read(&bytes)?;
-                let mut store = app.store.locked();
+                let dir = app.store.locked().dir.clone();
                 let core_home = app.core_home.locked().clone();
                 let rule_dir = core_home.join(backup::RULE_SETS_DIR);
+                let profiles = dir.join("profiles");
                 let files = restored
                     .files
                     .iter()
-                    .map(|(id, d)| (store.profile_path(id), d))
+                    .map(|(id, d)| (profiles.join(format!("{id}.yaml")), d))
                     .chain(
                         restored
                             .mitm
@@ -343,7 +348,7 @@ impl App {
                     )
                     .chain(restored.scripts.iter().map(|(id, d)| {
                         let name = format!("{id}.js");
-                        (store.dir.join(backup::SCRIPTS_DIR).join(name), d)
+                        (dir.join(backup::SCRIPTS_DIR).join(name), d)
                     }))
                     .chain(
                         restored
@@ -355,22 +360,26 @@ impl App {
                 for (name, _) in &restored.rule_sets {
                     let _ = std::fs::remove_file(rule_dir.join(format!("{name}.mrs")));
                 }
-                let previous = store.state.settings.rule_sets.clone();
-                let over = store.state.settings.restore_override;
-                let patch = restored.settings_patch.as_ref();
-                backup::apply_with(&mut store.state, restored.state, patch, option, over);
+                let (gone, port) = {
+                    let mut store = app.store.locked();
+                    let previous = store.state.settings.rule_sets.clone();
+                    let over = store.state.settings.restore_override;
+                    let patch = restored.settings_patch.as_ref();
+                    backup::apply_with(&mut store.state, restored.state, patch, option, over);
+                    store.save();
+                    let kept = &store.state.settings.rule_sets;
+                    let gone: Vec<String> = previous
+                        .iter()
+                        .filter(|p| !kept.iter().any(|k| k.file_name() == p.file_name()))
+                        .map(|p| p.file_name())
+                        .collect();
+                    (gone, store.state.settings.general.mixed_port)
+                };
                 // `_clearReplacedProviderCaches`.
-                let kept = &store.state.settings.rule_sets;
-                for gone in previous
-                    .iter()
-                    .filter(|p| !kept.iter().any(|k| k.file_name() == p.file_name()))
-                {
-                    let file = gone.file_name();
+                for file in gone {
                     let _ = std::fs::remove_file(rule_dir.join(&file));
                     let _ = std::fs::remove_file(rule_dir.join(format!("{file}.mrs")));
                 }
-                store.save();
-                let port = store.state.settings.general.mixed_port;
                 let reset = (option == RestoreOption::All)
                     .then_some(restored.mixed_port_reset)
                     .flatten();
@@ -392,6 +401,7 @@ impl App {
 
     fn after_restore(self: &Arc<Self>) {
         let settings = self.store.locked().state.settings.clone();
+        let hidden = settings.general.hidden;
         self.refresh_profiles();
         self.publish_settings();
         self.ping_dav();
@@ -399,6 +409,9 @@ impl App {
             crate::apply_theme(&ui, &settings);
             ui.set_mode(settings.mode);
         });
+        self.apply_hidden(hidden);
+        self.sync_log_feed();
+        self.resubscribe_traffic();
         self.reapply();
         // `_restoreMitmModules`.
         self.spawn(|app| {

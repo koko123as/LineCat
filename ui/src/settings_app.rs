@@ -1351,7 +1351,7 @@ impl App {
                 && !self.kernel_resume_pending()
                 && !self.boot_degraded()
             {
-                self.toggle_vpn();
+                self.start_requested();
             }
         }
     }

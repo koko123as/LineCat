@@ -11,7 +11,7 @@ use crate::flclash_config;
 use crate::flclash_db;
 use crate::mitm;
 use crate::panics::LockExt;
-use crate::store::{Profile, State, Store};
+use crate::store::{Profile, State};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -264,25 +264,27 @@ struct Archive {
 }
 
 /// `_createArchive` with `BackupEntries.of`: a remote rule set or module downloads again.
-pub fn create(store: &Store, core_home: &Path) -> Result<Vec<u8>, String> {
+/// `state` is a copy taken under the store lock; the files are read without it.
+pub fn create(dir: &Path, state: &State, core_home: &Path) -> Result<Vec<u8>, String> {
     let mitm_dir = core_home.join("mitm");
     let archive = Archive {
         version: ARCHIVE_VERSION,
-        state: store.state.clone(),
+        state: state.clone(),
     };
     let mut entries = vec![(
         STATE_ENTRY.to_string(),
         serde_json::to_vec_pretty(&archive).map_err(|e| e.to_string())?,
     )];
-    for p in &store.state.profiles {
-        if let Ok(bytes) = std::fs::read(store.profile_path(&p.id)) {
+    for p in &state.profiles {
+        let path = dir.join("profiles").join(format!("{}.yaml", p.id));
+        if let Ok(bytes) = std::fs::read(path) {
             entries.push((format!("profiles/{}.yaml", p.id), bytes));
         }
     }
-    let settings = &store.state.settings;
+    let settings = &state.settings;
     for sc in &settings.scripts {
-        if let Ok(bytes) = std::fs::read(store.dir.join(SCRIPTS_DIR).join(format!("{}.js", sc.id)))
-        {
+        let path = dir.join(SCRIPTS_DIR).join(format!("{}.js", sc.id));
+        if let Ok(bytes) = std::fs::read(path) {
             entries.push((format!("{SCRIPTS_DIR}/{}.js", sc.id), bytes));
         }
     }
@@ -292,12 +294,7 @@ pub fn create(store: &Store, core_home: &Path) -> Result<Vec<u8>, String> {
             entries.push((format!("{RULE_SETS_DIR}/{file}"), bytes));
         }
     }
-    let local = store
-        .state
-        .settings
-        .mitm_modules
-        .iter()
-        .filter(|m| !m.is_remote());
+    let local = settings.mitm_modules.iter().filter(|m| !m.is_remote());
     let mut attachments = BTreeSet::new();
     for m in local {
         let path = format!("{MODULES_DIR}/{}", m.file_name());
@@ -1097,7 +1094,7 @@ impl DavClient {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::Settings;
+    use crate::store::{Settings, Store};
 
     #[test]
     fn zip_round_trips() {
@@ -1338,7 +1335,7 @@ mod tests {
         std::fs::write(mitm_dir.join("modules/m2.txt"), b"#!name=b").unwrap();
         std::fs::write(mitm_dir.join("resources/h.js"), b"1").unwrap();
         store.state.settings.mitm_modules = vec![local, remote];
-        let bytes = create(&store, &dir).unwrap();
+        let bytes = create(&store.dir, &store.state, &dir).unwrap();
         let restored = read(&bytes).unwrap();
         assert_eq!(
             restored.mitm,
@@ -1469,7 +1466,7 @@ mod tests {
         let remote = set("r2", "https://x/r").file_name();
         std::fs::write(dir.join(RULE_SETS_DIR).join(&local), b"a").unwrap();
         std::fs::write(dir.join(RULE_SETS_DIR).join(&remote), b"b").unwrap();
-        let mut entries = unzip(&create(&store, &dir).unwrap()).unwrap();
+        let mut entries = unzip(&create(&store.dir, &store.state, &dir).unwrap()).unwrap();
         entries.push((format!("{RULE_SETS_DIR}/../x"), vec![]));
         let restored = read(&zip(&entries)).unwrap();
         let _ = std::fs::remove_dir_all(&dir);

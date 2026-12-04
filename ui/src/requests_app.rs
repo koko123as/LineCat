@@ -765,6 +765,11 @@ impl App {
 
     /// `config.patch` while the Core runs a config; a later apply carries it otherwise.
     pub(crate) fn patch(self: &Arc<Self>, params: Value) {
+        self.patch_kept(params, None);
+    }
+
+    /// `kept`, the apply params with this patch folded in, counts as applied once it lands.
+    fn patch_kept(self: &Arc<Self>, params: Value, kept: Option<Value>) {
         if !self.configured.load(Ordering::SeqCst) {
             return;
         }
@@ -778,9 +783,15 @@ impl App {
                 Ok(done) => {
                     let seq = done.get("seq").and_then(Value::as_u64).unwrap_or(0);
                     app.state_sync.locked().patched(token, seq);
+                    if let Some(kept) = &kept {
+                        app.remember_applied(kept);
+                    }
                 }
                 Err(e) => {
                     app.state_sync.locked().patched(token, 0);
+                    if kept.is_some() {
+                        app.forget_applied();
+                    }
                     app.toast(e);
                 }
             }
@@ -800,11 +811,8 @@ impl App {
                 profile::keep_patch(params, &patch);
                 params.clone()
             });
-            if let Some(params) = kept {
-                app.remember_applied(&params);
-            }
             app.sync_shared_state_soon();
-            app.patch(patch);
+            app.patch_kept(patch, kept);
         });
     }
 

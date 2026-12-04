@@ -273,6 +273,10 @@ struct App {
     started_at: Mutex<Option<i64>>,
     ip_seq: AtomicU64,
     busy: Mutex<HashSet<String>>,
+    /// Install-config urls waiting for their confirm.
+    pending_links: Mutex<VecDeque<String>>,
+    /// Profiles asked to update while busy: they download once more when it ends.
+    rerun: Mutex<HashSet<String>>,
     pending_logs: Mutex<Vec<logs::Record>>,
     logs: Mutex<logs_app::LogsState>,
     services: Mutex<dash_app::Services>,
@@ -367,6 +371,25 @@ struct EditForm {
     auto: bool,
     interval: String,
     file_changed: bool,
+}
+
+/// `labels` are the yes and no texts, empty for the action's own, and the danger look.
+fn open_confirm(
+    ui: &AppWindow,
+    title: SharedString,
+    text: SharedString,
+    action: SharedString,
+    arg: SharedString,
+    (yes, no, danger): (SharedString, SharedString, bool),
+) {
+    ui.set_confirm_yes(yes);
+    ui.set_confirm_no(no);
+    ui.set_confirm_danger(danger);
+    ui.set_confirm_title(title);
+    ui.set_confirm_text(text);
+    ui.set_confirm_action(action);
+    ui.set_confirm_arg(arg);
+    ui.set_confirm_open(true);
 }
 
 fn edit_form(ui: &AppWindow) -> EditForm {
@@ -761,6 +784,13 @@ impl App {
         match state {
             "STARTED" => {
                 *self.started_at.locked() = Some(crate::requests_app::now_ms());
+                // A VPN started without this UI (tile, shortcut, an earlier UI) runs these.
+                let options = self.effective_vpn();
+                let mut running = self.running_vpn.locked();
+                if running.is_none() {
+                    *running = Some(options);
+                }
+                drop(running);
                 self.sync_run_time();
                 self.sync_traffic_feed();
                 self.probe_ip();
@@ -1100,7 +1130,7 @@ impl App {
         *self.applied_digest.locked() = Some(digest);
     }
 
-    fn forget_applied(&self) {
+    pub(crate) fn forget_applied(&self) {
         *self.applied_digest.locked() = None;
         let _ = std::fs::remove_file(self.applied_digest_path());
     }
@@ -1825,17 +1855,30 @@ impl App {
         });
     }
 
-    /// `LinkManager._handle` and `_initLink`: an install-config link asks before adding.
+    /// `LinkManager._handle` and `_initLink`: an install-config link asks before adding,
+    /// each in turn once no other confirm is open.
     fn on_link(self: &Arc<Self>, link: &str) {
         let Some(url) = qr_import::install_config_url(link) else {
             return;
         };
-        self.confirm(
-            "添加配置",
-            format!("是否要通过 {url} 创建配置？"),
-            "install-config",
-            url,
-        );
+        self.pending_links.locked().push_back(url);
+        self.next_link();
+    }
+
+    fn next_link(self: &Arc<Self>) {
+        let app = self.clone();
+        self.ui(move |ui| {
+            if ui.get_confirm_open() {
+                return;
+            }
+            let Some(url) = app.pending_links.locked().pop_front() else {
+                return;
+            };
+            let text = format!("是否要通过 {url} 创建配置？");
+            let (title, action) = ("添加配置".into(), "install-config".into());
+            let labels = (SharedString::new(), SharedString::new(), false);
+            open_confirm(&ui, title, text.into(), action, url.into(), labels);
+        });
     }
 
     fn confirm(self: &Arc<Self>, title: &str, text: String, action: &str, arg: String) {
@@ -1854,16 +1897,9 @@ impl App {
         let (title, text, action): (SharedString, SharedString, SharedString) =
             (title.into(), text.into(), action.into());
         let arg: SharedString = arg.into();
-        let (yes, no): (SharedString, SharedString) = (yes.into(), no.into());
+        let labels: (SharedString, SharedString, bool) = (yes.into(), no.into(), danger);
         self.ui(move |ui| {
-            ui.set_confirm_yes(yes);
-            ui.set_confirm_no(no);
-            ui.set_confirm_danger(danger);
-            ui.set_confirm_title(title);
-            ui.set_confirm_text(text);
-            ui.set_confirm_action(action);
-            ui.set_confirm_arg(arg);
-            ui.set_confirm_open(true);
+            open_confirm(&ui, title, text, action, arg, labels);
         });
     }
 
@@ -1999,6 +2035,10 @@ impl App {
     /// Adds the profile and makes it current when there was none; true then, and the caller
     /// applies it.
     fn insert_new(self: &Arc<Self>, mut p: store::Profile) -> bool {
+        if self.read_only_refused() {
+            let _ = std::fs::remove_file(self.store.locked().profile_path(&p.id));
+            return false;
+        }
         let first = {
             let mut store = self.store.locked();
             p.name = store.state.unique_profile_name(&p.id, &p.name, &p.url);
@@ -2309,24 +2349,46 @@ impl App {
         Ok(())
     }
 
+    fn download_source(&self, id: &str) -> Option<(String, String)> {
+        let store = self.store.locked();
+        store
+            .state
+            .profiles
+            .iter()
+            .find(|p| p.id == id && p.is_url())
+            .map(|p| (p.url.clone(), p.age_key.clone()))
+    }
+
     fn download_profile(self: &Arc<Self>, id: &str) -> Result<Option<Applies>, String> {
-        let Some((url, age_key)) = ({
-            let store = self.store.locked();
-            store
-                .state
-                .profiles
-                .iter()
-                .find(|p| p.id == id && p.is_url())
-                .map(|p| (p.url.clone(), p.age_key.clone()))
-        }) else {
+        let Some(mut source) = self.download_source(id) else {
             return Ok(None);
         };
-        if !self.busy.locked().insert(id.to_string()) {
-            return Ok(None);
+        {
+            let mut busy = self.busy.locked();
+            if !busy.insert(id.to_string()) {
+                self.rerun.locked().insert(id.to_string());
+                return Ok(None);
+            }
         }
         self.refresh_profiles();
-        let result = self.download_into(id, &url, &age_key);
-        self.busy.locked().remove(id);
+        let result = loop {
+            let result = self.download_into(id, &source.0, &source.1);
+            {
+                let mut busy = self.busy.locked();
+                if !self.rerun.locked().remove(id) {
+                    busy.remove(id);
+                    break result;
+                }
+            }
+            // An edit (or another update) came in meanwhile: fetch what it asks for now.
+            match self.download_source(id) {
+                Some(next) => source = next,
+                None => {
+                    self.busy.locked().remove(id);
+                    break result;
+                }
+            }
+        };
         if !self
             .store
             .locked()
@@ -2503,7 +2565,7 @@ impl App {
         self.delays.locked().clear();
         self.sorted_delays.locked().clear();
         self.testing_groups.locked().clear();
-        self.logs.locked().records.clear();
+        self.logs.locked().clear();
         self.pending_logs.locked().clear();
         {
             let mut req = self.req.locked();
@@ -2523,7 +2585,19 @@ impl App {
         });
     }
 
+    /// Profiles are not added or deleted while the saved state cannot be written.
+    fn read_only_refused(self: &Arc<Self>) -> bool {
+        let read_only = self.store.locked().read_only();
+        if read_only {
+            self.toast("保存的数据当前为只读，无法添加或删除配置");
+        }
+        read_only
+    }
+
     fn ask_delete(self: &Arc<Self>, id: String) {
+        if self.read_only_refused() {
+            return;
+        }
         let text = {
             let store = self.store.locked();
             let users = proxy_groups::provider_users(&store.state, &id);
@@ -2555,6 +2629,9 @@ impl App {
 
     /// `clearEffect`: the profile's file and the provider files the Core kept for it.
     fn clear_effect(self: &Arc<Self>, id: &str) {
+        if self.store.locked().read_only() {
+            return;
+        }
         let _ = std::fs::remove_file(self.store.locked().profile_path(id));
         let Ok(n) = id.parse::<i64>() else { return };
         self.spawn(move |app| {
@@ -2670,7 +2747,7 @@ impl App {
         self.spawn(move |app| {
             if form.file_changed {
                 let draft = app.temp_for("edit");
-                let tmp = app.temp_for(&id);
+                let tmp = app.temp_for(&format!("{id}.edit"));
                 if let Err(e) = std::fs::copy(&draft, &tmp) {
                     app.ui(|ui| ui.set_adding(false));
                     return app.alert("提示", e.to_string());
@@ -3643,6 +3720,8 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         started_at: Mutex::new(None),
         ip_seq: AtomicU64::new(0),
         busy: Mutex::new(HashSet::new()),
+        pending_links: Mutex::new(VecDeque::new()),
+        rerun: Mutex::new(HashSet::new()),
         pending_logs: Mutex::new(Vec::new()),
         logs: Mutex::new(logs_app::LogsState::default()),
         services: Mutex::new(dash_app::Services::default()),
@@ -3824,6 +3903,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         if let Some(ui) = w.upgrade() {
             a.confirmed(action.into(), arg.into(), yes, edit_form(&ui));
         }
+        a.next_link();
     });
     let a = app.clone();
     ui.on_edit_dashboard(move |action, widget| a.edit_dashboard(&action, &widget));

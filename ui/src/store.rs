@@ -840,6 +840,11 @@ impl Store {
         Some((self.generation.fetch_add(1, Ordering::SeqCst) + 1, bytes))
     }
 
+    /// Changes stay in memory: the saved state is broken or from a newer version.
+    pub fn read_only(&self) -> bool {
+        self.read_only
+    }
+
     pub fn save(&self) {
         if let Some(snapshot) = self.snapshot() {
             write_state(&self.dir, &self.written, snapshot);
@@ -895,7 +900,9 @@ impl Store {
     pub fn remove(&mut self, id: &str) {
         self.state.profiles.retain(|p| p.id != id);
         crate::custom_profile::remove_profile(&mut self.state, id);
-        let _ = std::fs::remove_file(self.profile_path(id));
+        if !self.read_only {
+            let _ = std::fs::remove_file(self.profile_path(id));
+        }
         if self.state.active.as_deref() == Some(id) {
             self.state.active = self.state.profiles.first().map(|p| p.id.clone());
         }

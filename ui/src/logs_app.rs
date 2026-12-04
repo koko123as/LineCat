@@ -19,9 +19,29 @@ pub(crate) struct LogsState {
     pub query: String,
     pub levels: Vec<String>,
     pub paused: bool,
+    /// Records trimmed or cleared so far: an id stays with its record across trims.
+    pub dropped: usize,
 }
 
-/// A record as the list draws it; `id` is its index in the records.
+impl LogsState {
+    pub fn by_id(&self, id: i32) -> Option<&Record> {
+        let i = usize::try_from(id).ok()?.checked_sub(self.dropped)?;
+        self.records.get(i)
+    }
+
+    pub fn trim(&mut self) {
+        let before = self.records.len();
+        logs::trim(&mut self.records);
+        self.dropped += before - self.records.len();
+    }
+
+    pub fn clear(&mut self) {
+        self.dropped += self.records.len();
+        self.records.clear();
+    }
+}
+
+/// A record as the list draws it; `id` is its sequence number (`LogsState::by_id`).
 pub fn log_item(id: usize, r: &Record) -> LogItem {
     let p = Payload::parse(&r.payload);
     let source = p.source_text();
@@ -92,19 +112,14 @@ impl App {
         ui.on_logs_open(move |id| {
             let Some(ui) = w.upgrade() else { return };
             let s = a.logs.locked();
-            if let Some(r) = s.records.get(id as usize) {
+            if let Some(r) = s.by_id(id) {
                 ui.set_log_detail(log_item(id as usize, r));
                 ui.set_log_detail_open(true);
             }
         });
         let a = self.clone();
         ui.on_logs_copy(move |id| {
-            let text = a
-                .logs
-                .locked()
-                .records
-                .get(id as usize)
-                .map(logs::copy_text);
+            let text = a.logs.locked().by_id(id).map(logs::copy_text);
             if let Some(text) = text {
                 a.copy_to_clipboard(text);
             }
@@ -163,7 +178,7 @@ impl App {
                 let mut s = app.logs.locked();
                 s.records.extend(batch);
                 if !s.paused || s.records.len() > PAUSED_MAX_LOGS {
-                    logs::trim(&mut s.records);
+                    s.trim();
                 }
                 s.paused
             };
@@ -182,7 +197,7 @@ impl App {
             let items: Vec<LogItem> = shown
                 .into_iter()
                 .rev()
-                .map(|i| log_item(i, &s.records[i]))
+                .map(|i| log_item(s.dropped + i, &s.records[i]))
                 .collect();
             let offered: Vec<SharedString> = logs::offered(&s.records, &s.levels)
                 .into_iter()
