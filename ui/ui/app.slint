@@ -11313,13 +11313,13 @@ export component AppWindow inherits Window {
     function leave-then(t: int) {
         root.nav-pending = t;
         root.back-pressed();
-        if (!root.sub-open) { root.nav-pending = -1; root.nav(t); }
+        if (!root.sub-open) { root.nav-pending = -1; root.switch-tab(t); }
     }
     changed sub-open => {
         if (root.nav-pending >= 0 && !root.sub-open) {
             let t = root.nav-pending;
             root.nav-pending = -1;
-            root.nav(t);
+            root.switch-tab(t);
         }
     }
     changed confirm-open => { if (root.confirm-open) { root.nav-pending = -1; } }
@@ -11327,7 +11327,9 @@ export component AppWindow inherits Window {
         if (root.nav-pending >= 0 && root.sub-open && !root.confirm-open) { root.back-pressed(); }
     }
     function nav(t: int) {
-        if (root.sub-open) { root.leave-then(t); return; }
+        if (root.sub-open) { root.leave-then(t); } else { root.switch-tab(t); }
+    }
+    function switch-tab(t: int) {
         if (!root.wide && t != root.tab && root.tab <= 3) {
             root.tab-prev = root.tab;
             root.tab-started = animation-tick();
