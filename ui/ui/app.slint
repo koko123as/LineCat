@@ -11410,7 +11410,8 @@ export component AppWindow inherits Window {
     // `navigationItemsState`: 代理 shows once the Core has groups, or before the first
     // load while there are profiles.
     in property <bool> groups-loaded;
-    property <bool> has-proxies: root.groups-loaded ? root.proxy-groups.length > 0 : root.profiles.length > 0;
+    // Counted before the search filters them, so a search with no match keeps the tab.
+    property <bool> has-proxies: root.groups-loaded ? root.dash-groups.length > 0 : root.profiles.length > 0;
     changed has-proxies => { if (!root.has-proxies && root.tab == 1) { root.go(0); } }
     // `capturesHttp`: while HTTP is captured 请求 is a phone destination too.
     in property <bool> captures-http;
@@ -11506,7 +11507,7 @@ export component AppWindow inherits Window {
                 if (root.proxy-options-open) { root.proxy-options-open = false; return accept; }
                 if (root.group-sheet-open && root.group-sheet-searching) { root.group-sheet-searching = false; root.search-proxies(""); return accept; }
                 if (root.group-sheet-open) { root.close-group-sheet(); return accept; }
-                if (root.tab == 1 && root.proxy-searching) { root.proxy-searching = false; root.search-proxies(""); return accept; }
+                if (root.tab == 1 && root.proxy-searching) { proxies-page.query = ""; root.proxy-searching = false; root.search-proxies(""); return accept; }
                 if (root.confirm-open && (root.confirm-action == "provider-save" || root.confirm-action == "access-save" || root.confirm-action == "pg-save" || root.confirm-action == "pr-save" || root.confirm-action == "script-save" || root.confirm-action == "rs-save")) { root.confirm-open = false; return accept; }
                 if (root.confirm-open) {
                     root.confirm-open = false;
