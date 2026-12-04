@@ -6,36 +6,80 @@ use crate::state_sync::{self, StateEvent, Write};
 use crate::streams_app::Stale;
 use crate::{App, CALL};
 use serde_json::{json, Value};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const DEBOUNCE: Duration = Duration::from_millis(600);
 const RENDER_THROTTLE: Duration = Duration::from_millis(300);
 
+/// One key's pending run: Dart's restarted `Timer`, kept by a single worker per key.
+pub(crate) struct Debounce {
+    deadline: Instant,
+    job: Option<Job>,
+    worker: bool,
+}
+
+type Job = Box<dyn FnOnce(Arc<App>) + Send>;
+
 pub(crate) fn debounce(
     app: &Arc<App>,
-    seq: &'static str,
+    key: &'static str,
     wait: Duration,
     f: impl FnOnce(Arc<App>) + Send + 'static,
 ) {
-    let counter = app.debounce_seq(seq);
-    let mine = counter.fetch_add(1, Ordering::SeqCst) + 1;
-    app.spawn(move |app| {
-        std::thread::sleep(wait);
-        if app.debounce_seq(seq).load(Ordering::SeqCst) == mine {
-            f(app);
+    {
+        let mut all = app.debounces.locked();
+        let slot = all.entry(key).or_insert_with(|| Debounce {
+            deadline: Instant::now(),
+            job: None,
+            worker: false,
+        });
+        slot.deadline = Instant::now() + wait;
+        slot.job = Some(Box::new(f));
+        if slot.worker {
+            return;
         }
-    });
+        slot.worker = true;
+    }
+    let worker = app.clone();
+    let spawned = std::thread::Builder::new()
+        .name("ui-debounce".into())
+        .spawn(move || worker.debounce_worker(key));
+    if let Err(e) = spawned {
+        if let Some(slot) = app.debounces.locked().get_mut(key) {
+            slot.worker = false;
+        }
+        app.app_log("warning", format!("Debounce {key} waits for the next event: {e}"));
+    }
 }
 
 impl App {
-    fn debounce_seq(&self, tag: &'static str) -> Arc<AtomicU64> {
-        self.debounces
-            .locked()
-            .entry(tag)
-            .or_insert_with(|| Arc::new(AtomicU64::new(0)))
-            .clone()
+    fn debounce_worker(self: &Arc<Self>, key: &'static str) {
+        loop {
+            let job = {
+                let mut slots = self.debounces.locked();
+                let Some(slot) = slots.get_mut(key) else {
+                    return;
+                };
+                let left = slot.deadline.saturating_duration_since(Instant::now());
+                if !left.is_zero() {
+                    drop(slots);
+                    std::thread::sleep(left);
+                    continue;
+                }
+                match slot.job.take() {
+                    Some(job) => job,
+                    None => {
+                        slot.worker = false;
+                        return;
+                    }
+                }
+            };
+            if let Err(e) = crate::panics::catch(|| job(self.clone())) {
+                self.toast(format!("操作失败: {e}"));
+            }
+        }
     }
 
     pub(crate) fn update_groups_debounce(self: &Arc<Self>) {

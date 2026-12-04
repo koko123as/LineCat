@@ -11526,9 +11526,20 @@ export component AppWindow inherits Window {
         if (root.init-error != "") { root.init-exit(); return; }
         if (root.alert-open) { root.alert-open = false; return; }
         if (root.live-open) { root.live-close(); return; }
+        if (root.dav-open) { root.dav-open = false; return; }
+        if (root.ports-open) { root.ports-open = false; return; }
         if (root.input-open) { root.input-open = false; return; }
         if (root.choice-open) { root.choice-open = false; return; }
         if (root.edit-file-menu) { root.edit-file-menu = false; return; }
+        if (root.ctx-kind != "") { root.ctx-kind = ""; return; }
+        if (root.confirm-open && (root.confirm-action == "provider-save" || root.confirm-action == "access-save" || root.confirm-action == "pg-save" || root.confirm-action == "pr-save" || root.confirm-action == "script-save" || root.confirm-action == "rs-save")) { root.confirm-open = false; root.confirm-dismissed(); return; }
+        if (root.confirm-open) {
+            root.confirm-open = false;
+            root.confirm-answer(root.confirm-action, root.confirm-arg, false);
+            return;
+        }
+        if (root.qr-open) { root.qr-open = false; root.qr-closed(); return; }
+        if (root.age-open) { root.age-open = false; root.age-submit(""); return; }
         if (root.cond-open) { root.cond-open = false; return; }
         if (root.res-dialog != "") { root.res-dialog = ""; return; }
         if (root.req-actions-open) { root.req-actions-open = false; return; }
@@ -11547,7 +11558,6 @@ export component AppWindow inherits Window {
         if (root.feed-open && root.feed-searching) { root.feed-searching = false; root.feed-query = ""; return; }
         if (root.feed-open) { root.close-feed(); return; }
         if (root.req-visible && root.req-searching) { root.req-searching = false; root.req-query = ""; return; }
-        if (root.ctx-kind != "") { root.ctx-kind = ""; return; }
         if (root.tools-shown && root.set-sorting) { root.set-sorting = false; return; }
         if (root.tools-shown && root.meta.known && root.meta.selecting) { root.set-clicked(root.tools-page, "sel-clear"); return; }
         if (root.proxy-sub != "") { root.proxy-sub = ""; return; }
@@ -11555,21 +11565,11 @@ export component AppWindow inherits Window {
         if (root.group-sheet-open && root.group-sheet-searching) { root.group-sheet-query = ""; root.group-sheet-searching = false; root.search-proxies(""); return; }
         if (root.group-sheet-open) { root.close-group-sheet(); return; }
         if (root.tab == 1 && root.proxy-searching) { proxies-page.query = ""; root.proxy-searching = false; root.search-proxies(""); return; }
-        if (root.confirm-open && (root.confirm-action == "provider-save" || root.confirm-action == "access-save" || root.confirm-action == "pg-save" || root.confirm-action == "pr-save" || root.confirm-action == "script-save" || root.confirm-action == "rs-save")) { root.confirm-open = false; root.confirm-dismissed(); return; }
-        if (root.confirm-open) {
-            root.confirm-open = false;
-            root.confirm-answer(root.confirm-action, root.confirm-arg, false);
-            return;
-        }
-        if (root.qr-open) { root.qr-open = false; root.qr-closed(); return; }
-        if (root.age-open) { root.age-open = false; root.age-submit(""); return; }
         if (root.menu-open) { root.menu-open = false; return; }
         if (root.custom-menu-open) { root.custom-menu-open = false; return; }
         if (root.custom-import-open) { root.custom-import-open = false; return; }
         if (root.add-menu-open) { root.add-menu-open = false; return; }
         if (root.link-open) { root.link-open = false; return; }
-        if (root.dav-open) { root.dav-open = false; return; }
-        if (root.ports-open) { root.ports-open = false; return; }
         if (root.tools-shown && root.tools-page == "access" && root.acc-searching) { root.acc-query = ""; root.acc-searching = false; return; }
         if (root.tools-shown && root.tools-page == "access") { root.acc-back(); return; }
         if (root.tools-shown && root.tools-page == "theme-color") { root.tools-page = "theme"; return; }

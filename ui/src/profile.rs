@@ -677,7 +677,29 @@ pub fn overlay_for(
     if let Some(tun) = c.get_mut("tun").and_then(Value::as_object_mut) {
         modules.apply_to_tun(tun);
     }
+    sniff_ports_as_text(&mut c);
     Value::Object(c)
+}
+
+/// FlClash lib/common/task.dart: every sniffed protocol's `ports` go to the Core as text.
+fn sniff_ports_as_text(c: &mut Map<String, Value>) {
+    let Some(sniff) = c
+        .get_mut("sniffer")
+        .and_then(|s| s.get_mut("sniff"))
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    for entry in sniff.values_mut() {
+        let Some(ports) = entry.get_mut("ports").and_then(Value::as_array_mut) else {
+            continue;
+        };
+        for p in ports {
+            if !p.is_string() {
+                *p = Value::String(p.to_string());
+            }
+        }
+    }
 }
 
 /// The test URL the general overrides give, else the default.
@@ -1313,6 +1335,10 @@ mod tests {
         assert_eq!(o["external-controller"], "");
         let o = overlay(&json!({}), "rule", &crate::store::Settings::default());
         assert_eq!(o["dns"]["enhanced-mode"], "fake-ip");
+        let base = json!({"sniffer": {"sniff": {"HTTP": {"ports": [80, "8080-8880"]}, "TLS": {}}}});
+        let o = overlay(&base, "rule", &crate::store::Settings::default());
+        assert_eq!(o["sniffer"]["sniff"]["HTTP"]["ports"], json!(["80", "8080-8880"]));
+        assert_eq!(o["sniffer"]["sniff"]["TLS"], json!({}));
     }
 
     #[test]

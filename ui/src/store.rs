@@ -405,6 +405,8 @@ impl Subscription {
 
 /// One day. FlClash: lib/common/constant.dart (`defaultUpdateDuration`).
 pub const DEFAULT_UPDATE_MINUTES: u64 = 24 * 60;
+/// One year, so the interval in seconds stays far from overflow.
+pub const MAX_UPDATE_MINUTES: u64 = 365 * 24 * 60;
 
 fn yes() -> bool {
     true
@@ -500,7 +502,8 @@ impl Profile {
 
     /// `realAutoUpdate` and the check in `autoUpdateProfiles`.
     pub fn due(&self, now: u64) -> bool {
-        self.is_url() && self.auto_update && self.updated + self.interval_minutes.max(1) * 60 <= now
+        let every = self.interval_minutes.max(1).saturating_mul(60);
+        self.is_url() && self.auto_update && self.updated.saturating_add(every) <= now
     }
 }
 

@@ -45,7 +45,7 @@ pub fn remote_rule_sets(sets: &[RuleSet]) -> Vec<Remote> {
 pub fn is_due(updated: Option<u64>, interval_hours: i64, now: u64) -> bool {
     match updated {
         None => true,
-        Some(at) => at.saturating_add(interval_hours.max(0) as u64 * 3600) < now,
+        Some(at) => at.saturating_add((interval_hours.max(0) as u64).saturating_mul(3600)) < now,
     }
 }
 
@@ -106,6 +106,8 @@ pub fn default_urls() -> BTreeMap<String, String> {
 
 /// `TextInputLimits.geoUpdateInterval`: at most this many digits.
 pub const INTERVAL_DIGITS: usize = 6;
+/// One year in hours.
+pub const MAX_INTERVAL_HOURS: i64 = 365 * 24;
 
 /// The update interval dialog's validator: hours, a positive number.
 pub fn check_interval(value: &str) -> Result<i64, String> {
@@ -115,6 +117,7 @@ pub fn check_interval(value: &str) -> Result<i64, String> {
     match value.parse::<i64>() {
         Err(_) => Err("自动更新间隔必须为数字".into()),
         Ok(n) if n <= 0 => Err("自动更新间隔必须大于0".into()),
+        Ok(n) if n > MAX_INTERVAL_HOURS => Err("自动更新间隔不能超过8760小时".into()),
         Ok(n) => Ok(n),
     }
 }
@@ -149,6 +152,9 @@ mod tests {
         assert_eq!(check_interval("a"), Err("自动更新间隔必须为数字".into()));
         assert_eq!(check_interval("0"), Err("自动更新间隔必须大于0".into()));
         assert_eq!(check_interval("24"), Ok(24));
+        assert_eq!(check_interval("8760"), Ok(8760));
+        assert_eq!(check_interval("8761"), Err("自动更新间隔不能超过8760小时".into()));
+        assert!(!is_due(Some(1000), i64::MAX, u64::MAX));
         assert_eq!(digits_only("1a2b34567"), "123456");
     }
 

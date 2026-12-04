@@ -215,9 +215,6 @@ impl App {
     }
 
     pub(crate) fn sync_providers(self: &Arc<Self>) {
-        if shown().locked().providers.is_empty() {
-            return;
-        }
         let list = self
             .bridge()
             .and_then(|b| b.call("provider.list", json!({}), CALL))

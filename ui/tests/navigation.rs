@@ -78,6 +78,14 @@ fn navigation() {
     assert!(!ui.get_group_sheet_open());
     assert_eq!(ui.get_tab(), 0);
 
+    ui.set_profile_sheet_open(true);
+    ui.set_ctx_kind("provider".into());
+    back(&ui);
+    assert_eq!(ui.get_ctx_kind(), "");
+    assert!(ui.get_profile_sheet_open());
+    back(&ui);
+    assert!(!ui.get_profile_sheet_open());
+
     // A sheet's grabber or title bar let go: past half its height, or flung down at the
     // release, it closes; flung back up it stays.
     let drag = ui.global::<SheetDrag>();

@@ -29,6 +29,8 @@ pub type Handler = Box<dyn Fn(Value) + Send + Sync>;
 pub type Resynced = Box<dyn Fn() + Send + Sync>;
 /// `WatchFrame.dropped`: what the Core's queue left out of a frame.
 pub type Dropped = Box<dyn Fn(u64) + Send + Sync>;
+/// Dart's `onError`/`onDone`: the Core refused the stream or the link under it closed.
+pub type Ended = Box<dyn Fn() + Send + Sync>;
 /// A subscription as [`Bridge::unwatch`] names it; it outlives the reopens a resync makes.
 pub type WatchId = u64;
 
@@ -43,6 +45,7 @@ struct Watch {
     handler: Arc<Handler>,
     resynced: Option<Arc<Resynced>>,
     dropped: Option<Arc<Dropped>>,
+    ended: Option<Arc<Ended>>,
 }
 
 enum Pending {
@@ -198,17 +201,32 @@ impl Bridge {
     fn fail_all(&self, why: &str) {
         self.mark_closed();
         let pending: Vec<_> = self.0.pending.locked().drain().collect();
+        let mut ended: HashMap<WatchId, Arc<Ended>> = HashMap::new();
         for (_, p) in pending {
-            if let Pending::Call(tx) = p {
-                let _ = tx.send(Err(CoreError::local(why)));
+            match p {
+                Pending::Call(tx) => {
+                    let _ = tx.send(Err(CoreError::local(why)));
+                }
+                Pending::Watch(w) => {
+                    if let Some(e) = w.ended {
+                        ended.insert(w.key, e);
+                    }
+                }
             }
         }
         self.0.shell_pending.locked().clear();
         let mut live = self.0.live.locked();
         live.clear();
-        self.0.subs.locked().clear();
+        for (_, w) in self.0.subs.locked().drain() {
+            if let Some(e) = w.ended {
+                ended.insert(w.key, e);
+            }
+        }
         self.0.paused.locked().clear();
         drop(live);
+        for e in ended.values() {
+            e();
+        }
         if let Some(h) = self.0.on_shell_event.locked().as_ref() {
             h(json!({"ev": "closed"}));
         }
@@ -247,20 +265,25 @@ impl Bridge {
                     let _ = tx.send(result);
                 }
                 Pending::Watch(watch) => {
-                    if let Ok(opened) = result {
-                        let handler = watch.handler.clone();
-                        let live = self.0.live.locked();
-                        if live.get(&watch.key) != Some(&id) {
-                            return;
-                        }
-                        if let Some(sub) = opened.get("sub").and_then(Value::as_u64) {
-                            self.0.subs.locked().insert(sub, watch);
-                        }
+                    let handler = watch.handler.clone();
+                    let live = self.0.live.locked();
+                    if live.get(&watch.key) != Some(&id) {
+                        return;
+                    }
+                    let Ok(opened) = result else {
                         drop(live);
-                        if let Some(snapshot) = opened.get("snapshot") {
-                            if !snapshot.is_null() {
-                                handler(snapshot.clone());
-                            }
+                        if let Some(ended) = &watch.ended {
+                            ended();
+                        }
+                        return;
+                    };
+                    if let Some(sub) = opened.get("sub").and_then(Value::as_u64) {
+                        self.0.subs.locked().insert(sub, watch);
+                    }
+                    drop(live);
+                    if let Some(snapshot) = opened.get("snapshot") {
+                        if !snapshot.is_null() {
+                            handler(snapshot.clone());
                         }
                     }
                 }
@@ -404,6 +427,7 @@ impl Bridge {
                 handler: Arc::new(handler),
                 resynced: None,
                 dropped: None,
+                ended: None,
             },
             true,
         )
@@ -425,6 +449,7 @@ impl Bridge {
                 handler: Arc::new(handler),
                 resynced: Some(Arc::new(resynced)),
                 dropped: None,
+                ended: None,
             },
             true,
         )
@@ -446,6 +471,29 @@ impl Bridge {
                 handler: Arc::new(handler),
                 resynced: None,
                 dropped: Some(Arc::new(dropped)),
+                ended: None,
+            },
+            true,
+        )
+    }
+
+    /// `watch`, with `ended` run once if the Core refuses the stream or the link closes.
+    pub fn watch_ending(
+        &self,
+        method: &str,
+        params: Value,
+        handler: Handler,
+        ended: Ended,
+    ) -> Result<WatchId, String> {
+        self.open(
+            Watch {
+                key: self.0.next_id.fetch_add(1, Ordering::SeqCst),
+                method: method.into(),
+                params,
+                handler: Arc::new(handler),
+                resynced: None,
+                dropped: None,
+                ended: Some(Arc::new(ended)),
             },
             true,
         )
@@ -701,6 +749,36 @@ mod tests {
             .unwrap();
         assert!(read_frame(&mut theirs).is_err());
         assert_eq!(seen.load(Ordering::SeqCst), 1);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_closed_link_ends_its_streams() {
+        let (ours, mut theirs) = Stream::pair().unwrap();
+        theirs
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let bridge = Bridge::start(ours).unwrap();
+        let (tx, rx) = channel();
+        let tx = Mutex::new(tx);
+        bridge
+            .watch_ending(
+                "delay.run",
+                json!({}),
+                Box::new(|_| {}),
+                Box::new(move || {
+                    let _ = tx.locked().send(());
+                }),
+            )
+            .unwrap();
+        let (_, payload) = read_frame(&mut theirs).unwrap();
+        let opened: Value = serde_json::from_slice(&payload).unwrap();
+        let answer = json!({"jsonrpc": "2.0", "id": opened["id"], "result": {"sub": 9}});
+        write_frame(&mut theirs, CH_CORE, answer.to_string().as_bytes()).unwrap();
+        drop(theirs);
+        assert!(rx.recv_timeout(Duration::from_secs(5)).is_ok());
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
+        assert!(bridge.is_closed());
     }
 
     #[cfg(target_os = "linux")]

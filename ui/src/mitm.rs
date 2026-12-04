@@ -475,8 +475,8 @@ pub fn auto_update(
     interval_hours: i64,
     now: u64,
 ) -> Option<bool> {
-    let interval = interval_hours.max(0) as u64 * 3600;
-    let due = auto && m.is_remote() && m.updated + interval < now;
+    let interval = (interval_hours.max(0) as u64).saturating_mul(3600);
+    let due = auto && m.is_remote() && m.updated.saturating_add(interval) < now;
     (m.is_remote() && (due || missing)).then_some(due)
 }
 

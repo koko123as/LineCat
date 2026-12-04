@@ -329,7 +329,7 @@ struct App {
     routes: Mutex<route_app::RouteProbes>,
     traffic_at: Mutex<Option<std::time::Instant>>,
     ages_minute: AtomicU64,
-    debounces: Mutex<HashMap<&'static str, Arc<AtomicU64>>>,
+    debounces: Mutex<HashMap<&'static str, core_feeds_app::Debounce>>,
     groups_flush: AtomicBool,
     state_sync: Mutex<state_sync::StateSync>,
     /// `runningVpnOptionsProvider`'s effective options, and the last ones seen.
@@ -2736,7 +2736,8 @@ impl App {
                 if form.interval.trim().is_empty() {
                     return self.toast("请输入自动更新间隔时间");
                 }
-                if form.interval.trim().parse::<u64>().map_or(true, |m| m == 0) {
+                let valid = 1..=store::MAX_UPDATE_MINUTES;
+                if !form.interval.trim().parse::<u64>().is_ok_and(|m| valid.contains(&m)) {
                     return self.toast("请输入有效间隔时间格式");
                 }
             }
@@ -2776,7 +2777,7 @@ impl App {
             next.url = form.url.trim().to_string();
             next.auto_update = form.auto && !auto_off;
             if let Ok(m) = form.interval.trim().parse::<u64>() {
-                if m > 0 {
+                if (1..=store::MAX_UPDATE_MINUTES).contains(&m) {
                     next.interval_minutes = m;
                 }
             }
@@ -3548,11 +3549,12 @@ impl App {
         let queued: Arc<Mutex<VecDeque<String>>> = Arc::new(Mutex::new(
             batch[width..].iter().map(|t| t.key.clone()).collect(),
         ));
-        let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+        let (done_tx, done_rx) = std::sync::mpsc::channel::<bool>();
+        let ended_tx = Mutex::new(done_tx.clone());
         let done_tx = Mutex::new(done_tx);
         let weak = Arc::downgrade(self);
         let key_url = url.clone();
-        let watch = bridge.watch(
+        let watch = bridge.watch_ending(
             "delay.run",
             json!({
                 "proxies": batch.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
@@ -3574,21 +3576,43 @@ impl App {
                         app.publish_groups_soon();
                     }
                     Some("done") => {
-                        let _ = done_tx.locked().send(());
+                        let _ = done_tx.locked().send(true);
                     }
                     _ => {}
                 }
             }),
+            Box::new(move || {
+                let _ = ended_tx.locked().send(false);
+            }),
         );
-        let Ok(watch) = watch else { return true };
+        let Ok(watch) = watch else {
+            return !bridge.is_closed();
+        };
         let rounds = batch.len().div_ceil(width) as u64;
         let guard = Duration::from_millis(timeout * rounds * 2 + 5000);
-        let finished = done_rx.recv_timeout(guard).is_ok();
-        bridge.unwatch(watch);
-        if !finished {
-            self.app_log("warning", format!("Delay run on {url} ran past its guard"));
+        let deadline = std::time::Instant::now() + guard;
+        let mut outcome = None;
+        while !bridge.is_closed() {
+            let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) else {
+                break;
+            };
+            if let Ok(done) = done_rx.recv_timeout(left.min(Duration::from_secs(1))) {
+                outcome = Some(done);
+                break;
+            }
         }
-        finished
+        bridge.unwatch(watch);
+        if bridge.is_closed() {
+            self.app_log("warning", format!("Delay run on {url} lost the Core"));
+            return false;
+        }
+        let why = match outcome {
+            Some(true) => return true,
+            Some(false) => "failed",
+            None => "ran past its guard",
+        };
+        self.app_log("warning", format!("Delay run on {url} {why}"));
+        outcome.is_some()
     }
 
     fn set_proxy_style(self: &Arc<Self>, key: &str, value: i32) {
