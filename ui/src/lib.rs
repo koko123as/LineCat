@@ -1309,7 +1309,8 @@ impl App {
 
     /// `OutboundIpProbe` on coming back to the front: a probe skipped or failed meanwhile.
     pub(crate) fn retry_ip_probe(self: &Arc<Self>) {
-        if IP_RETRY.load(Ordering::SeqCst) {
+        // `route_resumed` makes it again after a move, so it is asked once.
+        if IP_RETRY.load(Ordering::SeqCst) && !self.route_dirty() {
             self.probe_ip();
         }
     }
@@ -1321,17 +1322,16 @@ impl App {
     }
 
     /// `_invalidate`: an address found before the route moved is no longer the exit, and
-    /// an answer still out for it lands nowhere. The card clears when the probe starts.
+    /// an answer still out for it lands nowhere. The card keeps it until the next answer.
     pub(crate) fn clear_outbound_ip(self: &Arc<Self>) {
         self.ip_seq.fetch_add(1, Ordering::SeqCst);
         if self.in_background.load(Ordering::SeqCst) {
             return;
         }
         self.ui(|ui| {
-            ui.set_dash_status(DashStatus {
-                probing: true,
-                ..Default::default()
-            });
+            let mut s = ui.get_dash_status();
+            s.probing = true;
+            ui.set_dash_status(s);
         });
     }
 
@@ -1356,10 +1356,8 @@ impl App {
             if !app.ip_current(seq) {
                 return;
             }
-            let mut s = match tapped {
-                true => ui.get_dash_status(),
-                false => DashStatus::default(),
-            };
+            // The last address stays on the card while it is asked again.
+            let mut s = ui.get_dash_status();
             s.probing = true;
             s.refreshing = tapped;
             ui.set_dash_status(s);
@@ -1413,6 +1411,14 @@ impl App {
             let a = app.clone();
             app.ui(move |ui| {
                 if !a.ip_current(seq) {
+                    return;
+                }
+                let current = ui.get_dash_status();
+                if current.ip.as_str() == ip2 && !current.failed {
+                    ui.set_dash_status(DashStatus {
+                        refreshing: false,
+                        ..current
+                    });
                     return;
                 }
                 ui.set_dash_status(DashStatus {

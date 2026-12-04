@@ -21,6 +21,8 @@ pub const RECHECK: [Duration; 3] = [
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hit {
     pub host: String,
+    /// `RouteHitDto.proxy`: the outbound the probe named, which `route.check` resolves from.
+    pub proxy: String,
     pub exit: String,
 }
 
@@ -31,6 +33,13 @@ pub struct Stamp {
     pub host_epoch: u64,
     pub proxied: bool,
     pub hits: Vec<Hit>,
+}
+
+impl Stamp {
+    /// Left without a proxy, so a network switch moves it; a proxied exit stays put.
+    pub fn direct(&self) -> bool {
+        !self.proxied || self.hits.is_empty() || self.hits.iter().any(|h| h.exit == "DIRECT")
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -105,6 +114,7 @@ pub fn hits(v: Option<&Value>) -> Vec<Hit> {
         .flatten()
         .map(|h| Hit {
             host: h.get("host").and_then(Value::as_str).unwrap_or("").into(),
+            proxy: h.get("proxy").and_then(Value::as_str).unwrap_or("").into(),
             exit: h.get("exit").and_then(Value::as_str).unwrap_or("").into(),
         })
         .collect()
@@ -112,7 +122,13 @@ pub fn hits(v: Option<&Value>) -> Vec<Hit> {
 
 pub fn hits_json(hits: &[Hit]) -> Value {
     hits.iter()
-        .map(|h| serde_json::json!({"host": h.host, "exit": h.exit}))
+        .map(|h| {
+            let mut v = serde_json::json!({"host": h.host, "exit": h.exit});
+            if !h.proxy.is_empty() {
+                v["proxy"] = h.proxy.clone().into();
+            }
+            v
+        })
         .collect()
 }
 
@@ -194,6 +210,7 @@ mod tests {
             proxied: true,
             hits: vec![Hit {
                 host: "a.test".into(),
+                proxy: String::new(),
                 exit: exit.into(),
             }],
         }
@@ -224,6 +241,19 @@ mod tests {
         assert_eq!(s.hits[0].exit, "n");
         assert!(!v.has_moved_since(&s));
         assert!(stopped.has_moved_since(&s));
+    }
+
+    #[test]
+    fn a_hit_keeps_its_proxy_and_only_a_direct_exit_follows_the_network() {
+        let r = Route::default().apply(&json!({"epoch": 1, "running": true}));
+        let s = r.stamp_of(
+            &json!({"hits": [{"host": "h", "proxy": "DIRECT", "exit": "DIRECT"}]}),
+            "hits",
+        );
+        assert_eq!(hits_json(&s.hits)[0]["proxy"], "DIRECT");
+        assert!(s.direct());
+        assert!(!stamp(1, "n").direct());
+        assert_eq!(hits_json(&stamp(1, "n").hits)[0].get("proxy"), None);
     }
 
     #[test]

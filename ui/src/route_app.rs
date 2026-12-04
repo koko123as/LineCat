@@ -21,7 +21,12 @@ pub(crate) struct RouteProbes {
     settle_len: Option<Duration>,
     moved: bool,
     dirty: bool,
+    unverified: bool,
+    check_failures: u32,
 }
+
+/// `route.check` asked again this many times before the answers are made anew.
+const CHECK_TRIES: u32 = 3;
 
 impl App {
     pub(crate) fn watch_route(self: &Arc<Self>, bridge: &Bridge) -> Result<WatchId, String> {
@@ -56,7 +61,8 @@ impl App {
         self.settle_route(moved);
     }
 
-    /// `bumpHostEpoch`: the device switched networks under the same VPN state.
+    /// `bumpHostEpoch`: the device switched networks under the same VPN state. Only
+    /// answers that left directly are made again; a proxied exit is checked.
     pub(crate) fn bump_host_epoch(self: &Arc<Self>) {
         let synced = {
             let mut p = self.routes.locked();
@@ -64,8 +70,13 @@ impl App {
             p.route.synced
         };
         if synced {
-            self.settle_route(true);
+            self.settle_route(false);
         }
+    }
+
+    /// A move left in the background is made again on coming back.
+    pub(crate) fn route_dirty(&self) -> bool {
+        self.routes.locked().dirty
     }
 
     fn settle_route(self: &Arc<Self>, moved: bool) {
@@ -132,24 +143,32 @@ impl App {
     /// `route.check`; those whose exits moved are asked again.
     fn verify_routes(self: &Arc<Self>) {
         if self.in_background.load(Ordering::SeqCst) {
-            self.routes.locked().dirty = true;
+            self.routes.locked().unverified = true;
             return;
         }
-        let (version, stale): (u64, Vec<(String, Stamp)>) = {
-            let p = self.routes.locked();
+        let (version, host_epoch, mut again, stale) = {
+            let mut p = self.routes.locked();
             let failing = p.failures.failing();
-            (
-                p.route.route_version,
-                p.stamps
-                    .iter()
-                    .filter(|(t, s)| {
-                        s.route_version != p.route.route_version || failing.iter().any(|f| f == *t)
-                    })
-                    .map(|(t, s)| (t.clone(), s.clone()))
-                    .collect(),
-            )
+            let (version, host_epoch) = (p.route.route_version, p.route.host_epoch);
+            let mut again = Vec::new();
+            let mut stale: Vec<(String, Stamp)> = Vec::new();
+            for (t, s) in &p.stamps {
+                if s.host_epoch != host_epoch && s.direct() {
+                    again.push(t.clone());
+                } else if s.route_version != version
+                    || s.host_epoch != host_epoch
+                    || failing.contains(t)
+                {
+                    stale.push((t.clone(), s.clone()));
+                }
+            }
+            for t in &again {
+                p.stamps.remove(t);
+            }
+            (version, host_epoch, again, stale)
         };
         if stale.is_empty() {
+            self.reprobe(again);
             return;
         }
         let routes: Vec<Value> = stale
@@ -160,6 +179,26 @@ impl App {
             .bridge()
             .and_then(|b| b.call("route.check", json!({"routes": routes}), crate::CALL))
             .ok();
+        // A check that did not answer says nothing about the exits: it is asked again later.
+        let retry = {
+            let mut p = self.routes.locked();
+            if check.is_some() {
+                p.check_failures = 0;
+                false
+            } else {
+                p.check_failures += 1;
+                let more = p.check_failures <= CHECK_TRIES;
+                if !more {
+                    p.check_failures = 0;
+                }
+                more
+            }
+        };
+        if retry {
+            self.reprobe(again);
+            self.after(route_probe::SETTLE, |app| app.verify_routes());
+            return;
+        }
         let epoch = check.as_ref().and_then(|c| c.get("epoch")?.as_u64());
         let checked = check
             .as_ref()
@@ -172,7 +211,6 @@ impl App {
             .iter()
             .map(|h| h.as_bool() == Some(true))
             .collect();
-        let mut again = Vec::new();
         {
             let mut p = self.routes.locked();
             let failing = p.failures.failing();
@@ -186,6 +224,7 @@ impl App {
                 if ok {
                     if let Some(s) = p.stamps.get_mut(&target) {
                         s.route_version = s.route_version.max(checked).max(version);
+                        s.host_epoch = host_epoch;
                     }
                 } else {
                     p.stamps.remove(&target);
@@ -241,13 +280,22 @@ impl App {
     /// `markResumed`: failed answers are asked again, and everything when the route
     /// moved while in the background.
     pub(crate) fn route_resumed(self: &Arc<Self>) {
-        let (dirty, failing) = {
+        let (dirty, unverified, failing) = {
             let mut p = self.routes.locked();
-            (std::mem::take(&mut p.dirty), p.failures.failing())
+            (
+                std::mem::take(&mut p.dirty),
+                std::mem::take(&mut p.unverified),
+                p.failures.failing(),
+            )
         };
         if dirty {
             self.reprobe_routed();
             return;
+        }
+        // `_unverified`: a version bump in the background is checked before anything is
+        // made again, so an exit that held keeps its answer.
+        if unverified {
+            self.spawn(|app| app.verify_routes());
         }
         if failing.iter().any(|t| t == IP) {
             self.probe_ip();
