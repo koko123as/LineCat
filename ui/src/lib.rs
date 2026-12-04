@@ -3532,13 +3532,13 @@ impl App {
 }
 
 /// Where the selected card of a group sits in the proxies list, from the top of its
-/// content, by the same measures the page lays the list out with.
+/// content, by the same measures the page lays the list out with; -1 when none is.
 fn locate_offset(ui: &AppWindow, group: &str) -> f32 {
     let groups: Vec<proxies::Placed> = ui
         .get_proxy_groups()
         .iter()
         .map(|g| proxies::Placed {
-            selected: g.nodes.iter().position(|n| n.selected).unwrap_or(0),
+            selected: g.nodes.iter().position(|n| n.selected),
             count: g.nodes.row_count(),
             expanded: g.expanded,
             name: g.name.to_string(),
@@ -3552,6 +3552,7 @@ fn locate_offset(ui: &AppWindow, group: &str) -> f32 {
         ui.get_proxy_group_columns().max(1) as usize,
         ui.get_proxy_card_height(),
     )
+    .unwrap_or(-1.0)
 }
 
 /// Builds the window, starts the shell connection and runs the event loop until the

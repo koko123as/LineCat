@@ -441,11 +441,12 @@ pub struct Placed {
     pub name: String,
     pub count: usize,
     pub expanded: bool,
-    pub selected: usize,
+    pub selected: Option<usize>,
 }
 
 /// `scrollToGroupSelected`: list groups go to `group_columns` columns in turn, so only
-/// the groups above in the same column count.
+/// the groups above in the same column count. The group's top plus the selected row, so
+/// the pinned header covers the rows above it; nothing when no node is selected.
 pub fn locate(
     groups: &[Placed],
     group: &str,
@@ -453,21 +454,15 @@ pub fn locate(
     columns: usize,
     group_columns: usize,
     card_height: f32,
-) -> f32 {
+) -> Option<f32> {
     let columns = columns.max(1);
     let group_columns = group_columns.max(1);
     let card = card_height + GAP;
-    let row = |g: &Placed| (g.selected / columns) as f32 * card;
+    let at = groups.iter().position(|g| g.name == group)?;
+    let row = (groups[at].selected? / columns) as f32 * card;
     if tab {
-        return groups
-            .iter()
-            .find(|g| g.name == group)
-            .map(|g| PAD + row(g))
-            .unwrap_or(0.0);
+        return Some(PAD + row);
     }
-    let Some(at) = groups.iter().position(|g| g.name == group) else {
-        return 0.0;
-    };
     let mut y = PAD;
     for g in groups[..at]
         .iter()
@@ -479,7 +474,7 @@ pub fn locate(
             y += g.count.div_ceil(columns) as f32 * card;
         }
     }
-    y + HEADER + GAP + row(&groups[at])
+    Some(y + row)
 }
 
 /// `updateGroups`' `retry`: an empty or failed answer is asked again, three times in all.
@@ -727,18 +722,20 @@ mod tests {
             selected,
         };
         let groups = [
-            g("a", 5, true, 0),
-            g("b", 3, false, 0),
-            g("c", 4, true, 3),
-            g("d", 1, true, 0),
+            g("a", 5, true, Some(0)),
+            g("b", 3, false, Some(0)),
+            g("c", 4, true, Some(3)),
+            g("d", 1, true, Some(0)),
+            g("e", 2, true, None),
         ];
         let one = locate(&groups, "c", false, 2, 1, 76.0);
-        assert_eq!(one, 8.0 + (74.0 + 3.0 * 84.0) + 74.0 + 64.0 + 8.0 + 84.0);
+        assert_eq!(one, Some(8.0 + (74.0 + 3.0 * 84.0) + 74.0 + 84.0));
         let two = locate(&groups, "c", false, 2, 2, 76.0);
-        assert_eq!(two, 8.0 + (74.0 + 3.0 * 84.0) + 64.0 + 8.0 + 84.0);
-        assert_eq!(locate(&groups, "d", false, 2, 2, 76.0), 8.0 + 74.0 + 72.0);
-        assert_eq!(locate(&groups, "c", true, 2, 2, 76.0), 8.0 + 84.0);
-        assert_eq!(locate(&groups, "zz", false, 2, 2, 76.0), 0.0);
+        assert_eq!(two, Some(8.0 + (74.0 + 3.0 * 84.0) + 84.0));
+        assert_eq!(locate(&groups, "d", false, 2, 2, 76.0), Some(8.0 + 74.0));
+        assert_eq!(locate(&groups, "c", true, 2, 2, 76.0), Some(8.0 + 84.0));
+        assert_eq!(locate(&groups, "zz", false, 2, 2, 76.0), None);
+        assert_eq!(locate(&groups, "e", false, 2, 2, 76.0), None);
     }
 
     #[test]

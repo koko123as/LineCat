@@ -3588,7 +3588,9 @@ component Proxies inherits Rectangle {
     changed query => { root.search(root.query); }
 
     function go-to(group: string) {
-        flick.content-y = -min(max(0px, root.locate(group) - 8px), max(0px, flick.content-height - flick.height));
+        let at = root.locate(group);
+        if (at < 0px) { return; }
+        flick.content-y = -min(max(0px, at - 8px), max(0px, flick.content-height - flick.height));
     }
 
     VerticalLayout {
