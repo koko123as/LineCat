@@ -1,6 +1,7 @@
 package com.follow.clash
 
 import android.graphics.Rect
+import android.os.Build
 import android.view.View
 import androidx.core.view.WindowInsetsCompat
 import com.google.gson.JsonObject
@@ -30,6 +31,8 @@ object WindowEdges {
             addProperty("left", bars.left)
             addProperty("right", bars.right)
             addProperty("floatingIme", floatingIme)
+            addProperty("ime", if (insets.isVisible(ime)) insets.getInsets(ime).bottom else 0)
+            addProperty("legacyIme", Build.VERSION.SDK_INT < Build.VERSION_CODES.R)
         }
     }
 }

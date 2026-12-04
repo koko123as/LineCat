@@ -11057,6 +11057,7 @@ export component AppWindow inherits Window {
     in-out property <bool> group-sheet-open;
     in-out property <bool> group-sheet-tall;
     in-out property <bool> group-sheet-searching;
+    in-out property <string> group-sheet-query;
     // The condition chips' row width, which Rust wraps them to.
     callback req-cond-width(length);
     // Whether the requests page shows its detail beside the list.
@@ -11240,6 +11241,9 @@ export component AppWindow inherits Window {
     changed tools-page => {
         if (root.tools-over && root.tools-page == "") { root.tools-over = false; }
         root.set-sorting = false;
+        // An empty search is dropped with its page; a query is kept across its own pages.
+        if (root.set-query == "") { root.set-searching = false; }
+        root.leave-more();
         if (root.tools-page == "resources") { root.page-shown(); }
         if (root.tools-page != "editor") {
             root.tools-editor-loading = false;
@@ -11296,7 +11300,34 @@ export component AppWindow inherits Window {
         running: root.tab-prev >= 0;
         triggered => { root.tab-prev = -1; }
     }
+    // `go` drops a sub page without its leave step, so a tab tap leaves it the way the
+    // back key does first; one that asks or stays keeps the tab.
+    property <bool> sub-open: (root.tools-shown && root.tools-page != "") || (root.profiles-shown && root.profiles-page != "");
+    property <int> nav-pending: -1;
+    // A leave that only closed a search or a menu does not carry the tap on later.
+    Timer {
+        interval: 1s;
+        running: root.nav-pending >= 0;
+        triggered => { root.nav-pending = -1; }
+    }
+    function leave-then(t: int) {
+        root.nav-pending = t;
+        root.back-pressed();
+        if (!root.sub-open) { root.nav-pending = -1; root.nav(t); }
+    }
+    changed sub-open => {
+        if (root.nav-pending >= 0 && !root.sub-open) {
+            let t = root.nav-pending;
+            root.nav-pending = -1;
+            root.nav(t);
+        }
+    }
+    changed confirm-open => { if (root.confirm-open) { root.nav-pending = -1; } }
+    function leave-more() {
+        if (root.nav-pending >= 0 && root.sub-open && !root.confirm-open) { root.back-pressed(); }
+    }
     function nav(t: int) {
+        if (root.sub-open) { root.leave-then(t); return; }
         if (!root.wide && t != root.tab && root.tab <= 3) {
             root.tab-prev = root.tab;
             root.tab-started = animation-tick();
@@ -11323,12 +11354,14 @@ export component AppWindow inherits Window {
     public function open-group-sheet() {
         root.group-sheet-tall = false;
         root.group-sheet-searching = false;
+        root.group-sheet-query = "";
         root.search-proxies("");
         root.group-sheet-open = true;
     }
     public function close-group-sheet() {
         root.group-sheet-open = false;
         root.group-sheet-searching = false;
+        root.group-sheet-query = "";
         root.search-proxies(proxies-page.query);
     }
 
@@ -11342,6 +11375,8 @@ export component AppWindow inherits Window {
     property <bool> profiles-shown: root.tab == 2 || root.profiles-over;
     changed profiles-page => {
         if (self.profiles-page == "") { root.profiles-over = false; }
+        if (root.set-query == "") { root.set-searching = false; }
+        root.leave-more();
         if (self.profiles-page != "editor" && self.profiles-page != "preview") {
             root.editor-loading = false;
             root.editor-error = "";
@@ -11396,6 +11431,7 @@ export component AppWindow inherits Window {
     }
 
     function go(t: int) {
+        root.nav-pending = -1;
         if (root.custom-open) { root.custom-back(); }
         if (root.feed-open) { root.close-feed(); }
         if (root.group-sheet-open) { root.close-group-sheet(); }
@@ -11473,107 +11509,117 @@ export component AppWindow inherits Window {
     property <length> bottom-inset: root.insets-known ? root.inset-bottom : max(root.safe-area-insets.bottom, 0px);
     // `WindowEdges.kt`: Android TV's floating keyboard covers about the lower half and reports no inset.
     in property <bool> floating-keyboard;
-    property <length> keyboard: root.virtual-keyboard-size.height > 0 ? root.virtual-keyboard-size.height : root.floating-keyboard ? root.height * 0.5 : 0px;
+    // Before Android 11 Slint measures the keyboard as the navigation bar under an
+    // edge-to-edge window, so the shell's IME inset stands in for it.
+    in property <bool> ime-legacy;
+    in property <length> ime-height;
+    property <length> keyboard: root.ime-legacy ? root.ime-height : root.virtual-keyboard-size.height > 0 ? root.virtual-keyboard-size.height : root.floating-keyboard ? root.height * 0.5 : 0px;
+
+    // The back key's one step, also taken by a tab switch that leaves a sub page.
+    function back-pressed() {
+        // A search field that closes takes the focus with it; back keeps it here.
+        keys.focus();
+        if (root.init-error != "" && root.init-clear-open) { root.init-clear-open = false; return; }
+        if (root.init-error != "") { root.init-exit(); return; }
+        if (root.alert-open) { root.alert-open = false; return; }
+        if (root.live-open) { root.live-close(); return; }
+        if (root.input-open) { root.input-open = false; return; }
+        if (root.choice-open) { root.choice-open = false; return; }
+        if (root.edit-file-menu) { root.edit-file-menu = false; return; }
+        if (root.cond-open) { root.cond-open = false; return; }
+        if (root.res-dialog != "") { root.res-dialog = ""; return; }
+        if (root.req-actions-open) { root.req-actions-open = false; return; }
+        if (root.req-body-page == "text" && root.editor-menu-open) { root.editor-menu-open = false; return; }
+        if (root.req-body-page == "text" && root.editor-finding) { root.editor-finding = false; return; }
+        if (root.req-body-page != "") { root.req-body-page = ""; return; }
+        if (root.log-detail-open) { root.log-detail-open = false; return; }
+        if (root.ip-sheet-open) { root.ip-sheet-open = false; return; }
+        if (root.mem-sheet-open) { root.mem-sheet-open = false; return; }
+        if (root.svc-sheet-open && root.svc-sheet-page != "") { root.svc-sheet-page = ""; return; }
+        if (root.svc-sheet-open) { root.svc-sheet-open = false; return; }
+        if (root.picker-open) { root.picker-open = false; return; }
+        if (root.profile-sheet-open) { root.profile-sheet-open = false; return; }
+        if (root.tools-shown && root.tools-page == "logs" && root.log-searching) { root.log-searching = false; root.log-query = ""; return; }
+        if (root.req-sheet-open) { root.req-sheet-open = false; root.req-sheet-closed(); return; }
+        if (root.feed-open && root.feed-searching) { root.feed-searching = false; root.feed-query = ""; return; }
+        if (root.feed-open) { root.close-feed(); return; }
+        if (root.req-visible && root.req-searching) { root.req-searching = false; root.req-query = ""; return; }
+        if (root.ctx-kind != "") { root.ctx-kind = ""; return; }
+        if (root.tools-shown && root.set-sorting) { root.set-sorting = false; return; }
+        if (root.tools-shown && root.meta.known && root.meta.selecting) { root.set-clicked(root.tools-page, "sel-clear"); return; }
+        if (root.proxy-sub != "") { root.proxy-sub = ""; return; }
+        if (root.proxy-options-open) { root.proxy-options-open = false; return; }
+        if (root.group-sheet-open && root.group-sheet-searching) { root.group-sheet-query = ""; root.group-sheet-searching = false; root.search-proxies(""); return; }
+        if (root.group-sheet-open) { root.close-group-sheet(); return; }
+        if (root.tab == 1 && root.proxy-searching) { proxies-page.query = ""; root.proxy-searching = false; root.search-proxies(""); return; }
+        if (root.confirm-open && (root.confirm-action == "provider-save" || root.confirm-action == "access-save" || root.confirm-action == "pg-save" || root.confirm-action == "pr-save" || root.confirm-action == "script-save" || root.confirm-action == "rs-save")) { root.confirm-open = false; return; }
+        if (root.confirm-open) {
+            root.confirm-open = false;
+            root.confirm-answer(root.confirm-action, root.confirm-arg, false);
+            return;
+        }
+        if (root.qr-open) { root.qr-open = false; root.qr-closed(); return; }
+        if (root.age-open) { root.age-open = false; root.age-submit(""); return; }
+        if (root.menu-open) { root.menu-open = false; return; }
+        if (root.custom-menu-open) { root.custom-menu-open = false; return; }
+        if (root.custom-import-open) { root.custom-import-open = false; return; }
+        if (root.add-menu-open) { root.add-menu-open = false; return; }
+        if (root.link-open) { root.link-open = false; return; }
+        if (root.dav-open) { root.dav-open = false; return; }
+        if (root.ports-open) { root.ports-open = false; return; }
+        if (root.tools-shown && root.tools-page == "access" && root.acc-searching) { root.acc-query = ""; root.acc-searching = false; return; }
+        if (root.tools-shown && root.tools-page == "access") { root.acc-back(); return; }
+        if (root.tools-shown && root.tools-page == "theme-color") { root.tools-page = "theme"; return; }
+        if (root.tools-shown && root.tools-page == "font" && root.font-searching) { root.font-query = ""; root.font-searching = false; return; }
+        if (root.tools-shown && root.tools-page == "font") { root.tools-page = "theme"; return; }
+        if (root.tools-shown && root.tools-page == "icon-set" && root.iconset-searching) { root.iconset-query = ""; root.iconset-searching = false; return; }
+        if (root.tools-shown && root.tools-page == "icon-set") { root.tools-page = "icon-sets"; return; }
+        if (root.tools-shown && root.meta.known && root.set-searching) { root.set-query = ""; root.set-searching = false; return; }
+        if (root.tools-shown && root.meta.known) { root.tools-up(root.meta.parent); return; }
+        if (root.editor-menu-open && ((root.tools-shown && root.tools-page == "editor") || (root.profiles-shown && root.profiles-page == "editor") || ((root.tab == 2 || root.tab == 0) && root.profiles-page == "preview"))) { root.editor-menu-open = false; return; }
+        if (root.editor-finding && ((root.tools-shown && root.tools-page == "editor") || (root.profiles-shown && root.profiles-page == "editor") || ((root.tab == 2 || root.tab == 0) && root.profiles-page == "preview"))) { root.editor-finding = false; return; }
+        if (root.tools-shown && root.tools-page == "editor" && root.tools-editor-guard) { root.tools-editor-back(root.tools-editor-text); return; }
+        if (root.tools-shown && root.tools-page == "editor") { root.tools-page = root.tools-editor-parent; return; }
+        if (root.tools-shown && root.tools-page != "") {
+            root.tools-page = "";
+            return;
+        }
+        if (root.profiles-shown && root.profiles-page == "editor" && root.editor-parent == "group") { root.group-yaml-closed(); root.editor-parent = ""; root.profiles-page = "group"; return; }
+        if (root.profiles-shown && root.profiles-page == "editor" && root.editor-parent == "rules") { root.editor-parent = ""; root.pr-act("yaml-closed"); return; }
+        if (root.profiles-shown && root.profiles-page == "editor" && root.editor-parent == "pmore") { root.editor-parent = ""; root.pm-clicked("yaml-closed"); root.profiles-page = "pmore"; return; }
+        if (root.profiles-shown && root.profiles-page == "rules" && root.pr-searching && !root.pr-selecting && !root.pr-sorting) { root.pr-query = ""; root.pr-searching = false; return; }
+        if (root.profiles-shown && root.profiles-page == "rules") { root.pr-act("back"); return; }
+        if (root.profiles-shown && (root.profiles-page == "rule" || root.profiles-page == "rule-presets")) { root.pr-form("back"); return; }
+        if (root.profiles-shown && root.profiles-page == "editor") { root.profile-editor-back(root.editor-text); return; }
+        if (root.profiles-shown && root.profiles-page == "group") { root.pg-back(); return; }
+        if (root.profiles-shown && root.profiles-page == "pmore") { root.pm-back(); return; }
+        if (root.profiles-shown && root.profiles-page == "ext" && root.ext-searching) { root.ext-query = ""; root.ext-searching = false; return; }
+        if (root.profiles-shown && (root.profiles-page == "ext" || root.profiles-page == "extend")) { root.ext-back(); return; }
+        if (root.profiles-shown && root.profiles-page == "group-members" && root.pg-pick-searching) { root.pg-pick-query = ""; root.pg-pick-searching = false; return; }
+        if (root.profiles-shown && root.profiles-page == "group-members") { root.pg-pick("back"); return; }
+        if (root.profiles-shown && root.profiles-page == "group-icon" && root.gi-searching) { root.gi-query = ""; root.gi-searching = false; return; }
+        if (root.profiles-shown && root.profiles-page == "group-icon") { root.icon-pick("back"); return; }
+        if (root.profiles-shown && root.profiles-page == "custom" && (root.custom-group-selecting || root.custom-group-sorting)) { root.custom-group("clear"); return; }
+        if ((root.tab == 0 || root.tab == 2) && root.profiles-page == "preview" && root.editor-parent == "provider" && !root.editor-readonly) { root.provider-editor-back(root.editor-text); return; }
+        if (root.tab == 0 && !root.custom-open && root.profiles-page == "preview") { root.profiles-page = ""; root.profile-sheet-open = true; return; }
+        if (root.profiles-shown && root.custom-open && root.profiles-page == "preview") { root.profiles-page = "custom"; return; }
+        if (root.profiles-shown && root.profiles-page == "custom") { root.custom-back(); return; }
+        if (root.profiles-shown && root.profiles-page == "edit") { root.edit-back(); return; }
+        if (root.profiles-shown && root.profiles-page != "") { root.profiles-page = ""; return; }
+        if (root.tab == 0 && root.dash-editing) { root.dash-editing = false; return; }
+        if (root.is-tv && root.tab != 0) {
+            root.go(0);
+            return;
+        }
+        root.close-app();
+    }
 
     forward-focus: keys;
     keys := FocusScope {
         key-pressed(event) => {
             if (event.text == Key.Back) {
-                // A search field that closes takes the focus with it; back keeps it here.
-                keys.focus();
-                if (root.init-error != "" && root.init-clear-open) { root.init-clear-open = false; return accept; }
-                if (root.init-error != "") { root.init-exit(); return accept; }
-                if (root.alert-open) { root.alert-open = false; return accept; }
-                if (root.live-open) { root.live-close(); return accept; }
-                if (root.input-open) { root.input-open = false; return accept; }
-                if (root.choice-open) { root.choice-open = false; return accept; }
-                if (root.edit-file-menu) { root.edit-file-menu = false; return accept; }
-                if (root.cond-open) { root.cond-open = false; return accept; }
-                if (root.res-dialog != "") { root.res-dialog = ""; return accept; }
-                if (root.req-actions-open) { root.req-actions-open = false; return accept; }
-                if (root.req-body-page == "text" && root.editor-menu-open) { root.editor-menu-open = false; return accept; }
-                if (root.req-body-page == "text" && root.editor-finding) { root.editor-finding = false; return accept; }
-                if (root.req-body-page != "") { root.req-body-page = ""; return accept; }
-                if (root.log-detail-open) { root.log-detail-open = false; return accept; }
-                if (root.ip-sheet-open) { root.ip-sheet-open = false; return accept; }
-                if (root.mem-sheet-open) { root.mem-sheet-open = false; return accept; }
-                if (root.svc-sheet-open && root.svc-sheet-page != "") { root.svc-sheet-page = ""; return accept; }
-                if (root.svc-sheet-open) { root.svc-sheet-open = false; return accept; }
-                if (root.picker-open) { root.picker-open = false; return accept; }
-                if (root.profile-sheet-open) { root.profile-sheet-open = false; return accept; }
-                if (root.tools-shown && root.tools-page == "logs" && root.log-searching) { root.log-searching = false; root.log-query = ""; return accept; }
-                if (root.req-sheet-open) { root.req-sheet-open = false; root.req-sheet-closed(); return accept; }
-                if (root.feed-open && root.feed-searching) { root.feed-searching = false; root.feed-query = ""; return accept; }
-                if (root.feed-open) { root.close-feed(); return accept; }
-                if (root.req-visible && root.req-searching) { root.req-searching = false; root.req-query = ""; return accept; }
-                if (root.ctx-kind != "") { root.ctx-kind = ""; return accept; }
-                if (root.tools-shown && root.set-sorting) { root.set-sorting = false; return accept; }
-                if (root.tools-shown && root.meta.known && root.meta.selecting) { root.set-clicked(root.tools-page, "sel-clear"); return accept; }
-                if (root.proxy-sub != "") { root.proxy-sub = ""; return accept; }
-                if (root.proxy-options-open) { root.proxy-options-open = false; return accept; }
-                if (root.group-sheet-open && root.group-sheet-searching) { root.group-sheet-searching = false; root.search-proxies(""); return accept; }
-                if (root.group-sheet-open) { root.close-group-sheet(); return accept; }
-                if (root.tab == 1 && root.proxy-searching) { proxies-page.query = ""; root.proxy-searching = false; root.search-proxies(""); return accept; }
-                if (root.confirm-open && (root.confirm-action == "provider-save" || root.confirm-action == "access-save" || root.confirm-action == "pg-save" || root.confirm-action == "pr-save" || root.confirm-action == "script-save" || root.confirm-action == "rs-save")) { root.confirm-open = false; return accept; }
-                if (root.confirm-open) {
-                    root.confirm-open = false;
-                    root.confirm-answer(root.confirm-action, root.confirm-arg, false);
-                    return accept;
-                }
-                if (root.qr-open) { root.qr-open = false; root.qr-closed(); return accept; }
-                if (root.age-open) { root.age-open = false; root.age-submit(""); return accept; }
-                if (root.menu-open) { root.menu-open = false; return accept; }
-                if (root.custom-menu-open) { root.custom-menu-open = false; return accept; }
-                if (root.custom-import-open) { root.custom-import-open = false; return accept; }
-                if (root.add-menu-open) { root.add-menu-open = false; return accept; }
-                if (root.link-open) { root.link-open = false; return accept; }
-                if (root.dav-open) { root.dav-open = false; return accept; }
-                if (root.ports-open) { root.ports-open = false; return accept; }
-                if (root.tools-shown && root.tools-page == "access" && root.acc-searching) { root.acc-query = ""; root.acc-searching = false; return accept; }
-                if (root.tools-shown && root.tools-page == "access") { root.acc-back(); return accept; }
-                if (root.tools-shown && root.tools-page == "theme-color") { root.tools-page = "theme"; return accept; }
-                if (root.tools-shown && root.tools-page == "font" && root.font-searching) { root.font-query = ""; root.font-searching = false; return accept; }
-                if (root.tools-shown && root.tools-page == "font") { root.tools-page = "theme"; return accept; }
-                if (root.tools-shown && root.tools-page == "icon-set" && root.iconset-searching) { root.iconset-query = ""; root.iconset-searching = false; return accept; }
-                if (root.tools-shown && root.tools-page == "icon-set") { root.tools-page = "icon-sets"; return accept; }
-                if (root.tools-shown && root.meta.known && root.set-searching) { root.set-query = ""; root.set-searching = false; return accept; }
-                if (root.tools-shown && root.meta.known) { root.tools-up(root.meta.parent); return accept; }
-                if (root.editor-menu-open && ((root.tools-shown && root.tools-page == "editor") || (root.profiles-shown && root.profiles-page == "editor") || ((root.tab == 2 || root.tab == 0) && root.profiles-page == "preview"))) { root.editor-menu-open = false; return accept; }
-                if (root.editor-finding && ((root.tools-shown && root.tools-page == "editor") || (root.profiles-shown && root.profiles-page == "editor") || ((root.tab == 2 || root.tab == 0) && root.profiles-page == "preview"))) { root.editor-finding = false; return accept; }
-                if (root.tools-shown && root.tools-page == "editor" && root.tools-editor-guard) { root.tools-editor-back(root.tools-editor-text); return accept; }
-                if (root.tools-shown && root.tools-page == "editor") { root.tools-page = root.tools-editor-parent; return accept; }
-                if (root.tools-shown && root.tools-page != "") {
-                    root.tools-page = "";
-                    return accept;
-                }
-                if (root.profiles-shown && root.profiles-page == "editor" && root.editor-parent == "group") { root.group-yaml-closed(); root.editor-parent = ""; root.profiles-page = "group"; return accept; }
-                if (root.profiles-shown && root.profiles-page == "editor" && root.editor-parent == "rules") { root.editor-parent = ""; root.pr-act("yaml-closed"); return accept; }
-                if (root.profiles-shown && root.profiles-page == "editor" && root.editor-parent == "pmore") { root.editor-parent = ""; root.pm-clicked("yaml-closed"); root.profiles-page = "pmore"; return accept; }
-                if (root.profiles-shown && root.profiles-page == "rules" && root.pr-searching && !root.pr-selecting && !root.pr-sorting) { root.pr-query = ""; root.pr-searching = false; return accept; }
-                if (root.profiles-shown && root.profiles-page == "rules") { root.pr-act("back"); return accept; }
-                if (root.profiles-shown && (root.profiles-page == "rule" || root.profiles-page == "rule-presets")) { root.pr-form("back"); return accept; }
-                if (root.profiles-shown && root.profiles-page == "editor") { root.profile-editor-back(root.editor-text); return accept; }
-                if (root.profiles-shown && root.profiles-page == "group") { root.pg-back(); return accept; }
-                if (root.profiles-shown && root.profiles-page == "pmore") { root.pm-back(); return accept; }
-                if (root.profiles-shown && root.profiles-page == "ext" && root.ext-searching) { root.ext-query = ""; root.ext-searching = false; return accept; }
-                if (root.profiles-shown && (root.profiles-page == "ext" || root.profiles-page == "extend")) { root.ext-back(); return accept; }
-                if (root.profiles-shown && root.profiles-page == "group-members" && root.pg-pick-searching) { root.pg-pick-query = ""; root.pg-pick-searching = false; return accept; }
-                if (root.profiles-shown && root.profiles-page == "group-members") { root.pg-pick("back"); return accept; }
-                if (root.profiles-shown && root.profiles-page == "group-icon" && root.gi-searching) { root.gi-query = ""; root.gi-searching = false; return accept; }
-                if (root.profiles-shown && root.profiles-page == "group-icon") { root.icon-pick("back"); return accept; }
-                if (root.profiles-shown && root.profiles-page == "custom" && (root.custom-group-selecting || root.custom-group-sorting)) { root.custom-group("clear"); return accept; }
-                if ((root.tab == 0 || root.tab == 2) && root.profiles-page == "preview" && root.editor-parent == "provider" && !root.editor-readonly) { root.provider-editor-back(root.editor-text); return accept; }
-                if (root.tab == 0 && !root.custom-open && root.profiles-page == "preview") { root.profiles-page = ""; root.profile-sheet-open = true; return accept; }
-                if (root.profiles-shown && root.custom-open && root.profiles-page == "preview") { root.profiles-page = "custom"; return accept; }
-                if (root.profiles-shown && root.profiles-page == "custom") { root.custom-back(); return accept; }
-                if (root.profiles-shown && root.profiles-page == "edit") { root.edit-back(); return accept; }
-                if (root.profiles-shown && root.profiles-page != "") { root.profiles-page = ""; return accept; }
-                if (root.tab == 0 && root.dash-editing) { root.dash-editing = false; return accept; }
-                if (root.is-tv && root.tab != 0) {
-                    root.go(0);
-                    return accept;
-                }
-                root.close-app();
+                root.nav-pending = -1;
+                root.back-pressed();
                 return accept;
             }
             reject
@@ -11598,7 +11644,7 @@ export component AppWindow inherits Window {
                     items: root.side-items;
                     selected: root.side-index;
                     progress: root.side-progress;
-                    select(t) => { root.go(t); }
+                    select(t) => { root.nav(t); }
                     toggle => { root.side-toggle(); }
                 }
                 Rectangle { x: parent.width - 1px; width: 1px; background: Theme.s.on-surface.with-alpha(0.14); }
@@ -12507,6 +12553,7 @@ export component AppWindow inherits Window {
                 style: root.proxy-style;
                 current-group <=> root.current-group;
                 searching <=> root.group-sheet-searching;
+                query <=> root.group-sheet-query;
                 testing: root.testing;
                 hint: root.proxies-hint;
                 view-width: self.width;

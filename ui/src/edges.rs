@@ -7,6 +7,9 @@ pub struct Insets {
     pub top: f32,
     pub right: f32,
     pub bottom: f32,
+    /// The keyboard's height before Android 11, where Slint takes the navigation bar for it.
+    pub ime: f32,
+    pub legacy_ime: bool,
 }
 
 impl Insets {
@@ -24,6 +27,8 @@ impl Insets {
             top: px("top"),
             right: px("right"),
             bottom: px("bottom"),
+            ime: px("ime"),
+            legacy_ime: v.get("legacyIme").and_then(serde_json::Value::as_bool) == Some(true),
         }
     }
 
@@ -34,6 +39,8 @@ impl Insets {
             top: self.top / scale,
             right: self.right / scale,
             bottom: self.bottom / scale,
+            ime: self.ime / scale,
+            legacy_ime: self.legacy_ime,
         }
     }
 }
@@ -63,8 +70,11 @@ mod tests {
             top: 90.0,
             right: 30.0,
             bottom: 63.0,
+            ime: 600.0,
+            legacy_ime: true,
         }
         .scaled(3.0);
+        assert_eq!((i.ime, i.legacy_ime), (200.0, true));
         assert_eq!((i.top, i.right, i.bottom), (30.0, 10.0, 21.0));
         assert_eq!(Insets::default().scaled(0.0), Insets::default());
     }

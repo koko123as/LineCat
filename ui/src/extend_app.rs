@@ -37,6 +37,8 @@ struct ExtUi {
 
 /// The exit sheet waiting for the outbounds: its profile and exit.
 static EXIT_SHEET: Mutex<Option<(String, String)>> = Mutex::new(None);
+/// `_appliedInputs`: the profile and its inputs as the Core last took them.
+static APPLIED: Mutex<Option<(String, Value)>> = Mutex::new(None);
 
 static EXT: Mutex<ExtUi> = Mutex::new(ExtUi {
     profile: String::new(),
@@ -258,10 +260,14 @@ impl App {
 
     /// The profile long-press menu's 扩展.
     pub(crate) fn open_extend(self: &Arc<Self>, id: &str) {
-        let (applied, path) = {
-            let store = self.store.locked();
-            (extend::inputs(&store.state, id), store.profile_path(id))
-        };
+        let path = self.store.locked().profile_path(id);
+        // `_checkUnappliedOnOpen`: what the Core runs, not what the store holds now.
+        let applied = APPLIED
+            .locked()
+            .as_ref()
+            .filter(|(p, _)| p == id)
+            .map(|(_, v)| v.clone())
+            .unwrap_or(Value::Null);
         {
             let mut ext = EXT.locked();
             ext.profile = id.into();
@@ -275,6 +281,10 @@ impl App {
             ext.script_error = None;
         }
         self.rules_unhost(true);
+        self.ui(|ui| {
+            ui.set_ext_query("".into());
+            ui.set_ext_searching(false);
+        });
         self.publish_ext();
         self.show_ext_page();
         let id = id.to_string();
@@ -934,6 +944,12 @@ impl App {
         }
         self.publish_ext();
         self.show_ext_page();
+    }
+
+    /// Records what an apply that went through gave the Core.
+    pub(crate) fn note_applied(&self, id: &str) {
+        let inputs = extend::inputs(&self.store.locked().state, id);
+        *APPLIED.locked() = Some((id.to_string(), inputs));
     }
 
     /// Leaving applies what changed, as `autoApplyProfile` on the page's dispose.

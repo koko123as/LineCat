@@ -925,6 +925,8 @@ impl App {
         ui.set_inset_bottom(pad.bottom);
         ui.set_inset_left(pad.left);
         ui.set_inset_right(pad.right);
+        ui.set_ime_legacy(pad.legacy_ime);
+        ui.set_ime_height(pad.ime);
         ui.set_insets_known(true);
     }
 
@@ -1152,6 +1154,7 @@ impl App {
         let digest = Self::applied_digest(&params);
         let same = self.applied_digest.locked().as_deref() == Some(digest.as_str());
         if same && !force && self.configured.load(Ordering::SeqCst) {
+            self.note_applied(&id);
             self.load_warnings();
             self.patch_host(&bridge, &params);
             *self.last_apply.locked() = Some(params);
@@ -1181,6 +1184,7 @@ impl App {
             return Err(e.message);
         }
         self.remember_applied(&params);
+        self.note_applied(&id);
         self.load_warnings();
         *self.last_apply.locked() = Some(params.clone());
         self.sync_shared_state_soon();
