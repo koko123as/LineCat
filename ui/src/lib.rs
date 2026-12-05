@@ -1644,18 +1644,39 @@ impl App {
         }
         // `toggleRunning` flips the wanted state: a start still under way is stopped,
         // one waiting on the VPN consent included.
-        let running =
+        let mut running =
             state == "STARTED" || state == "STARTING" || self.vpn_starting.load(Ordering::SeqCst);
         if !running && self.park_instead_of_start() {
             return;
         }
+        struct Starting(Arc<App>);
+        impl Drop for Starting {
+            fn drop(&mut self) {
+                self.0.vpn_starting.store(false, Ordering::SeqCst);
+            }
+        }
+        // Claimed before the thread, so a same-frame second tap stops it; the guard clears it.
+        let starting = if running {
+            None
+        } else if self
+            .vpn_starting
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+        {
+            Some(Starting(self.clone()))
+        } else {
+            running = true;
+            None
+        };
         self.spawn(move |app| {
             let result = if running {
                 app.bridge()
                     .and_then(|b| b.shell("vpn.stop", json!({}), APPLY))
                     .map(|_| ())
             } else {
-                app.start_vpn()
+                let result = app.start_vpn();
+                drop(starting);
+                result
             };
             if let Err(e) = result {
                 app.toast(e);
@@ -1781,14 +1802,7 @@ impl App {
         Ok(())
     }
 
-    fn set_mode(self: &Arc<Self>, mode: i32) {
-        let changed = {
-            let mut store = self.store.locked();
-            let changed = store.state.settings.mode != mode;
-            store.state.settings.mode = mode;
-            store.save_later();
-            changed
-        };
+    fn show_mode(self: &Arc<Self>, mode: i32, changed: bool) {
         if mode == 1 {
             self.group_opened("GLOBAL".into());
         }
@@ -1802,6 +1816,17 @@ impl App {
         if changed || mode == 1 {
             self.publish_groups();
         }
+    }
+
+    fn set_mode(self: &Arc<Self>, mode: i32) {
+        let changed = {
+            let mut store = self.store.locked();
+            let changed = store.state.settings.mode != mode;
+            store.state.settings.mode = mode;
+            store.save_later();
+            changed
+        };
+        self.show_mode(mode, changed);
         if !changed || !self.configured.load(Ordering::SeqCst) {
             return;
         }
@@ -1818,10 +1843,11 @@ impl App {
                 )
             });
             let seq = r.as_ref().ok().and_then(|d| d.get("seq")?.as_u64());
-            app.state_sync.locked().patched(token, seq.unwrap_or(0));
+            let held = app.state_sync.locked().patched(token, seq.unwrap_or(0));
             if let Some(params) = app.last_apply.locked().as_mut() {
                 params["overlay"]["mode"] = store::mode_name(mode).into();
             }
+            app.write_state(held);
             app.sync_shared_state_soon();
             match r {
                 Ok(_) => {

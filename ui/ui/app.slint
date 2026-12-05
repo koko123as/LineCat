@@ -9719,7 +9719,9 @@ component ActionSheet inherits Rectangle {
     in property <bool> loading;
     // `ExitsSection._handleSelect`'s 脚本运行失败 page; its 默认 picks `error-pick`.
     in property <string> error;
+    in property <string> error-label;
     in property <string> error-pick;
+    in property <string> subtitle;
     callback picked(string);
     callback dismiss();
     hold := LoadingHold { loading: root.loading; }
@@ -9742,7 +9744,7 @@ component ActionSheet inherits Rectangle {
                 Text { text: root.title; font-size: 16px * Type.scale; color: Theme.s.on-surface-variant; height: 40px; vertical-alignment: center; overflow: elide; }
             }
             NullStatus {
-                label: "脚本运行失败";
+                label: root.error-label;
                 description: root.error;
                 action: "默认";
                 action-glyph: "";
@@ -9774,6 +9776,12 @@ component ActionSheet inherits Rectangle {
                     padding-left: 16px;
                     padding-right: 16px;
                     Text { text: root.title; font-size: 16px * Type.scale; color: Theme.s.on-surface-variant; height: 40px; vertical-alignment: center; overflow: elide; }
+                }
+                if root.subtitle != "": HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-bottom: 8px;
+                    Text { text: root.subtitle; font-size: 13px * Type.scale; color: Theme.s.error; wrap: word-wrap; }
                 }
                 for a[ai] in root.items: VerticalLayout {
                     if ai > 0 && (a.section || a.heading != ""): Rectangle { height: 8px; Rectangle { y: 3px; height: 1px; background: Theme.s.outline-variant.with-alpha(0.6); } }
@@ -11218,7 +11226,9 @@ export component AppWindow inherits Window {
     in property <string> choice-title;
     in-out property <bool> choice-loading;
     in-out property <string> choice-error;
+    in property <string> choice-error-label;
     in property <string> choice-error-pick;
+    in-out property <string> choice-subtitle;
     in property <[ActionItem]> choice-items;
     callback choice-picked(string);
     in-out property <bool> input-open;
@@ -11299,7 +11309,7 @@ export component AppWindow inherits Window {
         root.tools-page-changed();
     }
     changed choice-open => {
-        if (!root.choice-open) { root.choice-loading = false; root.choice-error = ""; root.choice-anchored = false; root.choice-dialog = false; }
+        if (!root.choice-open) { root.choice-loading = false; root.choice-error = ""; root.choice-subtitle = ""; root.choice-anchored = false; root.choice-dialog = false; }
     }
     changed cond-value => { root.cond-changed(); }
     changed res-dialog-value => {
@@ -11427,6 +11437,8 @@ export component AppWindow inherits Window {
     in-out property <bool> tools-over;
     in-out property <string> tools-over-root;
     property <bool> tools-shown: root.tab == 3 || root.tools-over;
+    // The on-demand page on screen: its background reads may tell their errors.
+    out property <bool> on-demand-visible: root.tools-shown && root.tools-page == "on-demand";
     // A custom profile opened over the dashboard (`showCustomProfileSheet`, `_toAddCustom`).
     in-out property <bool> profiles-over;
     property <bool> profiles-shown: root.tab == 2 || root.profiles-over;
@@ -13748,7 +13760,9 @@ export component AppWindow inherits Window {
             items: root.choice-items;
             loading: root.choice-loading;
             error: root.choice-error;
+            error-label: root.choice-error-label;
             error-pick: root.choice-error-pick;
+            subtitle: root.choice-subtitle;
             bottom-inset: root.bottom-inset;
             picked(id) => { root.choice-open = false; root.choice-picked(id); }
             dismiss => { root.choice-open = false; }

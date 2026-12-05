@@ -1421,8 +1421,18 @@ impl App {
                     .filter_map(|p| p.id.parse().ok())
                     .collect()
             };
-            let providers = app.core_home.locked().join("profiles").join("providers");
-            for entry in std::fs::read_dir(providers).into_iter().flatten().flatten() {
+            let core_home = app.core_home.locked().clone();
+            let home = if core_home.as_os_str().is_empty() {
+                app.home.clone()
+            } else {
+                core_home
+            };
+            let providers = home.join("profiles").join("providers");
+            for entry in std::fs::read_dir(&providers)
+                .into_iter()
+                .flatten()
+                .flatten()
+            {
                 match entry.file_name().to_string_lossy().parse::<i64>() {
                     Ok(id) if id > 0 => ids.push(id),
                     _ => {}
@@ -1430,28 +1440,39 @@ impl App {
             }
             ids.sort_unstable();
             ids.dedup();
-            let b = match app.bridge() {
-                Ok(b) => b,
-                Err(e) => {
-                    app.mitm_loading("");
-                    return app.toast(format!("清除数据失败：{e}"));
-                }
-            };
-            // `Future.wait`: every profile's clear at once, not one timeout after another.
+            // Offline as in `init_clear`: the Core's clears are logged, the rest goes on.
+            let core = app.bridge();
             let clears: Vec<_> = ids
                 .into_iter()
                 .map(|id| {
-                    let b = b.clone();
+                    let core = core.clone();
+                    let app = app.clone();
                     std::thread::spawn(move || {
-                        let _ = b.call("profile.clearEffect", json!({ "profileId": id }), CALL);
+                        let cleared = core.and_then(|b| {
+                            b.call("profile.clearEffect", json!({ "profileId": id }), CALL)
+                        });
+                        if let Err(e) = cleared {
+                            app.app_log("warning", format!("clearEffect({id}) failed: {e}"));
+                        }
                     })
                 })
                 .collect();
             for clear in clears {
                 let _ = clear.join();
             }
-            let _ = b.shell("vpn.stop", json!({}), Duration::from_secs(20));
-            let _ = b.shell("app.clearPreferences", json!({}), CALL);
+            let open = |b: Option<crate::bridge::Bridge>| b.filter(|b| !b.is_closed());
+            let shell = core
+                .ok()
+                .or_else(|| open(app.pending_bridge.locked().clone()))
+                .or_else(|| open(app.init_bridge.locked().clone()));
+            match shell {
+                Some(b) => {
+                    let _ = b.shell("vpn.stop", json!({}), Duration::from_secs(20));
+                    let _ = b.shell("app.clearPreferences", json!({}), CALL);
+                }
+                None => app.app_log("warning", "clearData: no shell to stop the VPN"),
+            }
+            let _ = std::fs::remove_dir_all(&providers);
             let (dir, saving) = {
                 let mut store = app.store.locked();
                 let saving = store.stop_saving();

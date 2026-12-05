@@ -33,6 +33,9 @@ struct ExtUi {
     loading: bool,
     /// `scriptOutboundsProvider`'s error: the profile's script failed to run.
     script_error: Option<String>,
+    read_error: Option<String>,
+    /// `profile.inspect` failed: the outbounds stand, the fallback is unknown.
+    rules_error: Option<String>,
 }
 
 /// The exit sheet waiting for the outbounds: its profile and exit.
@@ -50,6 +53,8 @@ static EXT: Mutex<ExtUi> = Mutex::new(ExtUi {
     query: String::new(),
     loading: false,
     script_error: None,
+    read_error: None,
+    rules_error: None,
 });
 
 static MODULES: Mutex<Vec<(String, String, ModuleRead)>> = Mutex::new(Vec::new());
@@ -279,6 +284,8 @@ impl App {
             ext.query.clear();
             ext.loading = true;
             ext.script_error = None;
+            ext.read_error = None;
+            ext.rules_error = None;
         }
         self.rules_unhost(true);
         self.ui(|ui| {
@@ -331,24 +338,26 @@ impl App {
                     ext.outbounds = outbounds;
                     ext.fallback = fallback;
                     ext.script_error = error;
+                    ext.read_error = None;
+                    ext.rules_error = None;
                 }
                 drop(ext);
                 self.module_exits();
                 self.publish_ext();
                 return;
             }
-            let mut errors = Vec::new();
-            let outbounds = self.read_outbounds(&bridge, id, path).unwrap_or_else(|e| {
-                errors.push(format!("读取配置出口失败：{e}"));
-                None
-            });
+            let (outbounds, read_error) = match self.read_outbounds(&bridge, id, path) {
+                Ok(o) => (o, None),
+                Err(e) => (None, Some(format!("读取配置出口失败：{e}"))),
+            };
+            let mut rules_error = None;
             let fallback = bridge
                 .call(
                     "profile.inspect",
                     json!({"profile": crate::profile_ref(path)}),
                     Duration::from_secs(20),
                 )
-                .inspect_err(|e| errors.push(format!("读取配置规则失败：{e}")))
+                .inspect_err(|e| rules_error = Some(format!("读取配置规则失败：{e}")))
                 .ok()
                 .and_then(|i| {
                     let lines: Vec<String> = i
@@ -366,7 +375,9 @@ impl App {
             if ext.profile == id {
                 ext.outbounds = outbounds;
                 ext.fallback = fallback;
-                ext.script_error = (!errors.is_empty()).then(|| errors.join("\n"));
+                ext.script_error = None;
+                ext.read_error = read_error;
+                ext.rules_error = rules_error;
             }
         }
         self.module_exits();
@@ -603,13 +614,22 @@ impl App {
         let Some(p) = state.profiles.iter().find(|p| p.id == profile_id) else {
             return;
         };
-        let script_error = {
+        let (outbounds, fallback) = self.outbounds_for(&state, profile_id);
+        let (failed, rules_error) = {
             let ext = EXT.locked();
-            ext.script_error
-                .clone()
-                .filter(|_| ext.profile == profile_id)
+            if ext.profile == profile_id {
+                let unread = ext
+                    .read_error
+                    .clone()
+                    .filter(|_| outbounds.is_none())
+                    .map(|e| ("读取出口失败", e));
+                let script = ext.script_error.clone().map(|e| ("脚本运行失败", e));
+                (script.or(unread), ext.rules_error.clone())
+            } else {
+                (None, None)
+            }
         };
-        if let Some(error) = script_error {
+        if let Some((label, error)) = failed {
             *EXIT_SHEET.locked() = None;
             let title: SharedString = exit.into();
             let pick: SharedString = format!("ext-exit:{profile_id}\t{exit}\t").into();
@@ -617,6 +637,8 @@ impl App {
                 ui.set_choice_title(title);
                 ui.set_choice_items(ModelRc::default());
                 ui.set_choice_loading(false);
+                ui.set_choice_subtitle("".into());
+                ui.set_choice_error_label(label.into());
                 ui.set_choice_error(error.into());
                 ui.set_choice_error_pick(pick);
                 ui.set_choice_open(true);
@@ -624,7 +646,6 @@ impl App {
             return;
         }
         let current = p.exit_targets.get(exit).cloned().unwrap_or_default();
-        let (outbounds, fallback) = self.outbounds_for(&state, profile_id);
         let loading = outbounds.is_none() && {
             let ext = EXT.locked();
             ext.profile == profile_id && ext.loading
@@ -670,6 +691,7 @@ impl App {
             ui.set_choice_items(ModelRc::new(VecModel::from(items)));
             ui.set_choice_loading(loading);
             ui.set_choice_error("".into());
+            ui.set_choice_subtitle(rules_error.unwrap_or_default().into());
             ui.set_choice_open(true);
         });
     }

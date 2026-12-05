@@ -301,7 +301,7 @@ impl App {
             }
         };
         if due && self.throttle("req-selection", Duration::from_secs(1)) {
-            self.load_selection();
+            self.load_selection(false);
         }
     }
 
@@ -520,8 +520,8 @@ impl App {
     }
 
     /// Reads what the selection's detail needs from the Core: a request and its bodies, or
-    /// a connection's requests.
-    fn load_selection(self: &Arc<Self>) {
+    /// a connection's requests. A poll that fails keeps what shows and only logs.
+    fn load_selection(self: &Arc<Self>, asked: bool) {
         let (segment, id) = {
             let req = self.req.locked();
             (req.segment, req.selected[req.segment.clamp(0, 2) as usize])
@@ -536,7 +536,10 @@ impl App {
                     Ok(v) => http_capture::held(&v).cloned(),
                     Err(e) if e.kind == "not_found" => None,
                     Err(e) => {
-                        app.toast(format!("读取请求失败：{}", e.message));
+                        app.selection_failed(asked, format!("读取请求失败：{}", e.message));
+                        if !asked {
+                            return;
+                        }
                         None
                     }
                 };
@@ -590,7 +593,13 @@ impl App {
                         Ok(v) => http_capture::connection_exchanges(&v),
                         Err(e) if e.kind == "not_found" => Default::default(),
                         Err(e) => {
-                            app.toast(format!("读取连接的请求失败：{}", e.message));
+                            app.selection_failed(
+                                asked,
+                                format!("读取连接的请求失败：{}", e.message),
+                            );
+                            if !asked {
+                                return;
+                            }
                             Default::default()
                         }
                     };
@@ -598,6 +607,19 @@ impl App {
             }
             app.republish();
         });
+    }
+
+    fn selection_failed(self: &Arc<Self>, asked: bool, text: String) {
+        static LOGGED: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+        if asked {
+            LOGGED.locked().clear();
+            return self.toast(text);
+        }
+        let mut logged = LOGGED.locked();
+        if *logged != text {
+            self.app_log("warning", &text);
+            *logged = text;
+        }
     }
 
     fn select(self: &Arc<Self>, id: i64, split: bool) {
@@ -617,7 +639,7 @@ impl App {
                 req.selected[seg] = Some(id);
             }
         }
-        self.load_selection();
+        self.load_selection(true);
         self.republish();
     }
 
@@ -666,7 +688,7 @@ impl App {
             req.exchange = None;
             req.bodies = [None, None];
         }
-        self.load_selection();
+        self.load_selection(true);
         self.republish();
     }
 
@@ -761,7 +783,7 @@ impl App {
                     req.selected[CONNECTIONS as usize] = Some(num);
                     req.tab[CONNECTIONS as usize] = if capturing { 1 } else { 0 };
                 }
-                self.load_selection();
+                self.load_selection(true);
                 self.republish();
                 self.ui(|ui| {
                     if !ui.get_req_split() {
@@ -831,7 +853,8 @@ impl App {
             {
                 Ok(done) => {
                     let seq = done.get("seq").and_then(Value::as_u64).unwrap_or(0);
-                    app.state_sync.locked().patched(token, seq);
+                    let held = app.state_sync.locked().patched(token, seq);
+                    app.write_state(held);
                     if let Some(kept) = &kept {
                         let applying = app.state_sync.locked().applying();
                         if !applying && app.last_apply.locked().as_ref() == Some(kept) {
@@ -840,7 +863,8 @@ impl App {
                     }
                 }
                 Err(e) => {
-                    app.state_sync.locked().patched(token, 0);
+                    let held = app.state_sync.locked().patched(token, 0);
+                    app.write_state(held);
                     if kept.is_some() {
                         app.forget_applied();
                     }

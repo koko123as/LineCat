@@ -70,6 +70,7 @@ pub struct StateSync {
     own_patch: Option<u64>,
     patch_wanted: u64,
     patch_done: u64,
+    held_generals: Vec<(u64, Value)>,
     applying: u32,
     profile_id: Option<String>,
 }
@@ -94,6 +95,7 @@ impl StateSync {
         self.held_picks.clear();
         self.own_patch = None;
         self.patch_done = self.patch_wanted;
+        self.held_generals.clear();
         self.profile_id = None;
     }
 
@@ -101,6 +103,7 @@ impl StateSync {
         self.seen = None;
         self.held.clear();
         self.held_picks.clear();
+        self.held_generals.clear();
         self.generation += 1;
         self.generation
     }
@@ -157,6 +160,11 @@ impl StateSync {
             Change::Selected { group, proxy } if self.picks(&group, event.seq) => {
                 vec![Write::Selection { group, proxy }]
             }
+            // An echo may beat its patch's reply: wait for the last patch, as `settle` does.
+            Change::General(change) if self.patch_done < self.patch_wanted => {
+                self.held_generals.push((event.seq, change));
+                Vec::new()
+            }
             Change::General(change) if self.own_patch.is_none_or(|own| own < event.seq) => {
                 vec![Write::General(change)]
             }
@@ -211,11 +219,21 @@ impl StateSync {
         self.patch_wanted
     }
 
-    pub fn patched(&mut self, token: u64, seq: u64) {
+    /// Answers the general changes held meanwhile that came after the app's last patch.
+    pub fn patched(&mut self, token: u64, seq: u64) -> Vec<Write> {
         self.patch_done = self.patch_done.max(token);
         if self.own_patch.is_none_or(|own| seq > own) {
             self.own_patch = Some(seq);
         }
+        if self.patch_done < self.patch_wanted {
+            return Vec::new();
+        }
+        let own = self.own_patch;
+        std::mem::take(&mut self.held_generals)
+            .into_iter()
+            .filter(|(seq, _)| own.is_none_or(|own| own < *seq))
+            .map(|(_, change)| Write::General(change))
+            .collect()
     }
 
     pub fn apply_started(&mut self) {
@@ -428,5 +446,30 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(s.take(later).len(), 1);
+    }
+
+    #[test]
+    fn a_general_change_during_own_patches_waits_for_the_last() {
+        let general = |seq: u64, mode: &str| {
+            StateEvent::parse(&json!({
+                "type": "stateChanged", "seq": seq, "origin": "controller",
+                "change": {"type": "general", "mode": mode},
+            }))
+            .unwrap()
+        };
+        let mut s = StateSync::default();
+        let g = s.resync();
+        s.settle(g, &json!({"seq": 1}));
+        s.patch_scheduled();
+        let first = s.patch_started();
+        s.patch_scheduled();
+        assert!(s.take(general(2, "global")).is_empty());
+        assert!(s.patched(first, 2).is_empty());
+        let second = s.patch_started();
+        assert!(s.patched(second, 3).is_empty());
+        s.patch_scheduled();
+        assert!(s.take(general(5, "direct")).is_empty());
+        let third = s.patch_started();
+        assert_eq!(s.patched(third, 4).len(), 1);
     }
 }

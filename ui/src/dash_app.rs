@@ -558,7 +558,7 @@ impl App {
             type Read = (Value, Result<Vec<Value>, String>);
             let read = || -> Result<Read, String> {
                 let bridge = app.bridge()?;
-                let path = path.ok_or_else(|| "no profile".to_string())?;
+                let path = path.ok_or_else(|| "配置不存在".to_string())?;
                 let inspect = bridge.call(
                     "profile.inspect",
                     json!({"profile": crate::profile_ref(&path)}),
@@ -574,24 +574,25 @@ impl App {
                     });
                 Ok((inspect, providers))
             };
-            let (counts, providers, failed) = match read() {
-                Ok((inspect, Ok(providers))) => (
-                    dashboard::profile_stats(&inspect, &providers).map(|n| n.to_string()),
-                    providers,
-                    None,
-                ),
+            // A failed read keeps the shared list as it was and says why.
+            let counts = match read() {
+                Ok((inspect, Ok(providers))) => {
+                    app.set_ext_providers(&providers);
+                    dashboard::profile_stats(&inspect, &providers).map(|n| n.to_string())
+                }
                 // The list failed, not the profile: its count is unknown, not zero.
                 Ok((inspect, Err(e))) => {
+                    app.providers_failed(&e);
                     let mut counts = dashboard::profile_stats(&inspect, &[]).map(|n| n.to_string());
                     counts[3] = "-".to_string();
-                    (counts, Vec::new(), Some(e))
+                    counts
                 }
-                Err(_) => (std::array::from_fn(|_| "-".to_string()), Vec::new(), None),
+                Err(e) => {
+                    let text = format!("读取配置失败：{e}");
+                    app.ui(move |ui| ui.set_providers_error(text.into()));
+                    std::array::from_fn(|_| "-".to_string())
+                }
             };
-            app.set_ext_providers(&providers);
-            if let Some(e) = failed {
-                app.providers_failed(&e);
-            }
             app.ui(move |ui| {
                 let [groups, proxies, rules, providers] = counts;
                 ui.set_profile_detail(DashProfileDetail {

@@ -9,6 +9,7 @@ use crate::{App, PageMeta, CALL};
 use serde_json::{json, Value};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::collections::BTreeSet;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -103,13 +104,27 @@ impl App {
         self.refresh_battery();
     }
 
+    /// Told when the user asked or the page shows; resumes and reconnects only log it.
+    fn on_demand_failed(self: &Arc<Self>, asked: bool, text: String) {
+        self.app_log("warning", &text);
+        if asked {
+            return self.toast(text);
+        }
+        let app = self.clone();
+        self.ui(move |ui| {
+            if ui.get_on_demand_visible() && !app.in_background.load(Ordering::SeqCst) {
+                app.toast(text);
+            }
+        });
+    }
+
     /// `LocationPermissions.refresh`, asking once by itself when a network is excluded.
     fn refresh_location(self: &Arc<Self>) {
         self.spawn(|app| {
             let Ok(bridge) = app.bridge() else { return };
             let answer = match bridge.shell("wifi.permission", json!({}), CALL) {
                 Ok(answer) => answer,
-                Err(e) => return app.toast(format!("读取位置权限失败：{e}")),
+                Err(e) => return app.on_demand_failed(false, format!("读取位置权限失败：{e}")),
             };
             let checked = Permission::decode(answer["permission"].as_i64().unwrap_or(1));
             let excluded = app.excluded();
@@ -151,7 +166,7 @@ impl App {
             state().locked().requesting = false;
             let answer = match answer {
                 Ok(answer) => answer,
-                Err(e) => return app.toast(format!("请求位置权限失败：{e}")),
+                Err(e) => return app.on_demand_failed(from_page, format!("请求位置权限失败：{e}")),
             };
             let p = Permission::decode(answer["permission"].as_i64().unwrap_or(1));
             state().locked().permission = p;
@@ -175,9 +190,12 @@ impl App {
 
     fn refresh_battery(self: &Arc<Self>) {
         self.spawn(|app| {
-            let answer = app
-                .bridge()
-                .and_then(|b| b.shell("battery.ignored", json!({}), CALL));
+            let answer = app.bridge().and_then(|b| {
+                b.shell("battery.ignored", json!({}), CALL)
+                    .inspect_err(|e| {
+                        app.on_demand_failed(false, format!("读取电池优化状态失败：{e}"))
+                    })
+            });
             // An unanswered check reads as not exempt, so the row offers the request.
             state().locked().battery =
                 Some(answer.ok().and_then(|a| a["ignored"].as_bool()) == Some(true));
@@ -206,6 +224,9 @@ impl App {
             let answer = app
                 .bridge()
                 .and_then(|b| b.shell("battery.request", json!({}), ASK));
+            if let Err(e) = &answer {
+                app.on_demand_failed(true, format!("请求忽略电池优化失败：{e}"));
+            }
             state().locked().battery =
                 Some(answer.ok().and_then(|a| a["ignored"].as_bool()) == Some(true));
             app.publish_on_demand();

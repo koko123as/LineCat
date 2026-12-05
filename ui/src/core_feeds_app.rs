@@ -225,13 +225,7 @@ impl App {
             }
         }
         if let Some(mode) = adopted.mode {
-            self.ui(move |ui| {
-                ui.set_mode(mode);
-                if mode == 1 {
-                    ui.set_current_group("GLOBAL".into());
-                }
-            });
-            self.publish_groups();
+            self.show_mode(mode, true);
         }
         self.publish_settings();
     }
