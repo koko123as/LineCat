@@ -1,6 +1,7 @@
 //! A captured request's menu on `App`'s side: what each item reads from the Core and where its
 //! result goes. FlClash: lib/features/connection/mitm_exchange_menu.dart.
 
+use crate::bridge::CoreError;
 use crate::http_body::{self, Raw};
 use crate::http_capture;
 use crate::http_export::{self, Exchange, MenuTarget};
@@ -110,14 +111,21 @@ impl App {
         f: impl FnOnce(&Arc<App>, Exchange) + Send + 'static,
     ) {
         self.spawn(move |app| {
-            let exchange = app
+            let answer = app
                 .bridge()
-                .and_then(|b| b.call("mitm.exchange", json!({"id": id}), CALL))
-                .ok()
-                .and_then(|v| http_capture::held(&v).and_then(Exchange::parse));
+                .map_err(CoreError::local)
+                .and_then(|b| b.call_coded("mitm.exchange", json!({"id": id}), CALL));
+            let exchange = match answer {
+                Ok(v) => match http_capture::held(&v) {
+                    Some(held) => Exchange::parse(held),
+                    None => return app.toast(http_export::CLEARED),
+                },
+                Err(e) if e.kind == "not_found" => return app.toast(http_export::CLEARED),
+                Err(e) => return app.toast(format!("读取请求失败：{}", e.message)),
+            };
             match exchange {
                 Some(e) => f(&app, e),
-                None => app.toast(http_export::CLEARED),
+                None => app.toast("读取请求失败：内核返回的记录无效"),
             }
         });
     }

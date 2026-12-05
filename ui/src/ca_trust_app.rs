@@ -6,7 +6,7 @@ use crate::mitm::Certificate;
 use crate::panics::LockExt;
 use crate::settings_app::Effect;
 use crate::{App, CALL};
-use serde_json::json;
+use serde_json::{json, Value};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -272,8 +272,16 @@ impl App {
             "mitm-ca-settings" if yes => {
                 let user = arg == "true";
                 self.spawn(move |app| {
-                    if let Ok(b) = app.bridge() {
-                        let _ = b.shell("ca.settings", json!({ "userCredentials": user }), CALL);
+                    let tip = ca_trust::settings_unopened(user);
+                    match app.bridge().and_then(|b| {
+                        b.shell("ca.settings", json!({ "userCredentials": user }), CALL)
+                    }) {
+                        Ok(r) if r.get("opened").and_then(Value::as_bool) != Some(false) => {}
+                        Ok(_) => app.alert("", tip),
+                        Err(e) => {
+                            app.app_log("warning", format!("ca.settings failed: {e}"));
+                            app.alert("", format!("{tip}\n\n{e}"));
+                        }
                     }
                 });
             }

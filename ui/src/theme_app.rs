@@ -197,8 +197,11 @@ impl App {
 
     fn send_bars(self: &Arc<Self>, dark: bool) {
         self.spawn(move |app| {
-            if let Ok(b) = app.bridge() {
-                let _ = b.shell("window.bars", json!({"dark": dark}), CALL);
+            if let Err(e) = app
+                .bridge()
+                .and_then(|b| b.shell("window.bars", json!({"dark": dark}), CALL))
+            {
+                app.app_log("warning", format!("window.bars({dark}) failed: {e}"));
             }
         });
     }

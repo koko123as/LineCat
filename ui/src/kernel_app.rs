@@ -419,10 +419,17 @@ impl App {
             ("kernel-restart", true) => self.restart_for_kernel(),
             ("kernel-restore", true) => {
                 let dir = self.kernel_dir();
-                let _ = std::fs::remove_dir_all(dir.join("pending"));
-                let _ = std::fs::remove_dir_all(dir.join("active"));
+                let removed =
+                    ["pending", "active"].iter().try_for_each(
+                        |name| match std::fs::remove_dir_all(dir.join(name)) {
+                            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+                            _ => Ok(()),
+                        },
+                    );
                 self.publish_settings();
-                if self.kernel_loaded().downloaded {
+                if let Err(e) = removed {
+                    self.toast(format!("删除下载的内核失败：{e}"));
+                } else if self.kernel_loaded().downloaded {
                     self.confirm_labeled(
                         "恢复自带内核",
                         "重启应用后改用应用自带的内核。".into(),

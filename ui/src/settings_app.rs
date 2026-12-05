@@ -896,7 +896,7 @@ impl App {
             }
             ("general", "hidden") => {
                 self.update_general(Effect::None, |g| g.hidden = on);
-                self.apply_hidden(on);
+                self.toggle_hidden(on);
             }
             ("general", "stop-action") => {
                 self.update_general(Effect::None, |g| g.show_notification_stop_action = on)
@@ -1287,10 +1287,29 @@ impl App {
     /// `updateExcludeFromRecents`.
     pub(crate) fn apply_hidden(self: &Arc<Self>, hidden: bool) {
         self.spawn(move |app| {
-            if let Ok(b) = app.bridge() {
-                let _ = b.shell("app.hidden", json!({"value": hidden}), CALL);
+            if let Err(e) = app.send_hidden(hidden) {
+                app.app_log("warning", format!("app.hidden({hidden}) failed: {e}"));
             }
         });
+    }
+
+    /// The switch goes back when the shell could not change the task.
+    fn toggle_hidden(self: &Arc<Self>, hidden: bool) {
+        self.spawn(move |app| {
+            let Err(e) = app.send_hidden(hidden) else {
+                return;
+            };
+            app.app_log("warning", format!("app.hidden({hidden}) failed: {e}"));
+            if app.store.locked().state.settings.general.hidden == hidden {
+                app.update_general(Effect::None, |g| g.hidden = !hidden);
+            }
+            app.toast(format!("设置从最近任务中隐藏失败：{e}"));
+        });
+    }
+
+    fn send_hidden(&self, hidden: bool) -> Result<Value, String> {
+        self.bridge()
+            .and_then(|b| b.shell("app.hidden", json!({"value": hidden}), CALL))
     }
 
     /// `handleClose`: 退出时最小化 sends the task back (`system.back`), else it ends.

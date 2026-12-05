@@ -521,7 +521,7 @@ impl App {
             app.ui(|ui| ui.set_mem_releasing(false));
             match result {
                 Ok(_) => app.toast(dashboard::released_text(before, after)),
-                Err(_) => app.toast("释放内存失败"),
+                Err(e) => app.toast(format!("释放内存失败：{e}")),
             }
         });
     }

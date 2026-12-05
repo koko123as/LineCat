@@ -646,8 +646,11 @@ impl App {
             "open-link" => {
                 let url = std::mem::take(&mut *self.toast_link.locked());
                 self.spawn(move |app| {
-                    if let Ok(b) = app.bridge() {
-                        let _ = b.shell("url.open", json!({"url": url}), CALL);
+                    if let Err(e) = app
+                        .bridge()
+                        .and_then(|b| b.shell("url.open", json!({"url": url}), CALL))
+                    {
+                        app.toast(format!("打开链接失败：{e}"));
                     }
                 });
             }
@@ -2681,6 +2684,10 @@ impl App {
     }
 
     fn select_profile(self: &Arc<Self>, id: String) {
+        let current = self.store.locked().state.active.as_deref() == Some(id.as_str());
+        if current || self.read_only_refused() {
+            return;
+        }
         {
             let mut store = self.store.locked();
             if store.state.active.as_deref() == Some(id.as_str()) {
@@ -3193,6 +3200,9 @@ impl App {
 
     /// `_handleSave`: profiles added meanwhile keep their place at the end.
     fn sort_save(self: &Arc<Self>) {
+        if self.read_only_refused() {
+            return;
+        }
         {
             let order = std::mem::take(&mut *self.sort_order.locked());
             let mut store = self.store.locked();
@@ -3539,12 +3549,16 @@ impl App {
         self.update_groups_debounce();
         let r = match r {
             Ok(r) => r,
-            Err(_) => {
+            Err(e) => {
+                self.app_log(
+                    "error",
+                    format!("changeProxy({group} -> {next}) failed: {e}"),
+                );
                 self.set_selection(&group, rollback);
                 if let Some(before) = before {
                     self.unshow_pick(&group, before);
                 }
-                return self.toast("切换代理失败，已恢复上一次的选择");
+                return self.toast(format!("切换代理失败，已恢复上一次的选择：{e}"));
             }
         };
         if r.get("changed").and_then(Value::as_bool) != Some(true) {

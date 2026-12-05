@@ -704,10 +704,7 @@ impl App {
                 let on = name == "capture-on";
                 self.store.locked().state.settings.mitm.capture = on;
                 self.store.locked().save();
-                let settings = self.store.locked().state.settings.clone();
-                self.patch(
-                    json!({"options": profile::options(&settings, on && self.mitm().enable)}),
-                );
+                self.patch_settings();
                 self.publish_settings();
             }
             "capture-limit" => {
@@ -741,7 +738,7 @@ impl App {
                     .and_then(|b| b.call("dns.clearCache", json!({}), CALL))
                 {
                     Ok(_) => app.toast("DNS缓存已清除"),
-                    Err(_) => app.toast("清除DNS缓存失败"),
+                    Err(e) => app.toast(format!("清除DNS缓存失败：{e}")),
                 }
             }),
             "close" => self.close_connections(Some(vec![num])),
@@ -807,11 +804,6 @@ impl App {
             _ => {}
         }
         self.republish();
-    }
-
-    /// `config.patch` while the Core runs a config; a later apply carries it otherwise.
-    pub(crate) fn patch(self: &Arc<Self>, params: Value) {
-        self.patch_kept(params, None);
     }
 
     /// `kept`, the apply params with this patch folded in, counts as applied once it lands,

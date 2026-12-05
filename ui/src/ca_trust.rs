@@ -24,6 +24,15 @@ pub const REMOVE_IN_SETTINGS: &str = "在系统设置中移除";
 pub const CANNOT_REMOVE: &str = "无法移除";
 pub const REMOVE_SYSTEM_TIP: &str = "证书由 root 模块“SeasonCat MITM CA”加入系统。请在 root 管理器中允许 SeasonCat 使用 root 后再试，或在其中移除该模块并重启手机。";
 
+/// What to do by hand when `ca.settings` opened no page.
+pub fn settings_unopened(user: bool) -> &'static str {
+    if user {
+        "无法打开系统设置，请手动前往系统设置的“安全 › 加密与凭据 › 信任的凭据 › 用户”中操作。"
+    } else {
+        "无法打开系统设置，请手动前往系统设置的“安全 › 加密与凭据 › 安装证书 › CA 证书”中安装证书。"
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct TrustCheck {
     pub user: bool,
