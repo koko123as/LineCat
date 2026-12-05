@@ -237,7 +237,7 @@ fn form_sections(d: &Draft) -> Vec<SetSection> {
         &r.target
     };
     let mut basic = vec![
-        options("type", "代理类型", &r.action),
+        options("type", "规则类型", &r.action),
         row(
             "content",
             "value",
@@ -523,7 +523,7 @@ impl App {
             };
             if key == "type" {
                 (
-                    "代理类型",
+                    "规则类型",
                     ACTIONS
                         .iter()
                         .map(|a| item(format!("rule-action:{a}"), a, d.rule.action == *a, ""))

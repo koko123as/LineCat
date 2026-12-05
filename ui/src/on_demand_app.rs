@@ -402,6 +402,11 @@ impl App {
                 let selected = std::mem::take(&mut state().locked().selected);
                 self.update_excluded(|l| on_demand::without(l, &selected));
             }
+            // Back while selecting ends the selection instead of leaving the page.
+            "clear" => {
+                state().locked().selected.clear();
+                self.publish_on_demand();
+            }
             _ => {
                 if let Some(i) = id.strip_prefix("edit:").and_then(index) {
                     let key = format!("ssid-edit:{i}");

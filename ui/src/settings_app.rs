@@ -989,8 +989,9 @@ impl App {
         {
             return;
         }
-        let Ok(value) = settings_view::check_input(key, v1) else {
-            return;
+        let value = match settings_view::check_input(key, v1) {
+            Ok(value) => value,
+            Err(e) => return self.toast(e),
         };
         if self.rules_input(key, &value) {
             return;
@@ -1237,21 +1238,30 @@ impl App {
 
     /// `shakingStore`: profile files no profile names any more go.
     fn prune_cache(self: &Arc<Self>) {
-        let store = self.store.locked();
-        let keep: std::collections::HashSet<String> = store
-            .state
-            .profiles
-            .iter()
-            .map(|p| format!("{}.yaml", p.id))
-            .collect();
-        if let Ok(dir) = std::fs::read_dir(store.dir.join("profiles")) {
-            for entry in dir.flatten() {
+        self.spawn(|app| {
+            let (keep, dir) = {
+                let store = app.store.locked();
+                let keep: std::collections::HashSet<String> = store
+                    .state
+                    .profiles
+                    .iter()
+                    .map(|p| format!("{}.yaml", p.id))
+                    .collect();
+                (keep, store.dir.join("profiles"))
+            };
+            let mut removed = 0;
+            for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
                 let name = entry.file_name().to_string_lossy().into_owned();
-                if !keep.contains(&name) {
-                    let _ = std::fs::remove_file(entry.path());
+                if !keep.contains(&name) && std::fs::remove_file(entry.path()).is_ok() {
+                    removed += 1;
                 }
             }
-        }
+            app.toast(if removed == 0 {
+                "没有需要修剪的缓存".to_string()
+            } else {
+                format!("已修剪 {removed} 个文件")
+            });
+        });
     }
 
     /// `handleClear`: every setting and profile goes, then the app exits.

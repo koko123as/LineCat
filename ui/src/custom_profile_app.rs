@@ -176,16 +176,25 @@ impl App {
         self.reset_rules_page();
         self.reset_pm();
         self.ui(|ui| {
+            let was_open = ui.get_custom_open();
             ui.set_custom_open(false);
             ui.set_custom_menu_open(false);
             ui.set_custom_import_open(false);
             let page = ui.get_profiles_page();
-            if matches!(
+            let parent = ui.get_editor_parent();
+            let own = matches!(
                 page.as_str(),
-                "custom" | "group" | "group-members" | "rules" | "rule" | "rule-presets" | "pmore"
-            ) || (page == "editor"
-                && matches!(ui.get_editor_parent().as_str(), "group" | "rules"))
-            {
+                "custom"
+                    | "group"
+                    | "group-members"
+                    | "group-icon"
+                    | "rules"
+                    | "rule"
+                    | "rule-presets"
+                    | "pmore"
+            );
+            let editor = page == "editor" && matches!(parent.as_str(), "group" | "rules" | "pmore");
+            if own || editor || (page == "preview" && was_open) {
                 ui.set_profiles_page("".into());
             }
             ui.set_editor_parent("".into());

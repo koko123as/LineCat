@@ -242,6 +242,8 @@ struct App {
     home: PathBuf,
     store: Mutex<Store>,
     bridge: Mutex<Option<Bridge>>,
+    /// The open connection while it is not set up, so a restart can drop it and retry.
+    pending_bridge: Mutex<Option<Bridge>>,
     alive: AtomicBool,
     /// Wakes the auto update loop when the Core link comes up or the window goes away.
     nudge: (Mutex<()>, Condvar),
@@ -764,10 +766,12 @@ impl App {
                     if self.bridge().is_ok() {
                         self.finish_boot();
                     }
+                    *self.pending_bridge.locked() = Some(bridge.clone());
                     while self.alive.load(Ordering::SeqCst)
                         && !bridge.wait_closed(Duration::from_secs(30))
                     {}
                     bridge.close();
+                    self.pending_bridge.locked().take();
                     *self.bridge.locked() = None;
                     self.req
                         .locked()
@@ -2381,6 +2385,13 @@ impl App {
             Some(Applies::Referenced) => self.apply_debounce_forced(),
             None => {}
         }
+        // The open detail sheet shows the active profile's counts and update time.
+        let app = self.clone();
+        self.ui(move |ui| {
+            if ui.get_profile_sheet_open() {
+                app.load_profile_detail();
+            }
+        });
         Ok(())
     }
 
@@ -3764,6 +3775,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         home,
         store: Mutex::new(store),
         bridge: Mutex::new(None),
+        pending_bridge: Mutex::new(None),
         alive: AtomicBool::new(true),
         nudge: (Mutex::new(()), Condvar::new()),
         configured: AtomicBool::new(false),

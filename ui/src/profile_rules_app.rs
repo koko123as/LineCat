@@ -127,7 +127,7 @@ fn form_marks(r: &ProfileRule, t: &Targets) -> (bool, bool, bool, Vec<Issue>) {
 pub fn form_sections(d: &Draft, t: &Targets) -> (Vec<SetSection>, String) {
     let r = &d.rule;
     let (payload_bad, set_bad, target_bad, shown) = form_marks(r, t);
-    let mut basic = vec![row("pr-f:type", "open", "代理类型", &pr::name(&r.action))];
+    let mut basic = vec![row("pr-f:type", "open", "规则类型", &pr::name(&r.action))];
     if r.action == "RULE-SET" {
         let mut set = row(
             "pr-f:rule-set",
@@ -626,7 +626,7 @@ impl App {
                         )
                     })
                     .collect();
-                self.show_menu("代理类型", items);
+                self.show_menu("规则类型", items);
             }
             "pr-f:content" => self.open_input("pr-in:content", "内容", "", &d.rule.content),
             "pr-f:rule-set" => {
@@ -902,7 +902,7 @@ mod tests {
         let t = targets();
         let d = Draft::open(pr::new_rule(0, "p"), true);
         let (s, issue) = form_sections(&d, &t);
-        assert_eq!(titles(&s[0]), ["代理类型", "内容", "分流策略"]);
+        assert_eq!(titles(&s[0]), ["规则类型", "内容", "分流策略"]);
         assert_eq!(s.len(), 1);
         assert!(issue.is_empty());
         let mut d = Draft::open(pr::parse("IP-CIDR,1.0.0.0/8,无,src", 5, "p"), false);
@@ -914,12 +914,12 @@ mod tests {
         assert_eq!(issue, "无 是一个无效的策略");
         d.rule = pr::parse("RULE-SET,cn,DIRECT", 5, "p");
         let (s, issue) = form_sections(&d, &t);
-        assert_eq!(titles(&s[0]), ["代理类型", "规则集", "分流策略"]);
+        assert_eq!(titles(&s[0]), ["规则类型", "规则集", "分流策略"]);
         assert!(s[0].rows.row_data(1).unwrap().invalid);
         assert_eq!(issue, "cn 不是有效的规则集");
         d.rule = pr::parse("MATCH", 5, "p");
         let (s, _) = form_sections(&d, &t);
-        assert_eq!(titles(&s[0]), ["代理类型", "分流策略"]);
+        assert_eq!(titles(&s[0]), ["规则类型", "分流策略"]);
         assert_eq!(s[0].rows.row_data(1).unwrap().subtitle, "请选择分流策略");
         assert!(s[0].rows.row_data(1).unwrap().invalid);
     }

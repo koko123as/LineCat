@@ -502,6 +502,7 @@ pub fn check_input(key: &str, value: &str) -> Result<String, String> {
             Err("用户代理不能为空".into())
         }
         "dav-file" if value.is_empty() => Err("文件不能为空".into()),
+        "secret" if value.is_empty() => Err("密钥不能为空".into()),
         "mtu" => {
             let (min, max, _) = crate::store::TUN_MTU;
             let mtu: i64 = value.parse().map_err(|_| "MTU必须为数字".to_string())?;
@@ -687,6 +688,7 @@ mod tests {
     fn inputs_are_checked_like_the_forms() {
         assert_eq!(check_input("auth-user", "a:b").unwrap(), "ab");
         assert!(check_input("user-agent-add", " ").is_err());
+        assert!(check_input("secret", "  ").is_err());
     }
 
     #[test]

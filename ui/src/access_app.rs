@@ -286,7 +286,16 @@ impl App {
                 self.show_access_menu(menu_items(&d, "settings"));
             }
             "smart" => self.spawn(|app| {
-                if page().locked().packages.is_empty() {
+                let (empty, loaded) = {
+                    let p = page().locked();
+                    (p.packages.is_empty(), p.loaded)
+                };
+                if empty {
+                    app.toast(if loaded {
+                        "没有可选择的应用"
+                    } else {
+                        "应用列表加载中，请稍后再试"
+                    });
                     return;
                 }
                 match app

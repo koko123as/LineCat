@@ -268,10 +268,33 @@ impl App {
                     app.http_reading.store(false, Ordering::SeqCst);
                 });
             }
+            self.refresh_selection();
             self.publish_requests(ui);
         }
         if ui.get_tab() == 3 && ui.get_tools_page() == "resources" {
             self.publish_resources(ui);
+        }
+    }
+
+    /// A request still in flight, or the requests of a live connection, read again at most
+    /// once a second while its detail shows.
+    fn refresh_selection(self: &Arc<Self>) {
+        let capturing = http_capture::capturing(&self.mitm());
+        let due = {
+            let req = self.req.locked();
+            let seg = req.segment.clamp(0, 2);
+            let pending = |e: &Value| e.get("pending").and_then(Value::as_bool) == Some(true);
+            let live = |id: i64| req.conns.conns.get(&id).is_some_and(|c| c.mitm && c.is_active());
+            match req.selected[seg as usize] {
+                Some(_) if seg == HTTP => req.exchange.as_ref().is_some_and(pending),
+                Some(id) if seg == CONNECTIONS => {
+                    capturing && req.tab[seg as usize] == 1 && live(id)
+                }
+                _ => false,
+            }
+        };
+        if due && self.throttle("req-selection", Duration::from_secs(1)) {
+            self.load_selection();
         }
     }
 
@@ -833,15 +856,6 @@ impl App {
         }
     }
 
-    fn patch_geo(self: &Arc<Self>) {
-        let s = self.store.locked().state.settings.clone();
-        self.patch(json!({
-            "geoAutoUpdate": s.geo_auto_update,
-            "geoUpdateInterval": s.geo_update_interval,
-            "geoxUrl": s.geox_url,
-        }));
-    }
-
     // ------------------------------------------------------------ resources
 
     pub(crate) fn publish_resources(self: &Arc<Self>, ui: &AppWindow) {
@@ -1150,7 +1164,9 @@ impl App {
             _ => return,
         }
         self.store.locked().save();
-        self.patch_geo();
+        // The geo settings ride in `config_patch`, so the kept apply params and the shared
+        // state follow too.
+        self.patch_settings();
         self.republish_resources();
     }
 
@@ -1253,11 +1269,19 @@ impl App {
         });
         let a = self.clone();
         ui.on_req_row_menu(move |id| {
-            let items = {
+            let (items, http) = {
                 let req = a.req.locked();
-                req.row_actions(req.segment, id as i64)
+                let id = id as i64;
+                let http = match req.segment {
+                    HTTP => req.http.by_id.get(&id).map(crate::http_export::MenuTarget::of_summary),
+                    _ => None,
+                };
+                (req.row_actions(req.segment, id), http)
             };
-            a.show_actions(items);
+            match http {
+                Some(target) => a.open_http_menu(target),
+                None => a.show_actions(items),
+            }
         });
         let a = self.clone();
         ui.on_req_following(move |on| {
@@ -1402,7 +1426,7 @@ impl App {
         ui.on_res_set_auto(move |on| {
             a.store.locked().state.settings.geo_auto_update = on;
             a.store.locked().save();
-            a.patch_geo();
+            a.patch_settings();
             a.republish_resources();
         });
         let a = self.clone();

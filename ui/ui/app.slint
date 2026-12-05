@@ -1028,10 +1028,12 @@ component Empty inherits Rectangle {
 // ---------------------------------------------------------------- Dashboard
 
 component Switch inherits Rectangle {
-    in-out property <bool> checked;
+    in property <bool> checked;
+    in property <bool> enabled: true;
     callback toggled(bool);
     width: 52px;
     height: 32px;
+    opacity: root.enabled ? 1 : 0.38;
     border-radius: 16px;
     background: checked ? Theme.s.primary : Theme.s.inset;
     border-width: checked ? 0 : 2px;
@@ -1044,7 +1046,7 @@ component Switch inherits Rectangle {
         background: root.checked ? Theme.s.on-primary : Theme.s.on-surface-variant;
         animate x { duration: 120ms; }
     }
-    TouchArea { clicked => { root.checked = !root.checked; root.toggled(root.checked); } }
+    TouchArea { enabled: root.enabled; clicked => { root.toggled(!root.checked); } }
 }
 
 // A small rounded label (`DashboardChip`).
@@ -2896,7 +2898,11 @@ component Dashboard inherits Rectangle {
     property <bool> shows-service: root.wide || root.widgets-has-service;
     // `ServiceStatusCard.columns`: one beside another card, two when a column is wide enough.
     property <int> service-columns: !root.wide ? 2 : root.columns == 4 && root.cw >= 290px * root.ds ? 2 : 1;
-    changed wide => { root.layout(root.wide, root.service-columns, root.shows-service); }
+    changed wide => {
+        // The wide layout has no edit toggle, so leave edit mode with it.
+        if (root.wide) { root.editing = false; }
+        root.layout(root.wide, root.service-columns, root.shows-service);
+    }
     changed service-columns => { root.layout(root.wide, root.service-columns, root.shows-service); }
     changed shows-service => { root.layout(root.wide, root.service-columns, root.shows-service); }
     init => {
@@ -3024,7 +3030,7 @@ component Dashboard inherits Rectangle {
                             groups: root.groups;
                             timed-out: root.groups-timed-out;
                             running: root.run-state == "STARTED";
-                            tapped => { root.open-group(""); }
+                            tapped => { if (root.groups.length > 0) { root.open-group(""); } }
                             open(g) => { root.open-group(g); }
                         }
                         if w == "stats": StatsDashCard { stats: root.stats; open(i) => { root.open-stats(i); } }
@@ -3220,7 +3226,7 @@ component Dashboard inherits Rectangle {
                         groups: root.groups;
                         timed-out: root.groups-timed-out;
                         running: root.run-state == "STARTED";
-                        tapped => { root.open-group(""); }
+                        tapped => { if (root.groups.length > 0) { root.open-group(""); } }
                         open(g) => { root.open-group(g); }
                     }
                 }
@@ -3235,7 +3241,7 @@ component Dashboard inherits Rectangle {
                         groups: root.groups;
                         timed-out: root.groups-timed-out;
                         running: root.run-state == "STARTED";
-                        tapped => { root.open-group(""); }
+                        tapped => { if (root.groups.length > 0) { root.open-group(""); } }
                         open(g) => { root.open-group(g); }
                     }
                 }
@@ -3399,7 +3405,7 @@ component NodeGrid inherits Rectangle {
         height: root.card-height;
         item: n;
         size: root.size;
-        menu-enabled: root.menu-enabled;
+        menu-enabled: root.menu-enabled || n.addable;
         clicked => { root.select(n.name); }
         test => { root.test(n.name); }
         menu(x, y, w, h) => { root.menu(n, x, y, w, h); }
@@ -3415,6 +3421,8 @@ component GroupHeader inherits Card {
     property <bool> pictured: root.icon != 2 && root.group.icon != "" && NetImages.has(root.group.icon, NetImages.rev);
     // How far the rows are out, 0 folded to 1 unfolded.
     in property <float> unfold: root.group.expanded ? 1 : 0;
+    // In the dashboard's picker sheet: no locate.
+    in property <bool> picker;
     callback toggle();
     callback test();
     callback locate();
@@ -3462,12 +3470,12 @@ component GroupHeader inherits Card {
         if root.group.expanded: VerticalLayout {
             alignment: center;
             Rectangle {
-                width: 84px;
+                width: root.picker ? 42px : 84px;
                 height: 36px;
                 border-radius: 18px;
                 background: Theme.s.block;
                 HorizontalLayout {
-                    IconButton { width: 42px; height: 36px; glyph: Icons.locate; clicked => { root.locate(); } }
+                    if !root.picker: IconButton { width: 42px; height: 36px; glyph: Icons.locate; clicked => { root.locate(); } }
                     IconButton {
                         width: 42px;
                         height: 36px;
@@ -3760,6 +3768,7 @@ component Proxies inherits Rectangle {
                                         y: ProxyCardMetrics.sticky(header-slot.absolute-position.y - flick.absolute-position.y, group-body.height - 10px - 64px);
                                         width: parent.width;
                                         group: g;
+                                        picker: root.picker;
                                         icon: root.style.icon;
                                         unfold: root.unfold-of(g);
                                         toggle => {
@@ -4219,7 +4228,7 @@ component CustomProfilePage inherits Rectangle {
             spacing: 4px;
             VerticalLayout {
                 alignment: center;
-                IconButton { glyph: Icons.back; tint: Theme.s.on-surface; clicked => { root.back(); } }
+                IconButton { glyph: Icons.back; tint: Theme.s.on-surface; clicked => { if (root.selecting || root.sorting) { root.group("clear"); } else { root.back(); } } }
             }
             Rectangle {
                 horizontal-stretch: 1;
@@ -4460,7 +4469,7 @@ component EditProfilePage inherits Rectangle {
                 if root.is-url: HorizontalLayout {
                     height: 48px;
                     Text { text: "自动更新"; font-size: 16px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; }
-                    VerticalLayout { alignment: center; Switch { checked <=> root.auto; } }
+                    VerticalLayout { alignment: center; Switch { checked: root.auto; toggled(v) => { root.auto = v; } } }
                 }
                 if root.is-url && root.auto: HorizontalLayout {
                     spacing: 8px;
@@ -4610,7 +4619,7 @@ component ServiceManageList inherits Rectangle {
                     Text { text: r.label; font-size: 16px * Type.scale; color: r.enabled ? Theme.s.on-surface : Theme.s.on-surface-variant; overflow: elide; }
                     if r.shown: Text { text: "显示在仪表盘"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; overflow: elide; }
                 }
-                VerticalLayout { alignment: center; Switch { checked: r.enabled; opacity: r.locked ? 0.38 : 1; } }
+                VerticalLayout { alignment: center; Switch { checked: r.enabled; enabled: !r.locked; } }
             }
             if !parent.lifted && i < root.rows.length - 1: Rectangle {
                 x: 64px;
@@ -5112,7 +5121,7 @@ component SetRowView inherits Rectangle {
         }
         if root.item.kind == "toggle": VerticalLayout {
             alignment: center;
-            Switch { checked: root.item.on; toggled(on) => { root.toggled(root.item.id, on); } }
+            Switch { checked: root.item.on; enabled: root.item.enabled; toggled(on) => { root.toggled(root.item.id, on); } }
         }
         // `ListItem.options`: the value, then the picker glyph; the menu opens out of the row.
         if root.item.kind == "options": VerticalLayout {
@@ -5126,7 +5135,7 @@ component SetRowView inherits Rectangle {
         // A row that opens its page beside a switch of its own (`_MitmModuleRow`), or its spinner.
         if root.item.kind == "switch": VerticalLayout {
             alignment: center;
-            Switch { checked: root.item.on; toggled(on) => { root.toggled(root.item.id, on); } }
+            Switch { checked: root.item.on; enabled: root.item.enabled; toggled(on) => { root.toggled(root.item.id, on); } }
         }
         if root.item.kind == "busy": VerticalLayout {
             alignment: center;
@@ -11438,6 +11447,15 @@ export component AppWindow inherits Window {
         if (root.custom-open) { root.custom-back(); }
         if (root.feed-open) { root.close-feed(); }
         if (root.group-sheet-open) { root.close-group-sheet(); }
+        // The dashboard's sheets are drawn only on tab 0.
+        if (t != 0) {
+            root.ip-sheet-open = false;
+            root.mem-sheet-open = false;
+            root.svc-sheet-open = false;
+            root.svc-sheet-page = "";
+            root.picker-open = false;
+            root.profile-sheet-open = false;
+        }
         root.tab = t;
         root.tools-over = false;
         root.tools-page = "";
@@ -11526,10 +11544,12 @@ export component AppWindow inherits Window {
         if (root.init-error != "") { root.init-exit(); return; }
         if (root.alert-open) { root.alert-open = false; return; }
         if (root.live-open) { root.live-close(); return; }
+        if (root.side-overlay) { root.side-overlay = false; return; }
         if (root.dav-open) { root.dav-open = false; return; }
         if (root.ports-open) { root.ports-open = false; return; }
         if (root.input-open) { root.input-open = false; return; }
         if (root.choice-open) { root.choice-open = false; return; }
+        if (root.link-open) { root.link-open = false; return; }
         if (root.edit-file-menu) { root.edit-file-menu = false; return; }
         if (root.ctx-kind != "") { root.ctx-kind = ""; return; }
         if (root.confirm-open && (root.confirm-action == "provider-save" || root.confirm-action == "access-save" || root.confirm-action == "pg-save" || root.confirm-action == "pr-save" || root.confirm-action == "script-save" || root.confirm-action == "rs-save")) { root.confirm-open = false; root.confirm-dismissed(); return; }
@@ -11569,7 +11589,6 @@ export component AppWindow inherits Window {
         if (root.custom-menu-open) { root.custom-menu-open = false; return; }
         if (root.custom-import-open) { root.custom-import-open = false; return; }
         if (root.add-menu-open) { root.add-menu-open = false; return; }
-        if (root.link-open) { root.link-open = false; return; }
         if (root.tools-shown && root.tools-page == "access" && root.acc-searching) { root.acc-query = ""; root.acc-searching = false; return; }
         if (root.tools-shown && root.tools-page == "access") { root.acc-back(); return; }
         if (root.tools-shown && root.tools-page == "theme-color") { root.tools-page = "theme"; return; }
@@ -11578,6 +11597,7 @@ export component AppWindow inherits Window {
         if (root.tools-shown && root.tools-page == "icon-set" && root.iconset-searching) { root.iconset-query = ""; root.iconset-searching = false; return; }
         if (root.tools-shown && root.tools-page == "icon-set") { root.tools-page = "icon-sets"; return; }
         if (root.tools-shown && root.meta.known && root.set-searching) { root.set-query = ""; root.set-searching = false; return; }
+        if (root.tools-shown && root.tools-page == "on-demand" && root.od-selecting) { root.od-clicked("clear"); return; }
         if (root.tools-shown && root.meta.known) { root.tools-up(root.meta.parent); return; }
         if (root.editor-menu-open && ((root.tools-shown && root.tools-page == "editor") || (root.profiles-shown && root.profiles-page == "editor") || ((root.tab == 2 || root.tab == 0) && root.profiles-page == "preview"))) { root.editor-menu-open = false; return; }
         if (root.editor-finding && ((root.tools-shown && root.tools-page == "editor") || (root.profiles-shown && root.profiles-page == "editor") || ((root.tab == 2 || root.tab == 0) && root.profiles-page == "preview"))) { root.editor-finding = false; return; }
@@ -11822,7 +11842,7 @@ export component AppWindow inherits Window {
                     width: parent.width;
                     height: parent.height;
                     background: #00000066;
-                    TouchArea { clicked => { root.custom-back(); } }
+                    TouchArea { clicked => { root.back-pressed(); } }
                     Rectangle {
                         x: root.po-x(parent.width);
                         y: root.po-top(parent.height);
@@ -12149,6 +12169,8 @@ export component AppWindow inherits Window {
                     back => {
                         if (root.meta.selecting) {
                             root.set-clicked(root.tools-page, "sel-clear");
+                        } else if (root.tools-page == "on-demand" && root.od-selecting) {
+                            root.od-clicked("clear");
                         } else {
                             root.tools-up(root.meta.parent);
                         }
@@ -13416,6 +13438,7 @@ export component AppWindow inherits Window {
         // `ContextMenuRegion` and the ⋯ menus: a popup at the press or the button.
         if root.req-actions-open: AnchorMenu {
             items: root.req-actions;
+            dim-disabled: true;
             ax: MenuAnchor.x;
             ay: MenuAnchor.y;
             aw: MenuAnchor.w;
@@ -13810,8 +13833,8 @@ export component AppWindow inherits Window {
                     selected: root.side-index;
                     progress: root.side-overlay-p;
                     select(t) => {
-                        root.go(t);
                         root.side-overlay = false;
+                        root.nav(t);
                     }
                     toggle => { root.side-overlay = false; }
                 }

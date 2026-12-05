@@ -138,16 +138,29 @@ impl App {
         });
     }
 
-    /// `clearAppData`: the settings, the profiles and the launch record, then exit.
+    /// `clearAppData`: the preferences, the settings, the profiles, their providers and the
+    /// launch record, then exit, as the developer page's clear does.
     fn init_clear(self: &Arc<Self>) {
         self.ui(|ui| ui.set_init_exiting(true));
         let dir = self.store.locked().dir.clone();
-        self.spawn(move |app| match std::fs::remove_dir_all(&dir) {
-            Ok(()) => app.init_exit(),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => app.init_exit(),
-            Err(e) => {
-                app.ui(|ui| ui.set_init_exiting(false));
-                app.init_notice(format!("清除数据失败：{e}"));
+        let bridge = self.init_bridge.locked().clone();
+        let core_home = self.core_home.locked().clone();
+        let home = if core_home.as_os_str().is_empty() {
+            self.home.clone()
+        } else {
+            core_home
+        };
+        self.spawn(move |app| {
+            if let Some(b) = bridge {
+                let _ = b.shell("app.clearPreferences", json!({}), CALL);
+            }
+            let _ = std::fs::remove_dir_all(home.join("profiles").join("providers"));
+            match std::fs::remove_dir_all(&dir) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    app.ui(|ui| ui.set_init_exiting(false));
+                    app.init_notice(format!("清除数据失败：{e}"));
+                }
+                _ => std::process::exit(0),
             }
         });
     }

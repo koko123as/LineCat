@@ -459,7 +459,8 @@ impl ReqState {
         items
     }
 
-    /// A row's menu (`trackerInfoMenuItems`, `dnsQueryMenuItems`); the HTTP rows have none.
+    /// A row's menu (`trackerInfoMenuItems`, `dnsQueryMenuItems`); an HTTP row opens
+    /// `open_http_menu` instead.
     pub fn row_actions(&self, segment: i32, id: i64) -> Vec<ActionItem> {
         let item = |id: String, glyph: &str, label: &str, section: bool| ActionItem {
             id: s(id),

@@ -528,7 +528,7 @@ impl App {
 
     /// `ProfileDetailSheet`: the current profile's counts from `profile.inspect` and its
     /// providers from `provider.list`.
-    fn load_profile_detail(self: &Arc<Self>) {
+    pub(crate) fn load_profile_detail(self: &Arc<Self>) {
         let (path, updated, script) = {
             let store = self.store.locked();
             match store.active() {

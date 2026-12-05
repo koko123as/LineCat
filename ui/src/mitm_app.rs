@@ -288,8 +288,10 @@ pub fn module_sections(
             "来源",
             if m.is_remote() { &m.url } else { "本地" },
         ),
+        // A remote module's update time downloads it again; a local one's only shows.
         SetRow {
             trailing: updated.into(),
+            enabled: m.is_remote(),
             ..row("updated", "value", "上次更新", "")
         },
     ];
@@ -1630,7 +1632,7 @@ impl App {
         let mid = state().locked().module.clone();
         let Some(m) = self.module(&mid) else { return };
         match id {
-            "update" => {
+            "update" | "updated" if m.is_remote() => {
                 if !state().locked().updating.contains(&mid) {
                     self.module_action(m, "update", "mitm-module");
                 }
@@ -1639,10 +1641,22 @@ impl App {
             "source" if m.is_remote() => self.module_action(m, "url", "mitm-module"),
             "att-add" => self.spawn(move |app| app.attach(m)),
             "res-fetch" => self.fetch_module_resources(m),
-            id if id.starts_with("long:att:") => {
+            id if id.starts_with("att:") || id.starts_with("long:att:") => {
+                let name = id.split_once("att:").map_or("", |(_, n)| n);
                 let names: Vec<String> = m.attachments().into_keys().collect();
-                if let Some(i) = names.iter().position(|n| n == &id["long:att:".len()..]) {
+                if let Some(i) = names.iter().position(|n| n == name) {
                     self.open_menu("ma", i, vec![item("delete", "delete", "删除", true)]);
+                }
+            }
+            // A network change shows whole; its row cuts it to one line.
+            id if id.starts_with("net:") => {
+                let i = id["net:".len()..].parse::<usize>().ok();
+                let change = match (&state().locked().read, i) {
+                    (Some(Ok(r)), Some(i)) => r.network.changes().into_iter().nth(i),
+                    _ => None,
+                };
+                if let Some(c) = change {
+                    self.alert(c.key.title(), c.value());
                 }
             }
             id if id.starts_with("list:") => {
