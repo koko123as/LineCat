@@ -1,12 +1,21 @@
 package com.follow.clash
 
+import com.follow.clash.common.GlobalState
 import com.follow.clash.models.SharedState
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.launch
 
 object ServiceState {
     private val machine = ServiceStateMachine(AndroidServiceStateHost)
 
     val runState = machine.runState
+
+    init {
+        // Some ROMs (Flyme) skip onStartListening on a shade pull, so ask for a redraw on change.
+        GlobalState.launch {
+            runState.collect { TileService.requestUpdate(GlobalState.application) }
+        }
+    }
 
     val isRunRequested: Boolean
         get() = machine.isRunRequested

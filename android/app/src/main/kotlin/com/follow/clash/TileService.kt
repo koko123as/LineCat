@@ -1,6 +1,8 @@
 package com.follow.clash
 
 import android.annotation.SuppressLint
+import android.content.ComponentName
+import android.content.Context
 import android.os.Build
 import com.follow.clash.common.QuickAction
 import com.follow.clash.common.quickIntent
@@ -58,6 +60,17 @@ class TileService : android.service.quicksettings.TileService() {
         } else {
             @Suppress("DEPRECATION")
             startActivityAndCollapse(intent)
+        }
+    }
+
+    companion object {
+        fun requestUpdate(context: Context) {
+            runCatching {
+                android.service.quicksettings.TileService.requestListeningState(
+                    context,
+                    ComponentName(context, TileService::class.java),
+                )
+            }
         }
     }
 }
