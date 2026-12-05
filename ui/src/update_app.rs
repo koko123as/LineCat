@@ -338,7 +338,7 @@ impl App {
         let url = update::release_page(tag);
         self.spawn(move |app| {
             if let Err(e) = app
-                .bridge()
+                .shell_bridge()
                 .and_then(|b| b.shell("url.open", json!({"url": url}), crate::CALL))
             {
                 app.toast(e);

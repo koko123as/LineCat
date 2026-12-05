@@ -317,6 +317,8 @@ struct App {
     /// `resumeOnRestart`: the cat tapped while the Core was down starts the VPN once it is back.
     resume_on_restart: AtomicBool,
     vpn_starting: AtomicBool,
+    start_cancels: AtomicU64,
+    vpn_start_sent: AtomicBool,
     /// Counts STOPPED run states, so a start answered after its run already stopped is
     /// not kept as running.
     vpn_stops: AtomicU64,
@@ -627,6 +629,25 @@ impl App {
             .ok_or_else(|| "未连接到内核".to_string())
     }
 
+    /// Files, clipboard, links: with the Core down, a link that only reached the shell serves.
+    fn shell_bridge(&self) -> Result<Bridge, String> {
+        let open = |b: Option<Bridge>| b.filter(|b| !b.is_closed());
+        self.bridge().or_else(|e| {
+            open(self.pending_bridge.locked().clone())
+                .or_else(|| open(self.init_bridge.locked().clone()))
+                .ok_or(e)
+        })
+    }
+
+    fn core_home_or_home(&self) -> PathBuf {
+        let core_home = self.core_home.locked().clone();
+        if core_home.as_os_str().is_empty() {
+            self.home.clone()
+        } else {
+            core_home
+        }
+    }
+
     fn toast(self: &Arc<Self>, text: impl Into<String>) {
         self.show_toast(text.into(), None);
     }
@@ -648,7 +669,7 @@ impl App {
                 let url = std::mem::take(&mut *self.toast_link.locked());
                 self.spawn(move |app| {
                     if let Err(e) = app
-                        .bridge()
+                        .shell_bridge()
                         .and_then(|b| b.shell("url.open", json!({"url": url}), CALL))
                     {
                         app.toast(format!("打开链接失败：{e}"));
@@ -1644,18 +1665,18 @@ impl App {
         }
         // `toggleRunning` flips the wanted state: a start still under way is stopped,
         // one waiting on the VPN consent included.
-        let mut running =
-            state == "STARTED" || state == "STARTING" || self.vpn_starting.load(Ordering::SeqCst);
-        if !running && self.park_instead_of_start() {
+        let mut running = state == "STARTED" || state == "STARTING";
+        if !running && !self.vpn_starting.load(Ordering::SeqCst) && self.park_instead_of_start() {
             return;
         }
+        let cancels = self.start_cancels.load(Ordering::SeqCst);
         struct Starting(Arc<App>);
         impl Drop for Starting {
             fn drop(&mut self) {
                 self.0.vpn_starting.store(false, Ordering::SeqCst);
             }
         }
-        // Claimed before the thread, so a same-frame second tap stops it; the guard clears it.
+        // Claimed before the thread, so a same-frame second tap cancels it; the guard clears it.
         let starting = if running {
             None
         } else if self
@@ -1665,6 +1686,11 @@ impl App {
         {
             Some(Starting(self.clone()))
         } else {
+            // A start not sent yet gives up; one sent is stopped, and again once it answers.
+            self.start_cancels.fetch_add(1, Ordering::SeqCst);
+            if !self.vpn_start_sent.load(Ordering::SeqCst) {
+                return;
+            }
             running = true;
             None
         };
@@ -1674,7 +1700,7 @@ impl App {
                     .and_then(|b| b.shell("vpn.stop", json!({}), APPLY))
                     .map(|_| ())
             } else {
-                let result = app.start_vpn();
+                let result = app.start_vpn_unless(cancels);
                 drop(starting);
                 result
             };
@@ -1760,6 +1786,10 @@ impl App {
     }
 
     fn start_vpn(self: &Arc<Self>) -> Result<(), String> {
+        self.start_vpn_unless(self.start_cancels.load(Ordering::SeqCst))
+    }
+
+    fn start_vpn_unless(self: &Arc<Self>, cancels: u64) -> Result<(), String> {
         let bridge = self.bridge()?;
         let (name, settings) = {
             let store = self.store.locked();
@@ -1778,12 +1808,31 @@ impl App {
         let running = profile::effective_vpn(&state["vpnOptions"]);
         let stops = self.vpn_stops.load(Ordering::SeqCst);
         self.vpn_starting.store(true, Ordering::SeqCst);
+        self.vpn_start_sent.store(true, Ordering::SeqCst);
+        let cancelled = || self.start_cancels.load(Ordering::SeqCst) != cancels;
+        if cancelled() {
+            self.vpn_start_sent.store(false, Ordering::SeqCst);
+            self.vpn_starting.store(false, Ordering::SeqCst);
+            if let Some(apply) = apply {
+                let _ = apply.join();
+            }
+            return Ok(());
+        }
         // Outlasts a consent dialog in front, which Kotlin waits on without a limit.
         // The start persists its own copy of the state, so the next sync goes out again.
         *self.synced_state.locked() = None;
         let started = bridge.shell("vpn.start", state, Duration::from_secs(3600));
+        self.vpn_start_sent.store(false, Ordering::SeqCst);
         self.vpn_starting.store(false, Ordering::SeqCst);
-        if started?.get("cancelled").and_then(Value::as_bool) != Some(true) {
+        let given_up = started?.get("cancelled").and_then(Value::as_bool) == Some(true);
+        if !given_up && cancelled() {
+            let _ = bridge.shell("vpn.stop", json!({}), APPLY);
+            if let Some(apply) = apply {
+                let _ = apply.join();
+            }
+            return Ok(());
+        }
+        if !given_up {
             let mut running_vpn = self.running_vpn.locked();
             if self.vpn_stops.load(Ordering::SeqCst) == stops {
                 *running_vpn = Some(running);
@@ -1834,20 +1883,15 @@ impl App {
         // `updateConfigDebounce`: the key's one worker always sends the mode saved last.
         core_feeds_app::debounce(self, "mode", MODE_DEBOUNCE, |app| {
             let mode = app.store.locked().state.settings.mode;
-            let token = app.state_sync.locked().patch_started();
-            let r = app.bridge().and_then(|b| {
-                b.call(
-                    "config.patch",
-                    json!({"mode": store::mode_name(mode)}),
-                    CALL,
-                )
-            });
-            let seq = r.as_ref().ok().and_then(|d| d.get("seq")?.as_u64());
-            let held = app.state_sync.locked().patched(token, seq.unwrap_or(0));
+            let run = core_feeds_app::PatchRun::start(&app);
+            let patch = json!({"mode": store::mode_name(mode)});
+            let r = app
+                .bridge()
+                .and_then(|b| b.call("config.patch", patch.clone(), CALL));
             if let Some(params) = app.last_apply.locked().as_mut() {
                 params["overlay"]["mode"] = store::mode_name(mode).into();
             }
-            app.write_state(held);
+            run.finish(r.as_ref().ok().and_then(|d| d.get("seq")?.as_u64()), &patch);
             app.sync_shared_state_soon();
             match r {
                 Ok(_) => {
@@ -2402,7 +2446,7 @@ impl App {
         self.spawn(|app| {
             let id = app.new_id();
             let tmp = app.temp_for(&id);
-            let picked = app.bridge().and_then(|b| {
+            let picked = app.shell_bridge().and_then(|b| {
                 b.shell(
                     "file.open",
                     json!({"dest": tmp.to_string_lossy()}),
@@ -3144,7 +3188,7 @@ impl App {
             .unwrap_or_default();
         self.spawn(move |app| {
             match app
-                .bridge()
+                .shell_bridge()
                 .and_then(|b| b.shell("clipboard.set", json!({"text": url}), CALL))
             {
                 Ok(_) => app.toast("复制成功"),
@@ -3190,7 +3234,7 @@ impl App {
             return;
         };
         self.spawn(move |app| {
-            match app.bridge().and_then(|b| {
+            match app.shell_bridge().and_then(|b| {
                 b.shell(
                     "file.save",
                     json!({"src": path.to_string_lossy(), "name": name}),
@@ -4033,6 +4077,8 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         started_once: AtomicBool::new(false),
         resume_on_restart: AtomicBool::new(false),
         vpn_starting: AtomicBool::new(false),
+        start_cancels: AtomicU64::new(0),
+        vpn_start_sent: AtomicBool::new(false),
         vpn_stops: AtomicU64::new(0),
         boot: Mutex::new(boot_guard::Decision::default()),
         boot_pending: Mutex::new(None),
@@ -4212,7 +4258,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         let text = text.to_string();
         a.spawn(move |app| {
             match app
-                .bridge()
+                .shell_bridge()
                 .and_then(|b| b.shell("clipboard.set", json!({"text": text}), CALL))
             {
                 Ok(_) => app.toast("复制成功"),

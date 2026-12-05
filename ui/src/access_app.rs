@@ -322,7 +322,7 @@ impl App {
                 let text = page().locked().draft.current().join("\n");
                 self.spawn(move |app| {
                     if let Err(e) = app
-                        .bridge()
+                        .shell_bridge()
                         .and_then(|b| b.shell("clipboard.set", json!({"text": text}), CALL))
                     {
                         app.toast(e);
@@ -331,7 +331,7 @@ impl App {
             }
             "import" => self.spawn(|app| {
                 let text = app
-                    .bridge()
+                    .shell_bridge()
                     .and_then(|b| b.shell("clipboard.get", json!({}), CALL))
                     .map(|r| {
                         r.get("text")
@@ -379,7 +379,7 @@ impl App {
     pub(crate) fn open_app_settings(self: &Arc<Self>) {
         self.spawn(|app| {
             if let Err(e) = app
-                .bridge()
+                .shell_bridge()
                 .and_then(|b| b.shell("app.settings", json!({}), CALL))
             {
                 app.toast(e);

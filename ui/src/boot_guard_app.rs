@@ -144,12 +144,7 @@ impl App {
         self.ui(|ui| ui.set_init_exiting(true));
         let dir = self.store.locked().dir.clone();
         let bridge = self.init_bridge.locked().clone();
-        let core_home = self.core_home.locked().clone();
-        let home = if core_home.as_os_str().is_empty() {
-            self.home.clone()
-        } else {
-            core_home
-        };
+        let home = self.core_home_or_home();
         self.spawn(move |app| {
             if let Some(b) = bridge {
                 // A tile may have started the VPN in this process; stop it before the exit.

@@ -320,7 +320,7 @@ impl App {
         self.spawn(move |app| {
             running.show(&app, "正在备份…");
             let result = (|| -> Result<bool, String> {
-                let core_home = app.core_home.locked().clone();
+                let core_home = app.core_home_or_home();
                 let (dir, state) = {
                     let store = app.store.locked();
                     (store.dir.clone(), store.state.clone())
@@ -336,7 +336,7 @@ impl App {
                     "SeasonCat_backup_{}.zip",
                     crate::date(crate::now_secs() as i64)
                 );
-                let r = app.bridge().and_then(|b| {
+                let r = app.shell_bridge().and_then(|b| {
                     b.shell(
                         "file.save",
                         json!({"src": path.to_string_lossy(), "name": name}),
@@ -372,7 +372,7 @@ impl App {
                     app.dav_client()?.download()?
                 } else {
                     let path = app.store.locked().dir.join("restore.part.zip");
-                    let r = app.bridge()?.shell(
+                    let r = app.shell_bridge()?.shell(
                         "file.open",
                         json!({"dest": path.to_string_lossy()}),
                         Duration::from_secs(3600),
@@ -387,7 +387,7 @@ impl App {
                 };
                 let restored = backup::read(&bytes)?;
                 let dir = app.store.locked().dir.clone();
-                let core_home = app.core_home.locked().clone();
+                let core_home = app.core_home_or_home();
                 let rule_dir = core_home.join(backup::RULE_SETS_DIR);
                 let profiles = dir.join("profiles");
                 let files = restored

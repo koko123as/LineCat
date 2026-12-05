@@ -57,6 +57,61 @@ pub(crate) fn debounce(
     }
 }
 
+/// One `config.patch` run, marked done however it ends, panics and early returns included.
+pub(crate) struct PatchRun {
+    app: Arc<App>,
+    token: u64,
+    finished: bool,
+}
+
+impl PatchRun {
+    pub(crate) fn start(app: &Arc<App>) -> Self {
+        let token = app.state_sync.locked().patch_started();
+        PatchRun {
+            app: app.clone(),
+            token,
+            finished: false,
+        }
+    }
+
+    pub(crate) fn finish(mut self, seq: Option<u64>, sent: &Value) {
+        self.finished = true;
+        let keys = match (seq, sent.as_object()) {
+            (Some(_), Some(fields)) => fields.keys().cloned().collect(),
+            _ => Vec::new(),
+        };
+        let held = self
+            .app
+            .state_sync
+            .locked()
+            .patched(self.token, seq.unwrap_or(0), keys);
+        self.app.write_released(held);
+    }
+}
+
+impl Drop for PatchRun {
+    fn drop(&mut self) {
+        if self.finished {
+            return;
+        }
+        let held = self
+            .app
+            .state_sync
+            .locked()
+            .patched(self.token, 0, Vec::new());
+        if held.is_empty() {
+            return;
+        }
+        let app = self.app.clone();
+        let spawned = std::thread::Builder::new()
+            .name("ui-task".into())
+            .spawn(move || crate::panics::catch(|| app.write_released(held)));
+        if spawned.is_err() {
+            self.app.state_sync.locked().drain_stopped();
+        }
+    }
+}
+
 impl App {
     fn debounce_worker(self: &Arc<Self>, key: &'static str) {
         loop {
@@ -161,6 +216,23 @@ impl App {
             let writes = app.state_sync.locked().settle(generation, &state);
             app.write_state(writes);
         });
+    }
+
+    /// Writes what a patch let go, then what came meanwhile, so older never lands last.
+    pub(crate) fn write_released(self: &Arc<Self>, mut writes: Vec<Write>) {
+        struct Draining<'a>(&'a App);
+        impl Drop for Draining<'_> {
+            fn drop(&mut self) {
+                if std::thread::panicking() {
+                    self.0.state_sync.locked().drain_stopped();
+                }
+            }
+        }
+        let _draining = Draining(self);
+        while !writes.is_empty() {
+            self.write_state(writes);
+            writes = self.state_sync.locked().drained();
+        }
     }
 
     pub(crate) fn write_state(self: &Arc<Self>, writes: Vec<Write>) {

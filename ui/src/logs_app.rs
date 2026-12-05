@@ -136,7 +136,7 @@ impl App {
     pub(crate) fn copy_to_clipboard(self: &Arc<Self>, text: String) {
         self.spawn(move |app| {
             match app
-                .bridge()
+                .shell_bridge()
                 .and_then(|b| b.shell("clipboard.set", json!({"text": text}), crate::CALL))
             {
                 Ok(_) => app.toast("复制成功"),
@@ -337,7 +337,7 @@ impl App {
                 app.alert("导出日志", e.to_string());
                 return;
             }
-            let r = app.bridge().and_then(|b| {
+            let r = app.shell_bridge().and_then(|b| {
                 b.shell(
                     "file.save",
                     json!({"src": path.to_string_lossy(), "name": name}),

@@ -8,7 +8,7 @@ use crate::streams_app::Stale;
 use crate::{App, PageMeta, CALL};
 use serde_json::{json, Value};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -33,6 +33,8 @@ struct State {
     parked: bool,
     resuming: bool,
     selected: BTreeSet<String>,
+    /// Each read's last unasked failure, told once until the read succeeds again.
+    failed: HashMap<&'static str, String>,
 }
 
 fn state() -> &'static Mutex<State> {
@@ -105,11 +107,15 @@ impl App {
     }
 
     /// Told when the user asked or the page shows; resumes and reconnects only log it.
-    fn on_demand_failed(self: &Arc<Self>, asked: bool, text: String) {
-        self.app_log("warning", &text);
+    fn on_demand_failed(self: &Arc<Self>, asked: bool, read: &'static str, text: String) {
         if asked {
+            self.app_log("warning", &text);
             return self.toast(text);
         }
+        if state().locked().failed.insert(read, text.clone()).as_ref() == Some(&text) {
+            return;
+        }
+        self.app_log("warning", &text);
         let app = self.clone();
         self.ui(move |ui| {
             if ui.get_on_demand_visible() && !app.in_background.load(Ordering::SeqCst) {
@@ -124,12 +130,16 @@ impl App {
             let Ok(bridge) = app.bridge() else { return };
             let answer = match bridge.shell("wifi.permission", json!({}), CALL) {
                 Ok(answer) => answer,
-                Err(e) => return app.on_demand_failed(false, format!("读取位置权限失败：{e}")),
+                Err(e) => {
+                    let text = format!("读取位置权限失败：{e}");
+                    return app.on_demand_failed(false, "location", text);
+                }
             };
             let checked = Permission::decode(answer["permission"].as_i64().unwrap_or(1));
             let excluded = app.excluded();
             let ask = {
                 let mut st = state().locked();
+                st.failed.remove("location");
                 st.permission = st.permission.after_check(checked);
                 if excluded.is_empty() {
                     st.auto_requested = false;
@@ -166,10 +176,17 @@ impl App {
             state().locked().requesting = false;
             let answer = match answer {
                 Ok(answer) => answer,
-                Err(e) => return app.on_demand_failed(from_page, format!("请求位置权限失败：{e}")),
+                Err(e) => {
+                    let text = format!("请求位置权限失败：{e}");
+                    return app.on_demand_failed(from_page, "location-request", text);
+                }
             };
             let p = Permission::decode(answer["permission"].as_i64().unwrap_or(1));
-            state().locked().permission = p;
+            {
+                let mut st = state().locked();
+                st.failed.remove("location-request");
+                st.permission = p;
+            }
             app.publish_on_demand();
             app.update_ssid();
             if from_page {
@@ -193,9 +210,13 @@ impl App {
             let answer = app.bridge().and_then(|b| {
                 b.shell("battery.ignored", json!({}), CALL)
                     .inspect_err(|e| {
-                        app.on_demand_failed(false, format!("读取电池优化状态失败：{e}"))
+                        let text = format!("读取电池优化状态失败：{e}");
+                        app.on_demand_failed(false, "battery", text)
                     })
             });
+            if answer.is_ok() {
+                state().locked().failed.remove("battery");
+            }
             // An unanswered check reads as not exempt, so the row offers the request.
             state().locked().battery =
                 Some(answer.ok().and_then(|a| a["ignored"].as_bool()) == Some(true));
@@ -225,7 +246,11 @@ impl App {
                 .bridge()
                 .and_then(|b| b.shell("battery.request", json!({}), ASK));
             if let Err(e) = &answer {
-                app.on_demand_failed(true, format!("请求忽略电池优化失败：{e}"));
+                app.on_demand_failed(
+                    true,
+                    "battery-request",
+                    format!("请求忽略电池优化失败：{e}"),
+                );
             }
             state().locked().battery =
                 Some(answer.ok().and_then(|a| a["ignored"].as_bool()) == Some(true));

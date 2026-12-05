@@ -67,10 +67,12 @@ pub struct StateSync {
     own_selects: HashMap<String, u64>,
     selecting: HashMap<String, u32>,
     held_picks: HashMap<String, (u64, String)>,
-    own_patch: Option<u64>,
+    /// The app's patches by `seq`, with the keys each sent.
+    own_patches: Vec<(u64, Vec<String>)>,
     patch_wanted: u64,
     patch_done: u64,
     held_generals: Vec<(u64, Value)>,
+    draining: bool,
     applying: u32,
     profile_id: Option<String>,
 }
@@ -93,9 +95,10 @@ impl StateSync {
         self.own_selects.clear();
         self.selecting.clear();
         self.held_picks.clear();
-        self.own_patch = None;
+        self.own_patches.clear();
         self.patch_done = self.patch_wanted;
         self.held_generals.clear();
+        self.draining = false;
         self.profile_id = None;
     }
 
@@ -131,8 +134,10 @@ impl StateSync {
                 }
             }
         }
-        if self.patch_done >= self.patch_wanted && self.own_patch.is_none_or(|own| own <= seq) {
-            writes.push(Write::General(state.clone()));
+        if self.holding() {
+            self.held_generals.push((seq, state.clone()));
+        } else if let Some(state) = self.unpatched(seq, state.clone()) {
+            writes.push(Write::General(state));
         }
         for event in std::mem::take(&mut self.held) {
             writes.extend(self.take(event));
@@ -160,16 +165,57 @@ impl StateSync {
             Change::Selected { group, proxy } if self.picks(&group, event.seq) => {
                 vec![Write::Selection { group, proxy }]
             }
-            // An echo may beat its patch's reply: wait for the last patch, as `settle` does.
-            Change::General(change) if self.patch_done < self.patch_wanted => {
+            // An echo may beat its patch's reply, and what was held goes out first.
+            Change::General(change) if self.holding() => {
                 self.held_generals.push((event.seq, change));
                 Vec::new()
             }
-            Change::General(change) if self.own_patch.is_none_or(|own| own < event.seq) => {
-                vec![Write::General(change)]
+            Change::General(change) => {
+                let writes = self.unpatched(event.seq, change).map(Write::General);
+                self.prune();
+                writes.into_iter().collect()
             }
             _ => Vec::new(),
         }
+    }
+
+    fn holding(&self) -> bool {
+        self.patch_done < self.patch_wanted || self.draining
+    }
+
+    /// An older change keeps the keys later own patches did not send (a mode-only patch).
+    fn unpatched(&self, seq: u64, mut change: Value) -> Option<Value> {
+        let fields = change.as_object_mut()?;
+        for (_, keys) in self.own_patches.iter().filter(|(own, _)| *own >= seq) {
+            for key in keys {
+                fields.remove(key);
+            }
+        }
+        fields.keys().any(|k| k != "type").then_some(change)
+    }
+
+    fn prune(&mut self) {
+        if self.held_generals.is_empty() {
+            let seen = self.seen;
+            self.own_patches
+                .retain(|(own, _)| seen.is_none_or(|seen| *own > seen));
+        }
+    }
+
+    /// The held changes in order; while they are written, newer ones are held behind them.
+    fn release(&mut self) -> Vec<Write> {
+        self.draining = false;
+        if self.patch_done < self.patch_wanted {
+            return Vec::new();
+        }
+        let writes: Vec<Write> = std::mem::take(&mut self.held_generals)
+            .into_iter()
+            .filter_map(|(seq, change)| self.unpatched(seq, change))
+            .map(Write::General)
+            .collect();
+        self.draining = !writes.is_empty();
+        self.prune();
+        writes
     }
 
     pub fn select_started(&mut self, group: &str) {
@@ -219,21 +265,24 @@ impl StateSync {
         self.patch_wanted
     }
 
-    /// Answers the general changes held meanwhile that came after the app's last patch.
-    pub fn patched(&mut self, token: u64, seq: u64) -> Vec<Write> {
+    /// `seq` 0 for a failed patch; whoever gets writes back writes them, then `drained`.
+    pub fn patched(&mut self, token: u64, seq: u64, keys: Vec<String>) -> Vec<Write> {
         self.patch_done = self.patch_done.max(token);
-        if self.own_patch.is_none_or(|own| seq > own) {
-            self.own_patch = Some(seq);
+        if seq > 0 {
+            self.own_patches.push((seq, keys));
         }
-        if self.patch_done < self.patch_wanted {
+        if self.draining {
             return Vec::new();
         }
-        let own = self.own_patch;
-        std::mem::take(&mut self.held_generals)
-            .into_iter()
-            .filter(|(seq, _)| own.is_none_or(|own| own < *seq))
-            .map(|(_, change)| Write::General(change))
-            .collect()
+        self.release()
+    }
+
+    pub fn drained(&mut self) -> Vec<Write> {
+        self.release()
+    }
+
+    pub fn drain_stopped(&mut self) {
+        self.draining = false;
     }
 
     pub fn apply_started(&mut self) {
@@ -433,7 +482,7 @@ mod tests {
         assert_eq!(s.profile_id().as_deref(), Some("p"));
         s.patch_scheduled();
         let token = s.patch_started();
-        s.patched(token, 7);
+        s.patched(token, 7, vec!["mode".into()]);
         let general = StateEvent::parse(&json!({
             "type": "stateChanged", "seq": 6, "origin": "controller",
             "change": {"type": "general", "mode": "global"},
@@ -464,12 +513,68 @@ mod tests {
         let first = s.patch_started();
         s.patch_scheduled();
         assert!(s.take(general(2, "global")).is_empty());
-        assert!(s.patched(first, 2).is_empty());
+        assert!(s.patched(first, 2, vec!["mode".into()]).is_empty());
         let second = s.patch_started();
-        assert!(s.patched(second, 3).is_empty());
+        assert!(s.patched(second, 3, vec!["mode".into()]).is_empty());
         s.patch_scheduled();
         assert!(s.take(general(5, "direct")).is_empty());
         let third = s.patch_started();
-        assert_eq!(s.patched(third, 4).len(), 1);
+        assert_eq!(s.patched(third, 4, vec!["mode".into()]).len(), 1);
+    }
+
+    fn general(seq: u64, mut change: Value) -> StateEvent {
+        change["type"] = "general".into();
+        StateEvent::parse(&json!({
+            "type": "stateChanged", "seq": seq, "origin": "controller", "change": change,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_mode_patch_keeps_the_other_changes_held_meanwhile() {
+        let mut s = StateSync::default();
+        let g = s.resync();
+        s.settle(g, &json!({"seq": 1}));
+        s.patch_scheduled();
+        let token = s.patch_started();
+        let held = general(
+            2,
+            json!({"mode": "global", "logLevel": "debug", "allowLan": true}),
+        );
+        assert!(s.take(held).is_empty());
+        assert!(s.take(general(3, json!({"mode": "direct"}))).is_empty());
+        let writes = s.patched(token, 4, vec!["mode".into()]);
+        assert_eq!(writes.len(), 1);
+        let Write::General(kept) = &writes[0] else {
+            panic!("not a general change");
+        };
+        assert!(kept.get("mode").is_none());
+        assert_eq!(kept["logLevel"], "debug");
+        assert_eq!(kept["allowLan"], true);
+        assert!(s.drained().is_empty());
+        let full: Vec<String> = vec!["mode".into(), "logLevel".into(), "allowLan".into()];
+        s.patch_scheduled();
+        let token = s.patch_started();
+        assert!(s.take(general(5, json!({"logLevel": "info"}))).is_empty());
+        assert!(s.patched(token, 6, full).is_empty());
+    }
+
+    #[test]
+    fn changes_during_a_drain_follow_it_in_order() {
+        let mut s = StateSync::default();
+        let g = s.resync();
+        s.settle(g, &json!({"seq": 1}));
+        s.patch_scheduled();
+        let token = s.patch_started();
+        assert!(s.take(general(3, json!({"logLevel": "debug"}))).is_empty());
+        assert_eq!(s.patched(token, 2, vec!["mode".into()]).len(), 1);
+        assert!(s.take(general(4, json!({"logLevel": "info"}))).is_empty());
+        let next = s.drained();
+        let Some(Write::General(newer)) = next.first() else {
+            panic!("the newer change was not held");
+        };
+        assert_eq!(newer["logLevel"], "info");
+        assert!(s.drained().is_empty());
+        assert_eq!(s.take(general(5, json!({"allowLan": true}))).len(), 1);
     }
 }

@@ -1151,7 +1151,7 @@ impl App {
         };
         let Some(edited) = crate::http_export::add_line(&text, section, &line) else {
             let copied = self
-                .bridge()
+                .shell_bridge()
                 .and_then(|b| b.shell("clipboard.set", json!({"text": line}), CALL));
             return match copied {
                 Ok(_) => self.toast(crate::http_export::STASH_COPIED),

@@ -322,66 +322,73 @@ impl App {
     }
 
     fn read_extend(self: &Arc<Self>, id: &str, path: &Path) {
-        if let Ok(bridge) = self.bridge() {
-            if self.profile_script(id).is_some() {
-                let (outbounds, fallback, error) = match self.scripted_profile(&bridge, id, path) {
-                    Ok(Some((_, config))) => (
-                        Some(extend::config_outbounds(&config)),
-                        extend::match_target(&crate::script::match_lines(&config)),
-                        None,
-                    ),
-                    Ok(None) => (None, None, None),
-                    Err(e) => (None, None, Some(e)),
-                };
+        match self.bridge() {
+            Err(e) => {
                 let mut ext = EXT.locked();
                 if ext.profile == id {
-                    ext.outbounds = outbounds;
-                    ext.fallback = fallback;
-                    ext.script_error = error;
-                    ext.read_error = None;
-                    ext.rules_error = None;
+                    ext.read_error = Some(format!("读取配置出口失败：{e}"));
                 }
-                drop(ext);
-                self.module_exits();
-                self.publish_ext();
-                return;
             }
-            let (outbounds, read_error) = match self.read_outbounds(&bridge, id, path) {
-                Ok(o) => (o, None),
-                Err(e) => (None, Some(format!("读取配置出口失败：{e}"))),
+            Ok(bridge) => self.read_extend_with(&bridge, id, path),
+        }
+        self.module_exits();
+        self.publish_ext();
+    }
+
+    fn read_extend_with(self: &Arc<Self>, bridge: &crate::bridge::Bridge, id: &str, path: &Path) {
+        if self.profile_script(id).is_some() {
+            let (outbounds, fallback, error) = match self.scripted_profile(bridge, id, path) {
+                Ok(Some((_, config))) => (
+                    Some(extend::config_outbounds(&config)),
+                    extend::match_target(&crate::script::match_lines(&config)),
+                    None,
+                ),
+                Ok(None) => (None, None, None),
+                Err(e) => (None, None, Some(e)),
             };
-            let mut rules_error = None;
-            let fallback = bridge
-                .call(
-                    "profile.inspect",
-                    json!({"profile": crate::profile_ref(path)}),
-                    Duration::from_secs(20),
-                )
-                .inspect_err(|e| rules_error = Some(format!("读取配置规则失败：{e}")))
-                .ok()
-                .and_then(|i| {
-                    let lines: Vec<String> = i
-                        .get("matchRules")
-                        .and_then(Value::as_array)
-                        .map(|a| {
-                            a.iter()
-                                .filter_map(|v| v.as_str().map(str::to_string))
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    extend::match_target(&lines)
-                });
             let mut ext = EXT.locked();
             if ext.profile == id {
                 ext.outbounds = outbounds;
                 ext.fallback = fallback;
-                ext.script_error = None;
-                ext.read_error = read_error;
-                ext.rules_error = rules_error;
+                ext.script_error = error;
+                ext.read_error = None;
+                ext.rules_error = None;
             }
+            return;
         }
-        self.module_exits();
-        self.publish_ext();
+        let (outbounds, read_error) = match self.read_outbounds(bridge, id, path) {
+            Ok(o) => (o, None),
+            Err(e) => (None, Some(format!("读取配置出口失败：{e}"))),
+        };
+        let mut rules_error = None;
+        let fallback = bridge
+            .call(
+                "profile.inspect",
+                json!({"profile": crate::profile_ref(path)}),
+                Duration::from_secs(20),
+            )
+            .inspect_err(|e| rules_error = Some(format!("读取配置规则失败：{e}")))
+            .ok()
+            .and_then(|i| {
+                let lines: Vec<String> = i
+                    .get("matchRules")
+                    .and_then(Value::as_array)
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|v| v.as_str().map(str::to_string))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                extend::match_target(&lines)
+            });
+        let mut ext = EXT.locked();
+        if ext.profile == id {
+            ext.outbounds = outbounds;
+            ext.fallback = fallback;
+            ext.script_error = None;
+            ext.read_error = read_error;
+            ext.rules_error = rules_error;
+        }
     }
 
     /// `profile.outbounds` of the profile's file, kept until the profile updates.
@@ -624,7 +631,9 @@ impl App {
                     .filter(|_| outbounds.is_none())
                     .map(|e| ("读取出口失败", e));
                 let script = ext.script_error.clone().map(|e| ("脚本运行失败", e));
-                (script.or(unread), ext.rules_error.clone())
+                // A custom profile's fallback is its own rules', never the inspect's.
+                let rules = ext.rules_error.clone().filter(|_| !p.is_custom());
+                (script.or(unread), rules)
             } else {
                 (None, None)
             }

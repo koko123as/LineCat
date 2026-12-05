@@ -864,7 +864,7 @@ impl App {
                     let url = url.to_string();
                     self.spawn(move |app| {
                         if let Err(e) = app
-                            .bridge()
+                            .shell_bridge()
                             .and_then(|b| b.shell("url.open", json!({"url": url}), CALL))
                         {
                             app.toast(e);
@@ -1308,7 +1308,7 @@ impl App {
     }
 
     fn send_hidden(&self, hidden: bool) -> Result<Value, String> {
-        self.bridge()
+        self.shell_bridge()
             .and_then(|b| b.shell("app.hidden", json!({"value": hidden}), CALL))
     }
 
@@ -1421,12 +1421,7 @@ impl App {
                     .filter_map(|p| p.id.parse().ok())
                     .collect()
             };
-            let core_home = app.core_home.locked().clone();
-            let home = if core_home.as_os_str().is_empty() {
-                app.home.clone()
-            } else {
-                core_home
-            };
+            let home = app.core_home_or_home();
             let providers = home.join("profiles").join("providers");
             for entry in std::fs::read_dir(&providers)
                 .into_iter()
@@ -1460,12 +1455,7 @@ impl App {
             for clear in clears {
                 let _ = clear.join();
             }
-            let open = |b: Option<crate::bridge::Bridge>| b.filter(|b| !b.is_closed());
-            let shell = core
-                .ok()
-                .or_else(|| open(app.pending_bridge.locked().clone()))
-                .or_else(|| open(app.init_bridge.locked().clone()));
-            match shell {
+            match app.shell_bridge().ok() {
                 Some(b) => {
                     let _ = b.shell("vpn.stop", json!({}), Duration::from_secs(20));
                     let _ = b.shell("app.clearPreferences", json!({}), CALL);

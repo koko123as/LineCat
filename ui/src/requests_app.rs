@@ -1,6 +1,7 @@
 //! The requests and resources pages' side of `App`: the Core's streams they read, the calls
 //! they make (FlClash: lib/core/api/rpc_core_api.dart) and what they publish to the window.
 
+use crate::core_feeds_app::PatchRun;
 use crate::panics::LockExt;
 use crate::requests_view::{self, Ctx, ShownBody, CONNECTIONS, DNS, HTTP};
 use crate::{
@@ -17,6 +18,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const MAX_PREVIEW_PIXELS: u64 = 4 << 20;
 /// `Debouncer`'s default, which `updateConfigDebounce` uses.
 const PATCH_DEBOUNCE: Duration = Duration::from_millis(600);
+/// The selection read failure last logged by a poll; a read that works clears it.
+static SELECTION_LOGGED: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
 fn shown_body(raw: &http_body::Raw, content_type: &str) -> ShownBody {
     let content = http_body::read(raw, content_type);
@@ -490,7 +493,7 @@ impl App {
     pub(crate) fn copy(self: &Arc<Self>, text: String) {
         self.spawn(move |app| {
             match app
-                .bridge()
+                .shell_bridge()
                 .and_then(|b| b.shell("clipboard.set", json!({"text": text}), CALL))
             {
                 Ok(_) => app.toast("复制成功"),
@@ -543,6 +546,7 @@ impl App {
                         None
                     }
                 };
+                SELECTION_LOGGED.locked().clear();
                 let mut bodies = [None, None];
                 if let Some(e) = &exchange {
                     let pending = e.get("pending").and_then(Value::as_bool).unwrap_or(false);
@@ -603,6 +607,7 @@ impl App {
                             Default::default()
                         }
                     };
+                SELECTION_LOGGED.locked().clear();
                 app.req.locked().conn_http = Some((id, list));
             }
             app.republish();
@@ -610,12 +615,11 @@ impl App {
     }
 
     fn selection_failed(self: &Arc<Self>, asked: bool, text: String) {
-        static LOGGED: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
         if asked {
-            LOGGED.locked().clear();
+            SELECTION_LOGGED.locked().clear();
             return self.toast(text);
         }
-        let mut logged = LOGGED.locked();
+        let mut logged = SELECTION_LOGGED.locked();
         if *logged != text {
             self.app_log("warning", &text);
             *logged = text;
@@ -840,21 +844,18 @@ impl App {
 
     /// `kept`, the apply params with this patch folded in, counts as applied once it lands,
     /// unless an apply has started or replaced them meanwhile.
-    fn patch_kept(self: &Arc<Self>, params: Value, kept: Option<Value>) {
+    fn patch_kept(self: &Arc<Self>, run: PatchRun, params: Value, kept: Option<Value>) {
+        // Dropped unsent, the run still counts as done.
         if !self.configured.load(Ordering::SeqCst) {
             return;
         }
-        self.state_sync.locked().patch_scheduled();
         self.spawn(move |app| {
-            let token = app.state_sync.locked().patch_started();
             match app
                 .bridge()
-                .and_then(|b| b.call("config.patch", params, CALL))
+                .and_then(|b| b.call("config.patch", params.clone(), CALL))
             {
                 Ok(done) => {
-                    let seq = done.get("seq").and_then(Value::as_u64).unwrap_or(0);
-                    let held = app.state_sync.locked().patched(token, seq);
-                    app.write_state(held);
+                    run.finish(done.get("seq").and_then(Value::as_u64), &params);
                     if let Some(kept) = &kept {
                         let applying = app.state_sync.locked().applying();
                         if !applying && app.last_apply.locked().as_ref() == Some(kept) {
@@ -863,8 +864,7 @@ impl App {
                     }
                 }
                 Err(e) => {
-                    let held = app.state_sync.locked().patched(token, 0);
-                    app.write_state(held);
+                    run.finish(None, &params);
                     if kept.is_some() {
                         app.forget_applied();
                     }
@@ -881,6 +881,7 @@ impl App {
         }
         self.state_sync.locked().patch_scheduled();
         crate::core_feeds_app::debounce(self, "config-patch", PATCH_DEBOUNCE, |app| {
+            let run = PatchRun::start(&app);
             let settings = app.store.locked().state.settings.clone();
             let patch = profile::config_patch(&settings, http_capture::capturing(&settings.mitm));
             let kept = app.last_apply.locked().as_mut().map(|params| {
@@ -888,7 +889,7 @@ impl App {
                 params.clone()
             });
             app.sync_shared_state_soon();
-            app.patch_kept(patch, kept);
+            app.patch_kept(run, patch, kept);
         });
     }
 
