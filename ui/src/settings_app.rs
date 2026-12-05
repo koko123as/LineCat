@@ -1324,7 +1324,7 @@ impl App {
                 let s = &store.state;
                 let profiles: HashSet<String> = s.profiles.iter().map(|p| p.id.clone()).collect();
                 let rule_sets = s.settings.rule_sets.iter().map(|r| r.file_name()).collect();
-                let scripts = s.scripts.iter().map(|sc| sc.id.clone()).collect();
+                let scripts = s.settings.scripts.iter().map(|sc| sc.id.clone()).collect();
                 let mut scans = vec![
                     (store.dir.join("profiles"), profiles.clone(), false),
                     (store.dir.join(crate::backup::SCRIPTS_DIR), scripts, false),
