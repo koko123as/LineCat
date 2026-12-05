@@ -244,7 +244,7 @@ impl App {
         let _ = std::fs::remove_file(&path);
         let mut document = match read {
             Ok(r) => r.get("config").cloned().unwrap_or(Value::Null),
-            Err(_) => Value::Null,
+            Err(e) => return self.import_failed(e),
         };
         self.drop_filled_sections(&mut document, text.as_deref());
         let import = match ci::read(&document, &self.import_app_side(&profile_id)) {

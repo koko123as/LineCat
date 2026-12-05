@@ -580,12 +580,24 @@ fn settings_shot(ui: &AppWindow, width: u32, page: &str, overlay: &str) {
             } else {
                 std::collections::BTreeSet::new()
             };
-            seasoncat_ui::custom_proxies_sections(&s.custom_proxies, query, &errors, &selected)
+            let groups = std::collections::BTreeSet::new();
+            seasoncat_ui::custom_proxies_sections(
+                &s.custom_proxies,
+                query,
+                &errors,
+                &selected,
+                &groups,
+            )
         }
         "custom-proxy" => {
             let draft = sample_draft(overlay);
             ui.set_cp_issue(
-                seasoncat_ui::custom_proxy_issue(&draft, &sample_custom_proxies()).into(),
+                seasoncat_ui::custom_proxy_issue(
+                    &draft,
+                    &sample_custom_proxies(),
+                    &Default::default(),
+                )
+                .into(),
             );
             if overlay == "add" {
                 let mut last = None;

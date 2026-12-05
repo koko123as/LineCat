@@ -7,6 +7,7 @@ use crate::{ActionItem, App, AppWindow, SetRow, SetSection};
 use serde_json::{json, Value};
 use slint::{ModelRc, VecModel};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -20,6 +21,26 @@ fn connection() -> &'static Mutex<(Option<Dav>, Option<bool>)> {
 fn restore_remote() -> &'static Mutex<bool> {
     static R: OnceLock<Mutex<bool>> = OnceLock::new();
     R.get_or_init(|| Mutex::new(false))
+}
+
+/// `loadingRun`: one backup or restore at a time; a tap while one runs is ignored.
+static RUNNING: AtomicBool = AtomicBool::new(false);
+
+struct Running;
+
+impl Running {
+    fn start() -> Option<Running> {
+        RUNNING
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .ok()
+            .map(|_| Running)
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        RUNNING.store(false, Ordering::SeqCst);
+    }
 }
 
 fn row(id: &str, kind: &str, title: &str, subtitle: &str) -> SetRow {
@@ -169,6 +190,12 @@ impl App {
         }
     }
 
+    /// A ping even with the same credentials, as after `checkCertificate` changes.
+    pub(crate) fn reping_dav(self: &Arc<Self>) {
+        connection().locked().1 = None;
+        self.ping_dav();
+    }
+
     pub(crate) fn backup_sections(&self, settings: &crate::store::Settings) -> Vec<SetSection> {
         sections(settings, connection().locked().1)
     }
@@ -274,7 +301,11 @@ impl App {
 
     /// `_backupOnWebDAV` / `_backupOnLocal`.
     fn run_backup(self: &Arc<Self>, remote: bool) {
+        let Some(running) = Running::start() else {
+            return;
+        };
         self.spawn(move |app| {
+            let _running = running;
             let result = (|| -> Result<bool, String> {
                 let core_home = app.core_home.locked().clone();
                 let (dir, state) = {
@@ -315,8 +346,12 @@ impl App {
         if self.read_only_refused() {
             return;
         }
+        let Some(running) = Running::start() else {
+            return;
+        };
         let remote = *restore_remote().locked();
         self.spawn(move |app| {
+            let _running = running;
             let result = (|| -> Result<Option<Restore>, String> {
                 let bytes = if remote {
                     app.dav_client()?.download()?

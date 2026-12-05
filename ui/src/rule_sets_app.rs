@@ -1,15 +1,19 @@
 //! 规则集 on `App`'s side. FlClash: lib/views/config/providers.dart (`ClashProvidersAction`).
 
 use crate::items::ScriptSave;
-use crate::panics::LockExt;
+use crate::panics::{Busy, LockExt};
 use crate::rule_sets::{self, RuleSet};
 use crate::{ActionItem, Anchor, App, PageMeta, SetRow, SetSection, CALL};
 use serde_json::{json, Value};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
+
+/// An editor save on its way to the Core.
+static SAVING: AtomicBool = AtomicBool::new(false);
 
 /// The set the tools editor is open on: Some(None) for a new one, None when the editor
 /// belongs to another page. A new set's content waits here for its name.
@@ -179,10 +183,10 @@ impl App {
         } else if id == "sel-delete" {
             self.delete_selected_rule_sets(&sets);
         } else if let Some(sid) = id.strip_prefix("long:rs:") {
-            let Some(i) = sets.iter().position(|s| s.id == sid) else {
+            let Some(s) = sets.iter().find(|s| s.id == sid) else {
                 return true;
             };
-            self.rule_set_menu(i, &sets[i]);
+            self.rule_set_menu(s);
         } else if let Some(sid) = id.strip_prefix("rs:") {
             if is_selecting(&sets) {
                 self.toggle_rule_set(sid);
@@ -243,7 +247,7 @@ impl App {
     }
 
     /// `_buildMenuItems`, anchored at the row.
-    fn rule_set_menu(self: &Arc<Self>, index: usize, s: &RuleSet) {
+    fn rule_set_menu(self: &Arc<Self>, s: &RuleSet) {
         let item = |id: &str, glyph: &str, label: &str, danger: bool| ActionItem {
             id: id.into(),
             glyph: glyph.into(),
@@ -264,11 +268,12 @@ impl App {
         }
         items.push(item("options", "settings", "选项", false));
         items.push(item("delete", "delete", "删除", true));
+        let id: SharedString = s.id.as_str().into();
         self.ui(move |ui| {
             let anchor = ui.global::<Anchor>();
             ui.set_ctx_names(ModelRc::default());
             ui.set_ctx_items(ModelRc::new(VecModel::from(items)));
-            ui.set_ctx_a(index.to_string().into());
+            ui.set_ctx_a(id);
             ui.set_ctx_x(anchor.get_x());
             ui.set_ctx_y(anchor.get_y());
             ui.set_ctx_w(anchor.get_w());
@@ -280,8 +285,8 @@ impl App {
         });
     }
 
-    pub(crate) fn rule_set_menu_picked(self: &Arc<Self>, index: usize, action: &str) {
-        let Some(s) = self.rule_sets().get(index).cloned() else {
+    pub(crate) fn rule_set_menu_picked(self: &Arc<Self>, id: &str, action: &str) {
+        let Some(s) = self.rule_sets().into_iter().find(|s| s.id == id) else {
             return;
         };
         match action {
@@ -416,8 +421,12 @@ impl App {
                     Some(o) => RuleSet { label, ..o.clone() },
                     None => new_set(&label, ""),
                 };
+                let Some(busy) = Busy::take(&SAVING) else {
+                    return true;
+                };
                 let content = text.as_bytes().to_vec();
                 self.spawn(move |app| {
+                    let _busy = busy;
                     if app.put_rule_set(s, old, Some(content), false) {
                         app.ui(|ui| ui.set_tools_page("rule-sets".into()));
                     }
@@ -497,8 +506,12 @@ impl App {
                     },
                     None => new_set(v1.trim(), ""),
                 };
+                let Some(busy) = Busy::take(&SAVING) else {
+                    return true;
+                };
                 let content = content.into_bytes();
                 self.spawn(move |app| {
+                    let _busy = busy;
                     if app.put_rule_set(s, old, Some(content), false) {
                         app.ui(|ui| ui.set_tools_page("rule-sets".into()));
                     }
@@ -552,7 +565,11 @@ impl App {
         }
         match value {
             "new" => self.open_rule_set_editor(None),
-            "url" => self.open_input_with("rs-url", "通过URL导入", "名称", "", "URL", "", false),
+            "url" => {
+                self.open_input_with("rs-url", "通过URL导入", "名称", "", "URL", "", false);
+                // Several URLs, one per line, import together.
+                self.ui(|ui| ui.set_input_lines2(3));
+            }
             "file" => self.spawn(|app| app.import_rule_set_file()),
             _ => {}
         }
@@ -598,7 +615,16 @@ impl App {
         refresh: bool,
     ) -> bool {
         let reread = content.is_some() || refresh;
-        match self.compile_rule_set(s, previous.as_ref(), content, refresh) {
+        // `loadingRun(LoadingTag.ruleProviders)`.
+        let loading = content.is_some() || s.is_remote();
+        if loading {
+            self.mitm_loading(&s.label);
+        }
+        let compiled = self.compile_rule_set(s, previous.as_ref(), content, refresh);
+        if loading {
+            self.mitm_loading("");
+        }
+        match compiled {
             Ok(next) => {
                 let dir = self.rule_sets_dir();
                 if let Some(p) = &previous {
@@ -694,12 +720,10 @@ impl App {
         let dir = self.rule_sets_dir();
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let file = s.file_name();
-        let compile = |name: &str, url: Option<&str>| -> Result<RuleSet, String> {
-            let mut params = json!({ "name": name });
-            if let Some(url) = url {
-                params["url"] = json!(url);
-            }
-            let info = self.bridge()?.call("ruleSet.compile", params, CALL)?;
+        let compile = |name: &str| -> Result<RuleSet, String> {
+            let info = self
+                .bridge()?
+                .call("ruleSet.compile", json!({ "name": name }), CALL)?;
             let field =
                 |k: &str, d: &str| info.get(k).and_then(Value::as_str).unwrap_or(d).to_string();
             Ok(RuleSet {
@@ -713,7 +737,7 @@ impl App {
             let staged = format!("{file}.new");
             let result = std::fs::write(dir.join(&staged), &content)
                 .map_err(|e| e.to_string())
-                .and_then(|_| compile(&staged, None))
+                .and_then(|_| compile(&staged))
                 .and_then(|next| {
                     if compiled(&next) {
                         std::fs::rename(mrs(&staged), mrs(&file)).map_err(|e| e.to_string())?;
@@ -733,9 +757,27 @@ impl App {
         if !download {
             return Ok(s);
         }
-        let next = compile(&file, Some(&s.url))?;
+        self.compile_stored(s, true)
+    }
+
+    /// `_compile`: the stored file compiled again, or downloaded first when `download`.
+    fn compile_stored(&self, s: RuleSet, download: bool) -> Result<RuleSet, String> {
+        let dir = self.rule_sets_dir();
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let file = s.file_name();
+        let mut params = json!({ "name": file });
+        if download {
+            params["url"] = json!(s.url);
+        }
+        let info = self.bridge()?.call("ruleSet.compile", params, CALL)?;
+        let field = |k: &str, d: &str| info.get(k).and_then(Value::as_str).unwrap_or(d).to_string();
+        let next = RuleSet {
+            behavior: field("behavior", "classical"),
+            format: field("format", "yaml"),
+            ..s
+        };
         if !compiled(&next) {
-            let _ = std::fs::remove_file(mrs(&file));
+            let _ = std::fs::remove_file(dir.join(format!("{file}.mrs")));
         }
         Ok(next)
     }
@@ -757,7 +799,8 @@ impl App {
             let s = if core_path(&s).exists() {
                 s
             } else {
-                match self.compile_rule_set(s.clone(), None, None, true) {
+                let download = prepare_downloads(&s, dir.join(s.file_name()).exists());
+                match self.compile_stored(s.clone(), download) {
                     Ok(next) => {
                         if next != s {
                             let mut store = self.store.locked();
@@ -874,6 +917,12 @@ fn compiled(s: &RuleSet) -> bool {
     s.is_text() && s.behavior != "classical"
 }
 
+/// `prepare`: only a remote set whose text file is gone is fetched again; otherwise the
+/// stored text is compiled anew.
+fn prepare_downloads(s: &RuleSet, text_exists: bool) -> bool {
+    s.is_remote() && !text_exists
+}
+
 fn clear_files(dir: &std::path::Path, s: &RuleSet) {
     let file = s.file_name();
     let _ = std::fs::remove_file(dir.join(&file));
@@ -914,5 +963,15 @@ mod tests {
         assert_eq!(on, [false, true]);
         assert!(rows.row_data(0).unwrap().kind == "select");
         selected().locked().clear();
+    }
+
+    #[test]
+    fn prepare_compiles_stored_text_and_downloads_only_missing_remote() {
+        let local = new_set("a", "");
+        let remote = new_set("b", "https://h/b.yaml");
+        assert!(!prepare_downloads(&local, true));
+        assert!(!prepare_downloads(&local, false));
+        assert!(!prepare_downloads(&remote, true));
+        assert!(prepare_downloads(&remote, false));
     }
 }

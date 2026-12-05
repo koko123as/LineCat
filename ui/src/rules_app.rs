@@ -120,10 +120,18 @@ pub fn page_meta(settings: &store::Settings, page: &str) -> Option<PageMeta> {
         ..Default::default()
     };
     let st = state().locked();
+    // `onReorderItem`: the app's list sorts while no search narrows it; its add menu then
+    // holds 快捷操作.
+    let sortable = !st.hosted && st.query.trim().is_empty() && settings.added_rules.len() > 1;
     Some(match page {
         "rules" => PageMeta {
             action: "add-circle".into(),
-            action2: "rule-presets".into(),
+            action2: match (st.hosted, sortable) {
+                (true, _) => "rule-presets",
+                (false, true) => "sort",
+                (false, false) => "",
+            }
+            .into(),
             empty: if st.query.trim().is_empty() {
                 "暂无规则"
             } else {
@@ -155,11 +163,12 @@ pub fn page_meta(settings: &store::Settings, page: &str) -> Option<PageMeta> {
             action: if st.presets.is_empty() { "" } else { "check" }.into(),
             ..meta("快捷操作", "rules")
         },
-        _ => {
-            let _ = settings;
-            return None;
-        }
+        _ => return None,
     })
+}
+
+fn rule_titles(list: &[Rule]) -> Vec<SharedString> {
+    list.iter().map(|r| r.line().into()).collect()
 }
 
 /// The sections of a rules page.
@@ -348,6 +357,11 @@ impl App {
         }
     }
 
+    fn open_presets(self: &Arc<Self>) {
+        state().locked().presets.clear();
+        self.open_rules_page("rule-presets");
+    }
+
     fn open_form(self: &Arc<Self>, rule: Option<Rule>) {
         {
             let mut st = state().locked();
@@ -371,13 +385,42 @@ impl App {
         let settings = self.store.locked().state.settings.clone();
         let list = self.scoped_rules();
         match (page, id) {
+            ("rules", "action") if !state().locked().hosted => {
+                let item = |id: &str, glyph: &str, label: &str| ActionItem {
+                    id: id.into(),
+                    glyph: glyph.into(),
+                    label: label.into(),
+                    enabled: true,
+                    ..Default::default()
+                };
+                self.show_menu(
+                    "",
+                    vec![
+                        item("rule-add:new", "plus", "添加"),
+                        item("rule-add:presets", "rule-presets", "快捷操作"),
+                    ],
+                );
+            }
             ("rules", "action") => self.open_form(None),
+            ("rules", "action2") if state().locked().hosted => self.open_presets(),
             ("rules", "action2") => {
-                state().locked().presets.clear();
-                self.open_rules_page("rule-presets");
+                let titles = rule_titles(&list);
+                self.ui(move |ui| {
+                    ui.set_set_sort_titles(ModelRc::new(VecModel::from(titles)));
+                    ui.set_set_sorting(true);
+                });
             }
             ("rules", id) => {
-                if let Some(q) = id.strip_prefix("search:") {
+                if let Some(rest) = id.strip_prefix("sort-move:") {
+                    let mut it = rest.split(':').filter_map(|n| n.parse::<usize>().ok());
+                    if let (Some(from), Some(to)) = (it.next(), it.next()) {
+                        self.update_rules(|list| crate::reorder::move_item(list, from, to));
+                        let titles = rule_titles(&self.scoped_rules());
+                        self.ui(move |ui| {
+                            ui.set_set_sort_titles(ModelRc::new(VecModel::from(titles)))
+                        });
+                    }
+                } else if let Some(q) = id.strip_prefix("search:") {
                     state().locked().query = q.to_string();
                     self.rules_refresh();
                     self.bump_meta();
@@ -566,6 +609,13 @@ impl App {
 
     /// A pick from the form's choices; false when it is not one of them.
     pub(crate) fn rules_picked(self: &Arc<Self>, key: &str, value: &str) -> bool {
+        if key == "rule-add" {
+            match value {
+                "presets" => self.open_presets(),
+                _ => self.open_form(None),
+            }
+            return true;
+        }
         {
             let mut st = state().locked();
             let d = &mut st.draft;

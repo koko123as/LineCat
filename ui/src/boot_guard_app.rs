@@ -154,6 +154,7 @@ impl App {
             if let Some(b) = bridge {
                 let _ = b.shell("app.clearPreferences", json!({}), CALL);
             }
+            app.store.locked().stop_saving();
             let _ = std::fs::remove_dir_all(home.join("profiles").join("providers"));
             match std::fs::remove_dir_all(&dir) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => {

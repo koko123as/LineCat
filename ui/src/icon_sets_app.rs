@@ -264,8 +264,8 @@ impl App {
             }
         } else if let Some(sid) = id.strip_prefix("long:is:") {
             let sets = self.icon_sets();
-            if let Some(i) = sets.iter().position(|s| s.id == sid) {
-                self.icon_set_menu(i, &sets[i]);
+            if let Some(s) = sets.iter().find(|s| s.id == sid) {
+                self.icon_set_menu(s);
             }
         } else if let Some(sid) = id.strip_prefix("is:") {
             self.open_icon_preview(sid);
@@ -274,7 +274,7 @@ impl App {
     }
 
     /// `_buildMenuItems`, anchored at the row.
-    fn icon_set_menu(self: &Arc<Self>, index: usize, s: &IconSet) {
+    fn icon_set_menu(self: &Arc<Self>, s: &IconSet) {
         let item = |id: &str, glyph: &str, label: &str, danger: bool| ActionItem {
             id: id.into(),
             glyph: glyph.into(),
@@ -289,11 +289,12 @@ impl App {
         }
         items.push(item("options", "settings", "选项", false));
         items.push(item("delete", "delete", "删除", true));
+        let id: SharedString = s.id.as_str().into();
         self.ui(move |ui| {
             let anchor = ui.global::<Anchor>();
             ui.set_ctx_names(ModelRc::default());
             ui.set_ctx_items(ModelRc::new(VecModel::from(items)));
-            ui.set_ctx_a(index.to_string().into());
+            ui.set_ctx_a(id);
             ui.set_ctx_x(anchor.get_x());
             ui.set_ctx_y(anchor.get_y());
             ui.set_ctx_w(anchor.get_w());
@@ -305,8 +306,8 @@ impl App {
         });
     }
 
-    pub(crate) fn icon_set_menu_picked(self: &Arc<Self>, index: usize, action: &str) {
-        let Some(s) = self.icon_sets().get(index).cloned() else {
+    pub(crate) fn icon_set_menu_picked(self: &Arc<Self>, id: &str, action: &str) {
+        let Some(s) = self.icon_sets().into_iter().find(|s| s.id == id) else {
             return;
         };
         match action {
@@ -418,7 +419,11 @@ impl App {
             }
             return self.sync_icon_set(existing);
         }
-        match download(&url, self.check_certificate()) {
+        // `loadingRun(LoadingTag.iconSets)`.
+        self.mitm_loading("通过URL导入");
+        let downloaded = download(&url, self.check_certificate());
+        self.mitm_loading("");
+        match downloaded {
             Ok((parsed, icons)) => self.put_icon_set(IconSet {
                 id: new_id(),
                 name: icon_sets::name_of(&name, &parsed, &icon_sets::url_fallback(&url)),
@@ -432,7 +437,10 @@ impl App {
 
     /// `sync`: a set whose url changed or that was deleted meanwhile is left as it now is.
     fn sync_icon_set(self: &Arc<Self>, s: IconSet) {
-        if let Err(e) = self.try_sync_icon_set(s) {
+        self.mitm_loading(&s.name);
+        let synced = self.try_sync_icon_set(s);
+        self.mitm_loading("");
+        if let Err(e) = synced {
             self.toast(e);
         }
     }

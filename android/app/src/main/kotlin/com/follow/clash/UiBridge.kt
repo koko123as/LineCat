@@ -1075,7 +1075,7 @@ object UiBridge {
         val permission = android.Manifest.permission.ACCESS_LOCAL_NETWORK
         val app = GlobalState.application
         if (app.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
-        if (activity == null) return
+        if (activity == null || !foreground) return
         localNetworkAsked = true
         requestPermission(permission)
     }
@@ -1085,7 +1085,7 @@ object UiBridge {
         val permission = android.Manifest.permission.POST_NOTIFICATIONS
         val app = GlobalState.application
         if (app.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
-        if (activity == null) return
+        if (activity == null || !foreground) return
         notificationAsked = true
         requestPermission(permission)
     }

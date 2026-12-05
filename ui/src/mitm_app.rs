@@ -991,13 +991,16 @@ impl App {
         });
     }
 
-    fn open_menu(self: &Arc<Self>, kind: &str, index: usize, items: Vec<ActionItem>) {
+    /// `arg` names the row (a module id, an attachment, a task) so the menu acts on it even
+    /// when the list moved meanwhile.
+    fn open_menu(self: &Arc<Self>, kind: &str, arg: &str, items: Vec<ActionItem>) {
         let kind: SharedString = kind.into();
+        let arg: SharedString = arg.into();
         self.ui(move |ui| {
             let anchor = ui.global::<Anchor>();
             ui.set_ctx_names(ModelRc::default());
             ui.set_ctx_items(ModelRc::new(VecModel::from(items)));
-            ui.set_ctx_a(index.to_string().into());
+            ui.set_ctx_a(arg);
             ui.set_ctx_x(anchor.get_x());
             ui.set_ctx_y(anchor.get_y());
             ui.set_ctx_w(anchor.get_w());
@@ -1371,13 +1374,12 @@ impl App {
             self.update_modules(|l| crate::reorder::move_item(l, from, to));
             self.mitm_open_sort(self.module_names());
         } else if let Some(mid) = id.strip_prefix("long:m:") {
-            let Some(i) = modules.iter().position(|m| m.id == mid) else {
+            let Some(m) = modules.iter().find(|m| m.id == mid) else {
                 return;
             };
             if state().locked().updating.contains(mid) {
                 return;
             }
-            let m = &modules[i];
             let mut items = Vec::new();
             if m.is_remote() {
                 items.push(item("update", "sync", "更新", false));
@@ -1386,39 +1388,29 @@ impl App {
                 items.push(item("edit", "edit", "编辑", false));
             }
             items.push(item("delete", "delete", "删除", true));
-            self.open_menu("mm", i, items);
+            self.open_menu("mm", mid, items);
         } else if let Some(mid) = id.strip_prefix("m:") {
             self.open_module(mid);
         }
     }
 
-    pub(crate) fn mitm_menu_picked(self: &Arc<Self>, kind: &str, index: usize, action: &str) {
+    pub(crate) fn mitm_menu_picked(self: &Arc<Self>, kind: &str, arg: &str, action: &str) {
         match kind {
             "mm" => {
-                let Some(m) = self.mitm_settings().mitm_modules.get(index).cloned() else {
-                    return;
-                };
+                let Some(m) = self.module(arg) else { return };
                 self.module_action(m, action, "mitm-modules");
             }
             "ma" => {
                 let mid = state().locked().module.clone();
                 let Some(m) = self.module(&mid) else { return };
-                if let (Some(name), "delete") = (m.attachments().into_keys().nth(index), action) {
-                    let text = format!("确定删除当前{name}吗？");
-                    self.confirm("提示", text, "mitm-detach", format!("{mid}\t{name}"));
+                if action == "delete" && m.attachments().contains_key(arg) {
+                    let text = format!("确定删除当前{arg}吗？");
+                    self.confirm("提示", text, "mitm-detach", format!("{mid}\t{arg}"));
                 }
             }
-            "ml" => {
-                let task = {
-                    let st = state().locked();
-                    match &st.read {
-                        Some(Ok(r)) => r.lines(&st.list).get(index).and_then(|l| l.task.clone()),
-                        _ => None,
-                    }
-                };
-                if let (Some(name), "run") = (task, action) {
-                    self.spawn(move |app| app.run_script(name));
-                }
+            "ml" if action == "run" && !arg.is_empty() => {
+                let name = arg.to_string();
+                self.spawn(move |app| app.run_script(name));
             }
             _ => {}
         }
@@ -1643,9 +1635,8 @@ impl App {
             "res-fetch" => self.fetch_module_resources(m),
             id if id.starts_with("att:") || id.starts_with("long:att:") => {
                 let name = id.split_once("att:").map_or("", |(_, n)| n);
-                let names: Vec<String> = m.attachments().into_keys().collect();
-                if let Some(i) = names.iter().position(|n| n == name) {
-                    self.open_menu("ma", i, vec![item("delete", "delete", "删除", true)]);
+                if m.attachments().contains_key(name) {
+                    self.open_menu("ma", name, vec![item("delete", "delete", "删除", true)]);
                 }
             }
             // A network change shows whole; its row cuts it to one line.
@@ -1711,14 +1702,14 @@ impl App {
             .strip_prefix("long:l:")
             .and_then(|i| i.parse::<usize>().ok())
         {
+            let task = read.lines(&list).get(i).and_then(|l| l.task.clone());
             let runnable = list == "script"
                 && self.mitm_settings().mitm.enable
                 && self
                     .module(&state().locked().module)
-                    .is_some_and(|m| m.enabled)
-                && read.lines(&list).get(i).is_some_and(|l| l.task.is_some());
-            if runnable {
-                self.open_menu("ml", i, vec![item("run", "play", "立即运行", false)]);
+                    .is_some_and(|m| m.enabled);
+            if let (true, Some(task)) = (runnable, task) {
+                self.open_menu("ml", &task, vec![item("run", "play", "立即运行", false)]);
             }
         } else if let Some(i) = id.strip_prefix("l:").and_then(|i| i.parse::<usize>().ok()) {
             let (title, lines) = lines_of(&read, &list);
@@ -2145,22 +2136,29 @@ impl App {
                 self.set_hosts(move |h| *h = lines);
                 self.mitm_go(&parent);
             }
-            Editor::New => self.spawn(move |app| {
-                let module = MitmModule {
-                    id: new_id(),
-                    name: "模块".into(),
-                    updated: now_secs(),
-                    ..Default::default()
+            Editor::New => {
+                static SAVING: AtomicBool = AtomicBool::new(false);
+                let Some(busy) = crate::panics::Busy::take(&SAVING) else {
+                    return true;
                 };
-                match app.save_module(module, &text, true, true, true, None) {
-                    Ok(saved) => {
-                        app.mitm_go(&parent);
-                        app.attach_saved(&saved);
-                        app.offer_module(&saved);
+                self.spawn(move |app| {
+                    let _busy = busy;
+                    let module = MitmModule {
+                        id: new_id(),
+                        name: "模块".into(),
+                        updated: now_secs(),
+                        ..Default::default()
+                    };
+                    match app.save_module(module, &text, true, true, true, None) {
+                        Ok(saved) => {
+                            app.mitm_go(&parent);
+                            app.attach_saved(&saved);
+                            app.offer_module(&saved);
+                        }
+                        Err(e) => app.toast(e),
                     }
-                    Err(e) => app.toast(e),
-                }
-            }),
+                })
+            }
             Editor::Module(id) => self.spawn(move |app| {
                 let Some(m) = app.module(&id) else { return };
                 match app.save_module(m, &text, false, false, true, None) {

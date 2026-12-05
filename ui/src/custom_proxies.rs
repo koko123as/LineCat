@@ -1262,11 +1262,11 @@ impl Draft {
             .collect()
     }
 
-    pub fn issues(&self, proxies: &[CustomProxy]) -> Vec<Issue> {
+    pub fn issues(&self, proxies: &[CustomProxy], group_names: &BTreeSet<String>) -> Vec<Issue> {
         issues(
             &self.proxy,
             proxies,
-            &BTreeSet::new(),
+            group_names,
             self.core_error.as_deref(),
         )
         .into_iter()
@@ -1559,9 +1559,9 @@ mod tests {
         assert!(d.shown.is_empty());
         let mut n = Draft::open(proxy(json!({"type": "ss"})), true);
         n.core_error = Some("x".into());
-        assert!(n.issues(&[]).is_empty());
+        assert!(n.issues(&[], &BTreeSet::new()).is_empty());
         n.submitted = true;
-        assert_eq!(n.issues(&[]).len(), 2);
+        assert_eq!(n.issues(&[], &BTreeSet::new()).len(), 2);
     }
 
     #[test]

@@ -211,7 +211,8 @@ impl App {
         let settings = self.store.locked().state.settings.clone();
         match (page, id) {
             ("filters", "action") => {
-                self.open_input_with("filter:new", "添加", "标签", "", "正则", "", false)
+                self.open_input_with("filter:new", "添加", "标签", "", "正则", "", false);
+                self.ui(|ui| ui.set_input_holds(true));
             }
             ("filters", "action2") => {
                 let titles = filter_titles(&settings.filters);
@@ -293,6 +294,7 @@ impl App {
                         &f.regex,
                         false,
                     );
+                    self.ui(|ui| ui.set_input_holds(true));
                 }
             }
             ("scripts", "action") => {
@@ -396,25 +398,45 @@ impl App {
                 regex: v2.trim().into(),
             };
             let at = at.parse::<usize>().ok();
+            let key: SharedString = key.into();
             self.spawn(move |app| {
                 // `checkRegex`: the core's own regex engine has the last word.
-                let issue = app
-                    .bridge()
-                    .and_then(|b| {
-                        b.call(
-                            "validate.filters",
-                            json!({"filters": [filter.regex.clone()]}),
-                            CALL,
-                        )
-                    })
-                    .ok()
-                    .and_then(|r| filter_issue(&r));
-                if let Some(e) = issue {
-                    return app.toast(e);
+                let local = {
+                    let store = app.store.locked();
+                    let filters = &store.state.settings.filters;
+                    items::filter_issue(filters, at, &filter.label, &filter.regex)
+                };
+                let issue = local.or_else(|| {
+                    app.bridge()
+                        .and_then(|b| {
+                            b.call(
+                                "validate.filters",
+                                json!({"filters": [filter.regex.clone()]}),
+                                CALL,
+                            )
+                        })
+                        .ok()
+                        .and_then(|r| filter_issue(&r))
+                });
+                let ok = issue.is_none();
+                if ok {
+                    app.update_items(move |s| match at {
+                        Some(i) if i < s.filters.len() => s.filters[i] = filter,
+                        _ => s.filters.push(filter),
+                    });
                 }
-                app.update_items(move |s| match at {
-                    Some(i) if i < s.filters.len() => s.filters[i] = filter,
-                    _ => s.filters.push(filter),
+                // The dialog holds what was typed, with the reason under it.
+                app.ui(move |ui| {
+                    if !ui.get_input_open() || ui.get_input_key() != key {
+                        return;
+                    }
+                    match issue {
+                        None => ui.set_input_open(false),
+                        Some(e) => {
+                            ui.set_input_fail(e.into());
+                            ui.set_input_busy(false);
+                        }
+                    }
                 });
             });
             return true;

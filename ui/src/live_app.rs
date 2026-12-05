@@ -126,7 +126,7 @@ impl App {
 
     /// `restartCore` for a Core in the app's process: drop the link, which the connect
     /// loop opens and sets up again. A link whose setup failed is dropped the same way.
-    fn restart_core(self: &Arc<Self>) {
+    pub(crate) fn restart_core(self: &Arc<Self>) {
         let live = self.bridge.locked().clone();
         let bridge = live.or_else(|| self.pending_bridge.locked().clone());
         match bridge {

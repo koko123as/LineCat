@@ -4,11 +4,12 @@
 use crate::custom_proxies::{
     self as cp, issues, issues_message, CustomProxy, Draft, Issue, Kind, Section,
 };
-use crate::panics::LockExt;
+use crate::panics::{Busy, LockExt};
 use crate::{ActionItem, Anchor, App, PageMeta, SetRow, SetSection, CALL};
 use serde_json::{json, Map, Value};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::collections::{BTreeSet, HashMap};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -22,6 +23,8 @@ struct State {
     editing: Option<&'static str>,
     rev: u64,
     selected: BTreeSet<String>,
+    /// `customGroupNames`, read when the pages open.
+    groups: BTreeSet<String>,
 }
 
 fn state() -> &'static Mutex<State> {
@@ -94,6 +97,7 @@ pub fn list_sections(
     query: &str,
     errors: &HashMap<String, String>,
     selected: &BTreeSet<String>,
+    group_names: &BTreeSet<String>,
 ) -> Vec<SetSection> {
     let rows: Vec<SetRow> = cp::search(proxies, query)
         .into_iter()
@@ -109,7 +113,7 @@ pub fn list_sections(
                 on: selected.contains(&p.id),
                 title: if name.is_empty() { "-".into() } else { name }.into(),
                 subtitle: p.kind().into(),
-                invalid: !issues(p, proxies, &BTreeSet::new(), error).is_empty(),
+                invalid: !issues(p, proxies, group_names, error).is_empty(),
                 enabled: true,
                 ..Default::default()
             }
@@ -249,21 +253,20 @@ pub fn editor_sections(d: &Draft) -> Vec<SetSection> {
 }
 
 /// The issues the form's banner shows.
-pub fn editor_issue(d: &Draft, proxies: &[CustomProxy]) -> String {
-    let others: Vec<CustomProxy> = proxies.to_vec();
-    issues_message(&d.issues(&others))
+pub fn editor_issue(d: &Draft, proxies: &[CustomProxy], group_names: &BTreeSet<String>) -> String {
+    issues_message(&d.issues(proxies, group_names))
 }
 
 /// The sections of the page shown, from the state kept here.
 pub fn sections(proxies: &[CustomProxy], page: &str) -> Option<Vec<SetSection>> {
     match page {
         LIST => {
-            let (query, selected) = {
+            let (query, selected, groups) = {
                 let st = state().locked();
-                (st.query.clone(), st.selected.clone())
+                (st.query.clone(), st.selected.clone(), st.groups.clone())
             };
             let errors = verdicts().locked().clone();
-            Some(list_sections(proxies, &query, &errors, &selected))
+            Some(list_sections(proxies, &query, &errors, &selected, &groups))
         }
         FORM => Some(
             state()
@@ -358,13 +361,14 @@ impl App {
 
     fn publish_custom_proxy(self: &Arc<Self>) {
         let proxies = self.custom_proxies();
-        let issue: SharedString = state()
-            .locked()
-            .draft
-            .as_ref()
-            .map(|d| editor_issue(d, &proxies))
-            .unwrap_or_default()
-            .into();
+        let issue: SharedString = {
+            let st = state().locked();
+            st.draft
+                .as_ref()
+                .map(|d| editor_issue(d, &proxies, &st.groups))
+                .unwrap_or_default()
+                .into()
+        };
         self.ui(move |ui| {
             ui.set_cp_issue(issue);
             ui.set_meta_rev(ui.get_meta_rev() + 1);
@@ -428,8 +432,10 @@ impl App {
 
     /// The tools page moved: the search ends off the list, an editor target off the editor.
     pub(crate) fn custom_proxies_page_shown(self: &Arc<Self>, page: &str) {
+        let groups = self.group_names();
         {
             let mut st = state().locked();
+            st.groups = groups;
             if page != "editor" {
                 st.editing = None;
             }
@@ -561,8 +567,8 @@ impl App {
         } else if id == "sel-delete" {
             self.delete_selected_custom_proxies();
         } else if let Some(pid) = id.strip_prefix("long:cp:") {
-            if let Some(i) = self.custom_proxies().iter().position(|p| p.id == pid) {
-                self.custom_proxy_menu(i);
+            if self.custom_proxies().iter().any(|p| p.id == pid) {
+                self.custom_proxy_menu(pid);
             }
         } else if let Some(pid) = id.strip_prefix("cp:") {
             if state().locked().selected.is_empty() {
@@ -667,7 +673,7 @@ impl App {
         });
     }
 
-    fn custom_proxy_menu(self: &Arc<Self>, index: usize) {
+    fn custom_proxy_menu(self: &Arc<Self>, id: &str) {
         let item = |id: &str, glyph: &str, label: &str, danger: bool| ActionItem {
             id: id.into(),
             glyph: glyph.into(),
@@ -680,11 +686,12 @@ impl App {
             item("edit", "edit", "编辑", false),
             item("delete", "delete", "删除", true),
         ];
+        let id: SharedString = id.into();
         self.ui(move |ui| {
             let anchor = ui.global::<Anchor>();
             ui.set_ctx_names(ModelRc::default());
             ui.set_ctx_items(ModelRc::new(VecModel::from(items)));
-            ui.set_ctx_a(index.to_string().into());
+            ui.set_ctx_a(id);
             ui.set_ctx_x(anchor.get_x());
             ui.set_ctx_y(anchor.get_y());
             ui.set_ctx_w(anchor.get_w());
@@ -696,8 +703,8 @@ impl App {
         });
     }
 
-    pub(crate) fn custom_proxy_menu_picked(self: &Arc<Self>, index: usize, action: &str) {
-        let Some(p) = self.custom_proxies().get(index).cloned() else {
+    pub(crate) fn custom_proxy_menu_picked(self: &Arc<Self>, id: &str, action: &str) {
+        let Some(p) = self.custom_proxies().into_iter().find(|p| p.id == id) else {
             return;
         };
         match action {
@@ -745,7 +752,15 @@ impl App {
         };
         let p = &d.proxy;
         match id {
-            "action" => self.spawn(|app| app.save_custom_proxy()),
+            "action" => {
+                static SAVING: AtomicBool = AtomicBool::new(false);
+                if let Some(busy) = Busy::take(&SAVING) {
+                    self.spawn(move |app| {
+                        let _busy = busy;
+                        app.save_custom_proxy();
+                    });
+                }
+            }
             "action2" => self.open_link_dialog(),
             "cp-add" => self.open_option_menu(&d),
             "cp-delete" => {
@@ -972,7 +987,7 @@ impl App {
             return;
         };
         let proxies = self.custom_proxies();
-        let mut found = issues(&d.proxy, &proxies, &BTreeSet::new(), None);
+        let mut found = issues(&d.proxy, &proxies, &self.group_names(), None);
         if found.is_empty() {
             if let Ok(v) = self.validate_proxies(&[d.proxy.definition.clone()]) {
                 found.extend(v.into_iter().flatten().map(Issue::CoreRejected));
@@ -1083,23 +1098,35 @@ mod tests {
         ];
         let mut errors = HashMap::new();
         errors.insert(key_of(&all[2].definition), "bad".to_string());
-        let s = list_sections(&all, "", &errors, &BTreeSet::new());
+        let none = BTreeSet::new();
+        let s = list_sections(&all, "", &errors, &none, &none);
         let rows: Vec<SetRow> = s[0].rows.iter().collect();
         assert_eq!(rows.len(), 3);
         assert!(rows.iter().all(|r| r.invalid));
         assert_eq!(rows[1].subtitle, "vmess");
         assert_eq!(
-            list_sections(&all, "a.example", &errors, &BTreeSet::new())[0]
+            list_sections(&all, "a.example", &errors, &none, &none)[0]
                 .rows
                 .row_count(),
             1
         );
-        assert!(list_sections(&all, "zz", &errors, &BTreeSet::new()).is_empty());
+        assert!(list_sections(&all, "zz", &errors, &none, &none).is_empty());
+        assert!(list_sections(
+            &all[2..],
+            "",
+            &HashMap::new(),
+            &["3".to_string()].into(),
+            &none
+        )[0]
+        .rows
+        .iter()
+        .all(|r| !r.invalid && r.on && r.kind == "select"));
+        let groups = ["jp".to_string()].into();
         assert!(
-            list_sections(&all[2..], "", &HashMap::new(), &["3".to_string()].into())[0]
+            list_sections(&all[2..], "", &HashMap::new(), &none, &groups)[0]
                 .rows
                 .iter()
-                .all(|r| !r.invalid && r.on && r.kind == "select")
+                .all(|r| r.invalid)
         );
     }
 

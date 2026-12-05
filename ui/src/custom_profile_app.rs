@@ -288,13 +288,17 @@ impl App {
         if label.is_empty() {
             return true;
         }
-        {
+        let active = {
             let mut store = self.store.locked();
             let label = store.state.unique_profile_name(id, &label, "");
             if let Some(p) = store.profile_mut(id) {
                 p.name = label;
             }
             store.save();
+            store.state.active.as_deref() == Some(id)
+        };
+        if active {
+            self.sync_shared_state_soon();
         }
         self.refresh_profiles();
         self.publish_custom();

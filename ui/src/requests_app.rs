@@ -284,7 +284,12 @@ impl App {
             let req = self.req.locked();
             let seg = req.segment.clamp(0, 2);
             let pending = |e: &Value| e.get("pending").and_then(Value::as_bool) == Some(true);
-            let live = |id: i64| req.conns.conns.get(&id).is_some_and(|c| c.mitm && c.is_active());
+            let live = |id: i64| {
+                req.conns
+                    .conns
+                    .get(&id)
+                    .is_some_and(|c| c.mitm && c.is_active())
+            };
             match req.selected[seg as usize] {
                 Some(_) if seg == HTTP => req.exchange.as_ref().is_some_and(pending),
                 Some(id) if seg == CONNECTIONS => {
@@ -723,6 +728,7 @@ impl App {
                 }
             }),
             "close" => self.close_connections(Some(vec![num])),
+            "mitm-host" => self.ask_mitm_host(arg),
             // `showTrackerInfoDetail(opensRequests: true)`.
             "view-http" => {
                 let capturing = http_capture::capturing(&self.mitm());
@@ -1273,7 +1279,11 @@ impl App {
                 let req = a.req.locked();
                 let id = id as i64;
                 let http = match req.segment {
-                    HTTP => req.http.by_id.get(&id).map(crate::http_export::MenuTarget::of_summary),
+                    HTTP => req
+                        .http
+                        .by_id
+                        .get(&id)
+                        .map(crate::http_export::MenuTarget::of_summary),
                     _ => None,
                 };
                 (req.row_actions(req.segment, id), http)
@@ -1311,6 +1321,8 @@ impl App {
         });
         let a = self.clone();
         ui.on_req_detail_menu(move || {
+            let mitm = a.mitm();
+            let hosts = mitm.enable.then_some(mitm.hostname.as_slice());
             let (items, http) = {
                 let req = a.req.locked();
                 let seg = req.segment.clamp(0, 2);
@@ -1322,9 +1334,10 @@ impl App {
                             .and_then(crate::http_export::MenuTarget::of_exchange),
                     ),
                     (CONNECTIONS, Some(id)) => (
-                        req.detail_actions(id)
+                        req.detail_actions(id, hosts)
                             .into_iter()
                             .map(|(id, glyph, label)| ActionItem {
+                                section: id.starts_with("mitm-host:"),
                                 id: id.into(),
                                 glyph: glyph.into(),
                                 label: label.into(),
@@ -1383,7 +1396,10 @@ impl App {
         });
         let a = self.clone();
         ui.on_req_sheet_closed(move || {
-            a.req.locked().selected = [None; 3];
+            let mut req = a.req.locked();
+            let seg = req.segment.clamp(0, 2) as usize;
+            req.selected[seg] = None;
+            drop(req);
             a.republish();
         });
         let a = self.clone();

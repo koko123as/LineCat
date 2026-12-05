@@ -273,13 +273,19 @@ impl App {
     pub(crate) fn check_update(self: &Arc<Self>, by_user: bool) {
         self.ui(|ui| ui.set_update_checking(true));
         self.spawn(move |app| {
+            // Before the bridge's hello the version is unknown, and every release would look new.
             let installed = app.app_version.locked().clone();
+            let Some(installed) = Version::parse(&installed) else {
+                app.ui(|ui| ui.set_update_checking(false));
+                if by_user {
+                    app.toast("应用版本未知，请稍后再试");
+                }
+                return;
+            };
             let newest = newest_release();
             app.ui(|ui| ui.set_update_checking(false));
             match newest {
                 Ok((tag, notes)) => {
-                    let installed = Version::parse(&installed)
-                        .unwrap_or_else(|| Version::parse("0.0.0").unwrap());
                     let newer = Version::parse(&tag).is_some_and(|v| v > installed);
                     if newer {
                         app.offer_update(&tag, &notes, by_user);

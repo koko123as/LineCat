@@ -877,6 +877,13 @@ impl Store {
         let _ = writer.send(snapshot);
     }
 
+    /// Before the data is cleared: waits out a write in progress, drops the queued ones and
+    /// keeps every later change in memory.
+    pub fn stop_saving(&mut self) {
+        self.read_only = true;
+        *self.written.locked() = u64::MAX;
+    }
+
     pub fn profile_path(&self, id: &str) -> PathBuf {
         self.dir.join("profiles").join(format!("{id}.yaml"))
     }

@@ -827,6 +827,9 @@ export global Anchor {
         Anchor.w = w;
         Anchor.h = h;
         Anchor.point = false;
+        Anchor.avoid = false;
+        Anchor.row-top = 0px;
+        Anchor.row-bottom = 0px;
     }
     // A hold at `x`, `y` on the row spanning `top` to `bottom`, placed as `MenuAnchor.press`.
     public function press(x: length, y: length, top: length, bottom: length) {
@@ -1117,7 +1120,7 @@ component CatButton inherits Rectangle {
         viewbox-width: 524.4;
         viewbox-height: 524.4;
     }
-    TouchArea { enabled: !root.busy; clicked => { root.clicked(); } }
+    TouchArea { clicked => { root.clicked(); } }
 }
 
 component StatusCard inherits DashCard {
@@ -3807,8 +3810,7 @@ component Proxies inherits Rectangle {
 // ---------------------------------------------------------------- Profiles
 
 // FlClash's ProfileItem: title with the expiry chip, the usage or the type below, the last
-// update and the selection badge on the right; the more
-// button opens its menu.
+// update and the selection badge on the right; a long press opens its menu.
 component ProfileCard inherits Card {
     in property <ProfileItem> item;
     property <bool> long-fired;
@@ -10932,7 +10934,7 @@ export component AppWindow inherits Window {
     in-out property <string> set-query;
     // `SliverCustomIssuesBanner` over the custom proxy form.
     in property <string> cp-issue;
-    // `LoadingTag.mitm`: what a MITM page is waiting on.
+    // `LoadingTag.mitm` (and `ruleProviders`, `iconSets`): what a tools page is waiting on.
     in property <string> mitm-loading;
     in-out property <string> proxy-sub;
     in-out property <bool> proxy-searching;
@@ -11201,6 +11203,8 @@ export component AppWindow inherits Window {
     // A hint inside the empty field, and a field of at least this many lines.
     in property <string> input-hint;
     in property <int> input-lines;
+    // The second field's lines, as `input-lines` (a list of URLs).
+    in property <int> input-lines2;
     // `_ShareLinkDialog`: 确定 alone, kept open while Rust reads the value (`input-busy`
     // disables it); Rust closes it, or sets `input-fail` under the field.
     in property <bool> input-holds;
@@ -11371,9 +11375,9 @@ export component AppWindow inherits Window {
         root.group-sheet-open = true;
     }
     public function close-group-sheet() {
+        // The sheet's query stays until the next open, so its search cannot land after this.
         root.group-sheet-open = false;
         root.group-sheet-searching = false;
-        root.group-sheet-query = "";
         root.search-proxies(proxies-page.query);
     }
 
@@ -11571,6 +11575,7 @@ export component AppWindow inherits Window {
         if (root.mem-sheet-open) { root.mem-sheet-open = false; return; }
         if (root.svc-sheet-open && root.svc-sheet-page != "") { root.svc-sheet-page = ""; return; }
         if (root.svc-sheet-open) { root.svc-sheet-open = false; return; }
+        if (root.picker-open && root.add-menu-open) { root.add-menu-open = false; return; }
         if (root.picker-open) { root.picker-open = false; return; }
         if (root.profile-sheet-open) { root.profile-sheet-open = false; return; }
         if (root.tools-shown && root.tools-page == "logs" && root.log-searching) { root.log-searching = false; root.log-query = ""; return; }
@@ -12177,7 +12182,7 @@ export component AppWindow inherits Window {
                     }
                     clicked(id) => { root.set-clicked(root.tools-page, id); }
                     toggled(id, on) => { root.set-toggled(root.tools-page, id, on); }
-                    if root.mitm-loading != "" && (root.tools-page == "advanced" || root.tools-page == "mitm-options" || root.tools-page == "mitm-modules" || root.tools-page == "mitm-module" || root.tools-page == "mitm-lines"): HorizontalLayout {
+                    if root.mitm-loading != "" && (root.tools-page == "advanced" || root.tools-page == "mitm-options" || root.tools-page == "mitm-modules" || root.tools-page == "mitm-module" || root.tools-page == "mitm-lines" || root.tools-page == "rule-sets" || root.tools-page == "icon-sets"): HorizontalLayout {
                         padding-left: 16px;
                         padding-right: 16px;
                         padding-top: 8px;
@@ -13730,7 +13735,7 @@ export component AppWindow inherits Window {
                     input-type: root.input-number ? InputType.number : InputType.text;
                     init => { self.focus-input(); }
                 }
-                if root.input-label2 != "": Field { label: root.input-label2; text <=> root.input-value2; }
+                if root.input-label2 != "": Field { label: root.input-label2; min-lines: root.input-lines2; text <=> root.input-value2; }
                 if root.input-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.input-error; font-size: 13px * Type.scale; color: Theme.s.error; wrap: word-wrap; max-height: 3 * 13px * Type.scale * 1.4; overflow: elide; } }
             }
             HorizontalLayout {

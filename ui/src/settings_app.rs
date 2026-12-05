@@ -7,8 +7,40 @@ use crate::settings_view::{self, choices};
 use crate::{overrides, store, ActionItem, Anchor, App, AppWindow, PageMeta, SetSection, CALL};
 use serde_json::{json, Value};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
+
+/// Files this young may belong to an import still under way, so the trim leaves them.
+const PRUNE_GRACE: Duration = Duration::from_secs(5 * 60);
+
+/// `shakeOrphanFiles`: the entries of `dir` whose name without its extension is not live.
+fn orphan_paths(dir: &Path, live: &HashSet<String>, dirs: bool, now: SystemTime) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if !(meta.is_file() || (dirs && meta.is_dir())) {
+            continue;
+        }
+        let path = entry.path();
+        let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned());
+        if stem.is_some_and(|s| live.contains(&s)) {
+            continue;
+        }
+        let fresh = meta
+            .modified()
+            .ok()
+            .and_then(|m| now.duration_since(m).ok())
+            .map_or(true, |age| age < PRUNE_GRACE);
+        if !fresh {
+            out.push(path);
+        }
+    }
+    out
+}
 
 /// The settings pages built so far; the tools list leaves the others out.
 pub const PAGES: &[&str] = &["access", "backup", "advanced"];
@@ -190,7 +222,7 @@ pub fn page_meta(settings: &store::Settings, page: &str) -> PageMeta {
         "network" => meta("网络", "advanced"),
         "user-agents" => PageMeta {
             action: "add-circle".into(),
-            action2: if settings.general.user_agents.len() > 1 {
+            action2: if settings_view::visible_user_agents(&settings.general).len() > 1 {
                 "sort".into()
             } else {
                 "".into()
@@ -306,16 +338,18 @@ impl App {
             if key.starts_with("map:") {
                 return if v1.trim().is_empty() {
                     "键不能为空".into()
+                } else if let Some(e) = a.taken_check(&key, &v1) {
+                    e.into()
                 } else if v2.trim().is_empty() {
                     "值不能为空".into()
                 } else {
                     SharedString::new()
                 };
             }
-            settings_view::check_input(&key, &v1)
-                .err()
-                .unwrap_or_default()
-                .into()
+            match settings_view::check_input(&key, &v1) {
+                Ok(v) => a.taken_check(&key, &v).unwrap_or_default().into(),
+                Err(e) => e.into(),
+            }
         });
         ui.on_ports_check(|m, h, s, r, t| {
             settings_view::check_ports([&m, &h, &s, &r, &t])
@@ -362,14 +396,7 @@ impl App {
                 .strip_prefix("ua-edit:")
                 .and_then(|i| i.parse::<usize>().ok())
             {
-                a.update_general(Effect::Reapply, |g| {
-                    if i < g.user_agents.len() {
-                        let old = g.user_agents.remove(i);
-                        if g.global_ua.as_deref() == Some(old.as_str()) {
-                            g.global_ua = None;
-                        }
-                    }
-                });
+                a.delete_user_agent(&i.to_string());
             }
         });
         let a = self.clone();
@@ -389,13 +416,19 @@ impl App {
             if kind == "pr" || kind == "pr-add" {
                 return a.rules_menu_picked(&kind, &arg, &id);
             }
+            // These menus name their row by id, not by its place in the list.
+            match (kind.as_str(), id.as_str()) {
+                ("rs", id) => return a.rule_set_menu_picked(&arg, id),
+                ("is", id) => return a.icon_set_menu_picked(&arg, id),
+                ("cp", id) => return a.custom_proxy_menu_picked(&arg, id),
+                (k, id) if crate::mitm_app::MENU_KINDS.contains(&k) => {
+                    return a.mitm_menu_picked(k, &arg, id)
+                }
+                _ => {}
+            }
             let Ok(i) = arg.parse::<usize>() else { return };
             match (kind.as_str(), id.as_str()) {
-                ("rs", id) => a.rule_set_menu_picked(i, id),
-                ("is", id) => a.icon_set_menu_picked(i, id),
-                ("cp", id) => a.custom_proxy_menu_picked(i, id),
                 ("cp-add", id) => a.custom_proxies_add_picked(id),
-                (k, id) if crate::mitm_app::MENU_KINDS.contains(&k) => a.mitm_menu_picked(k, i, id),
                 ("ua", "edit") => a.set_clicked("user-agents", &format!("edit:ua:{i}")),
                 ("ua", "delete") => a.confirm(
                     "提示",
@@ -557,6 +590,7 @@ impl App {
             ui.set_input_number(key == "mtu");
             ui.set_input_hint("".into());
             ui.set_input_lines(0);
+            ui.set_input_lines2(0);
             ui.set_input_holds(false);
             ui.set_input_busy(false);
             ui.set_input_fail("".into());
@@ -604,6 +638,7 @@ impl App {
             return;
         };
         self.update_general(Effect::Reapply, |g| {
+            g.user_agents = settings_view::visible_user_agents(g);
             if i < g.user_agents.len() {
                 let old = g.user_agents.remove(i);
                 if g.global_ua.as_deref() == Some(old.as_str()) {
@@ -633,8 +668,10 @@ impl App {
             }
             ("user-agents", "action") => self.open_input("user-agent-add", "添加", "用户代理", ""),
             ("user-agents", "action2") => {
-                let titles: Vec<SharedString> =
-                    g.user_agents.iter().map(|u| u.as_str().into()).collect();
+                let titles: Vec<SharedString> = settings_view::visible_user_agents(&g)
+                    .iter()
+                    .map(|u| u.as_str().into())
+                    .collect();
                 self.ui(move |ui| {
                     ui.set_set_sort_titles(ModelRc::new(VecModel::from(titles)));
                     ui.set_set_sorting(true);
@@ -646,6 +683,7 @@ impl App {
                     .filter_map(|n| n.parse::<usize>().ok());
                 if let (Some(from), Some(to)) = (it.next(), it.next()) {
                     self.update_general(Effect::None, |g| {
+                        g.user_agents = settings_view::visible_user_agents(g);
                         crate::reorder::move_item(&mut g.user_agents, from, to)
                     });
                     let titles: Vec<SharedString> = self
@@ -700,7 +738,10 @@ impl App {
                     .strip_prefix("edit:ua:")
                     .and_then(|i| i.parse::<usize>().ok())
                 {
-                    let value = g.user_agents.get(i).cloned().unwrap_or_default();
+                    let value = settings_view::visible_user_agents(&g)
+                        .get(i)
+                        .cloned()
+                        .unwrap_or_default();
                     self.open_input_with(
                         &format!("ua-edit:{i}"),
                         "编辑",
@@ -714,7 +755,7 @@ impl App {
                     let ua = i
                         .parse::<usize>()
                         .ok()
-                        .and_then(|i| g.user_agents.get(i).cloned());
+                        .and_then(|i| settings_view::visible_user_agents(&g).get(i).cloned());
                     self.update_general(Effect::Reapply, |g| g.global_ua = ua);
                 }
             }
@@ -860,7 +901,8 @@ impl App {
                 self.update_general(Effect::None, |g| g.show_notification_stop_action = on)
             }
             ("general", "check-certificate") => {
-                self.update_general(Effect::Patch, |g| g.check_certificate = on)
+                self.update_general(Effect::Patch, |g| g.check_certificate = on);
+                self.reping_dav();
             }
             ("general", "allow-lan") => self.update_general(Effect::Patch, |g| g.allow_lan = on),
             ("general", "external-controller") => self.update_general(Effect::Patch, |g| {
@@ -996,6 +1038,9 @@ impl App {
         if self.rules_input(key, &value) {
             return;
         }
+        if let Some(e) = self.taken_check(key, &value) {
+            return self.toast(e);
+        }
         match key {
             "secret" => self.update_general(Effect::Patch, |g| g.secret = value),
             "dav-file" => self.set_dav_file(&value),
@@ -1012,9 +1057,8 @@ impl App {
             }
             "user-agent-add" => {
                 self.update_general(Effect::None, |g| {
-                    if !g.user_agents.contains(&value) {
-                        g.user_agents.push(value);
-                    }
+                    g.user_agents = settings_view::visible_user_agents(g);
+                    g.user_agents.push(value);
                 });
                 self.ui(|ui| ui.set_meta_rev(ui.get_meta_rev() + 1));
             }
@@ -1022,6 +1066,7 @@ impl App {
             k if k.starts_with("ua-edit:") => {
                 if let Ok(i) = k["ua-edit:".len()..].parse::<usize>() {
                     self.update_general(Effect::Reapply, |g| {
+                        g.user_agents = settings_view::visible_user_agents(g);
                         if i < g.user_agents.len() && !g.user_agents.contains(&value) {
                             let old = std::mem::replace(&mut g.user_agents[i], value.clone());
                             if g.global_ua.as_deref() == Some(old.as_str()) {
@@ -1052,7 +1097,13 @@ impl App {
             return;
         };
         let (list, at) = (list.to_string(), at.to_string());
-        self.update_settings(Effect::Reapply, move |s| {
+        // `vpnOptions` alone reads the bypass domains; publishing the settings syncs the VPN.
+        let effect = if list == "bypass-domain" {
+            Effect::None
+        } else {
+            Effect::Reapply
+        };
+        self.update_settings(effect, move |s| {
             let Some((mut items, _, _)) = list_get(s, &list) else {
                 return;
             };
@@ -1090,6 +1141,34 @@ impl App {
             }
             map_put(s, &map, entries);
         });
+    }
+
+    /// `existsTip`: a list item, map key or user agent the others already hold.
+    fn taken_check(&self, key: &str, value: &str) -> Option<String> {
+        let value = value.trim();
+        let s = self.store.locked().state.settings.clone();
+        let taken = |items: &[String], own: Option<&str>| {
+            own != Some(value) && items.iter().any(|i| i == value)
+        };
+        if let Some((list, at)) = key.strip_prefix("list:").and_then(|k| k.rsplit_once(':')) {
+            let (items, _, _) = list_get(&s, list)?;
+            let own = at.parse::<usize>().ok().and_then(|i| items.get(i).cloned());
+            return taken(&items, own.as_deref()).then(|| "值当前已存在".into());
+        }
+        if let Some((map, old)) = key.strip_prefix("map:").and_then(|k| k.split_once('\t')) {
+            let (entries, _, _) = map_get(&s, map)?;
+            let keys: Vec<String> = entries.into_keys().collect();
+            return taken(&keys, Some(old)).then(|| "键当前已存在".into());
+        }
+        let uas = settings_view::visible_user_agents(&s.general);
+        let own = match key {
+            "user-agent-add" => None,
+            k => Some(
+                uas.get(k.strip_prefix("ua-edit:")?.parse::<usize>().ok()?)?
+                    .as_str(),
+            ),
+        };
+        taken(&uas, own).then(|| "用户代理当前已存在".into())
     }
 
     pub(crate) fn open_list(self: &Arc<Self>, key: &str, parent: &str) {
@@ -1236,24 +1315,42 @@ impl App {
         }
     }
 
-    /// `shakingStore`: profile files no profile names any more go.
+    /// `shakingStore`: profile, provider, rule set and script files nothing names any more go.
     fn prune_cache(self: &Arc<Self>) {
         self.spawn(|app| {
-            let (keep, dir) = {
+            let core_home = app.core_home.locked().clone();
+            let scans = {
                 let store = app.store.locked();
-                let keep: std::collections::HashSet<String> = store
-                    .state
-                    .profiles
-                    .iter()
-                    .map(|p| format!("{}.yaml", p.id))
-                    .collect();
-                (keep, store.dir.join("profiles"))
+                let s = &store.state;
+                let profiles: HashSet<String> = s.profiles.iter().map(|p| p.id.clone()).collect();
+                let rule_sets = s.settings.rule_sets.iter().map(|r| r.file_name()).collect();
+                let scripts = s.scripts.iter().map(|sc| sc.id.clone()).collect();
+                let mut scans = vec![
+                    (store.dir.join("profiles"), profiles.clone(), false),
+                    (store.dir.join(crate::backup::SCRIPTS_DIR), scripts, false),
+                ];
+                // Before the Core's hello its home is unknown.
+                if !core_home.as_os_str().is_empty() {
+                    scans.push((core_home.join("profiles").join("providers"), profiles, true));
+                    scans.push((
+                        core_home.join(crate::backup::RULE_SETS_DIR),
+                        rule_sets,
+                        false,
+                    ));
+                }
+                scans
             };
             let mut removed = 0;
-            for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                if !keep.contains(&name) && std::fs::remove_file(entry.path()).is_ok() {
-                    removed += 1;
+            for (dir, live, dirs) in &scans {
+                for path in orphan_paths(dir, live, *dirs, SystemTime::now()) {
+                    let gone = if path.is_dir() {
+                        std::fs::remove_dir_all(&path)
+                    } else {
+                        std::fs::remove_file(&path)
+                    };
+                    if gone.is_ok() {
+                        removed += 1;
+                    }
                 }
             }
             app.toast(if removed == 0 {
@@ -1293,7 +1390,11 @@ impl App {
                 let _ = b.shell("vpn.stop", json!({}), Duration::from_secs(20));
                 let _ = b.shell("app.clearPreferences", json!({}), CALL);
             }
-            let dir = app.store.locked().dir.clone();
+            let dir = {
+                let mut store = app.store.locked();
+                store.stop_saving();
+                store.dir.clone()
+            };
             let _ = std::fs::remove_dir_all(&dir);
             std::process::exit(0);
         });
@@ -1414,5 +1515,23 @@ mod tests {
     fn selecting_rules_drops_the_add_button() {
         let m = page_meta(&store::Settings::default(), "rules-select");
         assert_ne!(m.action, "add-circle");
+    }
+
+    #[test]
+    fn trim_keeps_live_and_fresh_files() {
+        let dir = std::env::temp_dir().join(format!("sc-prune-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("9")).unwrap();
+        for name in ["1.yaml", "2.yaml", "abc.mrs"] {
+            std::fs::write(dir.join(name), b"x").unwrap();
+        }
+        let live: HashSet<String> = ["1".to_string(), "abc".to_string()].into();
+        assert!(orphan_paths(&dir, &live, true, SystemTime::now()).is_empty());
+        let later = SystemTime::now() + PRUNE_GRACE * 2;
+        let mut gone = orphan_paths(&dir, &live, false, later);
+        assert_eq!(gone, vec![dir.join("2.yaml")]);
+        gone = orphan_paths(&dir, &live, true, later);
+        gone.sort();
+        assert_eq!(gone, vec![dir.join("2.yaml"), dir.join("9")]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

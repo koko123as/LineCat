@@ -171,13 +171,12 @@ impl App {
 
     fn refresh_battery(self: &Arc<Self>) {
         self.spawn(|app| {
-            let Ok(answer) = app
+            let answer = app
                 .bridge()
-                .and_then(|b| b.shell("battery.ignored", json!({}), CALL))
-            else {
-                return;
-            };
-            state().locked().battery = answer["ignored"].as_bool();
+                .and_then(|b| b.shell("battery.ignored", json!({}), CALL));
+            // An unanswered check reads as not exempt, so the row offers the request.
+            state().locked().battery =
+                Some(answer.ok().and_then(|a| a["ignored"].as_bool()) == Some(true));
             app.publish_on_demand();
         });
     }

@@ -1436,6 +1436,8 @@ impl App {
             let verdict =
                 app.route_answer(route_app::IP, &answer, "hits", found.is_none(), timed_out);
             if found.is_none() && !verdict.show && !tapped {
+                // The confirming retry is skipped in the background; coming back asks again.
+                IP_RETRY.store(true, Ordering::SeqCst);
                 return;
             }
             let Some((ip, cc)) = found else {
@@ -1594,6 +1596,10 @@ impl App {
 
     fn toggle_vpn(self: &Arc<Self>) {
         let state = self.run_state.locked().clone();
+        if state == "OFFLINE" {
+            self.restart_core();
+            return;
+        }
         if state == "STARTED" && self.unpark_instead_of_stop() {
             return;
         }
@@ -1707,7 +1713,8 @@ impl App {
         let running = profile::effective_vpn(&state["vpnOptions"]);
         let stops = self.vpn_stops.load(Ordering::SeqCst);
         self.vpn_starting.store(true, Ordering::SeqCst);
-        let started = bridge.shell("vpn.start", state, Duration::from_secs(300));
+        // Outlasts a consent dialog in front, which Kotlin waits on without a limit.
+        let started = bridge.shell("vpn.start", state, Duration::from_secs(3600));
         self.vpn_starting.store(false, Ordering::SeqCst);
         if started?.get("cancelled").and_then(Value::as_bool) != Some(true) {
             let mut running_vpn = self.running_vpn.locked();
@@ -2798,7 +2805,8 @@ impl App {
                 }
             }
         }
-        let has_update = current.url != next.url || current.age_key != next.age_key;
+        let has_update =
+            form.is_url && (current.url != next.url || current.age_key != next.age_key);
         self.ui(|ui| ui.set_adding(true));
         self.spawn(move |app| {
             if form.file_changed {
@@ -2825,9 +2833,11 @@ impl App {
                 }
                 let _ = std::fs::remove_file(&draft);
             }
-            let active = {
+            let (active, renamed) = {
                 let mut store = app.store.locked();
                 next.name = store.state.unique_profile_name(&id, &next.name, &next.url);
+                let renamed =
+                    store.state.active.as_deref() == Some(id.as_str()) && next.name != current.name;
                 let (old, new) = (current.label(), next.label());
                 if let Some(p) = store.profile_mut(&id) {
                     *p = next;
@@ -2835,9 +2845,13 @@ impl App {
                 let users = !current.is_custom()
                     && providers::rename_provider(&mut store.state, &old, &new);
                 store.save();
-                store.state.active.as_deref() == Some(id.as_str())
-                    || (users && active_custom(&store.state))
+                let active = store.state.active.as_deref() == Some(id.as_str())
+                    || (users && active_custom(&store.state));
+                (active, renamed)
             };
+            if renamed {
+                app.sync_shared_state_soon();
+            }
             app.refresh_profiles();
             app.ui(|ui| {
                 ui.set_adding(false);
@@ -3308,6 +3322,7 @@ impl App {
             node
         };
         if !g.computed() && g.now == next {
+            self.set_selection(&group, Some(next));
             return;
         }
         let rollback = self.set_selection(&group, Some(next.clone()));
@@ -4014,7 +4029,10 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     });
     app.publish_dashboard_widgets();
     let a = app.clone();
-    ui.on_open_group(move |_| a.publish_groups());
+    ui.on_open_group(move |g| {
+        a.group_opened(g.into());
+        a.publish_groups();
+    });
     let a = app.clone();
     ui.on_select_node(move |g, n| a.select_node(g.into(), n.into()));
     let a = app.clone();

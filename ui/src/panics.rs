@@ -3,6 +3,7 @@
 use std::any::Any;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 pub(crate) trait LockExt<T> {
@@ -29,6 +30,22 @@ pub(crate) fn catch<R>(f: impl FnOnce() -> R) -> Result<R, String> {
         }
         message(payload.as_ref())
     })
+}
+
+/// `_saving`: holds `flag` while a save runs, cleared on drop even when the save panics, so a
+/// second tap meanwhile is ignored.
+pub(crate) struct Busy(&'static AtomicBool);
+
+impl Busy {
+    pub(crate) fn take(flag: &'static AtomicBool) -> Option<Busy> {
+        (!flag.swap(true, Ordering::SeqCst)).then_some(Busy(flag))
+    }
+}
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
 }
 
 pub(crate) fn keep_running(mut alive: impl FnMut() -> bool, mut body: impl FnMut()) {

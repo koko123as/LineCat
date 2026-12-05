@@ -377,11 +377,27 @@ pub fn user_agents(settings: &Settings) -> Vec<SetSection> {
         on: g.global_ua.is_none(),
         ..row("ua:", "check", "", "默认", "")
     }];
-    rows.extend(g.user_agents.iter().enumerate().map(|(i, u)| SetRow {
-        on: g.global_ua.as_deref() == Some(u.as_str()),
-        ..row(&format!("ua:{i}"), "check", "edit", u, "")
-    }));
+    rows.extend(
+        visible_user_agents(g)
+            .iter()
+            .enumerate()
+            .map(|(i, u)| SetRow {
+                on: g.global_ua.as_deref() == Some(u.as_str()),
+                ..row(&format!("ua:{i}"), "check", "edit", u, "")
+            }),
+    );
     vec![section("", "", rows)]
+}
+
+/// `_visibleUserAgents`: the saved ones, plus the picked one when it is not among them.
+pub fn visible_user_agents(g: &crate::store::General) -> Vec<String> {
+    let mut list = g.user_agents.clone();
+    if let Some(ua) = &g.global_ua {
+        if !list.contains(ua) {
+            list.push(ua.clone());
+        }
+    }
+    list
 }
 
 /// `validateCidr`: an IPv4 or IPv6 address with a prefix length in range.
@@ -578,6 +594,10 @@ mod tests {
         assert_eq!(rows.len(), 3);
         assert!(!rows[0].on && !rows[1].on && rows[2].on);
         assert_eq!(rows[2].id, "ua:1");
+        s.general.global_ua = Some("c/3".into());
+        let rows: Vec<SetRow> = user_agents(&s)[0].rows.iter().collect();
+        assert_eq!(rows.len(), 4);
+        assert!(rows[3].on && rows[3].title == "c/3");
         assert!(check_input("ua-edit:0", " ").is_err());
         assert_eq!(
             check_ports(["7890", "7890", "0", "0", "0"]).unwrap_err(),

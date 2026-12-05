@@ -230,12 +230,9 @@ impl ReqState {
         self.tab_view = Some(v);
     }
 
-    /// `openDashboardFeed`: live connections open on the active ones.
+    /// `openDashboardFeed`: a fresh `RequestsView` on connections or DNS.
     pub fn open_feed(&mut self, feed: i32) {
         self.open_sheet(if feed == 2 { DNS } else { CONNECTIONS });
-        if feed == 0 {
-            self.filters_mut().status = 1;
-        }
     }
 
     pub fn close_sheet(&mut self) {
@@ -534,7 +531,11 @@ impl ReqState {
 
     /// The text a copy action of a row puts on the clipboard (`trackerCopyText`).
     /// `trackerDetailMenuItems`: copy the host, the destination and the summary.
-    pub fn detail_actions(&self, id: i64) -> Vec<(String, &'static str, &'static str)> {
+    pub fn detail_actions(
+        &self,
+        id: i64,
+        mitm_hosts: Option<&[String]>,
+    ) -> Vec<(String, &'static str, &'static str)> {
         let Some(c) = self.conns.conns.get(&id) else {
             return Vec::new();
         };
@@ -546,6 +547,11 @@ impl ReqState {
             items.push((format!("copy-dest:{id}"), "copy", "复制目标地址"));
         }
         items.push((format!("copy-summary:{id}"), "copy", "复制摘要"));
+        let decrypted = c.mitm || c.mitm_refused;
+        if let Some(change) = crate::mitm::host_change(mitm_hosts, &c.host, &c.network, decrypted) {
+            let id = format!("mitm-host:{}:{}", change.exclude, c.host);
+            items.push((id, "lock-open", change.title));
+        }
         items
     }
 
@@ -758,7 +764,8 @@ impl ReqState {
         let filters = self.filters_mut();
         match d.editing {
             Some(i) if i < filters.conditions.len() => {
-                if filters.conditions.contains(&c) {
+                let mut others = filters.conditions.iter().enumerate();
+                if others.any(|(j, k)| j != i && *k == c) {
                     filters.remove(i);
                 } else {
                     filters.conditions[i] = c;
@@ -1677,10 +1684,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn live_connections_open_on_the_active_ones_and_name_an_empty_status() {
+    fn feeds_open_unfiltered_and_name_an_empty_status() {
         let mut st = ReqState::default();
         st.open_feed(0);
-        assert_eq!((st.segment, st.filters[0].status), (CONNECTIONS, 1));
+        assert_eq!((st.segment, st.filters[0].status), (CONNECTIONS, 0));
+        st.filters[0].status = 1;
         assert_eq!(st.empty(false).0, "暂无活动连接");
         st.open_feed(1);
         assert_eq!(st.filters[0].status, 0);
@@ -1869,6 +1877,18 @@ mod tests {
         st.draft.as_mut().unwrap().operator = 1;
         assert!(st.submit_draft());
         assert!(st.filters[0].conditions[0].excludes);
+        st.open_draft(Some(0));
+        assert!(st.submit_draft());
+        assert_eq!(st.filters[0].conditions.len(), 1);
+        st.open_draft(None);
+        st.draft.as_mut().unwrap().value = "b.c".into();
+        assert!(st.submit_draft());
+        let first = st.filters[0].conditions[0].clone();
+        st.open_draft(Some(1));
+        let d = st.draft.as_mut().unwrap();
+        (d.operator, d.value) = (1, "a.c".into());
+        assert!(st.submit_draft());
+        assert_eq!(st.filters[0].conditions, [first]);
     }
 
     #[test]

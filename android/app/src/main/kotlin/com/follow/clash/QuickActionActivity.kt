@@ -9,11 +9,13 @@ import com.follow.clash.common.GlobalState
 import com.follow.clash.common.QuickAction
 import com.follow.clash.common.action
 import com.follow.clash.common.shortcutId
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.launch
 
 class QuickActionActivity : Activity() {
     // The action held back until the VPN consent dialog answers.
     private var awaitingConsent: QuickAction? = null
+    private var consentId = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -22,6 +24,10 @@ class QuickActionActivity : Activity() {
             ?.let { name -> QuickAction.entries.firstOrNull { it.name == name } }
         if (restored != null) {
             awaitingConsent = restored
+            consentId = savedInstanceState?.getInt(STATE_CONSENT) ?: 0
+            if (consentId != 0 && consentId != cancelledConsent.get()) {
+                pendingConsent.compareAndSet(0, consentId)
+            }
             return
         }
         handle(intent)
@@ -37,6 +43,12 @@ class QuickActionActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         awaitingConsent?.let { outState.putString(STATE_AWAITING, it.name) }
+        outState.putInt(STATE_CONSENT, consentId)
+    }
+
+    override fun onDestroy() {
+        if (isFinishing && consentId != 0) pendingConsent.compareAndSet(consentId, 0)
+        super.onDestroy()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -46,7 +58,10 @@ class QuickActionActivity : Activity() {
         }
         val action = awaitingConsent
         awaitingConsent = null
-        if (action != null) {
+        // A STOP while the dialog was up cancelled this start.
+        val current = consentId != 0 && pendingConsent.compareAndSet(consentId, 0)
+        consentId = 0
+        if (action != null && current) {
             if (resultCode == RESULT_OK) {
                 dispatch(action)
             } else {
@@ -58,24 +73,36 @@ class QuickActionActivity : Activity() {
 
     private fun handle(intent: Intent) {
         val action = QuickAction.entries.firstOrNull { it.action == intent.action } ?: return
-        // A repeated tap while the dialog is up must not start behind it.
-        if (awaitingConsent != null && action != QuickAction.STOP) return
+        // A repeated tap while a dialog is up, in this instance or another, must not start behind it.
+        if (action != QuickAction.STOP && (awaitingConsent != null || pendingConsent.get() != 0)) return
         ShortcutManagerCompat.reportShortcutUsed(this, action.shortcutId)
         // Android 10+ blocks background activity starts, so the VPN consent is asked here,
         // while this activity is still in front, not later by the UI or the service.
         val consent = consentIntent(action)
         if (consent != null && askConsent(action, consent)) return
         dispatch(action)
+        if (action == QuickAction.STOP) {
+            val cancelled = pendingConsent.getAndSet(0)
+            if (cancelled != 0) cancelledConsent.set(cancelled)
+        }
         if (action == QuickAction.STOP && awaitingConsent != null) {
             awaitingConsent = null
             finish()
         }
     }
 
-    private fun askConsent(action: QuickAction, consent: Intent): Boolean =
-        runCatching { startActivityForResult(consent, VPN_CONSENT_REQUEST) }
-            .onSuccess { awaitingConsent = action }
+    private fun askConsent(action: QuickAction, consent: Intent): Boolean {
+        val id = consentIds.incrementAndGet()
+        // Another instance's dialog is already up: this trigger is dropped.
+        if (!pendingConsent.compareAndSet(0, id)) return true
+        return runCatching { startActivityForResult(consent, VPN_CONSENT_REQUEST) }
+            .onSuccess {
+                awaitingConsent = action
+                consentId = id
+            }
+            .onFailure { pendingConsent.compareAndSet(id, 0) }
             .isSuccess
+    }
 
     private fun dispatch(action: QuickAction) {
         GlobalState.launch {
@@ -106,5 +133,15 @@ class QuickActionActivity : Activity() {
     private companion object {
         const val VPN_CONSENT_REQUEST = 0x5651
         const val STATE_AWAITING = "awaitingConsent"
+        const val STATE_CONSENT = "consentId"
+
+        // Process-wide, since each quick intent opens a new instance (MULTIPLE_TASK).
+        val consentIds = AtomicInteger(0)
+
+        // The dialog whose OK may still start; 0 when none.
+        val pendingConsent = AtomicInteger(0)
+
+        // The last one a STOP cancelled, so a recreated instance does not revive it.
+        val cancelledConsent = AtomicInteger(0)
     }
 }
