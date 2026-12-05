@@ -30,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
@@ -56,6 +57,7 @@ object UiBridge {
     private const val MAX_FRAME = 64 shl 20
     private const val MAX_QUEUED = 4096
     private val GEO_ASSETS = listOf("GEOIP.metadb", "GEOSITE.dat")
+    private const val BACKGROUND_CONSENT_TIMEOUT_MS = 60_000L
 
     private val gson = Gson()
     private val packageResolver by lazy {
@@ -88,8 +90,12 @@ object UiBridge {
     @Volatile
     private var abandonVpnPreparation: (() -> Unit)? = null
 
+    /** A UI start still waits on its prompts; a toggle cancels it rather than starting. */
+    val isStartWaiting: Boolean
+        get() = waitingStart != 0L && waitingStart == startTickets.get()
+
     fun cancelPendingStart(): Boolean {
-        val waiting = waitingStart != 0L && waitingStart == startTickets.get()
+        val waiting = isStartWaiting
         startTickets.incrementAndGet()
         abandonVpnPreparation?.invoke()
         return waiting
@@ -1015,15 +1021,38 @@ object UiBridge {
         val host = activity
         if (android.net.VpnService.prepare(GlobalState.application) == null) return true
         if (host == null) return false
+        // A start from the tile or a shortcut while the UI is in the background: Android 10+ may
+        // block the dialog, so the start gives up instead of waiting forever. The quick action
+        // asks for the consent itself first, so this is only a fallback.
+        val background = !foreground
         return withContext(Dispatchers.Main) {
-            suspendCancellableCoroutine { continuation ->
-                val answered = AtomicBoolean(false)
-                val answer: (Boolean) -> Unit = { granted ->
-                    abandonVpnPreparation = null
-                    if (answered.compareAndSet(false, true)) continuation.resume(granted)
+            val prompt: suspend () -> Boolean = {
+                suspendCancellableCoroutine { continuation ->
+                    val answered = AtomicBoolean(false)
+                    var abandon: (() -> Unit)? = null
+                    // A late answer after a timeout must not clear a newer start's hook.
+                    val release: () -> Unit = {
+                        if (abandonVpnPreparation === abandon) abandonVpnPreparation = null
+                    }
+                    val answer: (Boolean) -> Unit = { granted ->
+                        if (answered.compareAndSet(false, true)) {
+                            release()
+                            continuation.resume(granted)
+                        }
+                    }
+                    abandon = { answer(false) }
+                    abandonVpnPreparation = abandon
+                    continuation.invokeOnCancellation {
+                        answered.set(true)
+                        release()
+                    }
+                    host.prepareVpn(answer)
                 }
-                abandonVpnPreparation = { answer(false) }
-                host.prepareVpn(answer)
+            }
+            if (background) {
+                withTimeoutOrNull(BACKGROUND_CONSENT_TIMEOUT_MS) { prompt() } ?: false
+            } else {
+                prompt()
             }
         }
     }
