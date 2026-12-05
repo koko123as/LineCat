@@ -95,7 +95,7 @@ internal object AndroidServiceStateHost : ServiceStateHost {
         VpnService.prepare(GlobalState.application) == null
 
     override fun tile(): TileGateway? =
-        if (UiBridge.hasUi) TileGateway(UiBridge::requestStart) else null
+        if (UiBridge.hasReadyUi) TileGateway(UiBridge::requestStart) else null
 
     override fun app(): AppGateway? = null
 

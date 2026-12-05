@@ -289,6 +289,7 @@ impl App {
                 a.custom_proxies_page_shown(&page);
                 a.mitm_page_shown(&page);
                 a.items_page_shown(&page);
+                crate::rule_sets_app::rule_sets_page_shown(&page);
                 if page != "editor" {
                     a.override_yaml_left(true);
                 }
@@ -1065,6 +1066,15 @@ impl App {
             k if k.starts_with("list:") => self.list_set(k, Some(value)),
             k if k.starts_with("ua-edit:") => {
                 if let Ok(i) = k["ua-edit:".len()..].parse::<usize>() {
+                    // Saved unchanged: nothing to save or apply.
+                    let unchanged = {
+                        let store = self.store.locked();
+                        settings_view::visible_user_agents(&store.state.settings.general).get(i)
+                            == Some(&value)
+                    };
+                    if unchanged {
+                        return;
+                    }
                     self.update_general(Effect::Reapply, |g| {
                         g.user_agents = settings_view::visible_user_agents(g);
                         if i < g.user_agents.len() && !g.user_agents.contains(&value) {
@@ -1287,8 +1297,19 @@ impl App {
     pub(crate) fn close_app(self: &Arc<Self>) {
         let minimize = self.store.locked().state.settings.general.minimize_on_exit;
         self.spawn(move |app| {
-            if let Ok(b) = app.bridge() {
-                let _ = b.shell("app.close", json!({"minimize": minimize}), CALL);
+            // Offline or still connecting: any open bridge, else the event loop ends, as
+            // `init_exit` does.
+            let open = |b: Option<crate::bridge::Bridge>| b.filter(|b| !b.is_closed());
+            let bridge = app
+                .bridge()
+                .ok()
+                .or_else(|| open(app.pending_bridge.locked().clone()))
+                .or_else(|| open(app.init_bridge.locked().clone()));
+            let closed = bridge
+                .map(|b| b.shell("app.close", json!({"minimize": minimize}), CALL))
+                .is_some_and(|r| r.is_ok());
+            if !closed {
+                let _ = slint::quit_event_loop();
             }
         });
     }
@@ -1364,7 +1385,14 @@ impl App {
     /// `handleClear`: every setting and profile goes, then the app exits.
     /// `handleClear`: the provider files of every profile, gone ones too, then `clearAppData`.
     pub(crate) fn clear_data(self: &Arc<Self>) {
-        self.spawn(|app| {
+        // Held until the exit: a second confirm meanwhile is ignored.
+        static CLEARING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        let Some(busy) = crate::panics::Busy::take(&CLEARING) else {
+            return self.toast("正在清除数据…");
+        };
+        self.mitm_loading("正在清除数据…");
+        self.spawn(move |app| {
+            let _busy = busy;
             let mut ids: Vec<i64> = {
                 let store = app.store.locked();
                 store
@@ -1384,8 +1412,18 @@ impl App {
             ids.sort_unstable();
             ids.dedup();
             if let Ok(b) = app.bridge() {
-                for id in ids {
-                    let _ = b.call("profile.clearEffect", json!({ "profileId": id }), CALL);
+                // `Future.wait`: every profile's clear at once, not one timeout after another.
+                let clears: Vec<_> = ids
+                    .into_iter()
+                    .map(|id| {
+                        let b = b.clone();
+                        std::thread::spawn(move || {
+                            let _ = b.call("profile.clearEffect", json!({ "profileId": id }), CALL);
+                        })
+                    })
+                    .collect();
+                for clear in clears {
+                    let _ = clear.join();
                 }
                 let _ = b.shell("vpn.stop", json!({}), Duration::from_secs(20));
                 let _ = b.shell("app.clearPreferences", json!({}), CALL);

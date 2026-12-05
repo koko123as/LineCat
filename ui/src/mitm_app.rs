@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -50,6 +50,8 @@ struct State {
     list: String,
     updating: BTreeSet<String>,
     loading: String,
+    /// Overlapping jobs holding the loading strip (`LoadingJob`), newest last.
+    jobs: Vec<(u64, String)>,
     editor: Option<(Editor, String)>,
     /// The module text the editor opened on, and the text back offered to save.
     editor_text: String,
@@ -67,6 +69,20 @@ struct State {
 fn state() -> &'static Mutex<State> {
     static S: OnceLock<Mutex<State>> = OnceLock::new();
     S.get_or_init(Default::default)
+}
+
+/// One job's hold on the loading strip, given up when dropped (`App::loading_job`).
+pub(crate) struct LoadingJob {
+    app: Arc<App>,
+    id: u64,
+}
+
+impl Drop for LoadingJob {
+    fn drop(&mut self) {
+        let id = self.id;
+        state().locked().jobs.retain(|(j, _)| *j != id);
+        self.app.show_loading();
+    }
 }
 
 /// The tools editor opens for something else, so its save is not a MITM text's even when
@@ -724,8 +740,35 @@ impl App {
 
     pub(crate) fn mitm_loading(self: &Arc<Self>, label: &str) {
         state().locked().loading = label.to_string();
-        let label: SharedString = label.into();
-        self.ui(move |ui| ui.set_mitm_loading(label));
+        self.show_loading();
+    }
+
+    /// `loadingRun` for jobs that may overlap: each holds the strip until its guard drops,
+    /// on a panic too, and the newest one's label shows.
+    pub(crate) fn loading_job(self: &Arc<Self>, label: &str) -> LoadingJob {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let id = NEXT.fetch_add(1, Ordering::SeqCst);
+        state().locked().jobs.push((id, label.to_string()));
+        self.show_loading();
+        LoadingJob {
+            app: self.clone(),
+            id,
+        }
+    }
+
+    /// Read on the UI thread, so the last update posted shows the current label.
+    fn show_loading(&self) {
+        self.ui(|ui| {
+            let label: SharedString = {
+                let st = state().locked();
+                match st.jobs.last() {
+                    _ if !st.loading.is_empty() => st.loading.as_str().into(),
+                    Some((_, l)) => l.as_str().into(),
+                    None => SharedString::new(),
+                }
+            };
+            ui.set_mitm_loading(label);
+        });
     }
 
     /// The tools page moved: certificate and hostname checks on the pages that show them.
@@ -1408,7 +1451,7 @@ impl App {
                     self.confirm("提示", text, "mitm-detach", format!("{mid}\t{arg}"));
                 }
             }
-            "ml" if action == "run" && !arg.is_empty() => {
+            "ml" if action == "run" && !arg.is_empty() && self.script_runnable(arg) => {
                 let name = arg.to_string();
                 self.spawn(move |app| app.run_script(name));
             }
@@ -1723,6 +1766,25 @@ impl App {
                 self.alert(title, body);
             }
         }
+    }
+
+    /// The long press's checks, asked again on 立即运行: the menu may outlive them.
+    fn script_runnable(&self, task: &str) -> bool {
+        let (list, read, module) = {
+            let st = state().locked();
+            (st.list.clone(), st.read.clone(), st.module.clone())
+        };
+        let listed = match &read {
+            Some(Ok(r)) => r
+                .lines("script")
+                .iter()
+                .any(|l| l.task.as_deref() == Some(task)),
+            _ => false,
+        };
+        list == "script"
+            && listed
+            && self.mitm_settings().mitm.enable
+            && self.module(&module).is_some_and(|m| m.enabled)
     }
 
     /// `_runScript`.

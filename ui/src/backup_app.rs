@@ -26,20 +26,33 @@ fn restore_remote() -> &'static Mutex<bool> {
 /// `loadingRun`: one backup or restore at a time; a tap while one runs is ignored.
 static RUNNING: AtomicBool = AtomicBool::new(false);
 
-struct Running;
+struct Running(Mutex<Option<Arc<App>>>);
 
 impl Running {
-    fn start() -> Option<Running> {
-        RUNNING
+    /// None, after telling the user, while another one runs.
+    fn start(app: &Arc<App>) -> Option<Running> {
+        let started = RUNNING
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-            .ok()
-            .map(|_| Running)
+            .is_ok();
+        if !started {
+            app.toast("正在进行中，请稍候");
+        }
+        started.then(|| Running(Mutex::new(None)))
+    }
+
+    /// The page's loading bar shows `label` until this run ends.
+    fn show(&self, app: &Arc<App>, label: &str) {
+        app.mitm_loading(label);
+        *self.0.locked() = Some(app.clone());
     }
 }
 
 impl Drop for Running {
     fn drop(&mut self) {
         RUNNING.store(false, Ordering::SeqCst);
+        if let Some(app) = self.0.locked().take() {
+            app.mitm_loading("");
+        }
     }
 }
 
@@ -146,7 +159,7 @@ impl App {
         {
             let mut store = self.store.locked();
             f(&mut store.state.settings.dav);
-            store.save();
+            store.save_later();
         }
         self.ping_dav();
     }
@@ -286,7 +299,7 @@ impl App {
         {
             let mut store = self.store.locked();
             store.state.settings.restore_override = over;
-            store.save();
+            store.save_later();
         }
         self.publish_settings();
     }
@@ -301,11 +314,11 @@ impl App {
 
     /// `_backupOnWebDAV` / `_backupOnLocal`.
     fn run_backup(self: &Arc<Self>, remote: bool) {
-        let Some(running) = Running::start() else {
+        let Some(running) = Running::start(self) else {
             return;
         };
         self.spawn(move |app| {
-            let _running = running;
+            running.show(&app, "正在备份…");
             let result = (|| -> Result<bool, String> {
                 let core_home = app.core_home.locked().clone();
                 let (dir, state) = {
@@ -346,12 +359,14 @@ impl App {
         if self.read_only_refused() {
             return;
         }
-        let Some(running) = Running::start() else {
+        let Some(running) = Running::start(self) else {
             return;
         };
         let remote = *restore_remote().locked();
         self.spawn(move |app| {
-            let _running = running;
+            if remote {
+                running.show(&app, "正在恢复…");
+            }
             let result = (|| -> Result<Option<Restore>, String> {
                 let bytes = if remote {
                     app.dav_client()?.download()?
@@ -365,6 +380,7 @@ impl App {
                     if r.get("cancelled").and_then(Value::as_bool) == Some(true) {
                         return Ok(None);
                     }
+                    running.show(&app, "正在恢复…");
                     let bytes = std::fs::read(&path).map_err(|e| e.to_string());
                     let _ = std::fs::remove_file(&path);
                     bytes?

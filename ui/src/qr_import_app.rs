@@ -110,11 +110,11 @@ impl App {
                     None => return app.alert("二维码", "请上传有效的二维码"),
                 }
             };
-            app.ui(|ui| ui.set_adding(true));
+            app.import_busy(true);
             if let Err(e) = app.add_from_link(String::new(), url, String::new()) {
                 app.alert("添加配置", e);
             }
-            app.ui(|ui| ui.set_adding(false));
+            app.import_busy(false);
         });
     }
 
@@ -187,11 +187,11 @@ impl App {
 
     pub(crate) fn import_sent_link(self: &Arc<Self>, link: String) {
         self.spawn(move |app| {
-            app.ui(|ui| ui.set_adding(true));
+            app.import_busy(true);
             if let Err(e) = app.add_from_link(String::new(), link, String::new()) {
                 app.alert("添加配置", e);
             }
-            app.ui(|ui| ui.set_adding(false));
+            app.import_busy(false);
         });
     }
 }

@@ -879,9 +879,21 @@ impl Store {
 
     /// Before the data is cleared: waits out a write in progress, drops the queued ones and
     /// keeps every later change in memory.
-    pub fn stop_saving(&mut self) {
+    /// Returns what `resume_saving` puts back when the clear fails.
+    pub fn stop_saving(&mut self) -> (bool, u64) {
+        let mut written = self.written.locked();
+        let previous = (self.read_only, *written);
+        *written = u64::MAX;
+        drop(written);
         self.read_only = true;
-        *self.written.locked() = u64::MAX;
+        previous
+    }
+
+    /// A clear that failed: saving resumes and the state in memory is written again.
+    pub fn resume_saving(&mut self, (read_only, written): (bool, u64)) {
+        *self.written.locked() = written;
+        self.read_only = read_only;
+        self.save();
     }
 
     pub fn profile_path(&self, id: &str) -> PathBuf {

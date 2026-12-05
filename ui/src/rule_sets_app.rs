@@ -42,6 +42,13 @@ fn is_selecting(sets: &[RuleSet]) -> bool {
     sets.iter().any(|s| selected.contains(&s.id))
 }
 
+/// The tools page moved: a selection ends with the list it was made on.
+pub(crate) fn rule_sets_page_shown(page: &str) {
+    if page != "rule-sets" {
+        selected().locked().clear();
+    }
+}
+
 /// Another page takes the tools editor: neither a rule set nor a MITM text saves its text.
 pub(crate) fn release_editor() {
     editing().locked().set = None;
@@ -616,14 +623,9 @@ impl App {
     ) -> bool {
         let reread = content.is_some() || refresh;
         // `loadingRun(LoadingTag.ruleProviders)`.
-        let loading = content.is_some() || s.is_remote();
-        if loading {
-            self.mitm_loading(&s.label);
-        }
+        let loading = (content.is_some() || s.is_remote()).then(|| self.loading_job(&s.label));
         let compiled = self.compile_rule_set(s, previous.as_ref(), content, refresh);
-        if loading {
-            self.mitm_loading("");
-        }
+        drop(loading);
         match compiled {
             Ok(next) => {
                 let dir = self.rule_sets_dir();

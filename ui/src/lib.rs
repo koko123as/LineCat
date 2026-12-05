@@ -248,6 +248,8 @@ struct App {
     /// Wakes the auto update loop when the Core link comes up or the window goes away.
     nudge: (Mutex<()>, Condvar),
     configured: AtomicBool,
+    /// Profile imports running; ⊕ spins while any is.
+    imports: AtomicU64,
     last_apply: Mutex<Option<Value>>,
     /// `lastConfigMd5`: the digest of the config the Core holds, see `profile::config_digest`.
     applied_digest: Mutex<Option<String>>,
@@ -256,8 +258,9 @@ struct App {
     force_apply: AtomicBool,
     run_state: Mutex<String>,
     groups: Mutex<Value>,
-    /// Per group: the debounced pick's sequence and the selection to roll back to.
-    picks: Mutex<HashMap<String, (u64, Option<String>)>>,
+    /// Per group: the debounced pick's sequence, the selection to roll back to, and the
+    /// group's `now`/`fixed` before the taps.
+    picks: Mutex<HashMap<String, (u64, Option<String>, Option<(Value, Value)>)>>,
     delays: Mutex<HashMap<String, i32>>,
     sorted_delays: Mutex<HashMap<String, i32>>,
     testing_groups: Mutex<HashSet<String>>,
@@ -310,6 +313,8 @@ struct App {
     logo_taps: Mutex<(u32, Option<std::time::Instant>)>,
     /// Auto run and the update check go once per process, not on every reconnect.
     started_once: AtomicBool,
+    /// `resumeOnRestart`: the cat tapped while the Core was down starts the VPN once it is back.
+    resume_on_restart: AtomicBool,
     vpn_starting: AtomicBool,
     /// Counts STOPPED run states, so a start answered after its run already stopped is
     /// not kept as running.
@@ -337,6 +342,8 @@ struct App {
     /// `runningVpnOptionsProvider`'s effective options, and the last ones seen.
     running_vpn: Mutex<Option<Value>>,
     shown_vpn: Mutex<Option<Value>>,
+    /// The last state `vpn.sync` delivered on this bridge, so an unchanged one is not resent.
+    synced_state: Mutex<Option<Value>>,
     toast_action: Mutex<Option<(u64, &'static str)>>,
     toast_link: Mutex<String>,
     throttled: Mutex<HashMap<&'static str, std::time::Instant>>,
@@ -765,6 +772,9 @@ impl App {
                     }
                     if self.bridge().is_ok() {
                         self.finish_boot();
+                        if self.resume_on_restart.swap(false, Ordering::SeqCst) {
+                            self.start_requested();
+                        }
                     }
                     *self.pending_bridge.locked() = Some(bridge.clone());
                     while self.alive.load(Ordering::SeqCst)
@@ -868,6 +878,7 @@ impl App {
                 _ => {}
             }
         }));
+        let resumes = streams_app::resumes();
         let hello = bridge.shell("hello", json!({}), Duration::from_secs(90))?;
         self.settle_boot(
             hello
@@ -905,6 +916,7 @@ impl App {
             json!({"protocol": {"min": 1, "max": 1}, "client": {"name": "seasoncat-ui", "version": VERSION}}),
             CALL,
         )?;
+        *self.synced_state.locked() = None;
         *self.bridge.locked() = Some(bridge.clone());
         self.nudge();
         self.set_core(live_status::Core::Running, None);
@@ -931,6 +943,7 @@ impl App {
         self.open_streams(bridge)?;
         let quiet = vec![self.watch_engine(bridge)?, self.watch_proxies(bridge)?];
         self.keep_quiet(bridge, quiet);
+        self.pause_if_away(&hello, resumes);
         if engine == "configured" || engine == "running" {
             self.configured.store(true, Ordering::SeqCst);
             if self.store.locked().active().is_some() {
@@ -943,7 +956,10 @@ impl App {
         } else if self.store.locked().active().is_some()
             && !(self.boot_degraded() && !self.started_once.load(Ordering::SeqCst))
         {
-            self.apply_active()?;
+            // A bad profile is the profile's fault: report it and finish connecting.
+            if let Err(e) = self.apply_active() {
+                self.toast(e);
+            }
         }
         self.load_rules_soon();
         self.sync_shared_state_soon();
@@ -951,6 +967,8 @@ impl App {
         self.on_demand_connected(&hello);
         self.kernel_connected();
         self.recheck_trust();
+        // Tile and shortcut starts come to this UI only from here on; before, they start natively.
+        let _ = bridge.shell("ui.ready", json!({}), CALL);
         Ok(())
     }
 
@@ -1226,6 +1244,8 @@ impl App {
             *self.last_apply.locked() = None;
             // A rejected config leaves the Core on its default, with its own warnings and groups.
             if e.is_rejected() {
+                // The digest is gone, so later changes still push a full apply.
+                self.configured.store(true, Ordering::SeqCst);
                 self.load_warnings();
                 self.refresh_groups();
                 self.load_rules_soon();
@@ -1575,11 +1595,22 @@ impl App {
     }
 
     fn start_requested(self: &Arc<Self>) {
+        // A second tap before `vpn.start` went out joins the start already under way.
+        static REQUESTED: AtomicBool = AtomicBool::new(false);
         let state = self.run_state.locked().clone();
-        if state == "STARTED" || state == "STARTING" || self.park_instead_of_start() {
+        if state == "STARTED"
+            || state == "STARTING"
+            || self.vpn_starting.load(Ordering::SeqCst)
+            || REQUESTED.load(Ordering::SeqCst)
+            || self.park_instead_of_start()
+        {
             return;
         }
-        self.spawn(|app| {
+        let Some(busy) = panics::Busy::take(&REQUESTED) else {
+            return;
+        };
+        self.spawn(move |app| {
+            let _busy = busy;
             if let Err(e) = app.start_vpn() {
                 app.toast(e);
             }
@@ -1597,7 +1628,11 @@ impl App {
     fn toggle_vpn(self: &Arc<Self>) {
         let state = self.run_state.locked().clone();
         if state == "OFFLINE" {
-            self.restart_core();
+            // A link still being set up is left alone; the start follows its setup.
+            self.resume_on_restart.store(true, Ordering::SeqCst);
+            if self.bridge().is_err() {
+                self.restart_core();
+            }
             return;
         }
         if state == "STARTED" && self.unpark_instead_of_stop() {
@@ -1679,8 +1714,13 @@ impl App {
             (name, store.state.settings.clone())
         };
         let state = profile::shared_state(&name, &settings, &self.module_network(), setup);
-        if let Err(e) = bridge.shell("vpn.sync", state, CALL) {
-            self.toast(e);
+        // `needSyncSharedState`: only a changed state is sent (and persisted by Kotlin).
+        if self.synced_state.locked().as_ref() == Some(&state) {
+            return;
+        }
+        match bridge.shell("vpn.sync", state.clone(), CALL) {
+            Ok(_) => *self.synced_state.locked() = Some(state),
+            Err(e) => self.toast(e),
         }
     }
 
@@ -1714,6 +1754,8 @@ impl App {
         let stops = self.vpn_stops.load(Ordering::SeqCst);
         self.vpn_starting.store(true, Ordering::SeqCst);
         // Outlasts a consent dialog in front, which Kotlin waits on without a limit.
+        // The start persists its own copy of the state, so the next sync goes out again.
+        *self.synced_state.locked() = None;
         let started = bridge.shell("vpn.start", state, Duration::from_secs(3600));
         self.vpn_starting.store(false, Ordering::SeqCst);
         if started?.get("cancelled").and_then(Value::as_bool) != Some(true) {
@@ -1740,7 +1782,7 @@ impl App {
             let mut store = self.store.locked();
             let changed = store.state.settings.mode != mode;
             store.state.settings.mode = mode;
-            store.save();
+            store.save_later();
             changed
         };
         self.ui(move |ui| {
@@ -1749,6 +1791,10 @@ impl App {
                 ui.set_current_group("GLOBAL".into());
             }
         });
+        // `currentGroupsState` follows the mode at once, Core or not.
+        if changed {
+            self.publish_groups();
+        }
         if !changed || !self.configured.load(Ordering::SeqCst) {
             return;
         }
@@ -1935,7 +1981,15 @@ impl App {
         let labels: (SharedString, SharedString, bool) = (yes.into(), no.into(), danger);
         let app = self.clone();
         self.ui(move |ui| {
-            if ui.get_confirm_open() && ui.get_confirm_action().as_str() == "install-config" {
+            // An open confirm is never replaced: each waits its turn, like awaited dialogs.
+            if ui.get_confirm_open() {
+                if ui.get_confirm_action() == action && ui.get_confirm_arg() == arg {
+                    return;
+                }
+                let mut queue = app.queued_confirms.locked();
+                if queue.iter().any(|q| q.action == action && q.arg == arg) {
+                    return;
+                }
                 let c = QueuedConfirm {
                     title,
                     text,
@@ -1943,7 +1997,7 @@ impl App {
                     arg,
                     labels,
                 };
-                return app.queued_confirms.locked().push_back(c);
+                return queue.push_back(c);
             }
             open_confirm(&ui, title, text, action, arg, labels);
         });
@@ -2220,16 +2274,14 @@ impl App {
             self.toast(profile::INVALID_LINK);
             return;
         }
-        self.ui(|ui| {
-            ui.set_adding(true);
-            ui.invoke_links_done();
-        });
+        self.import_busy(true);
+        self.ui(|ui| ui.invoke_links_done());
         self.spawn(move |app| {
             let url = lines.into_iter().next().unwrap_or_default();
             if let Err(e) = app.add_from_link(label, url, age_key) {
                 app.alert("添加配置", e);
             }
-            app.ui(|ui| ui.set_adding(false));
+            app.import_busy(false);
         });
     }
 
@@ -2249,10 +2301,8 @@ impl App {
             });
             return;
         }
-        self.ui(|ui| {
-            ui.set_adding(true);
-            ui.invoke_links_done();
-        });
+        self.import_busy(true);
+        self.ui(|ui| ui.invoke_links_done());
         let lines = input.entries;
         self.spawn(move |app| {
             let shares: Vec<String> = lines
@@ -2289,9 +2339,27 @@ impl App {
                     Err(e) => failures.push((line.clone(), e)),
                 }
             }
-            app.ui(|ui| ui.set_adding(false));
+            app.import_busy(false);
             app.show_failures(failures);
         });
+    }
+
+    /// `loadingRun(tag: profiles)`: counted, so one import ending leaves the others shown.
+    /// An import begun elsewhere (a link, the phone, the dashboard) shows the list first,
+    /// like `_showProfiles`.
+    pub(crate) fn import_busy(self: &Arc<Self>, on: bool) {
+        if on {
+            self.imports.fetch_add(1, Ordering::SeqCst);
+            self.ui(|ui| ui.invoke_show_profiles());
+        } else {
+            let _ = self
+                .imports
+                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
+                    Some(n.saturating_sub(1))
+                });
+        }
+        let app = self.clone();
+        self.ui(move |ui| ui.set_adding(app.imports.load(Ordering::SeqCst) > 0));
     }
 
     /// `addProfileFormFile`.
@@ -2315,9 +2383,9 @@ impl App {
                     .to_string(),
                 Err(e) => return app.toast(e),
             };
-            app.ui(|ui| ui.set_adding(true));
+            app.import_busy(true);
             app.finish_file(id, name, String::new());
-            app.ui(|ui| ui.set_adding(false));
+            app.import_busy(false);
         });
     }
 
@@ -2370,7 +2438,7 @@ impl App {
             self.toast("该配置已用 age 加密，需要 age 私钥才能解密");
             return;
         }
-        self.ui(|ui| ui.set_adding(true));
+        self.import_busy(true);
         self.spawn(move |app| {
             match pending {
                 PendingKey::Link { label, url } => {
@@ -2381,7 +2449,7 @@ impl App {
                 PendingKey::File { id, name } => app.finish_file(id, name, key),
                 PendingKey::CustomImport { .. } => {}
             }
-            app.ui(|ui| ui.set_adding(false));
+            app.import_busy(false);
         });
     }
 
@@ -2523,6 +2591,8 @@ impl App {
 
     /// The app bar's update: every remote profile at once, failures shown together.
     fn update_all(self: &Arc<Self>) {
+        // `_isUpdating`: one round at a time.
+        static UPDATING: AtomicBool = AtomicBool::new(false);
         let ids: Vec<String> = self
             .store
             .locked()
@@ -2532,15 +2602,25 @@ impl App {
             .filter(|p| p.is_url())
             .map(|p| p.id.clone())
             .collect();
+        if ids.is_empty() {
+            return self.toast("没有可更新的配置");
+        }
+        let Some(busy) = panics::Busy::take(&UPDATING) else {
+            return;
+        };
+        let busy = Arc::new(busy);
+        self.ui(|ui| ui.set_profiles_updating(true));
         let failures = Arc::new(Mutex::new(Vec::new()));
         let left = Arc::new(AtomicU64::new(ids.len() as u64));
         for id in ids {
-            let (failures, left) = (failures.clone(), left.clone());
+            let (failures, left, busy) = (failures.clone(), left.clone(), busy.clone());
             self.spawn(move |app| {
+                let _busy = busy;
                 if let Err(e) = app.update_one(&id) {
                     failures.locked().push((app.label_of(&id), e));
                 }
                 if left.fetch_sub(1, Ordering::SeqCst) == 1 {
+                    app.ui(|ui| ui.set_profiles_updating(false));
                     let list = std::mem::take(&mut *failures.locked());
                     app.show_failures(list);
                 }
@@ -2624,7 +2704,9 @@ impl App {
         {
             let mut req = self.req.locked();
             req.conns.forget_closed();
-            req.dns = Default::default();
+            // The sequence goes on, so an old selection cannot name a new query.
+            req.dns.start_over();
+            req.drop_gone();
         }
         self.publish_logs();
         self.publish_groups();
@@ -2807,19 +2889,19 @@ impl App {
         }
         let has_update =
             form.is_url && (current.url != next.url || current.age_key != next.age_key);
-        self.ui(|ui| ui.set_adding(true));
+        self.ui(|ui| ui.set_edit_saving(true));
         self.spawn(move |app| {
             if form.file_changed {
                 let draft = app.temp_for("edit");
                 let tmp = app.temp_for(&format!("{id}.edit"));
                 if let Err(e) = std::fs::copy(&draft, &tmp) {
-                    app.ui(|ui| ui.set_adding(false));
+                    app.ui(|ui| ui.set_edit_saving(false));
                     return app.alert("提示", e.to_string());
                 }
                 match app.save_file(&tmp, &id, &next.age_key) {
                     Ok(()) => next.updated = now_secs(),
                     Err(e) => {
-                        app.ui(|ui| ui.set_adding(false));
+                        app.ui(|ui| ui.set_edit_saving(false));
                         return app.alert(
                             "提示",
                             match e {
@@ -2853,9 +2935,13 @@ impl App {
                 app.sync_shared_state_soon();
             }
             app.refresh_profiles();
-            app.ui(|ui| {
-                ui.set_adding(false);
-                ui.set_profiles_page("".into());
+            let saved = id.clone();
+            app.ui(move |ui| {
+                ui.set_edit_saving(false);
+                // Only the edit page this save came from closes.
+                if ui.get_profiles_page() == "edit" && ui.get_edit_id() == saved.as_str() {
+                    ui.set_profiles_page("".into());
+                }
             });
             if !form.file_changed && has_update {
                 if let Err(e) = app.update_one(&id) {
@@ -3139,6 +3225,7 @@ impl App {
             ("rs-delete", true) => self.delete_rule_set(&arg),
             ("is-delete", true) => self.delete_icon_set(&arg),
             ("cp-delete", true) => self.delete_custom_proxy(&arg),
+            ("cp-save", _) => self.custom_proxy_save_answer(yes),
             ("cp-links-replace", _) => self.links_replace_answer(yes),
             ("pg-delete", true) => self.delete_groups(&arg),
             ("pg-save", _) => self.pg_save_answer(yes),
@@ -3154,11 +3241,11 @@ impl App {
             ("app-settings" | "location-settings", true) => self.open_app_settings(),
             ("send-import", true) => self.import_sent_link(arg),
             ("install-config", true) => self.spawn(move |app| {
-                app.ui(|ui| ui.set_adding(true));
+                app.import_busy(true);
                 if let Err(e) = app.add_from_link(String::new(), arg, String::new()) {
                     app.alert("添加配置", e);
                 }
-                app.ui(|ui| ui.set_adding(false));
+                app.import_busy(false);
             }),
             ("edit-save", _) => self.save_edit(form, yes),
             ("edit-back", true) => self.request_edit_save(form),
@@ -3205,7 +3292,7 @@ impl App {
     }
 
     fn publish_groups(self: &Arc<Self>) {
-        let (mode, style, custom_profile, test_url, unfold, opened, selection) = {
+        let (mode, style, custom_profile, test_url, unfold, selection) = {
             let store = self.store.locked();
             let active = store.active();
             (
@@ -3214,10 +3301,10 @@ impl App {
                 active.is_some_and(|p| p.is_custom()),
                 profile::test_url(&store.state.settings),
                 active.map(|p| p.unfold.clone()).unwrap_or_default(),
-                active.and_then(|p| p.current_group.clone()),
                 active.map(|p| p.selection.clone()).unwrap_or_default(),
             )
         };
+        let app = self.clone();
         let groups = self.groups.locked().clone();
         let delays = self.delays.locked().clone();
         let sorted_by = self.sorted_delays.locked().clone();
@@ -3244,7 +3331,12 @@ impl App {
             }
             .build();
             // The tab style shows one group at a time: the profile's open group while it is
-            // listed, else the first.
+            // listed, else the first. Read here, so a queued publish never reopens an old tab.
+            let opened = app
+                .store
+                .locked()
+                .active()
+                .and_then(|p| p.current_group.clone());
             let mut current = opened.unwrap_or_else(|| ui.get_current_group().to_string());
             if current != ui.get_current_group().as_str()
                 && list.iter().any(|g| g.name.as_str() == current)
@@ -3321,28 +3413,36 @@ impl App {
         } else {
             node
         };
-        if !g.computed() && g.now == next {
+        // The Core's own `now`, not the saved pick, decides whether anything changes.
+        let core_now = proxies::Groups::parse(&self.groups.locked())
+            .groups
+            .get(&group)
+            .map(|r| r.now.clone());
+        if !g.computed() && core_now.as_deref() == Some(next.as_str()) {
             self.set_selection(&group, Some(next));
             return;
         }
         let rollback = self.set_selection(&group, Some(next.clone()));
+        let before = self.show_pick(&group, &next);
         let mine = {
             let mut picks = self.picks.locked();
-            let pick = picks.entry(group.clone()).or_insert((0, rollback));
+            let pick = picks.entry(group.clone()).or_insert((0, rollback, before));
             pick.0 += 1;
             pick.0
         };
-        self.show_pick(&group, &next);
         self.spawn(move |app| {
             std::thread::sleep(SELECT_DEBOUNCE);
-            let rollback = {
+            let (rollback, before) = {
                 let mut picks = app.picks.locked();
                 if picks.get(&group).map(|p| p.0) != Some(mine) {
                     return;
                 }
-                picks.remove(&group).and_then(|p| p.1)
+                match picks.remove(&group) {
+                    Some((_, rollback, before)) => (rollback, before),
+                    None => return,
+                }
             };
-            app.change_proxy(group, next, rollback);
+            app.change_proxy(group, next, rollback, before);
         });
     }
 
@@ -3376,28 +3476,58 @@ impl App {
         old
     }
 
-    /// The tapped pick shows at once, before the Core takes it.
-    fn show_pick(self: &Arc<Self>, group: &str, pick: &str) {
-        {
+    /// The tapped pick shows at once, before the Core takes it. Returns the group's
+    /// `now` and `fixed` as they were.
+    fn show_pick(self: &Arc<Self>, group: &str, pick: &str) -> Option<(Value, Value)> {
+        let before = {
             let mut groups = self.groups.locked();
-            let Some(list) = groups.get_mut("groups").and_then(Value::as_array_mut) else {
-                return;
-            };
-            let Some(g) = list.iter_mut().find(|g| g["name"] == group) else {
-                return;
-            };
+            let g = groups
+                .get_mut("groups")
+                .and_then(Value::as_array_mut)
+                .and_then(|list| list.iter_mut().find(|g| g["name"] == group))?;
+            let before = (g["now"].clone(), g["fixed"].clone());
             if g.get("fixed").is_some() {
                 g["fixed"] = pick.into();
             }
             if !pick.is_empty() {
                 g["now"] = pick.into();
             }
+            before
+        };
+        self.publish_groups();
+        Some(before)
+    }
+
+    /// A failed pick: the group shows what it had before the taps.
+    fn unshow_pick(self: &Arc<Self>, group: &str, before: (Value, Value)) {
+        {
+            let mut groups = self.groups.locked();
+            let Some(g) = groups
+                .get_mut("groups")
+                .and_then(Value::as_array_mut)
+                .and_then(|list| list.iter_mut().find(|g| g["name"] == group))
+            else {
+                return;
+            };
+            let (now, fixed) = before;
+            if !now.is_null() {
+                g["now"] = now;
+            }
+            if !fixed.is_null() {
+                g["fixed"] = fixed;
+            }
         }
         self.publish_groups();
     }
 
     /// `changeProxy`: a failed pick goes back to the one before the taps.
-    fn change_proxy(self: &Arc<Self>, group: String, next: String, rollback: Option<String>) {
+    fn change_proxy(
+        self: &Arc<Self>,
+        group: String,
+        next: String,
+        rollback: Option<String>,
+        before: Option<(Value, Value)>,
+    ) {
         self.state_sync.locked().select_started(&group);
         let r = self
             .bridge()
@@ -3411,6 +3541,9 @@ impl App {
             Ok(r) => r,
             Err(_) => {
                 self.set_selection(&group, rollback);
+                if let Some(before) = before {
+                    self.unshow_pick(&group, before);
+                }
                 return self.toast("切换代理失败，已恢复上一次的选择");
             }
         };
@@ -3794,6 +3927,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         alive: AtomicBool::new(true),
         nudge: (Mutex::new(()), Condvar::new()),
         configured: AtomicBool::new(false),
+        imports: AtomicU64::new(0),
         last_apply: Mutex::new(None),
         applied_digest: Mutex::new(None),
         last_push: Mutex::new(Duration::ZERO),
@@ -3840,6 +3974,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         app_version: Mutex::new(String::new()),
         logo_taps: Mutex::new((0, None)),
         started_once: AtomicBool::new(false),
+        resume_on_restart: AtomicBool::new(false),
         vpn_starting: AtomicBool::new(false),
         vpn_stops: AtomicU64::new(0),
         boot: Mutex::new(boot_guard::Decision::default()),
@@ -3860,6 +3995,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         state_sync: Mutex::new(state_sync::StateSync::default()),
         running_vpn: Mutex::new(None),
         shown_vpn: Mutex::new(None),
+        synced_state: Mutex::new(None),
         toast_action: Mutex::new(None),
         toast_link: Mutex::new(String::new()),
         throttled: Mutex::new(HashMap::new()),

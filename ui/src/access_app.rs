@@ -212,7 +212,7 @@ impl App {
         {
             let mut store = self.store.locked();
             store.state.settings.access_control = draft;
-            store.save();
+            store.save_later();
         }
         self.publish_access();
         self.sync_shared_state_soon();

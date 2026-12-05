@@ -6,8 +6,8 @@ use crate::panics::LockExt;
 use crate::settings_app::Effect;
 use crate::{ActionItem, App, AppWindow, LogItem};
 use serde_json::{json, Value};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use std::sync::atomic::Ordering;
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -24,11 +24,6 @@ pub(crate) struct LogsState {
 }
 
 impl LogsState {
-    pub fn by_id(&self, id: i32) -> Option<&Record> {
-        let i = usize::try_from(id).ok()?.checked_sub(self.dropped)?;
-        self.records.get(i)
-    }
-
     pub fn trim(&mut self) {
         let before = self.records.len();
         logs::trim(&mut self.records);
@@ -38,10 +33,12 @@ impl LogsState {
     pub fn clear(&mut self) {
         self.dropped += self.records.len();
         self.records.clear();
+        // The list goes away with its records, and nothing else resumes it.
+        self.paused = false;
     }
 }
 
-/// A record as the list draws it; `id` is its sequence number (`LogsState::by_id`).
+/// A record as the list draws it; `id` is its sequence number, kept across trims.
 pub fn log_item(id: usize, r: &Record) -> LogItem {
     let p = Payload::parse(&r.payload);
     let source = p.source_text();
@@ -107,21 +104,31 @@ impl App {
         ui.on_logs_open_filters(move || a.open_log_filters());
         let a = self.clone();
         ui.on_logs_open_menu(move || a.open_log_menu());
-        let a = self.clone();
+        // The row's own item: a paused list keeps drawing records already trimmed.
         let w = ui.as_weak();
         ui.on_logs_open(move |id| {
             let Some(ui) = w.upgrade() else { return };
-            let s = a.logs.locked();
-            if let Some(r) = s.by_id(id) {
-                ui.set_log_detail(log_item(id as usize, r));
+            if let Some(item) = ui.get_logs().iter().find(|l| l.id == id) {
+                ui.set_log_detail(item);
                 ui.set_log_detail_open(true);
             }
         });
         let a = self.clone();
+        let w = ui.as_weak();
         ui.on_logs_copy(move |id| {
-            let text = a.logs.locked().by_id(id).map(logs::copy_text);
-            if let Some(text) = text {
-                a.copy_to_clipboard(text);
+            let Some(ui) = w.upgrade() else { return };
+            let shown = ui.get_log_detail();
+            let item = if shown.id == id {
+                Some(shown)
+            } else {
+                ui.get_logs().iter().find(|l| l.id == id)
+            };
+            if let Some(l) = item {
+                a.copy_to_clipboard(logs::copy_text(&Record {
+                    level: l.level.to_string(),
+                    date_time: l.time.to_string(),
+                    payload: l.text.to_string(),
+                }));
             }
         });
     }
@@ -192,13 +199,17 @@ impl App {
     /// picked ones.
     pub(crate) fn publish_logs(self: &Arc<Self>) {
         let (items, offered, picked) = {
-            let s = self.logs.locked();
+            let mut s = self.logs.locked();
             let shown = logs::visible(&s.records, &s.query, &s.levels);
             let items: Vec<LogItem> = shown
                 .into_iter()
                 .rev()
                 .map(|i| log_item(s.dropped + i, &s.records[i]))
                 .collect();
+            // An empty list has no scroll to resume from; a new one opens at the newest.
+            if items.is_empty() {
+                s.paused = false;
+            }
             let offered: Vec<SharedString> = logs::offered(&s.records, &s.levels)
                 .into_iter()
                 .map(Into::into)
@@ -317,7 +328,10 @@ impl App {
         let text = logs::export_text(&self.logs.locked().records);
         let date = crate::full_time(now_ms());
         let name = logs::file_name("SeasonCat", &date[..10.min(date.len())]);
-        let path = self.store.locked().dir.join("logs.export.log");
+        // Each export its own file: a second tap must not overwrite or remove the first's.
+        static EXPORTS: AtomicU64 = AtomicU64::new(0);
+        let n = EXPORTS.fetch_add(1, Ordering::SeqCst);
+        let path = self.store.locked().dir.join(format!("logs.export.{n}.log"));
         self.spawn(move |app| {
             if let Err(e) = std::fs::write(&path, text) {
                 app.alert("导出日志", e.to_string());

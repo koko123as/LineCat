@@ -152,12 +152,15 @@ impl App {
         };
         self.spawn(move |app| {
             if let Some(b) = bridge {
+                // A tile may have started the VPN in this process; stop it before the exit.
+                let _ = b.shell("vpn.stop", json!({}), Duration::from_secs(20));
                 let _ = b.shell("app.clearPreferences", json!({}), CALL);
             }
-            app.store.locked().stop_saving();
+            let saving = app.store.locked().stop_saving();
             let _ = std::fs::remove_dir_all(home.join("profiles").join("providers"));
             match std::fs::remove_dir_all(&dir) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    app.store.locked().resume_saving(saving);
                     app.ui(|ui| ui.set_init_exiting(false));
                     app.init_notice(format!("清除数据失败：{e}"));
                 }

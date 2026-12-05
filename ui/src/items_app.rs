@@ -40,6 +40,9 @@ fn filters_ui() -> &'static Mutex<FiltersUi> {
     S.get_or_init(Default::default)
 }
 
+/// Counts the filter dialog's openings, so a check that ends late answers only its own.
+static FILTER_OPENED: AtomicU64 = AtomicU64::new(0);
+
 fn shown_filters<'a>(filters: &'a [Filter], query: &str) -> Vec<(usize, &'a Filter)> {
     filters
         .iter()
@@ -211,6 +214,7 @@ impl App {
         let settings = self.store.locked().state.settings.clone();
         match (page, id) {
             ("filters", "action") => {
+                FILTER_OPENED.fetch_add(1, Ordering::SeqCst);
                 self.open_input_with("filter:new", "添加", "标签", "", "正则", "", false);
                 self.ui(|ui| ui.set_input_holds(true));
             }
@@ -285,6 +289,7 @@ impl App {
                     }
                     self.set_filters_selected(next);
                 } else {
+                    FILTER_OPENED.fetch_add(1, Ordering::SeqCst);
                     self.open_input_with(
                         &format!("filter:{i}"),
                         "编辑",
@@ -399,6 +404,7 @@ impl App {
             };
             let at = at.parse::<usize>().ok();
             let key: SharedString = key.into();
+            let opened = FILTER_OPENED.load(Ordering::SeqCst);
             self.spawn(move |app| {
                 // `checkRegex`: the core's own regex engine has the last word.
                 let local = {
@@ -418,20 +424,24 @@ impl App {
                         .ok()
                         .and_then(|r| filter_issue(&r))
                 });
-                let ok = issue.is_none();
-                if ok {
-                    app.update_items(move |s| match at {
-                        Some(i) if i < s.filters.len() => s.filters[i] = filter,
-                        _ => s.filters.push(filter),
-                    });
-                }
-                // The dialog holds what was typed, with the reason under it.
+                // The dialog holds what was typed, with the reason under it. One dismissed
+                // meanwhile saves nothing (FlClash pops null), and a later opening is not this one.
+                let a = app.clone();
                 app.ui(move |ui| {
-                    if !ui.get_input_open() || ui.get_input_key() != key {
+                    if !ui.get_input_open()
+                        || ui.get_input_key() != key
+                        || FILTER_OPENED.load(Ordering::SeqCst) != opened
+                    {
                         return;
                     }
                     match issue {
-                        None => ui.set_input_open(false),
+                        None => {
+                            ui.set_input_open(false);
+                            a.update_items(move |s| match at {
+                                Some(i) if i < s.filters.len() => s.filters[i] = filter,
+                                _ => s.filters.push(filter),
+                            });
+                        }
                         Some(e) => {
                             ui.set_input_fail(e.into());
                             ui.set_input_busy(false);

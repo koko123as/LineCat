@@ -26,6 +26,7 @@ class SlintActivity : NativeActivity() {
     private var vpnCallback: ((Boolean) -> Unit)? = null
     private var documentCallback: ((android.net.Uri?) -> Unit)? = null
     private var permissionCallback: ((Boolean) -> Unit)? = null
+    private val queuedPermissions = ArrayDeque<Pair<String, (Boolean) -> Unit>>()
     private var permissionsCallback: (() -> Unit)? = null
     private var settingsCallback: ((Boolean) -> Unit)? = null
     private val layoutListener = ViewTreeObserver.OnGlobalLayoutListener { reportEdges() }
@@ -187,6 +188,10 @@ class SlintActivity : NativeActivity() {
         documentCallback = null
         permissionCallback?.invoke(false)
         permissionCallback = null
+        while (true) {
+            val (_, queued) = queuedPermissions.removeFirstOrNull() ?: break
+            queued(false)
+        }
         permissionsCallback?.invoke()
         permissionsCallback = null
         settingsCallback?.invoke(false)
@@ -222,13 +227,23 @@ class SlintActivity : NativeActivity() {
 
     /** A runtime permission prompt; [callback] gets whether it was granted. */
     fun requestPermission(permission: String, callback: (Boolean) -> Unit) {
-        permissionCallback?.invoke(false)
+        // One prompt at a time: a second request waits for the first's answer instead of failing it.
+        if (permissionCallback != null) {
+            queuedPermissions.addLast(permission to callback)
+            return
+        }
         permissionCallback = callback
         runCatching { requestPermissions(arrayOf(permission), PERMISSION_REQUEST) }
             .onFailure {
                 permissionCallback = null
                 callback(false)
+                nextPermission()
             }
+    }
+
+    private fun nextPermission() {
+        val (permission, callback) = queuedPermissions.removeFirstOrNull() ?: return
+        requestPermission(permission, callback)
     }
 
     /** Several runtime permissions in one prompt; [callback] runs once it is answered. */
@@ -265,6 +280,7 @@ class SlintActivity : NativeActivity() {
         val callback = permissionCallback
         permissionCallback = null
         callback?.invoke(grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED })
+        nextPermission()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

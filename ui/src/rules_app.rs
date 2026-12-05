@@ -120,18 +120,10 @@ pub fn page_meta(settings: &store::Settings, page: &str) -> Option<PageMeta> {
         ..Default::default()
     };
     let st = state().locked();
-    // `onReorderItem`: the app's list sorts while no search narrows it; its add menu then
-    // holds 快捷操作.
-    let sortable = !st.hosted && st.query.trim().is_empty() && settings.added_rules.len() > 1;
     Some(match page {
         "rules" => PageMeta {
             action: "add-circle".into(),
-            action2: match (st.hosted, sortable) {
-                (true, _) => "rule-presets",
-                (false, true) => "sort",
-                (false, false) => "",
-            }
-            .into(),
+            action2: "rule-presets".into(),
             empty: if st.query.trim().is_empty() {
                 "暂无规则"
             } else {
@@ -163,7 +155,10 @@ pub fn page_meta(settings: &store::Settings, page: &str) -> Option<PageMeta> {
             action: if st.presets.is_empty() { "" } else { "check" }.into(),
             ..meta("快捷操作", "rules")
         },
-        _ => return None,
+        _ => {
+            let _ = settings;
+            return None;
+        }
     })
 }
 
@@ -362,6 +357,20 @@ impl App {
         self.open_rules_page("rule-presets");
     }
 
+    fn select_rule(self: &Arc<Self>, rid: u64) {
+        state().locked().selected = BTreeSet::from([rid]);
+        self.open_rules_page("rules-select");
+    }
+
+    /// `onReorderItem`: the list sorts while no search narrows it.
+    fn sort_rules(self: &Arc<Self>) {
+        let titles = rule_titles(&self.scoped_rules());
+        self.ui(move |ui| {
+            ui.set_set_sort_titles(ModelRc::new(VecModel::from(titles)));
+            ui.set_set_sorting(true);
+        });
+    }
+
     fn open_form(self: &Arc<Self>, rule: Option<Rule>) {
         {
             let mut st = state().locked();
@@ -385,31 +394,9 @@ impl App {
         let settings = self.store.locked().state.settings.clone();
         let list = self.scoped_rules();
         match (page, id) {
-            ("rules", "action") if !state().locked().hosted => {
-                let item = |id: &str, glyph: &str, label: &str| ActionItem {
-                    id: id.into(),
-                    glyph: glyph.into(),
-                    label: label.into(),
-                    enabled: true,
-                    ..Default::default()
-                };
-                self.show_menu(
-                    "",
-                    vec![
-                        item("rule-add:new", "plus", "添加"),
-                        item("rule-add:presets", "rule-presets", "快捷操作"),
-                    ],
-                );
-            }
+            // `_handleAddOrUpdate` and `_handleQuickActions`, as FlClash's bar has them.
             ("rules", "action") => self.open_form(None),
-            ("rules", "action2") if state().locked().hosted => self.open_presets(),
-            ("rules", "action2") => {
-                let titles = rule_titles(&list);
-                self.ui(move |ui| {
-                    ui.set_set_sort_titles(ModelRc::new(VecModel::from(titles)));
-                    ui.set_set_sorting(true);
-                });
-            }
+            ("rules", "action2") => self.open_presets(),
             ("rules", id) => {
                 if let Some(rest) = id.strip_prefix("sort-move:") {
                     let mut it = rest.split(':').filter_map(|n| n.parse::<usize>().ok());
@@ -428,10 +415,29 @@ impl App {
                     .strip_prefix("long:rule:")
                     .and_then(|i| i.parse::<u64>().ok())
                 {
-                    let mut st = state().locked();
-                    st.selected = BTreeSet::from([rid]);
-                    drop(st);
-                    self.open_rules_page("rules-select");
+                    let sortable = {
+                        let st = state().locked();
+                        !st.hosted && st.query.trim().is_empty() && list.len() > 1
+                    };
+                    if sortable {
+                        // FlClash drags to reorder; here 排序 sits beside 多选 on the long press.
+                        let item = |id: String, glyph: &str, label: &str| ActionItem {
+                            id: id.into(),
+                            glyph: glyph.into(),
+                            label: label.into(),
+                            enabled: true,
+                            ..Default::default()
+                        };
+                        self.show_menu(
+                            "",
+                            vec![
+                                item(format!("rule-long:select:{rid}"), "select-all", "多选"),
+                                item("rule-long:sort".into(), "sort", "排序"),
+                            ],
+                        );
+                    } else {
+                        self.select_rule(rid);
+                    }
                 } else if let Some(rid) =
                     id.strip_prefix("rule:").and_then(|i| i.parse::<u64>().ok())
                 {
@@ -609,10 +615,11 @@ impl App {
 
     /// A pick from the form's choices; false when it is not one of them.
     pub(crate) fn rules_picked(self: &Arc<Self>, key: &str, value: &str) -> bool {
-        if key == "rule-add" {
-            match value {
-                "presets" => self.open_presets(),
-                _ => self.open_form(None),
+        if key == "rule-long" {
+            match value.strip_prefix("select:").map(str::parse::<u64>) {
+                Some(Ok(rid)) => self.select_rule(rid),
+                _ if value == "sort" => self.sort_rules(),
+                _ => {}
             }
             return true;
         }

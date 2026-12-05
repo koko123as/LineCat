@@ -5,7 +5,7 @@ use crate::bridge::{Bridge, WatchId};
 use crate::panics::LockExt;
 use crate::{App, AppWindow};
 use serde_json::{json, Value};
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -26,6 +26,13 @@ pub(crate) enum Stale {
 }
 
 static STALE: AtomicU8 = AtomicU8::new(0);
+
+/// Resumes seen, so a `hello` answered before one does not pause after it.
+static RESUMES: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn resumes() -> u64 {
+    RESUMES.load(Ordering::SeqCst)
+}
 
 /// The Core's latest-value streams only the pages read: held with the page streams.
 static QUIET: Mutex<Vec<WatchId>> = Mutex::new(Vec::new());
@@ -314,6 +321,16 @@ impl App {
         self.catch_up();
     }
 
+    /// A pause the shell sent while no connection was open: the streams just opened pause,
+    /// unless a resume came after `hello` was asked (`resumes_before`).
+    pub(crate) fn pause_if_away(self: &Arc<Self>, hello: &Value, resumes_before: u64) {
+        if hello.get("foreground").and_then(Value::as_bool) == Some(false)
+            && resumes() == resumes_before
+        {
+            self.on_pause();
+        }
+    }
+
     /// In the background a page skips its redraw and is drawn on coming back.
     pub(crate) fn defer_while_away(&self, stale: Stale) -> bool {
         if !self.in_background.load(Ordering::SeqCst) {
@@ -391,6 +408,7 @@ impl App {
 
     /// A geo update that ended in the background would never clear, as after a resync.
     pub(crate) fn on_foreground(self: &Arc<Self>) {
+        RESUMES.fetch_add(1, Ordering::SeqCst);
         if !self.in_background.swap(false, Ordering::SeqCst) {
             return;
         }

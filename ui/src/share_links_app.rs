@@ -4,12 +4,13 @@
 
 use crate::custom_proxies::CustomProxy;
 use crate::custom_proxies_app::LIST;
-use crate::panics::LockExt;
+use crate::panics::{Busy, LockExt};
 use crate::share_links::{self as sl, ShareLinkEdit};
 use crate::{ActionItem, Anchor, App, CALL};
 use serde_json::{json, Map, Value};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::collections::{BTreeSet, HashMap};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
@@ -135,9 +136,15 @@ impl App {
         let Some((previous, links)) = with(|s| s.list.clone()) else {
             return false;
         };
+        // One read at a time: a second tap waits for the first to answer.
+        static SAVING: AtomicBool = AtomicBool::new(false);
+        let Some(busy) = Busy::take(&SAVING) else {
+            return true;
+        };
         let text = text.to_string();
-        self.spawn(
-            move |app| match app.read_links_edit(&text, &previous, &links) {
+        self.spawn(move |app| {
+            let _busy = busy;
+            match app.read_links_edit(&text, &previous, &links) {
                 Ok(next) => match sl::replaced_message(&previous, &next) {
                     Some(message) => {
                         with(|s| s.pending = Some(next));
@@ -146,8 +153,8 @@ impl App {
                     None => app.set_linked_proxies(next),
                 },
                 Err(e) => app.alert("无法保存", e),
-            },
-        );
+            }
+        });
         true
     }
 
@@ -209,6 +216,15 @@ impl App {
                 (!old.is_empty() && *old != p.name()).then(|| (old.clone(), p.name()))
             })
             .collect();
+        {
+            // As a delete does: a proxy gone takes its dialers along.
+            let kept: BTreeSet<&str> = proxies.iter().map(|p| p.id.as_str()).collect();
+            let mut store = self.store.locked();
+            store
+                .state
+                .proxy_dialers
+                .retain(|d| kept.contains(d.proxy_id.as_str()));
+        }
         self.update_custom_proxies(move |s| *s = proxies);
         let mut changed = false;
         for (old, new) in renamed {

@@ -19,6 +19,8 @@ pub const FORM: &str = "custom-proxy";
 #[derive(Default)]
 struct State {
     draft: Option<Draft>,
+    /// The form's proxy as opened (`_origin`), to ask before leaving with changes.
+    origin: Option<CustomProxy>,
     query: String,
     editing: Option<&'static str>,
     rev: u64,
@@ -425,9 +427,46 @@ impl App {
                 Draft::open(CustomProxy::new(String::new(), m), true)
             }
         };
-        state().locked().draft = Some(draft);
+        {
+            let mut st = state().locked();
+            st.origin = Some(draft.finished());
+            st.draft = Some(draft);
+        }
         self.edit_draft(|_| {});
         self.ui(|ui| ui.set_tools_page(FORM.into()));
+    }
+
+    /// `_handleExit`: a changed form asks first; dismissing the prompt stays.
+    pub(crate) fn custom_proxy_back(self: &Arc<Self>) {
+        let changed = {
+            let st = state().locked();
+            st.draft
+                .as_ref()
+                .is_some_and(|d| Some(d.finished()) != st.origin)
+        };
+        if changed {
+            self.confirm("提示", "是否保存更改？".into(), "cp-save", String::new());
+        } else {
+            self.ui(|ui| ui.set_tools_page(LIST.into()));
+        }
+    }
+
+    pub(crate) fn custom_proxy_save_answer(self: &Arc<Self>, yes: bool) {
+        if yes {
+            self.save_custom_proxy_once();
+        } else {
+            self.ui(|ui| ui.set_tools_page(LIST.into()));
+        }
+    }
+
+    fn save_custom_proxy_once(self: &Arc<Self>) {
+        static SAVING: AtomicBool = AtomicBool::new(false);
+        if let Some(busy) = Busy::take(&SAVING) {
+            self.spawn(move |app| {
+                let _busy = busy;
+                app.save_custom_proxy();
+            });
+        }
     }
 
     /// The tools page moved: the search ends off the list, an editor target off the editor.
@@ -747,20 +786,15 @@ impl App {
     }
 
     fn custom_proxy_form_clicked(self: &Arc<Self>, id: &str) {
+        if id == "back" {
+            return self.custom_proxy_back();
+        }
         let Some(d) = self.draft() else {
             return;
         };
         let p = &d.proxy;
         match id {
-            "action" => {
-                static SAVING: AtomicBool = AtomicBool::new(false);
-                if let Some(busy) = Busy::take(&SAVING) {
-                    self.spawn(move |app| {
-                        let _busy = busy;
-                        app.save_custom_proxy();
-                    });
-                }
-            }
+            "action" => self.save_custom_proxy_once(),
             "action2" => self.open_link_dialog(),
             "cp-add" => self.open_option_menu(&d),
             "cp-delete" => {

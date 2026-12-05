@@ -129,7 +129,9 @@ impl App {
             json!({}),
             Box::new(move |event| {
                 if let Some(app) = dns.upgrade() {
-                    app.req.locked().dns.push(&event);
+                    let mut req = app.req.locked();
+                    req.dns.push(&event);
+                    req.drop_gone();
                 }
             }),
             Box::new(move |n| {
@@ -414,8 +416,23 @@ impl App {
             mitm_hosts: mitm.enable.then_some(mitm.hostname.as_slice()),
         };
         let mut req = self.req.locked();
+        // Capturing stopped: the request picked goes with it.
+        if !shows_http && req.selected[HTTP as usize].is_some() {
+            req.selected[HTTP as usize] = None;
+            req.exchange = None;
+            req.bodies = [None, None];
+        }
+        let mut moved = false;
         if req.segment == HTTP && !shows_http {
             req.segment = CONNECTIONS;
+            moved = true;
+        }
+        // `_dropGone` / `_closeSheet`: a phone sheet whose record is gone closes, and a
+        // closed sheet keeps no selection (`_dropSelectionsBut(null)`).
+        let shown = req.selected[req.segment.clamp(0, 2) as usize];
+        if (moved || shown.is_none()) && ui.get_req_sheet_open() && !ui.get_req_split() {
+            req.selected = [None; 3];
+            ui.set_req_sheet_open(false);
         }
         let rows = req.rows(&cx);
         let old = ui.get_req_rows();
@@ -1395,11 +1412,9 @@ impl App {
             }
         });
         let a = self.clone();
+        // `_openSheet` ends with `_dropSelectionsBut(null)`.
         ui.on_req_sheet_closed(move || {
-            let mut req = a.req.locked();
-            let seg = req.segment.clamp(0, 2) as usize;
-            req.selected[seg] = None;
-            drop(req);
+            a.req.locked().selected = [None; 3];
             a.republish();
         });
         let a = self.clone();

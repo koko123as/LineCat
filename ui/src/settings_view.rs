@@ -389,10 +389,11 @@ pub fn user_agents(settings: &Settings) -> Vec<SetSection> {
     vec![section("", "", rows)]
 }
 
-/// `_visibleUserAgents`: the saved ones, plus the picked one when it is not among them.
+/// `_visibleUserAgents`: the saved ones, plus the picked one when it is not among them,
+/// each once in first-seen order (a set literal there).
 pub fn visible_user_agents(g: &crate::store::General) -> Vec<String> {
-    let mut list = g.user_agents.clone();
-    if let Some(ua) = &g.global_ua {
+    let mut list: Vec<String> = Vec::with_capacity(g.user_agents.len() + 1);
+    for ua in g.user_agents.iter().chain(g.global_ua.as_ref()) {
         if !list.contains(ua) {
             list.push(ua.clone());
         }

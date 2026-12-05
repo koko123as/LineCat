@@ -364,7 +364,7 @@ impl App {
             let s = &mut store.state.settings;
             let was_empty = s.exclude_ssids.is_empty();
             s.exclude_ssids = f(&s.exclude_ssids);
-            store.save();
+            store.save_later();
             was_empty
         };
         self.publish_on_demand();

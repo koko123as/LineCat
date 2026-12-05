@@ -3516,6 +3516,10 @@ component Proxies inherits Rectangle {
     in property <[ProxyGroup]> groups;
     in property <ProxyStyle> style;
     in-out property <string> current-group;
+    // Each tab opens at its top, however it was chosen (tab, ▾ menu, restore).
+    changed current-group => {
+        if (root.style.kind == 0) { flick.content-y = 0; }
+    }
     in property <bool> testing;
     in property <string> hint;
     in-out property <bool> searching;
@@ -3673,7 +3677,7 @@ component Proxies inherits Rectangle {
         if root.style.kind == 0 && root.groups.length > 0: tabbar := Rectangle {
             height: 44px;
             property <bool> overflow: tabs.preferred-width > self.width;
-            Flickable {
+            tab-flick := Flickable {
                 width: tabbar.overflow ? tabbar.width - 44px : tabbar.width;
                 x: 0;
                 content-width: max(tabs.preferred-width, self.width);
@@ -3682,6 +3686,17 @@ component Proxies inherits Rectangle {
                     padding-right: 8px;
                     for g in root.groups: Rectangle {
                         property <bool> active: g.name == root.current-group;
+                        // `isScrollable`: the chosen tab scrolls into view.
+                        changed active => {
+                            if (self.active) {
+                                tab-flick.content-x = clamp(tab-flick.width / 2 - self.x - self.width / 2, min(0px, tab-flick.width - tab-flick.content-width), 0px);
+                            }
+                        }
+                        init => {
+                            if (self.active) {
+                                tab-flick.content-x = clamp(tab-flick.width / 2 - self.x - self.width / 2, min(0px, tab-flick.width - tab-flick.content-width), 0px);
+                            }
+                        }
                         width: label.preferred-width + 24px;
                         label := Text {
                             text: g.name;
@@ -3914,6 +3929,7 @@ component ProfileCard inherits Card {
 component Profiles inherits Rectangle {
     in property <[ProfileItem]> profiles;
     in property <bool> adding;
+    in property <bool> updating;
     // The window's width, for FlClash's card spacing by view mode.
     in property <length> view-width;
     // The add menu, anchored at the button that opens it.
@@ -3926,13 +3942,14 @@ component Profiles inherits Rectangle {
     // `getProfilesColumns`: cards at least 300 wide, at most 3 a row.
     property <int> columns: max(1, min(3, floor((self.width - 32px + root.gap) / (300px + root.gap))));
     property <length> cell-w: (self.width - 32px - (root.columns - 1) * root.gap) / root.columns;
+    property <bool> revealed;
 
     VerticalLayout {
         AppBar {
             title: "配置";
             if root.profiles.length > 0: VerticalLayout {
                 alignment: center;
-                IconButton { glyph: Icons.sync; tint: Theme.s.on-surface; clicked => { root.update-all(); } }
+                IconButton { glyph: Icons.sync; loading: root.updating; tint: Theme.s.on-surface; clicked => { root.update-all(); } }
             }
             if root.profiles.length > 0: VerticalLayout {
                 alignment: center;
@@ -3966,7 +3983,7 @@ component Profiles inherits Rectangle {
                 }
             }
         }
-        if root.profiles.length > 0: Flickable {
+        if root.profiles.length > 0: pf-flick := Flickable {
             content-height: grid.height + 16px + Dock.pad;
             grid := Rectangle {
                 x: 16px;
@@ -3978,6 +3995,15 @@ component Profiles inherits Rectangle {
                     y: floor(i / root.columns) * (72px + root.gap);
                     width: root.cell-w;
                     item: p;
+                    // `_revealSelected`: once per opening, the current profile scrolls into view.
+                    init => {
+                        if (p.active && !root.revealed) {
+                            root.revealed = true;
+                            if (self.y + 76px > pf-flick.height) {
+                                pf-flick.content-y = -clamp(self.y + 40px - pf-flick.height / 2, 0px, max(0px, pf-flick.content-height - pf-flick.height));
+                            }
+                        }
+                    }
                     select => { root.select-profile(p.id); }
                     menu(x, y, w, h) => { root.menu(p, x, y, w, h); }
                 }
@@ -10713,6 +10739,9 @@ export component AppWindow inherits Window {
     // Profiles
     in property <[ProfileItem]> profiles;
     in property <bool> adding;
+    in property <bool> edit-saving;
+    // 全部更新 is under way.
+    in property <bool> profiles-updating;
     // Page over the profiles list: "", "edit", "editor", "preview", "sort" or "custom".
     in-out property <string> profiles-page;
     // `CustomProfileView`, kept open under the pages it opens while `custom-open`.
@@ -11213,6 +11242,9 @@ export component AppWindow inherits Window {
     pure callback input-check(string, string, string) -> string;
     callback input-submit(string, string, string);
     property <string> input-error: !root.input-open ? "" : root.input-fail != "" ? root.input-fail : root.input-check(root.input-key, root.input-value, root.input-value2);
+    // A reason from Rust is about the text it read; editing it lets the checks speak again.
+    changed input-value => { root.input-fail = ""; }
+    changed input-value2 => { root.input-fail = ""; }
     callback input-remove(string);
     // Access control
     in property <[AccessRow]> acc-rows;
@@ -11284,6 +11316,14 @@ export component AppWindow inherits Window {
         link-url.text = "";
         link-age.text = "";
         root.link-batch = false;
+    }
+
+    // `_showProfiles`: an import from outside the list shows the list first. A page with
+    // edits of its own stays.
+    public function show-profiles() {
+        if (root.tab != 2 && !root.sub-open) {
+            root.switch-tab(2);
+        }
     }
 
     // `_toPage` (FlClash: lib/views/home.dart) on a phone: the page slides in from the side it lies on, or
@@ -11556,7 +11596,7 @@ export component AppWindow inherits Window {
         if (root.link-open) { root.link-open = false; return; }
         if (root.edit-file-menu) { root.edit-file-menu = false; return; }
         if (root.ctx-kind != "") { root.ctx-kind = ""; return; }
-        if (root.confirm-open && (root.confirm-action == "provider-save" || root.confirm-action == "access-save" || root.confirm-action == "pg-save" || root.confirm-action == "pr-save" || root.confirm-action == "script-save" || root.confirm-action == "rs-save")) { root.confirm-open = false; root.confirm-dismissed(); return; }
+        if (root.confirm-open && (root.confirm-action == "provider-save" || root.confirm-action == "access-save" || root.confirm-action == "pg-save" || root.confirm-action == "pr-save" || root.confirm-action == "script-save" || root.confirm-action == "rs-save" || root.confirm-action == "mitm-save" || root.confirm-action == "cp-save")) { root.confirm-open = false; root.confirm-dismissed(); return; }
         if (root.confirm-open) {
             root.confirm-open = false;
             root.confirm-answer(root.confirm-action, root.confirm-arg, false);
@@ -11601,6 +11641,7 @@ export component AppWindow inherits Window {
         if (root.tools-shown && root.tools-page == "font") { root.tools-page = "theme"; return; }
         if (root.tools-shown && root.tools-page == "icon-set" && root.iconset-searching) { root.iconset-query = ""; root.iconset-searching = false; return; }
         if (root.tools-shown && root.tools-page == "icon-set") { root.tools-page = "icon-sets"; return; }
+        if (root.tools-shown && root.tools-page == "custom-proxy") { root.set-clicked(root.tools-page, "back"); return; }
         if (root.tools-shown && root.meta.known && root.set-searching) { root.set-query = ""; root.set-searching = false; return; }
         if (root.tools-shown && root.tools-page == "on-demand" && root.od-selecting) { root.od-clicked("clear"); return; }
         if (root.tools-shown && root.meta.known) { root.tools-up(root.meta.parent); return; }
@@ -11820,6 +11861,7 @@ export component AppWindow inherits Window {
                     height: parent.height;
                     profiles: root.profiles;
                     adding: root.adding;
+                    updating: root.profiles-updating;
                     view-width: root.width;
                     add(x, y, w, h) => {
                         root.ctx-x = x;
@@ -11894,7 +11936,7 @@ export component AppWindow inherits Window {
                     file-info: root.edit-file-info;
                     file-size: root.edit-file-size;
                     file-menu => { root.edit-file-menu = true; }
-                    busy: root.adding;
+                    busy: root.edit-saving;
                     save => { root.edit-save(); }
                     back => { root.edit-back(); }
                     edit-file => { root.edit-file(); }
@@ -12176,13 +12218,15 @@ export component AppWindow inherits Window {
                             root.set-clicked(root.tools-page, "sel-clear");
                         } else if (root.tools-page == "on-demand" && root.od-selecting) {
                             root.od-clicked("clear");
+                        } else if (root.tools-page == "custom-proxy") {
+                            root.set-clicked(root.tools-page, "back");
                         } else {
                             root.tools-up(root.meta.parent);
                         }
                     }
                     clicked(id) => { root.set-clicked(root.tools-page, id); }
                     toggled(id, on) => { root.set-toggled(root.tools-page, id, on); }
-                    if root.mitm-loading != "" && (root.tools-page == "advanced" || root.tools-page == "mitm-options" || root.tools-page == "mitm-modules" || root.tools-page == "mitm-module" || root.tools-page == "mitm-lines" || root.tools-page == "rule-sets" || root.tools-page == "icon-sets"): HorizontalLayout {
+                    if root.mitm-loading != "" && (root.tools-page == "advanced" || root.tools-page == "mitm-options" || root.tools-page == "mitm-modules" || root.tools-page == "mitm-module" || root.tools-page == "mitm-lines" || root.tools-page == "rule-sets" || root.tools-page == "icon-sets" || root.tools-page == "backup" || root.tools-page == "developer"): HorizontalLayout {
                         padding-left: 16px;
                         padding-right: 16px;
                         padding-top: 8px;
@@ -12677,9 +12721,10 @@ export component AppWindow inherits Window {
                                 horizontal-stretch: 1;
                                 spacing: 2px;
                                 Text { text: pp.name; font-size: 15px * Type.scale; font-weight: pp.active ? 600 : 400; color: Theme.s.on-surface; overflow: elide; }
-                                Text { text: pp.subtitle; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; overflow: elide; }
+                                Text { text: pp.busy ? "更新中…" : pp.subtitle; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; overflow: elide; }
                             }
-                            if pp.active: VerticalLayout { alignment: center; Icon { glyph: Icons.check; size: 20px; tint: Theme.s.primary; } }
+                            if pp.busy: VerticalLayout { alignment: center; Spinner { width: 20px; height: 20px; indeterminate: true; } }
+                            if pp.active && !pp.busy: VerticalLayout { alignment: center; Icon { glyph: Icons.check; size: 20px; tint: Theme.s.primary; } }
                         }
                         pk-ta := TouchArea {
                             clicked => {

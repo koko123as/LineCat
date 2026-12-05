@@ -264,7 +264,7 @@ impl App {
         {
             let mut store = self.store.locked();
             f(&mut store.state.settings);
-            store.save();
+            store.save_later();
         }
         self.publish_theme();
     }

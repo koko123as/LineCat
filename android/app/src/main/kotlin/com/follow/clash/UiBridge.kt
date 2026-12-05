@@ -116,6 +116,10 @@ object UiBridge {
     val hasUi: Boolean
         get() = connections.any { it.greeted }
 
+    /** A UI that can take a start: one still on its error page or connecting would drop it. */
+    val hasReadyUi: Boolean
+        get() = connections.any { it.greeted && it.ready }
+
     /** TilePlugin.handleStart: a UI that is up starts with its latest config and prompts. */
     fun requestStart() {
         broadcast(JsonObject().apply { addProperty("ev", "start") })
@@ -279,6 +283,10 @@ object UiBridge {
         @Volatile
         var greeted = false
 
+        // Set by `ui.ready` once the UI finished connecting to the Core.
+        @Volatile
+        var ready = false
+
         fun start() {
             loadCore()
             session = NativeCore.open { frame ->
@@ -403,6 +411,11 @@ object UiBridge {
                 request.get(action.shortcutId)?.asString ?: error("${action.shortcutId} missing")
             }
             initQuickShortcuts(labels)
+            ok()
+        }
+
+        "ui.ready" -> {
+            from?.ready = true
             ok()
         }
 

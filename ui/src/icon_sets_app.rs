@@ -420,9 +420,9 @@ impl App {
             return self.sync_icon_set(existing);
         }
         // `loadingRun(LoadingTag.iconSets)`.
-        self.mitm_loading("通过URL导入");
+        let loading = self.loading_job("通过URL导入");
         let downloaded = download(&url, self.check_certificate());
-        self.mitm_loading("");
+        drop(loading);
         match downloaded {
             Ok((parsed, icons)) => self.put_icon_set(IconSet {
                 id: new_id(),
@@ -437,9 +437,9 @@ impl App {
 
     /// `sync`: a set whose url changed or that was deleted meanwhile is left as it now is.
     fn sync_icon_set(self: &Arc<Self>, s: IconSet) {
-        self.mitm_loading(&s.name);
+        let loading = self.loading_job(&s.name);
         let synced = self.try_sync_icon_set(s);
-        self.mitm_loading("");
+        drop(loading);
         if let Err(e) = synced {
             self.toast(e);
         }
