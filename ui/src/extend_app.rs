@@ -337,13 +337,18 @@ impl App {
                 self.publish_ext();
                 return;
             }
-            let outbounds = self.profile_outbounds(&bridge, id, path);
+            let mut errors = Vec::new();
+            let outbounds = self.read_outbounds(&bridge, id, path).unwrap_or_else(|e| {
+                errors.push(format!("读取配置出口失败：{e}"));
+                None
+            });
             let fallback = bridge
                 .call(
                     "profile.inspect",
                     json!({"profile": crate::profile_ref(path)}),
                     Duration::from_secs(20),
                 )
+                .inspect_err(|e| errors.push(format!("读取配置规则失败：{e}")))
                 .ok()
                 .and_then(|i| {
                     let lines: Vec<String> = i
@@ -361,7 +366,7 @@ impl App {
             if ext.profile == id {
                 ext.outbounds = outbounds;
                 ext.fallback = fallback;
-                ext.script_error = None;
+                ext.script_error = (!errors.is_empty()).then(|| errors.join("\n"));
             }
         }
         self.module_exits();
@@ -375,25 +380,36 @@ impl App {
         id: &str,
         path: &Path,
     ) -> Option<Outbounds> {
+        self.read_outbounds(bridge, id, path).ok().flatten()
+    }
+
+    /// `profile_outbounds` with the Core's error; `None` for a profile no longer listed.
+    fn read_outbounds(
+        &self,
+        bridge: &crate::bridge::Bridge,
+        id: &str,
+        path: &Path,
+    ) -> Result<Option<Outbounds>, String> {
         let updated = {
             let store = self.store.locked();
-            store.state.profiles.iter().find(|p| p.id == id)?.updated
+            match store.state.profiles.iter().find(|p| p.id == id) {
+                Some(p) => p.updated,
+                None => return Ok(None),
+            }
         };
         if let Some((cid, cu, o)) = OUTBOUNDS.locked().as_ref() {
             if cid == id && *cu == updated {
-                return Some(o.clone());
+                return Ok(Some(o.clone()));
             }
         }
-        let answer = bridge
-            .call(
-                "profile.outbounds",
-                json!({"profile": crate::profile_ref(path)}),
-                Duration::from_secs(20),
-            )
-            .ok()?;
+        let answer = bridge.call(
+            "profile.outbounds",
+            json!({"profile": crate::profile_ref(path)}),
+            Duration::from_secs(20),
+        )?;
         let o = extend::outbounds_of(&answer);
         *OUTBOUNDS.locked() = Some((id.into(), updated, o.clone()));
-        Some(o)
+        Ok(Some(o))
     }
 
     /// `enabledMitmModules`, each read once per version of its file, arguments and attachments.

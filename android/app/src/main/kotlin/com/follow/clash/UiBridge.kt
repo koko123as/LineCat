@@ -680,14 +680,15 @@ object UiBridge {
         "app.hidden" -> {
             val hidden = request.get("value")?.asBoolean ?: false
             withContext(Dispatchers.Main) {
-                val taskId = activity?.taskId
+                val taskId = activity?.taskId ?: error("界面未就绪")
                 val manager = GlobalState.application
                     .getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
-                manager.appTasks.firstOrNull { task ->
+                val current = manager.appTasks.firstOrNull { task ->
                     @Suppress("DEPRECATION")
                     val id = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) task.taskInfo?.taskId else task.taskInfo?.id
                     id == taskId
-                }?.setExcludeFromRecents(hidden)
+                } ?: error("未找到当前任务")
+                current.setExcludeFromRecents(hidden)
             }
             ok()
         }

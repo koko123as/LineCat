@@ -551,10 +551,12 @@ impl App {
         self.ui(move |ui| {
             ui.set_profile_detail(blank);
             ui.set_profile_providers(ModelRc::new(VecModel::<ProviderRow>::default()));
+            ui.set_providers_error("".into());
         });
         let app = self.clone();
         std::thread::spawn(move || {
-            let read = || -> Result<(Value, Vec<Value>), String> {
+            type Read = (Value, Result<Vec<Value>, String>);
+            let read = || -> Result<Read, String> {
                 let bridge = app.bridge()?;
                 let path = path.ok_or_else(|| "no profile".to_string())?;
                 let inspect = bridge.call(
@@ -564,19 +566,32 @@ impl App {
                 )?;
                 let providers = bridge
                     .call("provider.list", json!({}), Duration::from_secs(10))
-                    .ok()
-                    .and_then(|r| r.get("providers").and_then(Value::as_array).cloned())
-                    .unwrap_or_default();
+                    .map(|r| {
+                        r.get("providers")
+                            .and_then(Value::as_array)
+                            .cloned()
+                            .unwrap_or_default()
+                    });
                 Ok((inspect, providers))
             };
-            let (counts, providers) = match read() {
-                Ok((inspect, providers)) => (
+            let (counts, providers, failed) = match read() {
+                Ok((inspect, Ok(providers))) => (
                     dashboard::profile_stats(&inspect, &providers).map(|n| n.to_string()),
                     providers,
+                    None,
                 ),
-                Err(_) => (std::array::from_fn(|_| "-".to_string()), Vec::new()),
+                // The list failed, not the profile: its count is unknown, not zero.
+                Ok((inspect, Err(e))) => {
+                    let mut counts = dashboard::profile_stats(&inspect, &[]).map(|n| n.to_string());
+                    counts[3] = "-".to_string();
+                    (counts, Vec::new(), Some(e))
+                }
+                Err(_) => (std::array::from_fn(|_| "-".to_string()), Vec::new(), None),
             };
             app.set_ext_providers(&providers);
+            if let Some(e) = failed {
+                app.providers_failed(&e);
+            }
             app.ui(move |ui| {
                 let [groups, proxies, rules, providers] = counts;
                 ui.set_profile_detail(DashProfileDetail {

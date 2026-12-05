@@ -10701,6 +10701,7 @@ export component AppWindow inherits Window {
     in property <DashProfileDetail> profile-detail;
     in property <[ProviderRow]> profile-providers;
     in property <bool> providers-updating;
+    in property <string> providers-error;
     // The sheet's 外部资源: "update-all", or a row's "preview" / "menu" by its name.
     callback provider-act(string, string);
     // Back from 编辑 of a provider's file (`editor-parent` "provider"), with the text.
@@ -13243,6 +13244,21 @@ export component AppWindow inherits Window {
                     SheetRow { label: "上次更新"; value: root.profile-detail.updated; }
                     Rectangle { height: 1px; background: Theme.s.outline-variant.with-alpha(0.6); }
                     SheetRow { label: "扩展脚本"; value: root.profile-detail.script; }
+                }
+            }
+            // A failed `provider.list` says why instead of hiding the section.
+            if root.profile-providers.length == 0 && root.providers-error != "": VerticalLayout {
+                spacing: 8px;
+                Rectangle { height: 4px; }
+                Text { text: "外部资源"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; }
+                Rectangle {
+                    background: Theme.s.card;
+                    border-radius: 16px;
+                    height: self.preferred-height;
+                    VerticalLayout {
+                        padding: 16px;
+                        Text { text: root.providers-error; font-size: 13px * Type.scale; color: Theme.s.error; wrap: word-wrap; }
+                    }
                 }
             }
             if root.profile-providers.length > 0: VerticalLayout {

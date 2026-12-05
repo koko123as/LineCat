@@ -531,10 +531,15 @@ impl App {
         self.spawn(move |app| {
             let Ok(bridge) = app.bridge() else { return };
             if segment == HTTP {
-                let exchange = bridge
-                    .call("mitm.exchange", json!({"id": id}), CALL)
-                    .ok()
-                    .and_then(|v| http_capture::held(&v).cloned());
+                // As `withExchange`: a request no longer held reads as cleared, others say why.
+                let exchange = match bridge.call_coded("mitm.exchange", json!({"id": id}), CALL) {
+                    Ok(v) => http_capture::held(&v).cloned(),
+                    Err(e) if e.kind == "not_found" => None,
+                    Err(e) => {
+                        app.toast(format!("读取请求失败：{}", e.message));
+                        None
+                    }
+                };
                 let mut bodies = [None, None];
                 if let Some(e) = &exchange {
                     let pending = e.get("pending").and_then(Value::as_bool).unwrap_or(false);
@@ -580,10 +585,15 @@ impl App {
                 if !mitm {
                     return;
                 }
-                let list = bridge
-                    .call("mitm.exchanges", json!({"connection": id}), CALL)
-                    .map(|v| http_capture::connection_exchanges(&v))
-                    .unwrap_or_default();
+                let list =
+                    match bridge.call_coded("mitm.exchanges", json!({"connection": id}), CALL) {
+                        Ok(v) => http_capture::connection_exchanges(&v),
+                        Err(e) if e.kind == "not_found" => Default::default(),
+                        Err(e) => {
+                            app.toast(format!("读取连接的请求失败：{}", e.message));
+                            Default::default()
+                        }
+                    };
                 app.req.locked().conn_http = Some((id, list));
             }
             app.republish();

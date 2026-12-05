@@ -104,7 +104,14 @@ impl App {
             s.files = files;
             s.app_sets = app_sets;
         }
+        self.ui(|ui| ui.set_providers_error("".into()));
         self.publish_ext_providers();
+    }
+
+    /// A failed `provider.list` says why where the list shows, not that there is none.
+    pub(crate) fn providers_failed(self: &Arc<Self>, error: &str) {
+        let text = format!("读取提供者失败：{error}");
+        self.ui(move |ui| ui.set_providers_error(text.into()));
     }
 
     fn publish_ext_providers(self: &Arc<Self>) {
@@ -215,13 +222,16 @@ impl App {
     }
 
     pub(crate) fn sync_providers(self: &Arc<Self>) {
-        let list = self
+        let answer = self
             .bridge()
-            .and_then(|b| b.call("provider.list", json!({}), CALL))
-            .ok()
-            .and_then(|r| r.get("providers").and_then(Value::as_array).cloned());
-        if let Some(list) = list {
-            self.set_ext_providers(&list);
+            .and_then(|b| b.call("provider.list", json!({}), CALL));
+        match answer {
+            Ok(r) => {
+                if let Some(list) = r.get("providers").and_then(Value::as_array) {
+                    self.set_ext_providers(list);
+                }
+            }
+            Err(e) => self.providers_failed(&e),
         }
     }
 

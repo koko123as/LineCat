@@ -158,6 +158,7 @@ const MIN_APPLY_DEBOUNCE: Duration = Duration::from_secs(2);
 const MAX_APPLY_DEBOUNCE: Duration = Duration::from_secs(10);
 /// `Debouncer`'s default, which `changeProxyDebounce` uses.
 const SELECT_DEBOUNCE: Duration = Duration::from_millis(600);
+const MODE_DEBOUNCE: Duration = Duration::from_millis(600);
 /// `maxConcurrentDelayTests`.
 const MAX_CONCURRENT_DELAY_TESTS: usize = 32;
 const DELAY_TEST_GUARD: Duration = Duration::from_secs(30);
@@ -1788,6 +1789,9 @@ impl App {
             store.save_later();
             changed
         };
+        if mode == 1 {
+            self.group_opened("GLOBAL".into());
+        }
         self.ui(move |ui| {
             ui.set_mode(mode);
             if mode == 1 {
@@ -1795,14 +1799,16 @@ impl App {
             }
         });
         // `currentGroupsState` follows the mode at once, Core or not.
-        if changed {
+        if changed || mode == 1 {
             self.publish_groups();
         }
         if !changed || !self.configured.load(Ordering::SeqCst) {
             return;
         }
         self.state_sync.locked().patch_scheduled();
-        self.spawn(move |app| {
+        // `updateConfigDebounce`: the key's one worker always sends the mode saved last.
+        core_feeds_app::debounce(self, "mode", MODE_DEBOUNCE, |app| {
+            let mode = app.store.locked().state.settings.mode;
             let token = app.state_sync.locked().patch_started();
             let r = app.bridge().and_then(|b| {
                 b.call(
@@ -2573,6 +2579,9 @@ impl App {
     }
 
     fn update_profile(self: &Arc<Self>, id: String) {
+        if self.read_only_refused() {
+            return;
+        }
         self.spawn(move |app| {
             let label = app.label_of(&id);
             if let Err(e) = app.update_one(&id) {
@@ -2596,6 +2605,9 @@ impl App {
     fn update_all(self: &Arc<Self>) {
         // `_isUpdating`: one round at a time.
         static UPDATING: AtomicBool = AtomicBool::new(false);
+        if self.read_only_refused() {
+            return;
+        }
         let ids: Vec<String> = self
             .store
             .locked()
@@ -2665,15 +2677,20 @@ impl App {
 
     fn auto_update_round(self: &Arc<Self>) {
         let now = now_secs();
-        let due: Vec<String> = self
-            .store
-            .locked()
-            .state
-            .profiles
-            .iter()
-            .filter(|p| p.due(now))
-            .map(|p| p.id.clone())
-            .collect();
+        let due: Vec<String> = {
+            let store = self.store.locked();
+            if store.read_only() {
+                Vec::new()
+            } else {
+                store
+                    .state
+                    .profiles
+                    .iter()
+                    .filter(|p| p.due(now))
+                    .map(|p| p.id.clone())
+                    .collect()
+            }
+        };
         for id in due {
             if let Err(e) = self.update_one(&id) {
                 self.push_log(&json!({"level": "warning", "time": now as i64 * 1000, "text": format!("{}: {e}", self.label_of(&id))}));

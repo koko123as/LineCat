@@ -1430,30 +1430,41 @@ impl App {
             }
             ids.sort_unstable();
             ids.dedup();
-            if let Ok(b) = app.bridge() {
-                // `Future.wait`: every profile's clear at once, not one timeout after another.
-                let clears: Vec<_> = ids
-                    .into_iter()
-                    .map(|id| {
-                        let b = b.clone();
-                        std::thread::spawn(move || {
-                            let _ = b.call("profile.clearEffect", json!({ "profileId": id }), CALL);
-                        })
-                    })
-                    .collect();
-                for clear in clears {
-                    let _ = clear.join();
+            let b = match app.bridge() {
+                Ok(b) => b,
+                Err(e) => {
+                    app.mitm_loading("");
+                    return app.toast(format!("清除数据失败：{e}"));
                 }
-                let _ = b.shell("vpn.stop", json!({}), Duration::from_secs(20));
-                let _ = b.shell("app.clearPreferences", json!({}), CALL);
-            }
-            let dir = {
-                let mut store = app.store.locked();
-                store.stop_saving();
-                store.dir.clone()
             };
-            let _ = std::fs::remove_dir_all(&dir);
-            std::process::exit(0);
+            // `Future.wait`: every profile's clear at once, not one timeout after another.
+            let clears: Vec<_> = ids
+                .into_iter()
+                .map(|id| {
+                    let b = b.clone();
+                    std::thread::spawn(move || {
+                        let _ = b.call("profile.clearEffect", json!({ "profileId": id }), CALL);
+                    })
+                })
+                .collect();
+            for clear in clears {
+                let _ = clear.join();
+            }
+            let _ = b.shell("vpn.stop", json!({}), Duration::from_secs(20));
+            let _ = b.shell("app.clearPreferences", json!({}), CALL);
+            let (dir, saving) = {
+                let mut store = app.store.locked();
+                let saving = store.stop_saving();
+                (store.dir.clone(), saving)
+            };
+            match std::fs::remove_dir_all(&dir) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    app.store.locked().resume_saving(saving);
+                    app.mitm_loading("");
+                    app.toast(format!("清除数据失败：{e}"));
+                }
+                _ => std::process::exit(0),
+            }
         });
     }
 

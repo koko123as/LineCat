@@ -107,8 +107,9 @@ impl App {
     fn refresh_location(self: &Arc<Self>) {
         self.spawn(|app| {
             let Ok(bridge) = app.bridge() else { return };
-            let Ok(answer) = bridge.shell("wifi.permission", json!({}), CALL) else {
-                return;
+            let answer = match bridge.shell("wifi.permission", json!({}), CALL) {
+                Ok(answer) => answer,
+                Err(e) => return app.toast(format!("读取位置权限失败：{e}")),
             };
             let checked = Permission::decode(answer["permission"].as_i64().unwrap_or(1));
             let excluded = app.excluded();
@@ -148,7 +149,10 @@ impl App {
                 .bridge()
                 .and_then(|b| b.shell("wifi.request", json!({}), ASK));
             state().locked().requesting = false;
-            let Ok(answer) = answer else { return };
+            let answer = match answer {
+                Ok(answer) => answer,
+                Err(e) => return app.toast(format!("请求位置权限失败：{e}")),
+            };
             let p = Permission::decode(answer["permission"].as_i64().unwrap_or(1));
             state().locked().permission = p;
             app.publish_on_demand();
