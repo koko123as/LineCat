@@ -55,7 +55,10 @@ impl App {
             });
         } else {
             self.open_tools_editor(spec.title, &text, page);
-            self.ui(move |ui| ui.set_tools_editor_schema(schema.into()));
+            self.ui(move |ui| {
+                ui.set_tools_editor_schema(schema.into());
+                ui.set_tools_editor_guard(true);
+            });
         }
         true
     }
@@ -139,19 +142,59 @@ impl App {
                     return app.alert("无法保存", e);
                 }
             }
-            app.override_yaml_closed();
-            match open {
-                Open::Global => app.ui(|ui| ui.set_tools_page("dns".into())),
-                Open::Profile(_) => {
-                    app.publish_pm();
-                    app.ui(|ui| {
-                        ui.set_editor_parent("".into());
-                        ui.set_profiles_page("pmore".into());
-                    });
-                }
-            }
+            app.leave_override_yaml(profile);
         });
         true
+    }
+
+    /// `_handleQuickEditPop`: leaving saves a changed text; one that cannot be read asks
+    /// whether to drop it. False when no quick edit of this kind is open.
+    pub(crate) fn override_yaml_back(self: &Arc<Self>, text: &str, profile: bool) -> bool {
+        let open = OPEN.locked().clone().filter(|(o, _)| (*o == Open::Global) != profile);
+        let Some((open, original)) = open else {
+            if profile {
+                self.leave_override_yaml(true);
+            }
+            return profile;
+        };
+        let text = text.to_string();
+        self.spawn(move |app| {
+            if text != original {
+                if let Err(e) = app.apply_override_yaml(&open, &text) {
+                    let arg = if profile { "profile" } else { "global" };
+                    return app.confirm_labeled(
+                        "提示",
+                        format!("{e}\n\n是否放弃更改？"),
+                        "quick-edit-discard",
+                        arg.into(),
+                        ("", "", true),
+                    );
+                }
+            }
+            app.leave_override_yaml(profile);
+        });
+        true
+    }
+
+    pub(crate) fn quick_edit_discard(self: &Arc<Self>, which: &str) {
+        match which {
+            "rules" => self.close_rules_yaml(),
+            "profile" => self.leave_override_yaml(true),
+            _ => self.leave_override_yaml(false),
+        }
+    }
+
+    fn leave_override_yaml(self: &Arc<Self>, profile: bool) {
+        self.override_yaml_closed();
+        if profile {
+            self.publish_pm();
+            self.ui(|ui| {
+                ui.set_editor_parent("".into());
+                ui.set_profiles_page("pmore".into());
+            });
+        } else {
+            self.ui(|ui| ui.set_tools_page("dns".into()));
+        }
     }
 
     fn apply_override_yaml(self: &Arc<Self>, open: &Open, text: &str) -> Result<(), String> {

@@ -15,8 +15,11 @@ use crate::{
 use serde_json::{json, Value};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
+
+static SAVING: AtomicBool = AtomicBool::new(false);
 
 /// The form as edited: `shown` keeps an option's row while its value is cleared.
 #[derive(Clone, Debug, Default)]
@@ -1119,6 +1122,9 @@ impl App {
 
     /// The provider's options saved once its filters pass the Core's check.
     fn save_provider(self: &Arc<Self>) {
+        let Some(_busy) = crate::panics::Busy::take(&SAVING) else {
+            return;
+        };
         let Some(pid) = crate::custom_profile_app::page_id() else {
             return;
         };
@@ -1255,6 +1261,9 @@ impl App {
 
     /// `_handleSaveProxyGroup`: the blocking issues and the filters' verdicts, then `put`.
     fn save_group(self: &Arc<Self>) {
+        let Some(_busy) = crate::panics::Busy::take(&SAVING) else {
+            return;
+        };
         let Some(pid) = crate::custom_profile_app::page_id() else {
             return;
         };

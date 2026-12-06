@@ -257,9 +257,15 @@ impl App {
         let a = self.clone();
         ui.on_ext_back(move || a.ext_back());
         let a = self.clone();
-        ui.on_ext_search(move |q| {
-            EXT.locked().query = q.to_string();
-            a.publish_ext();
+        ui.on_ext_search(move |q| match top().as_str() {
+            "rules" => {
+                a.rules_clicked("rules", &format!("search:{q}"));
+            }
+            "global" => {
+                EXT.locked().query = q.to_string();
+                a.publish_ext();
+            }
+            _ => {}
         });
     }
 
@@ -878,6 +884,8 @@ impl App {
                 if id == "goto" || id == "action" {
                     self.host_rules(None);
                     self.clear_rules_selection();
+                    self.clear_rules_query();
+                    self.ui(|ui| ui.set_ext_searching(false));
                     self.push_ext("rules");
                 }
             }
@@ -972,6 +980,11 @@ impl App {
             }
             "rules" => {
                 self.clear_rules_selection();
+                self.clear_rules_query();
+                self.ui(|ui| {
+                    ui.set_ext_query("".into());
+                    ui.set_ext_searching(false);
+                });
                 EXT.locked().stack.pop();
             }
             "rules-select" => {
