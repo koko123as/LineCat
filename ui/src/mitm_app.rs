@@ -869,7 +869,7 @@ impl App {
             if let Err(e) = std::fs::write(&tmp, c.pem.as_bytes()) {
                 return app.toast(e.to_string());
             }
-            let saved = app.bridge().and_then(|b| {
+            let saved = app.shell_bridge().and_then(|b| {
                 b.shell(
                     "file.save",
                     json!({"src": tmp.to_string_lossy(), "name": mitm::CERT_FILE}),
@@ -1974,7 +1974,7 @@ impl App {
         let dir = self.home.join("cache");
         let _ = std::fs::create_dir_all(&dir);
         let tmp = dir.join("mitm-module.part");
-        let picked = self.bridge().and_then(|b| {
+        let picked = self.shell_bridge().and_then(|b| {
             b.shell(
                 "file.open",
                 json!({"dest": tmp.to_string_lossy()}),
@@ -2043,7 +2043,7 @@ impl App {
             return self.toast(e.to_string());
         }
         let tmp = dir.join(".attach.part");
-        let picked = self.bridge().and_then(|b| {
+        let picked = self.shell_bridge().and_then(|b| {
             b.shell(
                 "file.open",
                 json!({"dest": tmp.to_string_lossy()}),

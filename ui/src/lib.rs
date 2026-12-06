@@ -736,7 +736,7 @@ impl App {
                 break;
             }
             let paths = self
-                .bridge()
+                .shell_bridge()
                 .and_then(|b| {
                     b.shell(
                         "packages.icons",
@@ -3127,7 +3127,7 @@ impl App {
     fn upload_file(self: &Arc<Self>) {
         self.spawn(|app| {
             let draft = app.temp_for("edit");
-            let picked = app.bridge().and_then(|b| {
+            let picked = app.shell_bridge().and_then(|b| {
                 b.shell(
                     "file.open",
                     json!({"dest": draft.to_string_lossy()}),
@@ -3314,6 +3314,7 @@ impl App {
             ("close-active", true) => self.close_active(),
             ("http-warned", true) => self.http_warned(&arg),
             ("clear-data", true) => self.clear_data(),
+            ("ports-reset", _) => self.ports_reset_answer(yes),
             ("rules-delete", true) => self.delete_selected_rules(),
             ("script-delete", true) => self.delete_script(&arg),
             ("filters-delete", true) => self.delete_selected_filters(),

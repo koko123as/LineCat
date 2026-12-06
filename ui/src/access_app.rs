@@ -107,7 +107,7 @@ impl App {
 
     fn load_packages(self: &Arc<Self>) {
         let result = self
-            .bridge()
+            .shell_bridge()
             .and_then(|b| b.shell("packages.list", json!({}), Duration::from_secs(60)));
         {
             let mut p = page().locked();
@@ -299,7 +299,7 @@ impl App {
                     return;
                 }
                 match app
-                    .bridge()
+                    .shell_bridge()
                     .and_then(|b| b.shell("packages.china", json!({}), Duration::from_secs(120)))
                 {
                     Ok(r) => {
@@ -359,7 +359,7 @@ impl App {
     fn access_grant(self: &Arc<Self>) {
         self.spawn(|app| {
             let granted = app
-                .bridge()
+                .shell_bridge()
                 .and_then(|b| b.shell("packages.request", json!({}), Duration::from_secs(3600)))
                 .map(|r| r.get("granted").and_then(Value::as_bool).unwrap_or(false));
             match granted {

@@ -7630,7 +7630,7 @@ component StepSlider inherits Rectangle {
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) {
                 root.moved(clamp((self.mouse-x - 2px) / root.travel, 0, 1));
-            } else if (e.kind == PointerEventKind.up) {
+            } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
                 root.released(clamp((self.mouse-x - 2px) / root.travel, 0, 1));
             }
         }
@@ -11205,6 +11205,7 @@ export component AppWindow inherits Window {
     in-out property <string> port-tproxy;
     pure callback ports-check(string, string, string, string, string) -> string;
     callback ports-submit(string, string, string, string, string);
+    callback ports-reset();
     property <string> ports-error: root.ports-open ? root.ports-check(root.port-mixed, root.port-http, root.port-socks, root.port-redir, root.port-tproxy) : "";
     in property <bool> pure-black;
     in property <string> app-version;
@@ -11239,6 +11240,7 @@ export component AppWindow inherits Window {
     in-out property <string> input-value;
     in-out property <string> input-value2;
     in property <bool> input-removable;
+    in property <string> input-default;
     in property <bool> input-number;
     // A hint inside the empty field, and a field of at least this many lines.
     in property <string> input-hint;
@@ -11604,6 +11606,7 @@ export component AppWindow inherits Window {
         // A search field that closes takes the focus with it; back keeps it here.
         keys.focus();
         if (root.init-error != "" && root.init-clear-open) { root.init-clear-open = false; return; }
+        if (root.init-error != "" && root.confirm-open) { root.confirm-open = false; root.confirm-answer(root.confirm-action, root.confirm-arg, false); return; }
         if (root.init-error != "") { root.init-exit(); return; }
         if (root.alert-open) { root.alert-open = false; return; }
         if (root.live-open) { root.live-close(); return; }
@@ -11615,7 +11618,7 @@ export component AppWindow inherits Window {
         if (root.link-open) { root.link-open = false; return; }
         if (root.edit-file-menu) { root.edit-file-menu = false; return; }
         if (root.ctx-kind != "") { root.ctx-kind = ""; return; }
-        if (root.confirm-open && (root.confirm-action == "provider-save" || root.confirm-action == "access-save" || root.confirm-action == "pg-save" || root.confirm-action == "pr-save" || root.confirm-action == "script-save" || root.confirm-action == "rs-save" || root.confirm-action == "mitm-save" || root.confirm-action == "cp-save")) { root.confirm-open = false; root.confirm-dismissed(); return; }
+        if (root.confirm-open && (root.confirm-action == "provider-save" || root.confirm-action == "access-save" || root.confirm-action == "pg-save" || root.confirm-action == "pr-save" || root.confirm-action == "script-save" || root.confirm-action == "rs-save" || root.confirm-action == "mitm-save" || root.confirm-action == "cp-save" || root.confirm-action == "update-offer")) { root.confirm-open = false; root.confirm-dismissed(); return; }
         if (root.confirm-open) {
             root.confirm-open = false;
             root.confirm-answer(root.confirm-action, root.confirm-arg, false);
@@ -13648,6 +13651,7 @@ export component AppWindow inherits Window {
 
         if root.confirm-open: confirm-dlg := Dialog {
             title: root.confirm-title;
+            z: root.init-error != "" ? 1 : 0;
             top: root.top-inset;
             dismissable: false;
             bottom: root.bottom-inset;
@@ -13820,6 +13824,7 @@ export component AppWindow inherits Window {
             HorizontalLayout {
                 spacing: 8px;
                 if root.input-removable && !root.input-holds: TextButton { text: "删除"; danger: true; clicked => { root.input-open = false; root.input-remove(root.input-key); } }
+                if root.input-default != "" && root.input-value != root.input-default && !root.input-holds: TextButton { text: "重置"; clicked => { root.input-open = false; root.input-submit(root.input-key, root.input-default, root.input-value2); } }
                 Rectangle { horizontal-stretch: 1; }
                 if !root.input-holds: TextButton { text: "取消"; clicked => { root.input-open = false; } }
                 TextButton {
@@ -13856,7 +13861,7 @@ export component AppWindow inherits Window {
             }
             HorizontalLayout {
                 spacing: 8px;
-                TextButton { text: "重置"; clicked => { root.port-mixed = "7890"; root.port-http = "0"; root.port-socks = "0"; root.port-redir = "0"; root.port-tproxy = "0"; } }
+                TextButton { text: "重置"; clicked => { root.ports-open = false; root.ports-reset(); } }
                 Rectangle { horizontal-stretch: 1; }
                 TextButton { text: "取消"; clicked => { root.ports-open = false; } }
                 TextButton {

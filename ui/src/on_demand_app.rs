@@ -127,7 +127,9 @@ impl App {
     /// `LocationPermissions.refresh`, asking once by itself when a network is excluded.
     fn refresh_location(self: &Arc<Self>) {
         self.spawn(|app| {
-            let Ok(bridge) = app.bridge() else { return };
+            let Ok(bridge) = app.shell_bridge() else {
+                return;
+            };
             let answer = match bridge.shell("wifi.permission", json!({}), CALL) {
                 Ok(answer) => answer,
                 Err(e) => {
@@ -171,7 +173,7 @@ impl App {
         }
         self.spawn(move |app| {
             let answer = app
-                .bridge()
+                .shell_bridge()
                 .and_then(|b| b.shell("wifi.request", json!({}), ASK));
             state().locked().requesting = false;
             let answer = match answer {
@@ -207,7 +209,7 @@ impl App {
 
     fn refresh_battery(self: &Arc<Self>) {
         self.spawn(|app| {
-            let answer = app.bridge().and_then(|b| {
+            let answer = app.shell_bridge().and_then(|b| {
                 b.shell("battery.ignored", json!({}), CALL)
                     .inspect_err(|e| {
                         let text = format!("读取电池优化状态失败：{e}");
@@ -243,7 +245,7 @@ impl App {
         self.publish_on_demand();
         self.spawn(|app| {
             let answer = app
-                .bridge()
+                .shell_bridge()
                 .and_then(|b| b.shell("battery.request", json!({}), ASK));
             if let Err(e) = &answer {
                 app.on_demand_failed(
@@ -272,7 +274,7 @@ impl App {
         }
         self.spawn(move |app| {
             let ssid = app
-                .bridge()
+                .shell_bridge()
                 .and_then(|b| b.shell("wifi.ssid", json!({}), CALL))
                 .ok()
                 .and_then(|a| a["ssid"].as_str().map(str::to_string));

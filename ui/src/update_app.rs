@@ -257,7 +257,7 @@ impl App {
 
     fn clear_update_downloads_now(self: &Arc<Self>) {
         let _ = std::fs::remove_dir_all(self.update_dir());
-        if let Ok(bridge) = self.bridge() {
+        if let Ok(bridge) = self.shell_bridge() {
             if let Err(e) = bridge.shell("update.clear", json!({}), crate::CALL) {
                 self.log_warning(format!("Update downloads not cleared: {e}"));
             }
@@ -461,14 +461,13 @@ impl App {
         };
         self.set_update(None);
         self.spawn(move |app| {
-            let status = app.bridge().and_then(|b| {
+            let status = app.shell_bridge().and_then(|b| {
                 b.shell(
                     "update.install",
                     json!({"path": path.to_string_lossy()}),
                     INSTALL,
                 )
             });
-            app.clear_update_downloads();
             let reason = match status {
                 Ok(r) => r
                     .get("status")
@@ -477,7 +476,22 @@ impl App {
                     .map(update::install_status),
                 Err(e) => Some(e),
             };
+            if reason.is_none() {
+                app.clear_update_downloads();
+            }
             if let Some(reason) = reason {
+                let kept = {
+                    let mut live = app.live.locked();
+                    let idle = live.update.is_none();
+                    if idle {
+                        live.update = Some(Status::Ready { tag: tag.clone() });
+                        app.update.locked().ready = Some((tag.clone(), path));
+                    }
+                    idle
+                };
+                if kept {
+                    app.publish_live();
+                }
                 app.log_warning(format!("Package install failed: {reason}"));
                 let message = format!("{}\n{reason}", update::INSTALL_FAILED);
                 app.show_update_failure(&tag, &message);

@@ -187,7 +187,7 @@ impl App {
         let text = http_export::har(e, request.as_ref(), response.as_ref(), APP_NAME, &version);
         let path = self.store.locked().dir.join("request.export.har");
         std::fs::write(&path, text).map_err(|err| err.to_string())?;
-        let saved = self.bridge().and_then(|b| {
+        let saved = self.shell_bridge().and_then(|b| {
             b.shell(
                 "file.save",
                 json!({"src": path.to_string_lossy(), "name": http_export::har_file_name(e, APP_NAME)}),

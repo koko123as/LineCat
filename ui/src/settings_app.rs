@@ -360,25 +360,19 @@ impl App {
         });
         let a = self.clone();
         ui.on_ports_submit(move |m, h, s, r, t| {
-            if let Ok([m, h, s, r, t]) = settings_view::check_ports([&m, &h, &s, &r, &t]) {
-                // `setupOnly` drops the mixed port: it alone goes live by `config.patch`.
-                let effect = {
-                    let store = a.store.locked();
-                    let g = &store.state.settings.general;
-                    if [g.http_port, g.socks_port, g.redir_port, g.tproxy_port] == [h, s, r, t] {
-                        Effect::Patch
-                    } else {
-                        Effect::Reapply
-                    }
-                };
-                a.update_general(effect, |g| {
-                    g.mixed_port = m;
-                    g.http_port = h;
-                    g.socks_port = s;
-                    g.redir_port = r;
-                    g.tproxy_port = t;
-                });
+            if let Ok(ports) = settings_view::check_ports([&m, &h, &s, &r, &t]) {
+                a.save_ports(ports);
             }
+        });
+        let a = self.clone();
+        ui.on_ports_reset(move || {
+            a.confirm_labeled(
+                "提示",
+                "确定要重置吗？".into(),
+                "ports-reset",
+                String::new(),
+                ("重置", "", true),
+            )
         });
         let a = self.clone();
         ui.on_input_submit(move |key, v1, v2| a.input_submit(&key, &v1, &v2));
@@ -602,6 +596,7 @@ impl App {
             ui.set_input_label2(label2);
             ui.set_input_value2(value2);
             ui.set_input_removable(removable);
+            ui.set_input_default("".into());
             ui.set_input_open(true);
         });
     }
@@ -631,6 +626,35 @@ impl App {
         f: impl FnOnce(&mut store::General),
     ) {
         self.update_settings(effect, |s| f(&mut s.general));
+    }
+
+    fn save_ports(self: &Arc<Self>, [m, h, s, r, t]: [i64; 5]) {
+        // `setupOnly` drops the mixed port: it alone goes live by `config.patch`.
+        let effect = {
+            let store = self.store.locked();
+            let g = &store.state.settings.general;
+            if [g.http_port, g.socks_port, g.redir_port, g.tproxy_port] == [h, s, r, t] {
+                Effect::Patch
+            } else {
+                Effect::Reapply
+            }
+        };
+        self.update_general(effect, |g| {
+            g.mixed_port = m;
+            g.http_port = h;
+            g.socks_port = s;
+            g.redir_port = r;
+            g.tproxy_port = t;
+        });
+    }
+
+    /// `_PortForm._handleReset`: saved at once; a cancel goes back to the form as it was.
+    pub(crate) fn ports_reset_answer(self: &Arc<Self>, yes: bool) {
+        if yes {
+            self.save_ports([7890, 0, 0, 0, 0]);
+        } else {
+            self.ui(|ui| ui.set_ports_open(true));
+        }
     }
 
     /// `_handleDelete`: the user agent goes, and the global one with it when it was that.
@@ -1357,7 +1381,12 @@ impl App {
 
     /// `shakingStore`: profile, provider, rule set and script files nothing names any more go.
     fn prune_cache(self: &Arc<Self>) {
-        self.spawn(|app| {
+        static PRUNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        let Some(busy) = crate::panics::Busy::take(&PRUNING) else {
+            return;
+        };
+        self.spawn(move |app| {
+            let _busy = busy;
             let core_home = app.core_home.locked().clone();
             let scans = {
                 let store = app.store.locked();

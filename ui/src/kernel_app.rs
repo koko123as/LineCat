@@ -557,7 +557,7 @@ impl App {
         }
         self.spawn(move |app| {
             if let Err(e) = app
-                .bridge()
+                .shell_bridge()
                 .and_then(|b| b.shell("app.restart", json!({}), Duration::from_secs(30)))
             {
                 let _ = std::fs::remove_file(&resume);
