@@ -10199,6 +10199,9 @@ component EditorPage inherits Rectangle {
         root.close-completion();
         root.text = e.text;
         editor.set-selection-offsets(e.caret, e.caret);
+        if (root.finding && root.query != "") {
+            root.hit = EditorKit.find(root.text, root.query, root.match-case, e.caret, false);
+        }
     }
     function close-completion() {
         root.completion = { items: [], caret: -1, cells: 0 };
