@@ -2906,6 +2906,7 @@ component Dashboard inherits Rectangle {
         if (root.wide) { root.editing = false; }
         root.layout(root.wide, root.service-columns, root.shows-service);
     }
+    changed editing => { if (!root.editing) { root.drag-from = -1; } }
     changed service-columns => { root.layout(root.wide, root.service-columns, root.shows-service); }
     changed shows-service => { root.layout(root.wide, root.service-columns, root.shows-service); }
     init => {
