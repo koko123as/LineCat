@@ -10828,7 +10828,7 @@ export component AppWindow inherits Window {
     callback pg-clicked(string);
     callback pg-toggled(string, bool);
     callback pg-back();
-    callback group-yaml-closed();
+    callback group-yaml-back(string);
     // `CustomRulesView` as "rules", its form as "rule" and the presets as "rule-presets"; quick
     // edit in the editor with `editor-parent` "rules".
     in property <[RuleRow]> pr-rows;
@@ -11709,7 +11709,7 @@ export component AppWindow inherits Window {
             root.tools-page = "";
             return;
         }
-        if (root.profiles-shown && root.profiles-page == "editor" && root.editor-parent == "group") { root.group-yaml-closed(); root.editor-parent = ""; root.profiles-page = "group"; return; }
+        if (root.profiles-shown && root.profiles-page == "editor" && root.editor-parent == "group") { root.group-yaml-back(root.editor-text); return; }
         if (root.profiles-shown && root.profiles-page == "editor" && root.editor-parent == "rules") { root.pr-act("yaml-back:" + root.editor-text); return; }
         if (root.profiles-shown && root.profiles-page == "editor" && root.editor-parent == "pmore") { root.pm-clicked("yaml-back:" + root.editor-text); return; }
         if (root.profiles-shown && root.profiles-page == "rules" && root.pr-searching && !root.pr-selecting && !root.pr-sorting) { root.pr-query = ""; root.pr-searching = false; return; }
@@ -12021,9 +12021,7 @@ export component AppWindow inherits Window {
                         }
                         if (root.tab == 0 && !root.custom-open) { root.profile-sheet-open = true; }
                         if (root.profiles-page == "editor" && root.editor-parent == "group") {
-                            root.group-yaml-closed();
-                            root.editor-parent = "";
-                            root.profiles-page = "group";
+                            root.group-yaml-back(root.editor-text);
                             return;
                         }
                         if (root.profiles-page == "editor" && root.editor-parent == "rules") {

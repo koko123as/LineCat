@@ -179,6 +179,7 @@ impl App {
     pub(crate) fn quick_edit_discard(self: &Arc<Self>, which: &str) {
         match which {
             "rules" => self.close_rules_yaml(),
+            "group" => self.close_group_yaml(),
             "profile" => self.leave_override_yaml(true),
             _ => self.leave_override_yaml(false),
         }

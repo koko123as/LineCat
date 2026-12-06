@@ -64,7 +64,7 @@ impl App {
         let a = self.clone();
         ui.on_pg_back(move || a.pg_back());
         let a = self.clone();
-        ui.on_group_yaml_closed(move || a.group_yaml_closed());
+        ui.on_group_yaml_back(move |text| a.group_yaml_back(&text));
         let a = self.clone();
         ui.on_pg_member(move |action| a.pg_member(&action));
         let a = self.clone();

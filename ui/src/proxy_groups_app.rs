@@ -387,7 +387,7 @@ struct Section {
     sorting: bool,
     draft: Option<Draft>,
     rev: u64,
-    yaml_open: bool,
+    yaml: Option<String>,
     picker: Option<Picker>,
     icon: Option<IconPick>,
 }
@@ -825,7 +825,7 @@ impl App {
         {
             let mut st = section_state().locked();
             st.draft = Some(draft);
-            st.yaml_open = false;
+            st.yaml = None;
         }
         self.publish_group_form();
         self.check_group_filters();
@@ -1113,7 +1113,7 @@ impl App {
         {
             let mut st = section_state().locked();
             st.draft = Some(Draft::open_provider(name, options));
-            st.yaml_open = false;
+            st.yaml = None;
         }
         self.publish_group_form();
         self.check_group_filters();
@@ -1356,7 +1356,8 @@ impl App {
 
     /// `_handleQuickEdit`: the definition as YAML in the editor.
     fn open_group_yaml(self: &Arc<Self>, d: &Draft) {
-        section_state().locked().yaml_open = true;
+        let yaml = pg::to_yaml(&d.def);
+        section_state().locked().yaml = Some(yaml.clone());
         let name = pg::name(&d.def);
         let title: SharedString = if name.is_empty() {
             "快速编辑".into()
@@ -1364,7 +1365,7 @@ impl App {
             name
         }
         .into();
-        let text: SharedString = pg::to_yaml(&d.def).into();
+        let text: SharedString = yaml.into();
         self.ui(move |ui| {
             ui.set_editor_title(title);
             ui.set_editor_text(text);
@@ -1378,50 +1379,68 @@ impl App {
     /// The editor's save while quick edit is open: read through the Core's `config.read`,
     /// as there is no YAML parser here.
     pub(crate) fn group_yaml_save(self: &Arc<Self>, text: &str) -> bool {
-        if !section_state().locked().yaml_open {
+        if section_state().locked().yaml.is_none() {
             return false;
         }
         let text = text.to_string();
-        self.spawn(move |app| {
-            let path = app.store.locked().dir.join("quick-edit.yaml");
-            let parsed = std::fs::write(&path, pg::yaml_document(&text))
-                .map_err(|e| e.to_string())
-                .and_then(|_| app.bridge())
-                .and_then(|b| b.call("config.read", json!({"profile": profile_ref(&path)}), CALL));
-            let _ = std::fs::remove_file(&path);
-            let old = section_state()
-                .locked()
-                .draft
-                .as_ref()
-                .map(|d| d.def.clone())
-                .unwrap_or_default();
-            let group =
-                parsed.and_then(|r| pg::from_parsed(r.get("config").unwrap_or(&Value::Null), &old));
-            match group {
-                Ok(def) => {
-                    {
-                        let mut st = section_state().locked();
-                        st.yaml_open = false;
-                        if let Some(d) = st.draft.as_mut() {
-                            d.shown = shown_in(&def);
-                            d.def = def;
-                        }
-                    }
-                    app.publish_group_form();
-                    app.check_group_filters();
-                    app.ui(|ui| {
-                        ui.set_editor_parent("".into());
-                        ui.set_profiles_page("group".into());
-                    });
-                }
-                Err(e) => app.alert("无法保存", e),
-            }
+        self.spawn(move |app| match app.apply_group_yaml(&text) {
+            Ok(()) => app.close_group_yaml(),
+            Err(e) => app.alert("无法保存", e),
         });
         true
     }
 
-    pub(crate) fn group_yaml_closed(&self) {
-        section_state().locked().yaml_open = false;
+    /// `showQuickEdit`'s `onPop`: a changed text is applied; one that cannot be read asks first.
+    pub(crate) fn group_yaml_back(self: &Arc<Self>, text: &str) {
+        let Some(original) = section_state().locked().yaml.clone() else {
+            return self.close_group_yaml();
+        };
+        if text == original {
+            return self.close_group_yaml();
+        }
+        let text = text.to_string();
+        self.spawn(move |app| match app.apply_group_yaml(&text) {
+            Ok(()) => app.close_group_yaml(),
+            Err(e) => app.confirm_labeled(
+                "提示",
+                format!("{e}\n\n是否放弃更改？"),
+                "quick-edit-discard",
+                "group".into(),
+                ("", "", true),
+            ),
+        });
+    }
+
+    fn apply_group_yaml(self: &Arc<Self>, text: &str) -> Result<(), String> {
+        let path = self.store.locked().dir.join("quick-edit.yaml");
+        let parsed = std::fs::write(&path, pg::yaml_document(text))
+            .map_err(|e| e.to_string())
+            .and_then(|_| self.bridge())
+            .and_then(|b| b.call("config.read", json!({"profile": profile_ref(&path)}), CALL));
+        let _ = std::fs::remove_file(&path);
+        let old = section_state()
+            .locked()
+            .draft
+            .as_ref()
+            .map(|d| d.def.clone())
+            .unwrap_or_default();
+        let def =
+            parsed.and_then(|r| pg::from_parsed(r.get("config").unwrap_or(&Value::Null), &old))?;
+        if let Some(d) = section_state().locked().draft.as_mut() {
+            d.shown = shown_in(&def);
+            d.def = def;
+        }
+        self.publish_group_form();
+        self.check_group_filters();
+        Ok(())
+    }
+
+    pub(crate) fn close_group_yaml(self: &Arc<Self>) {
+        section_state().locked().yaml = None;
+        self.ui(|ui| {
+            ui.set_editor_parent("".into());
+            ui.set_profiles_page("group".into());
+        });
     }
 
     /// The members list: `remove:<i>`, `move:<from>:<to>` and `info:<i>`.
