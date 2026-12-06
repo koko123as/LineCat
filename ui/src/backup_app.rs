@@ -461,6 +461,7 @@ impl App {
         self.ping_dav();
         self.ui(move |ui| {
             crate::apply_theme(&ui, &settings);
+            crate::editor_app::show_style(&ui, &settings);
             ui.set_mode(settings.mode);
         });
         self.apply_hidden(hidden);

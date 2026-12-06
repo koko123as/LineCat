@@ -6,6 +6,7 @@ use crate::editor_complete::{self as complete, Completion};
 use crate::editor_history::History;
 use crate::panics::LockExt;
 use crate::settings_app::Effect;
+use crate::store::Settings;
 use crate::{
     App, AppWindow, EditorCompletion, EditorEdit, EditorKit, EditorMatch, EditorSuggestion,
 };
@@ -93,16 +94,18 @@ fn shown(found: Option<(usize, Completion)>) -> EditorCompletion {
     }
 }
 
+pub(crate) fn show_style(ui: &AppWindow, settings: &Settings) {
+    let kit = ui.global::<EditorKit>();
+    let level = editor::font_level(settings.editor_font_size);
+    kit.set_wrap(settings.editor_line_wrap);
+    kit.set_size(level as i32);
+    kit.set_font_px(editor::FONT_SIZES[level].0);
+}
+
 impl App {
     pub(crate) fn bind_editor(self: &Arc<Self>, ui: &AppWindow) {
         let kit = ui.global::<EditorKit>();
-        {
-            let store = self.store.locked();
-            let s = &store.state.settings;
-            kit.set_wrap(s.editor_line_wrap);
-            kit.set_size(editor::font_level(s.editor_font_size) as i32);
-            kit.set_font_px(editor::FONT_SIZES[editor::font_level(s.editor_font_size)].0);
-        }
+        show_style(ui, &self.store.locked().state.settings);
         let w = ui.as_weak();
         kit.on_menu(move |key, text, sizes_open| {
             let Some(ui) = w.upgrade() else {
