@@ -11661,7 +11661,7 @@ export component AppWindow inherits Window {
         if (root.tools-shown && root.tools-page == "icon-set" && root.iconset-searching) { root.iconset-query = ""; root.iconset-searching = false; return; }
         if (root.tools-shown && root.tools-page == "icon-set") { root.tools-page = "icon-sets"; return; }
         if (root.tools-shown && root.tools-page == "custom-proxy") { root.set-clicked(root.tools-page, "back"); return; }
-        if (root.tools-shown && root.meta.known && root.set-searching) { root.set-query = ""; root.set-searching = false; return; }
+        if (root.tools-shown && root.meta.known && root.meta.search && root.set-searching) { root.set-query = ""; root.set-searching = false; return; }
         if (root.tools-shown && root.tools-page == "on-demand" && root.od-selecting) { root.od-clicked("clear"); return; }
         if (root.tools-shown && root.meta.known) { root.tools-up(root.meta.parent); return; }
         if (root.editor-menu-open && ((root.tools-shown && root.tools-page == "editor") || (root.profiles-shown && root.profiles-page == "editor") || ((root.tab == 2 || root.tab == 0) && root.profiles-page == "preview"))) { root.editor-menu-open = false; return; }
