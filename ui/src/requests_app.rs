@@ -443,6 +443,9 @@ impl App {
             req.selected = [None; 3];
             ui.set_req_sheet_open(false);
         }
+        if req.selected[HTTP as usize].is_none() && !ui.get_req_body_page().is_empty() {
+            ui.set_req_body_page("".into());
+        }
         let rows = req.rows(&cx);
         let old = ui.get_req_rows();
         let first = old.iter().find(|r| !r.header).map(|r| r.id);
