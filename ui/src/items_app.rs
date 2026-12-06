@@ -849,7 +849,7 @@ impl App {
 
     fn import_script_file(self: &Arc<Self>) {
         let tmp = self.store.locked().dir.join("script.part.js");
-        let picked = self.bridge().and_then(|b| {
+        let picked = self.shell_bridge().and_then(|b| {
             b.shell(
                 "file.open",
                 json!({"dest": tmp.to_string_lossy()}),

@@ -67,7 +67,7 @@ impl App {
             };
             let mut invalid = Value::Null;
             let url = loop {
-                let captured = app.bridge().and_then(|b| {
+                let captured = app.shell_bridge().and_then(|b| {
                     b.shell(
                         "qr.capture",
                         json!({
@@ -89,7 +89,7 @@ impl App {
                     match profile_url_from_qr_codes(codes) {
                         Some(url) => {
                             let _ = app
-                                .bridge()
+                                .shell_bridge()
                                 .and_then(|b| b.shell("qr.close", json!({}), CLOSE));
                             break url;
                         }
@@ -123,7 +123,7 @@ impl App {
     pub(crate) fn send_from_phone(self: &Arc<Self>) {
         self.spawn(|app| {
             let granted = app
-                .bridge()
+                .shell_bridge()
                 .and_then(|b| b.shell("lan.permission", json!({}), Duration::from_secs(600)))
                 .map(|r| r.get("granted").and_then(Value::as_bool).unwrap_or(false));
             match granted {
