@@ -237,6 +237,7 @@ impl App {
                     .map(|d| d.file_name.clone())
                     .unwrap_or_default();
                 self.open_input("dav-file", "文件", "", &name);
+                self.ui(|ui| ui.set_input_default(backup::DAV_FILE_NAME.into()));
             }
             "dav-backup" => self.run_backup(true),
             "local-backup" => self.run_backup(false),

@@ -596,6 +596,7 @@ impl App {
             ui.set_input_label2(label2);
             ui.set_input_value2(value2);
             ui.set_input_removable(removable);
+            ui.set_input_default("".into());
             ui.set_input_open(true);
         });
     }

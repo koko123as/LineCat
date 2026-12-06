@@ -11240,6 +11240,7 @@ export component AppWindow inherits Window {
     in-out property <string> input-value;
     in-out property <string> input-value2;
     in property <bool> input-removable;
+    in property <string> input-default;
     in property <bool> input-number;
     // A hint inside the empty field, and a field of at least this many lines.
     in property <string> input-hint;
@@ -13819,6 +13820,7 @@ export component AppWindow inherits Window {
             HorizontalLayout {
                 spacing: 8px;
                 if root.input-removable && !root.input-holds: TextButton { text: "删除"; danger: true; clicked => { root.input-open = false; root.input-remove(root.input-key); } }
+                if root.input-default != "" && root.input-value != root.input-default && !root.input-holds: TextButton { text: "重置"; clicked => { root.input-open = false; root.input-submit(root.input-key, root.input-default, root.input-value2); } }
                 Rectangle { horizontal-stretch: 1; }
                 if !root.input-holds: TextButton { text: "取消"; clicked => { root.input-open = false; } }
                 TextButton {
