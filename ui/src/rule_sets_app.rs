@@ -6,7 +6,7 @@ use crate::rule_sets::{self, RuleSet};
 use crate::{ActionItem, Anchor, App, PageMeta, SetRow, SetSection, CALL};
 use serde_json::{json, Value};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -24,6 +24,13 @@ struct Editing {
     /// The title and text the editor opened with, for `_isDirty`.
     opened: (String, String),
     pending_title: String,
+}
+
+/// One write at a time to a set's file, which the resources page, its menu and 外部资源 all start.
+fn file_lock(file: &str) -> Arc<Mutex<()>> {
+    static LOCKS: OnceLock<Mutex<BTreeMap<String, Arc<Mutex<()>>>>> = OnceLock::new();
+    let mut locks = LOCKS.get_or_init(Default::default).locked();
+    locks.entry(file.to_string()).or_default().clone()
 }
 
 fn editing() -> &'static Mutex<Editing> {
@@ -722,6 +729,8 @@ impl App {
         let dir = self.rule_sets_dir();
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let file = s.file_name();
+        let lock = file_lock(&file);
+        let _held = lock.locked();
         let compile = |name: &str| -> Result<RuleSet, String> {
             let info = self
                 .bridge()?
@@ -801,6 +810,8 @@ impl App {
             let s = if core_path(&s).exists() {
                 s
             } else {
+                let lock = file_lock(&s.file_name());
+                let _held = lock.locked();
                 let download = prepare_downloads(&s, dir.join(s.file_name()).exists());
                 match self.compile_stored(s.clone(), download) {
                     Ok(next) => {
