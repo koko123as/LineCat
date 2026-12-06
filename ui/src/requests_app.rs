@@ -281,8 +281,8 @@ impl App {
         }
     }
 
-    /// A request still in flight, or the requests of a live connection, read again at most
-    /// once a second while its detail shows.
+    /// A request still in flight or not read yet, or the requests of a live connection, read
+    /// again at most once a second while its detail shows.
     fn refresh_selection(self: &Arc<Self>) {
         let capturing = http_capture::capturing(&self.mitm());
         let due = {
@@ -296,7 +296,10 @@ impl App {
                     .is_some_and(|c| c.mitm && c.is_active())
             };
             match req.selected[seg as usize] {
-                Some(_) if seg == HTTP => req.exchange.as_ref().is_some_and(pending),
+                Some(id) if seg == HTTP => match &req.exchange {
+                    Some(e) => pending(e),
+                    None => req.http.by_id.contains_key(&id),
+                },
                 Some(id) if seg == CONNECTIONS => {
                     capturing && req.tab[seg as usize] == 1 && live(id)
                 }
