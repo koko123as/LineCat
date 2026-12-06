@@ -278,6 +278,11 @@ impl App {
             }
             self.refresh_selection();
             self.publish_requests(ui);
+        } else {
+            let mut req = self.req.locked();
+            if req.dns.held {
+                req.dns.hold(false);
+            }
         }
         if ui.get_tab() == 3 && ui.get_tools_page() == "resources" {
             self.publish_resources(ui);
