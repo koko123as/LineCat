@@ -399,7 +399,7 @@ impl App {
         let Some(pid) = crate::custom_profile_app::page_id() else {
             return;
         };
-        {
+        if !self.read_only_refused() {
             let mut store = self.store.locked();
             f(&mut store.state, &pid);
             store.save();

@@ -36,6 +36,10 @@ impl App {
             let Some(id) = PAGE.locked().as_ref().map(|p| p.id.clone()) else {
                 return;
             };
+            let edits = matches!(action.as_str(), "import-url" | "import-file");
+            if edits && a.read_only_refused() {
+                return;
+            }
             match action.as_str() {
                 "rename" => a.ask_rename(&id),
                 "preview" => a.preview(id),
@@ -102,9 +106,6 @@ impl App {
                 is_new,
             }
         };
-        if self.read_only_refused() {
-            return;
-        }
         if is_new {
             let mut store = self.store.locked();
             store.state.new_custom = Some((page.id.clone(), page.initial_label.clone()));
@@ -249,6 +250,9 @@ impl App {
     }
 
     fn ask_rename(self: &Arc<Self>, id: &str) {
+        if self.read_only_refused() {
+            return;
+        }
         let Some(label) = self
             .store
             .locked()

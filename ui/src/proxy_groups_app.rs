@@ -648,6 +648,9 @@ impl App {
     }
 
     fn edit_groups(self: &Arc<Self>, f: impl FnOnce(&mut crate::store::State)) {
+        if self.read_only_refused() {
+            return self.publish_custom();
+        }
         {
             let mut store = self.store.locked();
             f(&mut store.state);
@@ -1144,6 +1147,9 @@ impl App {
         if !blocking.is_empty() {
             return self.alert("无法保存", pg::issues_message(&blocking));
         }
+        if self.read_only_refused() {
+            return;
+        }
         {
             let mut store = self.store.locked();
             pv::put(&mut store.state, &pid, &name, &d.def);
@@ -1287,6 +1293,9 @@ impl App {
         });
         if !blocking.is_empty() {
             return self.alert("无法保存", pg::issues_message(&blocking));
+        }
+        if self.read_only_refused() {
+            return;
         }
         let id = if d.is_new { new_id() } else { d.id };
         let def = d.def.clone();

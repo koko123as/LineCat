@@ -288,7 +288,7 @@ impl App {
     }
 
     fn edit_rules(self: &Arc<Self>, f: impl FnOnce(&mut crate::store::State)) {
-        {
+        if !self.read_only_refused() {
             let mut store = self.store.locked();
             f(&mut store.state);
             store.save();
