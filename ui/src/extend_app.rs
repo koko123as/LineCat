@@ -885,7 +885,11 @@ impl App {
                     self.host_rules(None);
                     self.clear_rules_selection();
                     self.clear_rules_query();
-                    self.ui(|ui| ui.set_ext_searching(false));
+                    EXT.locked().query.clear();
+                    self.ui(|ui| {
+                        ui.set_ext_query("".into());
+                        ui.set_ext_searching(false);
+                    });
                     self.push_ext("rules");
                 }
             }
