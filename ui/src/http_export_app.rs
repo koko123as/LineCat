@@ -9,6 +9,7 @@ use crate::panics::LockExt;
 use crate::{App, CALL};
 use serde_json::{json, Value};
 use slint::{ModelRc, VecModel};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -186,7 +187,9 @@ impl App {
         let response = self.http_body_of(e, true)?;
         let version = self.app_version.locked().clone();
         let text = http_export::har(e, request.as_ref(), response.as_ref(), APP_NAME, &version);
-        let path = self.store.locked().dir.join("request.export.har");
+        static EXPORTS: AtomicU64 = AtomicU64::new(0);
+        let n = EXPORTS.fetch_add(1, Ordering::SeqCst);
+        let path = self.store.locked().dir.join(format!("request.export.{n}.har"));
         std::fs::write(&path, text).map_err(|err| err.to_string())?;
         let saved = self.bridge().and_then(|b| {
             b.shell(
