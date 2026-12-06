@@ -5,6 +5,7 @@ use crate::dash_table::{self, Feed};
 use crate::dashboard;
 use crate::drag;
 use crate::panics::LockExt;
+use crate::requests_app::set_rows;
 use crate::settings_app::Effect;
 use crate::streams_app::Stale;
 use crate::{
@@ -228,7 +229,11 @@ impl App {
         ui.on_dash_table_select(move |feed| {
             {
                 let mut t = a.dash_table.locked();
-                t.feed = Feed::from_index(feed);
+                let feed = Feed::from_index(feed);
+                if t.feed == feed {
+                    return;
+                }
+                t.feed = feed;
                 t.sort = None;
             }
             a.publish_table();
@@ -1054,9 +1059,15 @@ impl App {
             .collect();
         let problems = verdict.ends_with("项异常");
         self.ui(move |ui| {
-            ui.set_dash_services(ModelRc::new(VecModel::from(cells)));
-            ui.set_dash_service_rows(ModelRc::new(VecModel::from(rows)));
-            ui.set_dash_service_manage(ModelRc::new(VecModel::from(manage)));
+            if let Some(m) = set_rows(ui.get_dash_services(), cells) {
+                ui.set_dash_services(m);
+            }
+            if let Some(m) = set_rows(ui.get_dash_service_rows(), rows) {
+                ui.set_dash_service_rows(m);
+            }
+            if let Some(m) = set_rows(ui.get_dash_service_manage(), manage) {
+                ui.set_dash_service_manage(m);
+            }
             ui.set_dash_services_checking(checking);
             ui.set_dash_service_verdict(verdict.into());
             ui.set_dash_service_warn(problems);
@@ -1169,8 +1180,12 @@ impl App {
             )));
             ui.set_dash_table_tcp(dashboard::count(tcp).into());
             ui.set_dash_table_udp(dashboard::count(udp).into());
-            ui.set_dash_table_cols(ModelRc::new(VecModel::from(heads)));
-            ui.set_dash_table_rows(ModelRc::new(VecModel::from(rows)));
+            if let Some(m) = set_rows(ui.get_dash_table_cols(), heads) {
+                ui.set_dash_table_cols(m);
+            }
+            if let Some(m) = set_rows(ui.get_dash_table_rows(), rows) {
+                ui.set_dash_table_rows(m);
+            }
         });
     }
 

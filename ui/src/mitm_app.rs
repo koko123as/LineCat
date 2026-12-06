@@ -901,6 +901,14 @@ impl App {
             return false;
         }
         match (page, id) {
+            ("mitm-options", "cert-generate") if matches!(state().locked().cert, Some(Err(_))) => {
+                self.confirm(
+                    "生成证书",
+                    "未能读取当前证书。如果已有证书，新证书会替换它，信任它的设备都需要安装新证书。".into(),
+                    "mitm-generate",
+                    String::new(),
+                )
+            }
             ("mitm-options", "cert-generate") => self.spawn(|app| {
                 app.generate_certificate("生成证书");
             }),
@@ -986,6 +994,9 @@ impl App {
                 app.auto_update_modules();
             }),
             ("mitm-regen", true) => self.spawn(|app| app.regenerate_certificate()),
+            ("mitm-generate", true) => self.spawn(|app| {
+                app.generate_certificate("生成证书");
+            }),
             ("mitm-delete", true) => self.delete_module(arg),
             ("mitm-detach", true) => {
                 if let Some((id, name)) = arg.split_once('\t') {

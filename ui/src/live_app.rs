@@ -24,6 +24,8 @@ pub(crate) struct Live {
     pub preview: bool,
     pub open: bool,
     pub front: usize,
+    /// `_shownKey`: the front card's kind, which the front follows as cards come and go.
+    pub shown: Option<String>,
     pub asking: bool,
     pub expanded: bool,
 }
@@ -51,6 +53,7 @@ impl App {
                 l.preview = false;
                 l.open = true;
                 l.front = 0;
+                l.shown = None;
                 l.asking = false;
                 l.expanded = false;
             })
@@ -70,6 +73,7 @@ impl App {
                     return;
                 }
                 l.front = live_status::flip(l.front, n, dy, 0.0);
+                l.shown = None;
             })
         });
         let a = self.clone();
@@ -192,6 +196,7 @@ impl App {
             l.preview = true;
             l.open = true;
             l.front = 0;
+            l.shown = None;
             l.asking = false;
             l.expanded = false;
         });
@@ -214,12 +219,26 @@ impl App {
             if list.is_empty() {
                 l.open = false;
             }
-            l.front = l.front.min(list.len().saturating_sub(1));
             let reason = if l.preview { None } else { l.reason.clone() };
             let cards: Vec<live_status::Card> = list
                 .iter()
                 .map(|s| live_status::card(s, reason.as_deref(), &installed))
                 .collect();
+            let kept = l
+                .shown
+                .as_ref()
+                .and_then(|k| cards.iter().position(|c| c.kind == *k));
+            match kept {
+                Some(i) => l.front = i,
+                None => {
+                    if l.shown.is_some() {
+                        l.asking = false;
+                        l.expanded = false;
+                    }
+                    l.front = l.front.min(list.len().saturating_sub(1));
+                }
+            }
+            l.shown = cards.get(l.front).map(|c| c.kind.clone());
             (pill, cards, l.open, l.front, l.asking, l.expanded)
         };
         self.ui(move |ui| {
@@ -230,7 +249,9 @@ impl App {
                 progress: pill.progress,
             });
             let cards: Vec<LiveCard> = cards.into_iter().map(card_model).collect();
-            ui.set_live_cards(ModelRc::new(VecModel::from(cards)));
+            if let Some(m) = crate::requests_app::set_rows(ui.get_live_cards(), cards) {
+                ui.set_live_cards(m);
+            }
             ui.set_live_front(front as i32);
             ui.set_live_asking(asking);
             ui.set_live_expanded(expanded);

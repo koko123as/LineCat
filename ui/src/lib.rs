@@ -1498,7 +1498,16 @@ impl App {
                     });
                 });
                 if tapped {
-                    app.toast("出口 IP 检测失败");
+                    let reason = match &result {
+                        Err(e) => e.clone(),
+                        Ok(r) => r
+                            .get("error")
+                            .and_then(Value::as_str)
+                            .filter(|e| !e.is_empty())
+                            .unwrap_or("未返回可识别的 IP")
+                            .to_string(),
+                    };
+                    app.toast(format!("出口 IP 检测失败：{reason}"));
                 }
                 return;
             };

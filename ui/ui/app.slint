@@ -2906,6 +2906,7 @@ component Dashboard inherits Rectangle {
         if (root.wide) { root.editing = false; }
         root.layout(root.wide, root.service-columns, root.shows-service);
     }
+    changed editing => { if (!root.editing) { root.drag-from = -1; } }
     changed service-columns => { root.layout(root.wide, root.service-columns, root.shows-service); }
     changed shows-service => { root.layout(root.wide, root.service-columns, root.shows-service); }
     init => {
@@ -11112,6 +11113,7 @@ export component AppWindow inherits Window {
     callback req-cond-width(length);
     // Whether the requests page shows its detail beside the list.
     in-out property <bool> req-split;
+    out property <bool> req-split-shown: root.req-split && root.req-tab-visible;
     callback req-search(string);
     callback req-open-menu();
     callback req-set-segment(int);
@@ -13055,7 +13057,7 @@ export component AppWindow inherits Window {
             scroll-locked: root.svc-sheet-page == "manage" && root.svc-dragging;
             close => { root.svc-sheet-open = false; root.svc-sheet-page = ""; }
             action => { root.dash-check-service(""); }
-            action2 => { root.svc-sheet-page = "manage"; }
+            action2 => { root.svc-dragging = false; root.svc-sheet-page = "manage"; }
             if root.svc-sheet-page == "": Rectangle {
                 background: Theme.s.card;
                 border-radius: 16px;

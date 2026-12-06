@@ -91,7 +91,10 @@ fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
 }
 
 /// Swaps a list model's rows in place, so a list keeps its scroll as rows change.
-fn set_rows<T: Clone + 'static>(current: ModelRc<T>, rows: Vec<T>) -> Option<ModelRc<T>> {
+pub(crate) fn set_rows<T: Clone + 'static>(
+    current: ModelRc<T>,
+    rows: Vec<T>,
+) -> Option<ModelRc<T>> {
     match current.as_any().downcast_ref::<VecModel<T>>() {
         Some(vec) => {
             if vec.row_count() == rows.len() {
@@ -275,14 +278,19 @@ impl App {
             }
             self.refresh_selection();
             self.publish_requests(ui);
+        } else {
+            let mut req = self.req.locked();
+            if req.dns.held {
+                req.dns.hold(false);
+            }
         }
         if ui.get_tab() == 3 && ui.get_tools_page() == "resources" {
             self.publish_resources(ui);
         }
     }
 
-    /// A request still in flight, or the requests of a live connection, read again at most
-    /// once a second while its detail shows.
+    /// A request still in flight or not read yet, or the requests of a live connection, read
+    /// again at most once a second while its detail shows.
     fn refresh_selection(self: &Arc<Self>) {
         let capturing = http_capture::capturing(&self.mitm());
         let due = {
@@ -296,7 +304,10 @@ impl App {
                     .is_some_and(|c| c.mitm && c.is_active())
             };
             match req.selected[seg as usize] {
-                Some(_) if seg == HTTP => req.exchange.as_ref().is_some_and(pending),
+                Some(id) if seg == HTTP => match &req.exchange {
+                    Some(e) => pending(e),
+                    None => req.http.by_id.contains_key(&id),
+                },
                 Some(id) if seg == CONNECTIONS => {
                     capturing && req.tab[seg as usize] == 1 && live(id)
                 }
@@ -433,9 +444,12 @@ impl App {
         // `_dropGone` / `_closeSheet`: a phone sheet whose record is gone closes, and a
         // closed sheet keeps no selection (`_dropSelectionsBut(null)`).
         let shown = req.selected[req.segment.clamp(0, 2) as usize];
-        if (moved || shown.is_none()) && ui.get_req_sheet_open() && !ui.get_req_split() {
+        if (moved || shown.is_none()) && ui.get_req_sheet_open() && !ui.get_req_split_shown() {
             req.selected = [None; 3];
             ui.set_req_sheet_open(false);
+        }
+        if req.selected[HTTP as usize].is_none() && !ui.get_req_body_page().is_empty() {
+            ui.set_req_body_page("".into());
         }
         let rows = req.rows(&cx);
         let old = ui.get_req_rows();
@@ -738,8 +752,10 @@ impl App {
             }
             "capture-on" | "capture-off" => {
                 let on = name == "capture-on";
-                self.store.locked().state.settings.mitm.capture = on;
-                self.store.locked().save();
+                let mut store = self.store.locked();
+                store.state.settings.mitm.capture = on;
+                store.save_later();
+                drop(store);
                 self.patch_settings();
                 self.publish_settings();
             }
@@ -753,8 +769,10 @@ impl App {
                 return;
             }
             "capture-entries" => {
-                self.store.locked().state.settings.mitm.capture_entries = Some(num);
-                self.store.locked().save();
+                let mut store = self.store.locked();
+                store.state.settings.mitm.capture_entries = Some(num);
+                store.save_later();
+                drop(store);
                 self.reapply();
             }
             "close-active" => {
@@ -790,7 +808,7 @@ impl App {
                 self.load_selection(true);
                 self.republish();
                 self.ui(|ui| {
-                    if !ui.get_req_split() {
+                    if !ui.get_req_split_shown() {
                         ui.set_req_sheet_open(true);
                     }
                 });
