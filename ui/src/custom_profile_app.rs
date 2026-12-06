@@ -175,6 +175,7 @@ impl App {
         self.reset_groups_section();
         self.reset_rules_page();
         self.reset_pm();
+        self.override_yaml_left(false);
         self.ui(|ui| {
             let was_open = ui.get_custom_open();
             ui.set_custom_open(false);
