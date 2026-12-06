@@ -13048,7 +13048,7 @@ export component AppWindow inherits Window {
             scroll-locked: root.svc-sheet-page == "manage" && root.svc-dragging;
             close => { root.svc-sheet-open = false; root.svc-sheet-page = ""; }
             action => { root.dash-check-service(""); }
-            action2 => { root.svc-sheet-page = "manage"; }
+            action2 => { root.svc-dragging = false; root.svc-sheet-page = "manage"; }
             if root.svc-sheet-page == "": Rectangle {
                 background: Theme.s.card;
                 border-radius: 16px;

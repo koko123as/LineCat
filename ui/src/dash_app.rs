@@ -1055,9 +1055,15 @@ impl App {
             .collect();
         let problems = verdict.ends_with("项异常");
         self.ui(move |ui| {
-            ui.set_dash_services(ModelRc::new(VecModel::from(cells)));
-            ui.set_dash_service_rows(ModelRc::new(VecModel::from(rows)));
-            ui.set_dash_service_manage(ModelRc::new(VecModel::from(manage)));
+            if let Some(m) = set_rows(ui.get_dash_services(), cells) {
+                ui.set_dash_services(m);
+            }
+            if let Some(m) = set_rows(ui.get_dash_service_rows(), rows) {
+                ui.set_dash_service_rows(m);
+            }
+            if let Some(m) = set_rows(ui.get_dash_service_manage(), manage) {
+                ui.set_dash_service_manage(m);
+            }
             ui.set_dash_services_checking(checking);
             ui.set_dash_service_verdict(verdict.into());
             ui.set_dash_service_warn(problems);
