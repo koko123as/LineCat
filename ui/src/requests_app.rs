@@ -1124,6 +1124,20 @@ impl App {
         });
     }
 
+    /// `_track`: the row shows the update meanwhile, so 同步 and 全部更新 leave it be.
+    fn track_update_set(self: &Arc<Self>, key: &str) -> Result<(), String> {
+        let marked = res_syncing().locked().insert(key.to_string());
+        if marked {
+            self.republish_resources();
+        }
+        let result = self.update_set(key);
+        if marked {
+            res_syncing().locked().remove(key);
+            self.republish_resources();
+        }
+        result
+    }
+
     fn update_set(self: &Arc<Self>, key: &str) -> Result<(), String> {
         match key.split_once(':') {
             Some(("icon", id)) => self.update_icon_set(id),
@@ -1174,7 +1188,7 @@ impl App {
             }
             let result = match key.split_once(':') {
                 Some(("script", id)) => self.update_script(id),
-                _ => self.update_set(&key),
+                _ => self.track_update_set(&key),
             };
             if let Err(e) = result {
                 self.push_log(&json!({
