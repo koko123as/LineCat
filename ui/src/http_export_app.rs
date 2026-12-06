@@ -189,7 +189,11 @@ impl App {
         let text = http_export::har(e, request.as_ref(), response.as_ref(), APP_NAME, &version);
         static EXPORTS: AtomicU64 = AtomicU64::new(0);
         let n = EXPORTS.fetch_add(1, Ordering::SeqCst);
-        let path = self.store.locked().dir.join(format!("request.export.{n}.har"));
+        let path = self
+            .store
+            .locked()
+            .dir
+            .join(format!("request.export.{n}.har"));
         std::fs::write(&path, text).map_err(|err| err.to_string())?;
         let saved = self.shell_bridge().and_then(|b| {
             b.shell(

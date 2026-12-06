@@ -150,7 +150,10 @@ impl App {
     /// `_handleQuickEditPop`: leaving saves a changed text; one that cannot be read asks
     /// whether to drop it. False when no quick edit of this kind is open.
     pub(crate) fn override_yaml_back(self: &Arc<Self>, text: &str, profile: bool) -> bool {
-        let open = OPEN.locked().clone().filter(|(o, _)| (*o == Open::Global) != profile);
+        let open = OPEN
+            .locked()
+            .clone()
+            .filter(|(o, _)| (*o == Open::Global) != profile);
         let Some((open, original)) = open else {
             if profile {
                 self.leave_override_yaml(true);
