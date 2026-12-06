@@ -433,8 +433,9 @@ impl App {
     }
 
     pub(crate) fn pm_clicked(self: &Arc<Self>, id: &str) {
-        if id == "yaml-closed" {
-            return self.override_yaml_left(false);
+        if let Some(text) = id.strip_prefix("yaml-back:") {
+            self.override_yaml_back(text, true);
+            return;
         }
         let Some(page) = top() else {
             return;

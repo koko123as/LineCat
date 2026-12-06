@@ -303,7 +303,7 @@ impl App {
 
     /// The list's bar and rows: `open`, `back`, `search:<q>`, `sort`, `sort-done`,
     /// `select:<id>`, `select-all`, `delete`, `open:<id>`, `long:<id>`, `add`,
-    /// `move:<from>:<to>` and `yaml-closed`.
+    /// `move:<from>:<to>` and `yaml-back:<text>`.
     pub(crate) fn pr_act(self: &Arc<Self>, action: &str) {
         let Some(pid) = crate::custom_profile_app::page_id() else {
             return;
@@ -423,10 +423,7 @@ impl App {
                     self.edit_rules(|s| pr::reorder(s, &pid, from, to));
                 }
             }
-            "yaml-closed" => {
-                page().locked().yaml = None;
-                self.show_rules_page("rules");
-            }
+            "yaml-back" => self.rules_yaml_back(arg),
             _ => {}
         }
     }
@@ -829,11 +826,36 @@ impl App {
         let Some(original) = page().locked().yaml.clone() else {
             return false;
         };
+        match self.apply_rules_yaml(text, &original) {
+            Ok(true) => self.close_rules_yaml(),
+            Ok(false) => {}
+            Err(e) => self.alert("无法保存", e),
+        }
+        true
+    }
+
+    fn rules_yaml_back(self: &Arc<Self>, text: &str) {
+        let Some(original) = page().locked().yaml.clone() else {
+            return self.close_rules_yaml();
+        };
+        match self.apply_rules_yaml(text, &original) {
+            Ok(_) => self.close_rules_yaml(),
+            Err(e) => self.confirm_labeled(
+                "提示",
+                format!("{e}\n\n是否放弃更改？"),
+                "quick-edit-discard",
+                "rules".into(),
+                ("", "", true),
+            ),
+        }
+    }
+
+    fn apply_rules_yaml(self: &Arc<Self>, text: &str, original: &str) -> Result<bool, String> {
         let Some(pid) = crate::custom_profile_app::page_id() else {
-            return true;
+            return Ok(false);
         };
         if text != original {
-            let result = {
+            let rules = {
                 let store = self.store.locked();
                 let previous = cp::rules(&store.state, &pid);
                 let mut next = new_id();
@@ -841,21 +863,18 @@ impl App {
                     next += 1;
                     next
                 })
-            };
-            match result {
-                Ok(rules) => self.edit_rules(move |s| pr::set_all(s, &pid, rules)),
-                Err(e) => {
-                    self.alert("无法保存", e);
-                    return true;
-                }
-            }
+            }?;
+            self.edit_rules(move |s| pr::set_all(s, &pid, rules));
         }
+        Ok(true)
+    }
+
+    pub(crate) fn close_rules_yaml(self: &Arc<Self>) {
         page().locked().yaml = None;
         self.ui(|ui| {
             ui.set_editor_parent("".into());
             ui.set_profiles_page("rules".into());
         });
-        true
     }
 }
 

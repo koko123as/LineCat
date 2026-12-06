@@ -717,7 +717,10 @@ impl App {
 
     /// `onPop`: a changed script asks 是否保存更改？ before the page goes.
     pub(crate) fn tools_editor_back(self: &Arc<Self>, text: String, title: String) {
-        if self.mitm_editor_back(text.clone()) || self.rule_set_editor_back(&text, &title) {
+        if self.override_yaml_back(&text, false)
+            || self.mitm_editor_back(text.clone())
+            || self.rule_set_editor_back(&text, &title)
+        {
             return;
         }
         let opened = editing().locked().opened.clone();

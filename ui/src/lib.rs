@@ -3328,6 +3328,7 @@ impl App {
             ("pg-save", _) => self.pg_save_answer(yes),
             ("pr-delete", true) => self.delete_profile_rules(&arg),
             ("pr-save", _) => self.pr_save_answer(yes),
+            ("quick-edit-discard", true) => self.quick_edit_discard(&arg),
             ("ci-replace", _) => self.custom_import_replace(yes),
             ("icon-record-delete", true) => self.delete_icon_record(&arg),
             (a, _) if a.starts_with("mitm-") => self.mitm_confirmed(a, &arg, yes),
