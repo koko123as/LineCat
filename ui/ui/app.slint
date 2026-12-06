@@ -11113,6 +11113,7 @@ export component AppWindow inherits Window {
     callback req-cond-width(length);
     // Whether the requests page shows its detail beside the list.
     in-out property <bool> req-split;
+    out property <bool> req-split-shown: root.req-split && root.req-tab-visible;
     callback req-search(string);
     callback req-open-menu();
     callback req-set-segment(int);

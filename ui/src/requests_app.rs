@@ -91,7 +91,10 @@ fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
 }
 
 /// Swaps a list model's rows in place, so a list keeps its scroll as rows change.
-pub(crate) fn set_rows<T: Clone + 'static>(current: ModelRc<T>, rows: Vec<T>) -> Option<ModelRc<T>> {
+pub(crate) fn set_rows<T: Clone + 'static>(
+    current: ModelRc<T>,
+    rows: Vec<T>,
+) -> Option<ModelRc<T>> {
     match current.as_any().downcast_ref::<VecModel<T>>() {
         Some(vec) => {
             if vec.row_count() == rows.len() {
@@ -436,7 +439,7 @@ impl App {
         // `_dropGone` / `_closeSheet`: a phone sheet whose record is gone closes, and a
         // closed sheet keeps no selection (`_dropSelectionsBut(null)`).
         let shown = req.selected[req.segment.clamp(0, 2) as usize];
-        if (moved || shown.is_none()) && ui.get_req_sheet_open() && !ui.get_req_split() {
+        if (moved || shown.is_none()) && ui.get_req_sheet_open() && !ui.get_req_split_shown() {
             req.selected = [None; 3];
             ui.set_req_sheet_open(false);
         }
@@ -793,7 +796,7 @@ impl App {
                 self.load_selection(true);
                 self.republish();
                 self.ui(|ui| {
-                    if !ui.get_req_split() {
+                    if !ui.get_req_split_shown() {
                         ui.set_req_sheet_open(true);
                     }
                 });
