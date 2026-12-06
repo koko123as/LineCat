@@ -229,7 +229,11 @@ impl App {
         ui.on_dash_table_select(move |feed| {
             {
                 let mut t = a.dash_table.locked();
-                t.feed = Feed::from_index(feed);
+                let feed = Feed::from_index(feed);
+                if t.feed == feed {
+                    return;
+                }
+                t.feed = feed;
                 t.sort = None;
             }
             a.publish_table();
