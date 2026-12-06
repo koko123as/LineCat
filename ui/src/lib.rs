@@ -623,7 +623,7 @@ struct Toast {
 struct ShownToast {
     text: String,
     action: Option<&'static str>,
-    since: std::time::Instant,
+    held: bool,
 }
 
 #[derive(Default)]
@@ -721,7 +721,7 @@ impl App {
                 None => (true, false),
                 Some(s) => (
                     s.text == toast.text && s.action == toast.action,
-                    s.action.is_none() && s.since.elapsed() >= TOAST_HOLD,
+                    s.action.is_none() && s.held,
                 ),
             };
             if show {
@@ -749,7 +749,7 @@ impl App {
         self.toasts.locked().shown = Some(ShownToast {
             text: toast.text.clone(),
             action: toast.action,
-            since: std::time::Instant::now(),
+            held: false,
         });
         ui.set_toast(toast.text.into());
         for wait in [TOAST_HOLD, TOAST_SHOWN] {
@@ -763,8 +763,13 @@ impl App {
                     app.toasts.locked().shown = None;
                     return;
                 };
-                let done =
-                    wait == TOAST_SHOWN || (!acts && !app.toasts.locked().waiting.is_empty());
+                let done = wait == TOAST_SHOWN || {
+                    let mut t = app.toasts.locked();
+                    if let Some(s) = t.shown.as_mut() {
+                        s.held = true;
+                    }
+                    !acts && !t.waiting.is_empty()
+                };
                 if done {
                     app.next_toast(&ui);
                 }
