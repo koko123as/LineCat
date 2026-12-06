@@ -11482,7 +11482,13 @@ export component AppWindow inherits Window {
         let v = animation-tick() - root.po-last-t > 100ms ? 0 : root.po-fling;
         root.po-drag = 0px;
         if (d > (root.po-tall ? root.height * 0.9 - short / 2 : short / 2) || (!root.po-tall && SheetDrag.closes(d, short, v))) {
-            root.custom-back();
+            if (root.profiles-page == "group" || root.profiles-page == "group-members" || root.profiles-page == "group-icon") {
+                root.pg-back();
+            } else if (root.profiles-page == "rule") {
+                root.pr-form("back");
+            } else {
+                root.custom-back();
+            }
         } else if (root.po-tall && d > 48px) {
             root.po-tall = false;
         } else if (!root.po-tall && d < -48px) {
