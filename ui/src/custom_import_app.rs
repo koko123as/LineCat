@@ -18,6 +18,11 @@ const TITLE: &str = "导入";
 /// The import read and waiting on 替换, with the profile it goes into.
 static PENDING: Mutex<Option<(String, Import)>> = Mutex::new(None);
 
+/// `mounted`: an import read after its profile's page was left goes nowhere.
+fn still_open(profile_id: &str) -> bool {
+    crate::custom_profile_app::page_id().as_deref() == Some(profile_id)
+}
+
 fn new_ids() -> impl FnMut() -> u64 {
     let mut next = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -251,6 +256,9 @@ impl App {
             Ok(import) => import,
             Err(e) => return self.import_failed(e.message()),
         };
+        if !still_open(&profile_id) {
+            return self.set_importing(false);
+        }
         let empty = {
             let store = self.store.locked();
             crate::custom_profile::is_empty(&store.state, &profile_id)
@@ -295,7 +303,7 @@ impl App {
 
     pub(crate) fn custom_import_replace(self: &Arc<Self>, yes: bool) {
         let pending = PENDING.locked().take();
-        let Some((profile_id, import)) = pending.filter(|_| yes) else {
+        let Some((profile_id, import)) = pending.filter(|(id, _)| yes && still_open(id)) else {
             self.set_importing(false);
             return;
         };
