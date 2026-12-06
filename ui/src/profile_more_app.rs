@@ -716,18 +716,32 @@ impl App {
             return Some(spec(id)?.check(path, v1).err().unwrap_or_default());
         }
         if let Some(rest) = key.strip_prefix("pm-list:") {
-            let (list, _) = rest.split_once('\t')?;
+            let (list, at) = rest.split_once('\t')?;
             let (id, path) = list.split_once(':')?;
-            return Some(spec(id)?.check(path, v1).err().unwrap_or_default());
-        }
-        key.starts_with("pm-map:").then(|| {
-            if v1.trim().is_empty() {
-                "键不能为空".into()
-            } else if v2.trim().is_empty() {
-                "值不能为空".into()
-            } else {
-                String::new()
+            if let Err(e) = spec(id)?.check(path, v1) {
+                return Some(e);
             }
+            let v = v1.trim();
+            let taken = list_of(&self.overrides_now(), list).is_some_and(|(items, _, _)| {
+                let own = at.parse::<usize>().ok().and_then(|i| items.get(i));
+                own.map(String::as_str) != Some(v) && items.iter().any(|x| x == v)
+            });
+            return Some(taken.then(|| "值当前已存在".into()).unwrap_or_default());
+        }
+        let (map, old) = key.strip_prefix("pm-map:")?.split_once('\t')?;
+        let name = v1.trim();
+        let taken = || {
+            let entries = map_of(&self.overrides_now(), map);
+            name != old && entries.is_some_and(|(m, _, _)| m.contains_key(name))
+        };
+        Some(if name.is_empty() {
+            "键不能为空".into()
+        } else if taken() {
+            "键当前已存在".into()
+        } else if v2.trim().is_empty() {
+            "值不能为空".into()
+        } else {
+            String::new()
         })
     }
 
