@@ -747,8 +747,10 @@ impl App {
             }
             "capture-on" | "capture-off" => {
                 let on = name == "capture-on";
-                self.store.locked().state.settings.mitm.capture = on;
-                self.store.locked().save();
+                let mut store = self.store.locked();
+                store.state.settings.mitm.capture = on;
+                store.save_later();
+                drop(store);
                 self.patch_settings();
                 self.publish_settings();
             }
@@ -762,8 +764,10 @@ impl App {
                 return;
             }
             "capture-entries" => {
-                self.store.locked().state.settings.mitm.capture_entries = Some(num);
-                self.store.locked().save();
+                let mut store = self.store.locked();
+                store.state.settings.mitm.capture_entries = Some(num);
+                store.save_later();
+                drop(store);
                 self.reapply();
             }
             "close-active" => {
