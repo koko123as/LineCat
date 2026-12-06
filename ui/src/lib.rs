@@ -730,12 +730,13 @@ impl App {
     }
 
     fn fetch_icons(self: &Arc<Self>) {
+        let mut fetched = false;
         loop {
             let names = app_icons::cache().locked().take_pending(48);
             if names.is_empty() {
                 break;
             }
-            let paths = self
+            let Some(paths) = self
                 .bridge()
                 .and_then(|b| {
                     b.shell(
@@ -746,7 +747,10 @@ impl App {
                 })
                 .ok()
                 .and_then(|r| r.get("paths").cloned())
-                .unwrap_or(Value::Null);
+            else {
+                break;
+            };
+            fetched = true;
             for name in names {
                 let icon = paths
                     .get(&name)
@@ -758,6 +762,9 @@ impl App {
             }
         }
         self.icons_scheduled.store(false, Ordering::SeqCst);
+        if !fetched {
+            return;
+        }
         self.ui(|ui| {
             let icons = ui.global::<AppIcons>();
             icons.set_rev(icons.get_rev() + 1);
