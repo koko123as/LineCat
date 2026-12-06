@@ -1357,7 +1357,12 @@ impl App {
 
     /// `shakingStore`: profile, provider, rule set and script files nothing names any more go.
     fn prune_cache(self: &Arc<Self>) {
-        self.spawn(|app| {
+        static PRUNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        let Some(busy) = crate::panics::Busy::take(&PRUNING) else {
+            return;
+        };
+        self.spawn(move |app| {
+            let _busy = busy;
             let core_home = app.core_home.locked().clone();
             let scans = {
                 let store = app.store.locked();
