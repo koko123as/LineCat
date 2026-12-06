@@ -7630,7 +7630,7 @@ component StepSlider inherits Rectangle {
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) {
                 root.moved(clamp((self.mouse-x - 2px) / root.travel, 0, 1));
-            } else if (e.kind == PointerEventKind.up) {
+            } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
                 root.released(clamp((self.mouse-x - 2px) / root.travel, 0, 1));
             }
         }
