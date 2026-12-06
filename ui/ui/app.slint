@@ -11598,6 +11598,7 @@ export component AppWindow inherits Window {
         // A search field that closes takes the focus with it; back keeps it here.
         keys.focus();
         if (root.init-error != "" && root.init-clear-open) { root.init-clear-open = false; return; }
+        if (root.init-error != "" && root.confirm-open) { root.confirm-open = false; root.confirm-answer(root.confirm-action, root.confirm-arg, false); return; }
         if (root.init-error != "") { root.init-exit(); return; }
         if (root.alert-open) { root.alert-open = false; return; }
         if (root.live-open) { root.live-close(); return; }
@@ -13644,6 +13645,7 @@ export component AppWindow inherits Window {
 
         if root.confirm-open: confirm-dlg := Dialog {
             title: root.confirm-title;
+            z: root.init-error != "" ? 1 : 0;
             top: root.top-inset;
             dismissable: false;
             bottom: root.bottom-inset;
