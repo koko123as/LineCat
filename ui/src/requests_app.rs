@@ -1231,7 +1231,7 @@ impl App {
             }
             _ => return,
         }
-        self.store.locked().save();
+        self.store.locked().save_later();
         // The geo settings ride in `config_patch`, so the kept apply params and the shared
         // state follow too.
         self.patch_settings();
@@ -1501,7 +1501,7 @@ impl App {
         let a = self.clone();
         ui.on_res_set_auto(move |on| {
             a.store.locked().state.settings.geo_auto_update = on;
-            a.store.locked().save();
+            a.store.locked().save_later();
             a.patch_settings();
             a.republish_resources();
         });
