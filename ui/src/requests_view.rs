@@ -233,6 +233,9 @@ impl ReqState {
     /// `openDashboardFeed`: a fresh `RequestsView` on connections or DNS.
     pub fn open_feed(&mut self, feed: i32) {
         self.open_sheet(if feed == 2 { DNS } else { CONNECTIONS });
+        if feed == 0 {
+            self.filters[CONNECTIONS as usize].status = 1;
+        }
     }
 
     pub fn close_sheet(&mut self) {
@@ -1684,11 +1687,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn feeds_open_unfiltered_and_name_an_empty_status() {
+    fn feeds_open_on_their_status_and_name_an_empty_status() {
         let mut st = ReqState::default();
         st.open_feed(0);
-        assert_eq!((st.segment, st.filters[0].status), (CONNECTIONS, 0));
-        st.filters[0].status = 1;
+        assert_eq!((st.segment, st.filters[0].status), (CONNECTIONS, 1));
         assert_eq!(st.empty(false).0, "暂无活动连接");
         st.open_feed(1);
         assert_eq!(st.filters[0].status, 0);
