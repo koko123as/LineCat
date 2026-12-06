@@ -739,4 +739,8 @@ impl App {
     pub(crate) fn clear_rules_selection(&self) {
         state().locked().selected.clear();
     }
+
+    pub(crate) fn clear_rules_query(&self) {
+        state().locked().query.clear();
+    }
 }

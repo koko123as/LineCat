@@ -11681,7 +11681,7 @@ export component AppWindow inherits Window {
         if (root.profiles-shown && root.profiles-page == "editor") { root.profile-editor-back(root.editor-text); return; }
         if (root.profiles-shown && root.profiles-page == "group") { root.pg-back(); return; }
         if (root.profiles-shown && root.profiles-page == "pmore") { root.pm-back(); return; }
-        if (root.profiles-shown && root.profiles-page == "ext" && root.ext-searching) { root.ext-query = ""; root.ext-searching = false; return; }
+        if (root.profiles-shown && root.profiles-page == "ext" && root.ext-meta.search && root.ext-searching) { root.ext-query = ""; root.ext-searching = false; return; }
         if (root.profiles-shown && (root.profiles-page == "ext" || root.profiles-page == "extend")) { root.ext-back(); return; }
         if (root.profiles-shown && root.profiles-page == "group-members" && root.pg-pick-searching) { root.pg-pick-query = ""; root.pg-pick-searching = false; return; }
         if (root.profiles-shown && root.profiles-page == "group-members") { root.pg-pick("back"); return; }
@@ -12144,6 +12144,7 @@ export component AppWindow inherits Window {
                     action-glyph: Glyphs.of(root.ext-meta.action);
                     action2-glyph: Glyphs.of(root.ext-meta.action2);
                     long-press: root.ext-meta.long-press;
+                    action-empty: root.ext-meta.action-empty;
                     searchable: root.ext-meta.search;
                     searching <=> root.ext-searching;
                     query <=> root.ext-query;
