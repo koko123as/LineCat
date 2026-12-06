@@ -5,6 +5,7 @@ use crate::dash_table::{self, Feed};
 use crate::dashboard;
 use crate::drag;
 use crate::panics::LockExt;
+use crate::requests_app::set_rows;
 use crate::settings_app::Effect;
 use crate::streams_app::Stale;
 use crate::{
@@ -1169,8 +1170,12 @@ impl App {
             )));
             ui.set_dash_table_tcp(dashboard::count(tcp).into());
             ui.set_dash_table_udp(dashboard::count(udp).into());
-            ui.set_dash_table_cols(ModelRc::new(VecModel::from(heads)));
-            ui.set_dash_table_rows(ModelRc::new(VecModel::from(rows)));
+            if let Some(m) = set_rows(ui.get_dash_table_cols(), heads) {
+                ui.set_dash_table_cols(m);
+            }
+            if let Some(m) = set_rows(ui.get_dash_table_rows(), rows) {
+                ui.set_dash_table_rows(m);
+            }
         });
     }
 

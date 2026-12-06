@@ -91,7 +91,7 @@ fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
 }
 
 /// Swaps a list model's rows in place, so a list keeps its scroll as rows change.
-fn set_rows<T: Clone + 'static>(current: ModelRc<T>, rows: Vec<T>) -> Option<ModelRc<T>> {
+pub(crate) fn set_rows<T: Clone + 'static>(current: ModelRc<T>, rows: Vec<T>) -> Option<ModelRc<T>> {
     match current.as_any().downcast_ref::<VecModel<T>>() {
         Some(vec) => {
             if vec.row_count() == rows.len() {
