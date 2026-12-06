@@ -65,8 +65,9 @@ impl App {
                 Ok(())
             }),
             "http-copy-body" => self.export(name, id, "复制响应体", |app, e| {
-                if let Some(body) = app.http_body_of(&e, true)? {
-                    app.copy(http_body::copy_text(&body));
+                match app.http_body_of(&e, true)? {
+                    Some(body) => app.copy(http_body::copy_text(&body)),
+                    None => app.toast("没有可复制的响应体"),
                 }
                 Ok(())
             }),
