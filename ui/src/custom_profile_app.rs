@@ -102,6 +102,9 @@ impl App {
                 is_new,
             }
         };
+        if self.read_only_refused() {
+            return;
+        }
         if is_new {
             let mut store = self.store.locked();
             store.state.new_custom = Some((page.id.clone(), page.initial_label.clone()));
