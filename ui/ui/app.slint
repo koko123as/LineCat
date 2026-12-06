@@ -11610,7 +11610,7 @@ export component AppWindow inherits Window {
         if (root.link-open) { root.link-open = false; return; }
         if (root.edit-file-menu) { root.edit-file-menu = false; return; }
         if (root.ctx-kind != "") { root.ctx-kind = ""; return; }
-        if (root.confirm-open && (root.confirm-action == "provider-save" || root.confirm-action == "access-save" || root.confirm-action == "pg-save" || root.confirm-action == "pr-save" || root.confirm-action == "script-save" || root.confirm-action == "rs-save" || root.confirm-action == "mitm-save" || root.confirm-action == "cp-save")) { root.confirm-open = false; root.confirm-dismissed(); return; }
+        if (root.confirm-open && (root.confirm-action == "provider-save" || root.confirm-action == "access-save" || root.confirm-action == "pg-save" || root.confirm-action == "pr-save" || root.confirm-action == "script-save" || root.confirm-action == "rs-save" || root.confirm-action == "mitm-save" || root.confirm-action == "cp-save" || root.confirm-action == "update-offer")) { root.confirm-open = false; root.confirm-dismissed(); return; }
         if (root.confirm-open) {
             root.confirm-open = false;
             root.confirm-answer(root.confirm-action, root.confirm-arg, false);
