@@ -10151,6 +10151,13 @@ component EditorPage inherits Rectangle {
     // The find bar and the ⋮ menu are open; the window's back closes them before the page.
     in-out property <bool> finding;
     in-out property <bool> menu-open;
+    // `EditorPage.edit`: what opens is already an unsaved edit.
+    in-out property <bool> opens-edited;
+    property <string> clean-text;
+    property <string> clean-title;
+    property <bool> forced-dirty;
+    property <bool> dirty: root.forced-dirty || root.text != root.clean-text || root.title != root.clean-title;
+    property <bool> saving;
     property <[ActionItem]> menu-items;
     property <EditorCompletion> completion: { items: [], caret: -1, cells: 0 };
     property <length> caret-x;
@@ -10167,10 +10174,15 @@ component EditorPage inherits Rectangle {
     init => {
         root.finding = false;
         root.menu-open = false;
-        if (root.ready) { EditorKit.opened(root.key, root.text); }
+        if (root.ready) { root.mark-opened(); }
     }
     changed ready => {
-        if (root.ready) { EditorKit.opened(root.key, root.text); }
+        if (root.ready) { root.mark-opened(); }
+    }
+    Timer {
+        interval: 1s;
+        running: root.saving;
+        triggered => { root.saving = false; }
     }
     changed finding => {
         root.close-completion();
@@ -10180,6 +10192,14 @@ component EditorPage inherits Rectangle {
         }
     }
 
+    function mark-opened() {
+        EditorKit.opened(root.key, root.text);
+        root.clean-text = root.text;
+        root.clean-title = root.title;
+        root.forced-dirty = root.opens-edited;
+        root.opens-edited = false;
+        root.saving = false;
+    }
     function selection-start() -> int {
         return min(editor.cursor-position-byte-offset, editor.anchor-position-byte-offset);
     }
@@ -10200,6 +10220,9 @@ component EditorPage inherits Rectangle {
         root.close-completion();
         root.text = e.text;
         editor.set-selection-offsets(e.caret, e.caret);
+        if (root.finding && root.query != "") {
+            root.hit = EditorKit.find(root.text, root.query, root.match-case, e.caret, false);
+        }
     }
     function close-completion() {
         root.completion = { items: [], caret: -1, cells: 0 };
@@ -10306,7 +10329,14 @@ component EditorPage inherits Rectangle {
             }
             if !root.readonly && root.ready: VerticalLayout {
                 alignment: center;
-                TextButton { text: "保存"; clicked => { root.save(root.text); } }
+                TextButton {
+                    text: "保存";
+                    enabled: root.dirty && !root.saving;
+                    clicked => {
+                        root.saving = true;
+                        root.save(root.text);
+                    }
+                }
             }
             if root.ready: VerticalLayout {
                 alignment: center;
@@ -11182,6 +11212,7 @@ export component AppWindow inherits Window {
     in property <bool> tools-editor-readonly;
     in-out property <bool> tools-editor-loading;
     in-out property <string> tools-editor-error;
+    in-out property <bool> tools-editor-edited;
     // Back asks Rust first, which offers to save a changed MITM module.
     in property <bool> tools-editor-guard;
     callback tools-editor-back(string);
@@ -11309,6 +11340,7 @@ export component AppWindow inherits Window {
         if (root.tools-page != "editor") {
             root.tools-editor-loading = false;
             root.tools-editor-error = "";
+            root.tools-editor-edited = false;
         }
         root.tools-page-changed();
     }
@@ -12314,6 +12346,7 @@ export component AppWindow inherits Window {
                     keyboard: root.keyboard;
                     finding <=> root.editor-finding;
                     menu-open <=> root.editor-menu-open;
+                    opens-edited <=> root.tools-editor-edited;
                     save(t) => { root.tools-editor-save(t); }
                     back => {
                         if (root.tools-editor-guard) {

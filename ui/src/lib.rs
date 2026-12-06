@@ -349,6 +349,7 @@ struct App {
     synced_state: Mutex<Option<Value>>,
     toast_action: Mutex<Option<(u64, &'static str)>>,
     toast_link: Mutex<String>,
+    toasts: Mutex<Toasts>,
     throttled: Mutex<HashMap<&'static str, std::time::Instant>>,
 }
 
@@ -610,6 +611,27 @@ fn start_failure_text(code: Option<&str>) -> &'static str {
     }
 }
 
+const TOAST_SHOWN: Duration = Duration::from_millis(2600);
+const TOAST_HOLD: Duration = Duration::from_millis(1200);
+
+struct Toast {
+    text: String,
+    action: Option<&'static str>,
+    link: String,
+}
+
+struct ShownToast {
+    text: String,
+    action: Option<&'static str>,
+    since: std::time::Instant,
+}
+
+#[derive(Default)]
+struct Toasts {
+    shown: Option<ShownToast>,
+    waiting: VecDeque<Toast>,
+}
+
 fn profile_ref(path: &std::path::Path) -> Value {
     json!({"path": path.to_string_lossy()})
 }
@@ -662,7 +684,12 @@ impl App {
             Some((at, action)) if at == seq => action,
             _ => return,
         };
-        self.ui(|ui| ui.set_toast("".into()));
+        let app = self.clone();
+        self.ui(move |ui| {
+            if app.toast_seq.load(Ordering::SeqCst) == seq {
+                app.next_toast(&ui);
+            }
+        });
         match action {
             "restart-vpn" => self.restart_vpn(),
             "open-link" => {
@@ -680,22 +707,84 @@ impl App {
         }
     }
 
+    /// `BannerHost.show`: one at a time in turn, a repeat merged into the one shown or waiting.
     fn show_toast(self: &Arc<Self>, text: String, action: Option<&'static str>) {
-        let text: SharedString = text.into();
-        let seq = self.toast_seq.fetch_add(1, Ordering::SeqCst) + 1;
-        *self.toast_action.locked() = action.map(|a| (seq, a));
+        let link = match action {
+            Some("open-link") => self.toast_link.locked().clone(),
+            _ => String::new(),
+        };
+        let toast = Toast { text, action, link };
         let app = self.clone();
         self.ui(move |ui| {
-            ui.set_toast(text);
+            let mut t = app.toasts.locked();
+            let (show, cut) = match &t.shown {
+                None => (true, false),
+                Some(s) => (
+                    s.text == toast.text && s.action == toast.action,
+                    s.action.is_none() && s.since.elapsed() >= TOAST_HOLD,
+                ),
+            };
+            if show {
+                drop(t);
+                app.display_toast(&ui, toast);
+                return;
+            }
+            if !t.waiting.iter().any(|w| w.text == toast.text) {
+                t.waiting.push_back(toast);
+            }
+            drop(t);
+            if cut {
+                app.next_toast(&ui);
+            }
+        });
+    }
+
+    fn display_toast(self: &Arc<Self>, ui: &AppWindow, toast: Toast) {
+        let seq = self.toast_seq.fetch_add(1, Ordering::SeqCst) + 1;
+        *self.toast_action.locked() = toast.action.map(|a| (seq, a));
+        if toast.action == Some("open-link") {
+            *self.toast_link.locked() = toast.link;
+        }
+        let acts = toast.action.is_some();
+        self.toasts.locked().shown = Some(ShownToast {
+            text: toast.text.clone(),
+            action: toast.action,
+            since: std::time::Instant::now(),
+        });
+        ui.set_toast(toast.text.into());
+        for wait in [TOAST_HOLD, TOAST_SHOWN] {
+            let app = self.clone();
             let weak = ui.as_weak();
-            slint::Timer::single_shot(Duration::from_millis(2600), move || {
-                if app.toast_seq.load(Ordering::SeqCst) == seq {
-                    if let Some(ui) = weak.upgrade() {
-                        ui.set_toast("".into());
-                    }
+            slint::Timer::single_shot(wait, move || {
+                if app.toast_seq.load(Ordering::SeqCst) != seq {
+                    return;
+                }
+                let Some(ui) = weak.upgrade() else {
+                    app.toasts.locked().shown = None;
+                    return;
+                };
+                let done =
+                    wait == TOAST_SHOWN || (!acts && !app.toasts.locked().waiting.is_empty());
+                if done {
+                    app.next_toast(&ui);
                 }
             });
-        });
+        }
+    }
+
+    fn next_toast(self: &Arc<Self>, ui: &AppWindow) {
+        let next = {
+            let mut t = self.toasts.locked();
+            let next = t.waiting.pop_front();
+            if next.is_none() {
+                t.shown = None;
+            }
+            next
+        };
+        match next {
+            Some(toast) => self.display_toast(ui, toast),
+            None => ui.set_toast("".into()),
+        }
     }
 
     fn bind_app_icons(self: &Arc<Self>, ui: &AppWindow) {
@@ -730,12 +819,13 @@ impl App {
     }
 
     fn fetch_icons(self: &Arc<Self>) {
+        let mut fetched = false;
         loop {
             let names = app_icons::cache().locked().take_pending(48);
             if names.is_empty() {
                 break;
             }
-            let paths = self
+            let Some(paths) = self
                 .shell_bridge()
                 .and_then(|b| {
                     b.shell(
@@ -746,7 +836,10 @@ impl App {
                 })
                 .ok()
                 .and_then(|r| r.get("paths").cloned())
-                .unwrap_or(Value::Null);
+            else {
+                break;
+            };
+            fetched = true;
             for name in names {
                 let icon = paths
                     .get(&name)
@@ -758,6 +851,9 @@ impl App {
             }
         }
         self.icons_scheduled.store(false, Ordering::SeqCst);
+        if !fetched {
+            return;
+        }
         self.ui(|ui| {
             let icons = ui.global::<AppIcons>();
             icons.set_rev(icons.get_rev() + 1);
@@ -4112,6 +4208,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         synced_state: Mutex::new(None),
         toast_action: Mutex::new(None),
         toast_link: Mutex::new(String::new()),
+        toasts: Mutex::new(Toasts::default()),
         throttled: Mutex::new(HashMap::new()),
     });
 

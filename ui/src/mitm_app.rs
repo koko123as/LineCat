@@ -1127,6 +1127,7 @@ impl App {
             }
             ui.set_tools_editor_title(title);
             ui.set_tools_editor_text(edited.into());
+            ui.set_tools_editor_edited(true);
             ui.set_tools_editor_schema(SharedString::new());
             ui.set_tools_editor_guard(true);
             ui.set_tools_editor_readonly(false);
