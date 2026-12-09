@@ -274,6 +274,7 @@ pub fn feature(method: &str) -> &'static str {
         ("events", _) => "内核事件",
         ("probe", _) => "IP 与服务检测",
         ("mitm", _) => "MITM",
+        ("mesh", _) => "Tailscale",
         _ => "其他",
     }
 }

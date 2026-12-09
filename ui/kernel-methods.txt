@@ -28,6 +28,10 @@ engine.state
 events.watch
 geo.update
 log.watch
+mesh.logout
+mesh.ping
+mesh.setExitNode
+mesh.watch
 mitm.body
 mitm.certificate
 mitm.exchange
