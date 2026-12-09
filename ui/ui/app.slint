@@ -5174,6 +5174,10 @@ component SetRowView inherits Rectangle {
             alignment: center;
             Icon { glyph: Icons.external; size: 20px; tint: Theme.s.on-surface-variant; }
         }
+        if root.item.kind == "copy": VerticalLayout {
+            alignment: center;
+            Icon { glyph: Icons.copy; size: 20px; tint: Theme.s.on-surface-variant; }
+        }
         if (root.item.kind == "check" && root.item.glyph == "edit") || root.eye: Rectangle { width: 40px; }
         // `Checkbox(isCircle: true)` at the row's end.
         if root.selectable: VerticalLayout {

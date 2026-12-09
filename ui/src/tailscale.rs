@@ -474,7 +474,6 @@ pub fn advanced_sections(s: &Tailscale) -> Vec<SetSection> {
 
 fn peer_row(peer: &Peer, exit: &str) -> SetRow {
     SetRow {
-        lead: if peer.online { "dot-on" } else { "dot-off" }.into(),
         trailing: if peer.id == exit { "出口节点" } else { "" }.into(),
         ..row(
             &format!("peer:{}", peer.id),
@@ -499,11 +498,11 @@ pub fn devices_sections(status: Option<&Status>) -> Vec<SetSection> {
             .map(|p| peer_row(p, &status.exit_node))
             .collect()
     };
-    let (on, off) = (rows(true), rows(false));
-    vec![
-        section(&format!("在线 {}", on.len()), "", on),
-        section(&format!("离线 {}", off.len()), "", off),
-    ]
+    [("在线", rows(true)), ("离线", rows(false))]
+        .into_iter()
+        .filter(|(_, rows)| !rows.is_empty())
+        .map(|(title, rows)| section(&format!("{title} {}", rows.len()), "", rows))
+        .collect()
 }
 
 /// `_PeerSheet`; `time` shows a Unix millisecond time, `ping` is the last ping's line and
@@ -529,7 +528,7 @@ pub fn peer_sections(
     if !peer.routes.is_empty() {
         rows.push(row(
             "copy-routes",
-            "exit",
+            "copy",
             "子网路由",
             &peer.routes.join("\n"),
         ));
