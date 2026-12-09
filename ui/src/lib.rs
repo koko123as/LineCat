@@ -785,7 +785,11 @@ impl App {
                 app.display_toast(&ui, toast);
                 return;
             }
-            if !t.waiting.iter().any(|w| w.text == toast.text && w.level == toast.level) {
+            if !t
+                .waiting
+                .iter()
+                .any(|w| w.text == toast.text && w.level == toast.level)
+            {
                 t.waiting.push_back(toast);
             }
             drop(t);
