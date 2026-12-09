@@ -14092,19 +14092,11 @@ export component AppWindow inherits Window {
         // `BannerHost` over every page, sheet and dialog, clear of the status bar and the app
         // bar (`bannerBarClearance`).
         if root.toast != "": banner := Rectangle {
-            property <bool> entered;
             property <length> rest: max(root.top-inset + 59px, 8px);
             width: min(root.width - 16px, 556px);
             height: max(52px, banner-text.height + 24px);
             x: (root.width - self.width) / 2;
-            y: self.entered ? self.rest : -self.height - 8px;
-            animate y { duration: 250ms; easing: ease-out; }
-            // Starts the drop on the next tick, once the first position has been laid out.
-            Timer {
-                interval: 1ms;
-                running: !banner.entered;
-                triggered => { banner.entered = true; }
-            }
+            y: self.rest;
             Rectangle {
                 property <length> drag;
                 property <bool> dragged;
