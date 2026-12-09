@@ -241,6 +241,18 @@ object UiBridge {
     /** `Configuration.fontScale`, which text follows unless the theme sets its own scale. */
     private fun fontScale(): Float = GlobalState.application.resources.configuration.fontScale
 
+    /** The names Tailscale's default host name is made from, the user's own first (FlClash `getDeviceNames`). */
+    private fun deviceNames(): JsonArray =
+        JsonArray().apply {
+            listOfNotNull(
+                android.provider.Settings.Global.getString(
+                    GlobalState.application.contentResolver,
+                    android.provider.Settings.Global.DEVICE_NAME,
+                ),
+                Build.MODEL,
+            ).forEach { add(it) }
+        }
+
     private fun accept(server: LocalServerSocket) {
         while (true) {
             val socket = try {
@@ -401,6 +413,7 @@ object UiBridge {
                 systemSeeds()?.let { add("seeds", it) }
                 addProperty("fontScale", fontScale())
                 addProperty("isTelevision", isTelevision)
+                add("deviceNames", deviceNames())
                 add("links", takeLinks(from))
                 lastExit?.let { add("lastExit", gson.toJsonTree(it)) }
             }
