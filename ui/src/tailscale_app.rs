@@ -376,7 +376,7 @@ impl App {
                 .shell_bridge()
                 .and_then(|b| b.shell("url.open", json!({"url": url}), CALL))
             {
-                app.toast(format!("打开链接失败：{e}"));
+                app.toast_error(format!("打开链接失败：{e}"));
             }
         });
     }

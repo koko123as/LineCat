@@ -39,6 +39,13 @@ export global Theme {
     // Status colors of prism_ui's ColorSchemeExtension (success / warning tones 40 and 80).
     out property <color> success: is-dark ? #7ddc7a : #1b6d24;
     out property <color> warning: is-dark ? #ffb870 : #8b5000;
+    // Their containers (tones 90 / 30), and the error palette's, for `BannerLevel`'s fills.
+    out property <color> success-container: is-dark ? #005313 : #94f990;
+    out property <color> on-success-container: is-dark ? #94f990 : #005313;
+    out property <color> warning-container: is-dark ? #693c00 : #ffdcbe;
+    out property <color> on-warning-container: is-dark ? #ffdcbe : #693c00;
+    out property <color> error-container: is-dark ? #93000a : #ffdad6;
+    out property <color> on-error-container: is-dark ? #ffdad6 : #410002;
 }
 
 export struct ProfileItem {
@@ -11430,7 +11437,10 @@ export component AppWindow inherits Window {
     property <string> dav-error: root.dav-open ? root.dav-check(root.dav-uri, root.dav-user, root.dav-pass) : "";
     // Feedback
     in property <string> toast;
+    // `BannerLevel`: 0 info, 1 success, 2 warning, 3 error.
+    in property <int> toast-level;
     callback toast-tapped();
+    callback toast-dismissed();
 
     callback page-shown();
     changed req-visible => { if (root.req-visible) { root.page-shown(); } }
@@ -12659,26 +12669,6 @@ export component AppWindow inherits Window {
                     hsv(h, sv, v) => { root.color-hsv(h, sv, v); }
                     confirm => { root.color-confirm(); }
                     back => { root.tools-page = "theme"; }
-                }
-
-                if root.toast != "": Rectangle {
-                    y: parent.height - self.height - max(88px, Dock.pad + 12px) - root.keyboard;
-                    x: (parent.width - self.width) / 2;
-                    width: min(parent.width - 40px, toast-text.preferred-width + 32px);
-                    height: toast-text.preferred-height + 20px;
-                    border-radius: 8px;
-                    background: Theme.s.on-surface;
-                    TouchArea { clicked => { root.toast-tapped(); } }
-                    toast-text := Text {
-                        x: 16px;
-                        width: parent.width - 32px;
-                        text: root.toast;
-                        color: Theme.s.page;
-                        font-size: 14px * Type.scale;
-                        wrap: word-wrap;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
                 }
             }
             // The floating dock (an approved departure from FlClash's bar): a rounded bar
@@ -14096,6 +14086,66 @@ export component AppWindow inherits Window {
             HorizontalLayout {
                 alignment: end;
                 TextButton { text: "确定"; clicked => { root.alert-open = false; } }
+            }
+        }
+
+        // `BannerHost` over every page, sheet and dialog, clear of the status bar and the app
+        // bar (`bannerBarClearance`).
+        if root.toast != "": banner := Rectangle {
+            property <bool> entered;
+            property <length> rest: max(root.top-inset + 59px, 8px);
+            width: min(root.width - 16px, 556px);
+            height: max(52px, banner-text.height + 24px);
+            x: (root.width - self.width) / 2;
+            y: self.entered ? self.rest : -self.height - 8px;
+            animate y { duration: 250ms; easing: ease-out; }
+            // Starts the drop on the next tick, once the first position has been laid out.
+            Timer {
+                interval: 1ms;
+                running: !banner.entered;
+                triggered => { banner.entered = true; }
+            }
+            Rectangle {
+                property <length> drag;
+                property <bool> dragged;
+                y: self.drag;
+                border-radius: 24px;
+                background: root.toast-level == 3 ? Theme.error-container : root.toast-level == 2 ? Theme.warning-container : root.toast-level == 1 ? Theme.success-container : Theme.is-dark ? Theme.s.block : Theme.s.card;
+                // `Surface(elevation: 3)` with the shadow at 0.6 alpha, which Flutter's spot
+                // shadow scales by its own 0.25.
+                drop-shadow-blur: 6px;
+                drop-shadow-offset-y: 2px;
+                drop-shadow-color: #00000026;
+                TouchArea {
+                    moved => {
+                        parent.drag = min(0px, parent.drag + self.mouse-y - self.pressed-y);
+                        if (parent.drag < -8px) { parent.dragged = true; }
+                    }
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down) { parent.dragged = false; }
+                        if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                            let d = parent.drag;
+                            parent.drag = 0px;
+                            if (d < -(banner.rest + banner.height) * 0.5) { root.toast-dismissed(); }
+                        }
+                    }
+                    clicked => {
+                        if (!parent.dragged) { root.toast-tapped(); }
+                    }
+                }
+                banner-text := Text {
+                    x: 18px;
+                    width: parent.width - 36px;
+                    height: min(self.preferred-height, 3 * 15px * Type.scale * 1.4);
+                    text: root.toast;
+                    color: root.toast-level == 3 ? Theme.on-error-container : root.toast-level == 2 ? Theme.on-warning-container : root.toast-level == 1 ? Theme.on-success-container : Theme.s.on-surface;
+                    font-size: 15px * Type.scale;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    horizontal-alignment: left;
+                    vertical-alignment: center;
+                }
             }
         }
     }

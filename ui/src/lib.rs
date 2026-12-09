@@ -613,17 +613,43 @@ fn start_failure_text(code: Option<&str>) -> &'static str {
     }
 }
 
-const TOAST_SHOWN: Duration = Duration::from_millis(2600);
 const TOAST_HOLD: Duration = Duration::from_millis(1200);
+const TOAST_ACTION_MIN: Duration = Duration::from_secs(6);
+
+/// `BannerLevel`, in the order `toast-level` numbers it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ToastLevel {
+    Info,
+    Success,
+    Warning,
+    Error,
+}
+
+impl ToastLevel {
+    fn shown_for(self, acts: bool) -> Duration {
+        let shown = match self {
+            ToastLevel::Info | ToastLevel::Success => Duration::from_secs(3),
+            ToastLevel::Warning => Duration::from_secs(5),
+            ToastLevel::Error => Duration::from_secs(6),
+        };
+        if acts {
+            shown.max(TOAST_ACTION_MIN)
+        } else {
+            shown
+        }
+    }
+}
 
 struct Toast {
     text: String,
+    level: ToastLevel,
     action: Option<&'static str>,
     link: String,
 }
 
 struct ShownToast {
     text: String,
+    level: ToastLevel,
     action: Option<&'static str>,
     held: bool,
 }
@@ -673,11 +699,34 @@ impl App {
     }
 
     fn toast(self: &Arc<Self>, text: impl Into<String>) {
-        self.show_toast(text.into(), None);
+        self.show_toast(text.into(), ToastLevel::Info, None);
+    }
+
+    fn toast_error(self: &Arc<Self>, text: impl Into<String>) {
+        self.show_toast(text.into(), ToastLevel::Error, None);
     }
 
     fn banner(self: &Arc<Self>, text: impl Into<String>, action: &'static str) {
-        self.show_toast(text.into(), Some(action));
+        let level = match action {
+            "restart-vpn" => ToastLevel::Warning,
+            _ => ToastLevel::Info,
+        };
+        self.show_toast(text.into(), level, Some(action));
+    }
+
+    fn toast_dismissed(self: &Arc<Self>) {
+        let seq = self.toast_seq.load(Ordering::SeqCst);
+        let mut action = self.toast_action.locked();
+        if matches!(*action, Some((at, _)) if at == seq) {
+            *action = None;
+        }
+        drop(action);
+        let app = self.clone();
+        self.ui(move |ui| {
+            if app.toast_seq.load(Ordering::SeqCst) == seq {
+                app.next_toast(&ui);
+            }
+        });
     }
 
     fn toast_tapped(self: &Arc<Self>) {
@@ -701,7 +750,7 @@ impl App {
                         .shell_bridge()
                         .and_then(|b| b.shell("url.open", json!({"url": url}), CALL))
                     {
-                        app.toast(format!("打开链接失败：{e}"));
+                        app.toast_error(format!("打开链接失败：{e}"));
                     }
                 });
             }
@@ -710,19 +759,24 @@ impl App {
     }
 
     /// `BannerHost.show`: one at a time in turn, a repeat merged into the one shown or waiting.
-    fn show_toast(self: &Arc<Self>, text: String, action: Option<&'static str>) {
+    fn show_toast(self: &Arc<Self>, text: String, level: ToastLevel, action: Option<&'static str>) {
         let link = match action {
             Some("open-link") => self.toast_link.locked().clone(),
             _ => String::new(),
         };
-        let toast = Toast { text, action, link };
+        let toast = Toast {
+            text,
+            level,
+            action,
+            link,
+        };
         let app = self.clone();
         self.ui(move |ui| {
             let mut t = app.toasts.locked();
             let (show, cut) = match &t.shown {
                 None => (true, false),
                 Some(s) => (
-                    s.text == toast.text && s.action == toast.action,
+                    s.text == toast.text && s.level == toast.level && s.action == toast.action,
                     s.action.is_none() && s.held,
                 ),
             };
@@ -731,7 +785,7 @@ impl App {
                 app.display_toast(&ui, toast);
                 return;
             }
-            if !t.waiting.iter().any(|w| w.text == toast.text) {
+            if !t.waiting.iter().any(|w| w.text == toast.text && w.level == toast.level) {
                 t.waiting.push_back(toast);
             }
             drop(t);
@@ -748,13 +802,16 @@ impl App {
             *self.toast_link.locked() = toast.link;
         }
         let acts = toast.action.is_some();
+        let shown = toast.level.shown_for(acts);
         self.toasts.locked().shown = Some(ShownToast {
             text: toast.text.clone(),
+            level: toast.level,
             action: toast.action,
             held: false,
         });
+        ui.set_toast_level(toast.level as i32);
         ui.set_toast(toast.text.into());
-        for wait in [TOAST_HOLD, TOAST_SHOWN] {
+        for wait in [TOAST_HOLD, shown] {
             let app = self.clone();
             let weak = ui.as_weak();
             slint::Timer::single_shot(wait, move || {
@@ -765,7 +822,7 @@ impl App {
                     app.toasts.locked().shown = None;
                     return;
                 };
-                let done = wait == TOAST_SHOWN || {
+                let done = wait == shown || {
                     let mut t = app.toasts.locked();
                     if let Some(s) = t.shown.as_mut() {
                         s.held = true;
@@ -782,7 +839,8 @@ impl App {
     fn next_toast(self: &Arc<Self>, ui: &AppWindow) {
         let next = {
             let mut t = self.toasts.locked();
-            let next = t.waiting.pop_front();
+            let error = t.waiting.iter().position(|w| w.level == ToastLevel::Error);
+            let next = t.waiting.remove(error.unwrap_or(0));
             if next.is_none() {
                 t.shown = None;
             }
@@ -873,7 +931,7 @@ impl App {
             .name("ui-task".into())
             .spawn(move || {
                 if let Err(e) = panics::catch(|| f(app.clone())) {
-                    app.toast(format!("操作失败: {e}"));
+                    app.toast_error(format!("操作失败: {e}"));
                 }
             });
     }
@@ -892,10 +950,10 @@ impl App {
                             if first {
                                 self.show_init_error(e, bridge.clone());
                             } else {
-                                self.toast(format!("内核连接失败: {e}"));
+                                self.toast_error(format!("内核连接失败: {e}"));
                             }
                         }
-                        Err(e) => self.toast(format!("内核连接失败: {e}")),
+                        Err(e) => self.toast_error(format!("内核连接失败: {e}")),
                         Ok(()) => self.hide_init_error(),
                     }
                     if self.bridge().is_ok() {
@@ -1769,7 +1827,7 @@ impl App {
         self.spawn(move |app| {
             let _busy = busy;
             if let Err(e) = app.start_vpn() {
-                app.toast(e);
+                app.toast_error(e);
             }
         });
     }
@@ -1778,7 +1836,7 @@ impl App {
     fn service_stopped(self: &Arc<Self>, failure: Option<&str>) {
         self.set_run_state("STOPPED");
         if failure.is_some() {
-            self.toast(start_failure_text(failure));
+            self.toast_error(start_failure_text(failure));
         }
     }
 
@@ -1837,7 +1895,7 @@ impl App {
                 result
             };
             if let Err(e) = result {
-                app.toast(e);
+                app.toast_error(e);
             }
         });
     }
@@ -1883,7 +1941,7 @@ impl App {
                 .and_then(|b| b.shell("vpn.stop", json!({}), APPLY))
                 .and_then(|_| app.start_vpn());
             if let Err(e) = result {
-                app.toast(e);
+                app.toast_error(e);
             }
         });
     }
@@ -4264,6 +4322,8 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     ui.on_toggle_vpn(move || a.toggle_vpn());
     let a = app.clone();
     ui.on_toast_tapped(move || a.toast_tapped());
+    let a = app.clone();
+    ui.on_toast_dismissed(move || a.toast_dismissed());
     let a = app.clone();
     ui.on_set_mode(move |m| a.set_mode(m));
     let a = app.clone();

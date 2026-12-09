@@ -135,7 +135,7 @@ impl App {
                 }
             };
             if let Err(e) = crate::panics::catch(|| job(self.clone())) {
-                self.toast(format!("操作失败: {e}"));
+                self.toast_error(format!("操作失败: {e}"));
             }
         }
     }

@@ -1377,8 +1377,13 @@ impl App {
     fn message_test(self: &Arc<Self>) {
         let app = self.clone();
         std::thread::spawn(move || {
-            for level in ["info", "success", "warning", "error"] {
-                app.toast(format!("{level}: 这是一条消息。"));
+            for (name, level) in [
+                ("info", crate::ToastLevel::Info),
+                ("success", crate::ToastLevel::Success),
+                ("warning", crate::ToastLevel::Warning),
+                ("error", crate::ToastLevel::Error),
+            ] {
+                app.show_toast(format!("{name}: 这是一条消息。"), level, None);
                 std::thread::sleep(std::time::Duration::from_millis(1500));
             }
         });
