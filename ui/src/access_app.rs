@@ -10,9 +10,12 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+const TRIM_MEMORY_RUNNING_LOW: i64 = 10;
+
 /// The page while it is open.
 #[derive(Default)]
 struct Page {
+    open: bool,
     packages: Vec<Package>,
     loaded: bool,
     granted: bool,
@@ -83,6 +86,7 @@ impl App {
         let saved = self.store.locked().state.settings.access_control.clone();
         {
             let mut p = page().locked();
+            p.open = true;
             p.pinned = saved.current().clone();
             p.draft = saved;
             p.query.clear();
@@ -111,6 +115,9 @@ impl App {
             .and_then(|b| b.shell("packages.list", json!({}), Duration::from_secs(60)));
         {
             let mut p = page().locked();
+            if !p.open {
+                return;
+            }
             if let Ok(r) = &result {
                 p.packages = r
                     .get("packages")
@@ -127,6 +134,33 @@ impl App {
         self.publish_access();
     }
 
+    /// Leaving lets the apps, the rows and the decoded icons go at once (owner's call).
+    pub(crate) fn access_left(self: &Arc<Self>, ui: &AppWindow) {
+        {
+            let mut p = page().locked();
+            if !p.open {
+                return;
+            }
+            p.open = false;
+            p.packages = Vec::new();
+            p.loaded = false;
+        }
+        ui.set_acc_rows(ModelRc::default());
+        Self::drop_app_icons(ui);
+    }
+
+    pub(crate) fn trim_memory(self: &Arc<Self>, level: i64) {
+        if level >= TRIM_MEMORY_RUNNING_LOW {
+            self.ui(|ui| Self::drop_app_icons(&ui));
+        }
+    }
+
+    pub(crate) fn drop_app_icons(ui: &AppWindow) {
+        crate::app_icons::cache().locked().clear();
+        let icons = ui.global::<crate::AppIcons>();
+        icons.set_rev(icons.get_rev() + 1);
+    }
+
     fn visible_names(p: &Page) -> Vec<String> {
         p.draft
             .view(&p.packages, &p.pinned)
@@ -139,6 +173,9 @@ impl App {
     pub(crate) fn publish_access(self: &Arc<Self>) {
         let saved = self.store.locked().state.settings.access_control.sorted();
         let p = page().locked();
+        if !p.open {
+            return;
+        }
         let d = &p.draft;
         let selected: std::collections::HashSet<&String> = d.current().iter().collect();
         let rows: Vec<AccessRow> = d

@@ -156,6 +156,11 @@ class SlintActivity : NativeActivity() {
         if (!duplicate) UiBridge.paused()
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (!duplicate) UiBridge.trimMemory(level)
+    }
+
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         surfaceFormat = format
         super.surfaceChanged(holder, format, width, height)

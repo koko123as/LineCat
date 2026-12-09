@@ -1047,6 +1047,7 @@ impl App {
                     event["vpn"].as_bool(),
                 ),
                 Some("packages") => app.packages_changed(),
+                Some("trimMemory") => app.trim_memory(event["level"].as_i64().unwrap_or(0)),
                 Some("battery") => app.battery_changed(event["ignored"].as_bool()),
                 Some("resume") => {
                     if let Some(scale) = event.get("fontScale").and_then(Value::as_f64) {

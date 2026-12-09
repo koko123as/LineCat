@@ -238,6 +238,13 @@ object UiBridge {
         broadcast(JsonObject().apply { addProperty("ev", "pause") })
     }
 
+    fun trimMemory(level: Int) {
+        broadcast(JsonObject().apply {
+            addProperty("ev", "trimMemory")
+            addProperty("level", level)
+        })
+    }
+
     /** `Configuration.fontScale`, which text follows unless the theme sets its own scale. */
     private fun fontScale(): Float = GlobalState.application.resources.configuration.fontScale
 

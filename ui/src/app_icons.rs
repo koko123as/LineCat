@@ -61,6 +61,11 @@ impl Cache {
         }
     }
 
+    /// Everything, allocations included, so the pixels go back to the system.
+    pub fn clear(&mut self) {
+        *self = Cache::default();
+    }
+
     pub fn put(&mut self, name: String, icon: Option<Pixels>) {
         if let Some(old) = self.icons.remove(&name) {
             self.bytes -= size(&old);
@@ -148,6 +153,9 @@ mod tests {
         assert!(c.lookup("a.p0").is_some());
         assert!(c.lookup("a.p1").is_none());
         assert_eq!(c.bytes, MAX_BYTES);
+        c.clear();
+        assert_eq!(c.bytes, 0);
+        assert!(c.icons.is_empty() && c.order.is_empty());
     }
 
     fn encode(color: png::ColorType, data: &[u8], w: u32, h: u32) -> Vec<u8> {

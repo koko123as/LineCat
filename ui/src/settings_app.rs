@@ -293,6 +293,9 @@ impl App {
                 a.mitm_page_shown(&page);
                 a.items_page_shown(&page);
                 crate::rule_sets_app::rule_sets_page_shown(&page);
+                if page != "access" {
+                    a.access_left(&ui);
+                }
                 if page != "editor" {
                     a.override_yaml_left(true);
                 }
