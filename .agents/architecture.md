@@ -11,7 +11,8 @@ android/core (libcore_jni.so) ── C ABI ── concord (libconcord.so)
 android/service (VpnService / ProxyService, NetworkObserver, notification)
 ```
 
-The UI makes no JNI or Android calls of its own. Everything Android goes through the shell, and the Core is reached
+The UI makes no JNI or Android calls of its own, apart from `ui/src/activity.rs` (UI Boundaries in `rules.md`).
+Everything Android goes through the shell, and the Core is reached
 only through a JSON-RPC session the shell opens for the UI's connection.
 
 ## The UI Crate

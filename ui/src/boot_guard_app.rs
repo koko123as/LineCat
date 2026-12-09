@@ -172,7 +172,7 @@ impl App {
                 .map(|b| b.shell("app.close", json!({"minimize": false}), CALL))
                 .is_some_and(|r| r.is_ok());
             if !closed {
-                let _ = slint::quit_event_loop();
+                crate::activity::leave(false);
             }
         });
     }

@@ -180,8 +180,13 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 #[cfg(target_os = "android")]
 static UI_RUNNING: AtomicBool = AtomicBool::new(false);
 
+/// What a UI that waited its turn dropped meanwhile, for the app log once a shell connects.
+static TURN_WAIT: Mutex<Option<String>> = Mutex::new(None);
+
 #[cfg(target_os = "android")]
-struct UiTurn;
+struct UiTurn {
+    waited: bool,
+}
 
 #[cfg(target_os = "android")]
 impl Drop for UiTurn {
@@ -193,27 +198,57 @@ impl Drop for UiTurn {
 #[cfg(target_os = "android")]
 fn take_ui_turn(app: &slint::android::AndroidApp) -> Option<UiTurn> {
     use slint::android::android_activity::{MainEvent, PollEvent};
+    let start = std::time::Instant::now();
+    let mut rounds = 0u32;
+    let mut dropped = 0usize;
+    let mut missed: Vec<&'static str> = Vec::new();
     while UI_RUNNING
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
         .is_err()
     {
+        rounds += 1;
         let mut destroyed = false;
         app.poll_events(Some(Duration::from_millis(100)), |event| {
-            if let PollEvent::Main(MainEvent::Destroy) = event {
-                destroyed = true;
+            let PollEvent::Main(event) = event else {
+                return;
+            };
+            dropped += 1;
+            let name = match event {
+                MainEvent::Destroy => {
+                    destroyed = true;
+                    "Destroy"
+                }
+                MainEvent::InitWindow { .. } => "InitWindow",
+                MainEvent::TerminateWindow { .. } => "TerminateWindow",
+                MainEvent::Resume { .. } => "Resume",
+                MainEvent::Pause => "Pause",
+                MainEvent::GainedFocus => "GainedFocus",
+                MainEvent::LostFocus => "LostFocus",
+                _ => return,
+            };
+            if !missed.contains(&name) {
+                missed.push(name);
             }
         });
         if destroyed {
             return None;
         }
     }
-    Some(UiTurn)
+    let waited = rounds > 0;
+    if waited {
+        *TURN_WAIT.locked() = Some(format!(
+            "UI waited {} ms for the previous one, dropped {dropped} events ({})",
+            start.elapsed().as_millis(),
+            missed.join(", ")
+        ));
+    }
+    Some(UiTurn { waited })
 }
 
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: slint::android::AndroidApp) {
-    let Some(_turn) = take_ui_turn(&app) else {
+    let Some(turn) = take_ui_turn(&app) else {
         return;
     };
     activity::attach(&app);
@@ -235,6 +270,11 @@ fn android_main(app: slint::android::AndroidApp) {
         fail(format!("slint init failed: {e:?}"));
         activity::detach(&instance);
         return;
+    }
+    if turn.waited {
+        let _ = slint::invoke_from_event_loop(|| {
+            activity::resurface();
+        });
     }
     leftovers::remove_later(files.clone());
     // A panic on the UI thread ends the window with the hook's crash file left for the next
@@ -953,6 +993,9 @@ impl App {
         while self.alive.load(Ordering::SeqCst) {
             match Bridge::connect(&name) {
                 Ok(bridge) => {
+                    if let Some(wait) = TURN_WAIT.locked().take() {
+                        self.app_log("info", wait);
+                    }
                     let first = !self.started_once.load(Ordering::SeqCst);
                     match self.setup(&bridge) {
                         Err(e) if self.bridge().is_err() => {

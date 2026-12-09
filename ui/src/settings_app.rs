@@ -1359,8 +1359,7 @@ impl App {
     pub(crate) fn close_app(self: &Arc<Self>) {
         let minimize = self.store.locked().state.settings.general.minimize_on_exit;
         self.spawn(move |app| {
-            // Offline or still connecting: any open bridge, else the event loop ends, as
-            // `init_exit` does.
+            // Offline or still connecting: any open bridge, else the activity itself.
             let open = |b: Option<crate::bridge::Bridge>| b.filter(|b| !b.is_closed());
             let bridge = app
                 .bridge()
@@ -1371,7 +1370,7 @@ impl App {
                 .map(|b| b.shell("app.close", json!({"minimize": minimize}), CALL))
                 .is_some_and(|r| r.is_ok());
             if !closed {
-                let _ = slint::quit_event_loop();
+                crate::activity::leave(minimize);
             }
         });
     }

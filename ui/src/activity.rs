@@ -21,15 +21,27 @@ fn back() -> bool {
         .is_ok()
 }
 
+/// `handleClose` without the shell: the task goes back, else the activity finishes. Ending the
+/// event loop instead left the activity on screen with nothing drawing into it.
+pub(crate) fn leave(minimize: bool) {
+    #[cfg(target_os = "android")]
+    if jni::leave(minimize) {
+        return;
+    }
+    #[cfg(not(target_os = "android"))]
+    let _ = minimize;
+    let _ = slint::quit_event_loop();
+}
+
 #[cfg(target_os = "android")]
-pub(crate) use jni::{attach, detach};
+pub(crate) use jni::{attach, detach, resurface};
 
 #[cfg(target_os = "android")]
 mod jni {
     //! Raw JNI through the function tables' slots (jni.h order), so the crate adds no binding.
 
     use crate::panics::LockExt;
-    use std::ffi::{c_char, c_void};
+    use std::ffi::{c_char, c_void, CStr};
     use std::ptr::null_mut;
     use std::sync::Mutex;
 
@@ -46,6 +58,9 @@ mod jni {
     const EXCEPTION_CLEAR: usize = 17;
     const DELETE_LOCAL_REF: usize = 23;
     const GET_OBJECT_CLASS: usize = 31;
+    const GET_METHOD_ID: usize = 33;
+    const CALL_BOOLEAN_METHOD_A: usize = 39;
+    const CALL_VOID_METHOD_A: usize = 63;
     const REGISTER_NATIVES: usize = 215;
     const EXCEPTION_CHECK: usize = 228;
 
@@ -79,6 +94,33 @@ mod jni {
         if *current == Some(host) {
             *current = None;
         }
+    }
+
+    pub(super) fn leave(minimize: bool) -> bool {
+        let Some(host) = *HOST.locked() else {
+            return false;
+        };
+        let activity = host.activity as Object;
+        let done = with_env(host, |env| unsafe {
+            if minimize {
+                call_bool(env, activity, c"moveTaskToBack", c"(Z)Z", &[1])
+            } else {
+                call_void(env, activity, c"finish", c"()V", &[])
+            }
+        });
+        done.unwrap_or(false)
+    }
+
+    /// Slint builds its renderer on InitWindow, which a UI that waited for its turn dropped.
+    pub(crate) fn resurface() -> bool {
+        let Some(host) = *HOST.locked() else {
+            return false;
+        };
+        let activity = host.activity as Object;
+        let done = with_env(host, |env| unsafe {
+            call_void(env, activity, c"resurface", c"()V", &[])
+        });
+        done.unwrap_or(false)
     }
 
     unsafe fn slot<T: Copy>(table: *mut *const *const c_void, index: usize) -> T {
@@ -115,6 +157,56 @@ mod jni {
             let clear: unsafe extern "system" fn(Env) = slot(env, EXCEPTION_CLEAR);
             clear(env);
             true
+        }
+    }
+
+    unsafe fn method(env: Env, object: Object, name: &CStr, sig: &CStr) -> Option<*mut c_void> {
+        unsafe {
+            let get_class: unsafe extern "system" fn(Env, Object) -> Object =
+                slot(env, GET_OBJECT_CLASS);
+            let get_method: unsafe extern "system" fn(
+                Env,
+                Object,
+                *const c_char,
+                *const c_char,
+            ) -> *mut c_void = slot(env, GET_METHOD_ID);
+            let delete: unsafe extern "system" fn(Env, Object) = slot(env, DELETE_LOCAL_REF);
+            let class = get_class(env, object);
+            if class.is_null() {
+                exception_cleared(env);
+                return None;
+            }
+            let id = get_method(env, class, name.as_ptr(), sig.as_ptr());
+            delete(env, class);
+            if exception_cleared(env) || id.is_null() {
+                return None;
+            }
+            Some(id)
+        }
+    }
+
+    /// `args` are `jvalue`s; a boolean is the first of their eight bytes.
+    unsafe fn call_void(env: Env, object: Object, name: &CStr, sig: &CStr, args: &[u64]) -> bool {
+        unsafe {
+            let Some(id) = method(env, object, name, sig) else {
+                return false;
+            };
+            let call: unsafe extern "system" fn(Env, Object, *mut c_void, *const u64) =
+                slot(env, CALL_VOID_METHOD_A);
+            call(env, object, id, args.as_ptr());
+            !exception_cleared(env)
+        }
+    }
+
+    unsafe fn call_bool(env: Env, object: Object, name: &CStr, sig: &CStr, args: &[u64]) -> bool {
+        unsafe {
+            let Some(id) = method(env, object, name, sig) else {
+                return false;
+            };
+            let call: unsafe extern "system" fn(Env, Object, *mut c_void, *const u64) -> u8 =
+                slot(env, CALL_BOOLEAN_METHOD_A);
+            call(env, object, id, args.as_ptr());
+            !exception_cleared(env)
         }
     }
 

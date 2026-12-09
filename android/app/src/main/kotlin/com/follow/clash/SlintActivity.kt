@@ -35,6 +35,7 @@ class SlintActivity : NativeActivity() {
     private var duplicate = false
     private var surfaceFormat = PixelFormat.RGBA_8888
     private var restartSurface = false
+    private var surfaceView: SurfaceView? = null
 
     private var backCallback: Any? = null
 
@@ -96,6 +97,7 @@ class SlintActivity : NativeActivity() {
         window.takeSurface(null)
         val surface = SurfaceView(this)
         surface.holder.addCallback(this)
+        surfaceView = surface
         addContentView(surface, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         window.decorView.viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -117,6 +119,24 @@ class SlintActivity : NativeActivity() {
     @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
     override fun onBackPressed() {
         if (duplicate) super.onBackPressed() else back()
+    }
+
+    /** Called by the UI over JNI when it waited for the previous UI and dropped this surface's InitWindow. */
+    fun resurface() {
+        runOnUiThread {
+            val holder = surfaceView?.holder ?: return@runOnUiThread
+            if (!holder.surface.isValid) return@runOnUiThread
+            recreateSurface(holder)
+            super.onWindowFocusChanged(hasWindowFocus())
+        }
+    }
+
+    private fun recreateSurface(holder: SurfaceHolder) {
+        restartSurface = false
+        val frame = holder.surfaceFrame
+        super.surfaceDestroyed(holder)
+        super.surfaceCreated(holder)
+        super.surfaceChanged(holder, surfaceFormat, frame.width(), frame.height())
     }
 
     /** `SystemUiOverlayStyle`'s icon brightness: dark icons over a light page. */
@@ -191,13 +211,7 @@ class SlintActivity : NativeActivity() {
     // As FlutterSurfaceView does on surfaceCreated: back from the background, the renderer
     // starts over on the surface instead of trusting the one it held while stopped.
     override fun surfaceRedrawNeeded(holder: SurfaceHolder) {
-        if (restartSurface && holder.surface.isValid) {
-            restartSurface = false
-            val frame = holder.surfaceFrame
-            super.surfaceDestroyed(holder)
-            super.surfaceCreated(holder)
-            super.surfaceChanged(holder, surfaceFormat, frame.width(), frame.height())
-        }
+        if (restartSurface && holder.surface.isValid) recreateSurface(holder)
         super.surfaceRedrawNeeded(holder)
     }
 
@@ -211,6 +225,7 @@ class SlintActivity : NativeActivity() {
             (backCallback as? OnBackInvokedCallback)?.let(onBackInvokedDispatcher::unregisterOnBackInvokedCallback)
             backCallback = null
         }
+        surfaceView = null
         if (UiBridge.activity === this) UiBridge.activity = null
         window.decorView.viewTreeObserver.let { if (it.isAlive) it.removeOnGlobalLayoutListener(layoutListener) }
         vpnCallback?.invoke(false)
