@@ -1090,12 +1090,15 @@ pub fn service_faults(engine: &serde_json::Value) -> Vec<String> {
                 "tproxy" => "Tproxy端口",
                 "tun" => "虚拟网卡",
                 "dns" => "DNS 服务器",
+                "mesh" => "Tailscale",
+                "listener" => "入站",
                 _ => "其他",
             };
-            let label = match get("address") {
-                "" => name.to_string(),
-                address => format!("{name} {address}"),
-            };
+            let label = [name, get("name"), get("address")]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
             let reason = match get("reason") {
                 "addressInUse" => "地址已被占用。",
                 "addressNotAvailable" => "本机没有这个地址。",
@@ -1414,10 +1417,15 @@ mod tests {
         let v = serde_json::json!({"state": "running", "faults": [
             {"service": "mixed", "address": "127.0.0.1:7890", "reason": "addressInUse", "message": "x"},
             {"service": "tun", "reason": "other", "message": "no fd"},
+            {"service": "listener", "name": "in-1", "address": ":1080", "reason": "permissionDenied"},
         ]});
         assert_eq!(
             service_faults(&v),
-            vec!["混合端口 127.0.0.1:7890\n地址已被占用。", "虚拟网卡\nno fd"]
+            vec![
+                "混合端口 127.0.0.1:7890\n地址已被占用。",
+                "虚拟网卡\nno fd",
+                "入站 in-1 :1080\n没有权限。",
+            ]
         );
         assert!(service_faults(&serde_json::json!({"state": "running"})).is_empty());
     }
