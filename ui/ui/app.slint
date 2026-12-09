@@ -703,8 +703,6 @@ global Glyphs {
     }
 }
 
-// Installed apps' icons by package name; `rev` moves when more arrive, so bindings that pass
-// it ask again.
 // `suspendProvider` while started: the Wi-Fi in use is excluded and the run is parked.
 export global Suspend {
     in property <bool> suspended;
@@ -815,6 +813,8 @@ export struct MemberPickSection {
     rows: [MemberPick],
 }
 
+// Installed apps' icons by package name; `rev` moves when more arrive, so bindings that pass
+// it ask again.
 export global AppIcons {
     in-out property <int> rev;
     pure callback icon(string, int) -> image;
@@ -4633,7 +4633,6 @@ component EditProfilePage inherits Rectangle {
     }
 }
 
-// EditorPage: the profile file to edit, or the runtime config to read.
 component NullStatus inherits Rectangle {
     in property <string> label;
     in property <string> description;
@@ -10241,6 +10240,7 @@ component FindBar inherits Rectangle {
     }
 }
 
+// EditorPage: the profile file to edit, or the runtime config to read.
 component EditorPage inherits Rectangle {
     in-out property <string> title;
     in-out property <string> text;
