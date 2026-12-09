@@ -286,42 +286,25 @@ pub fn check_control_url(value: &str) -> Result<(), String> {
 }
 
 fn names_a_server(url: &str) -> bool {
-    let Some(rest) = url
-        .strip_prefix("https://")
-        .or_else(|| url.strip_prefix("http://"))
+    let Ok(uri) = url.parse::<http::Uri>() else {
+        return false;
+    };
+    let (Some(scheme), Some(authority), Some(host)) =
+        (uri.scheme_str(), uri.authority(), uri.host())
     else {
         return false;
     };
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    if authority.contains('@') || authority.chars().any(char::is_whitespace) {
-        return false;
-    }
-    let (host, port) = match authority.strip_prefix('[') {
-        Some(v6) => {
-            let Some((inner, after)) = v6.split_once(']') else {
-                return false;
-            };
-            if inner.parse::<std::net::Ipv6Addr>().is_err() {
-                return false;
-            }
-            match after {
-                "" => ("v6", None),
-                after => match after.strip_prefix(':') {
-                    Some(port) => ("v6", Some(port)),
-                    None => return false,
-                },
-            }
-        }
-        None => match authority.split_once(':') {
-            Some((host, port)) => (host, Some(port)),
-            None => (authority, None),
-        },
+    let port = authority.as_str().strip_prefix(host);
+    let bracketed = host
+        .strip_prefix('[')
+        .and_then(|host| host.strip_suffix(']'));
+    let host_ok = match bracketed {
+        Some(inner) => inner.parse::<std::net::Ipv6Addr>().is_ok(),
+        None => !host.is_empty() && !host.contains(['[', ']']),
     };
-    let port_ok = match port {
-        Some(port) => port.parse::<u16>().is_ok(),
-        None => true,
-    };
-    !host.is_empty() && !host.contains(['[', ']']) && port_ok
+    matches!(scheme, "http" | "https")
+        && host_ok
+        && port.is_some_and(|port| port.is_empty() || uri.port_u16().is_some())
 }
 
 /// `validateHost`, for 设备名称.
@@ -724,6 +707,9 @@ mod tests {
         assert!(check_control_url("http://[fd7a::1]:443").is_ok());
         assert!(check_control_url("https://user@hs.example.com").is_err());
         assert!(check_control_url("https://hs.example.com:http").is_err());
+        assert!(check_control_url("HTTPS://hs.example.com").is_ok());
+        assert!(check_control_url("https://例子.测试").is_err());
+        assert!(check_control_url("https://hs.example.com/a b").is_err());
         assert!(check_hostname("my-phone").is_ok());
         assert!(check_hostname("-bad").is_err());
         assert!(check_hostname("a b").is_err());

@@ -3656,6 +3656,7 @@ version = "0.1.0"
 dependencies = [
  "android-activity 0.6.1",
  "flate2",
+ "http",
  "image",
  "libc",
  "png 0.17.16",
