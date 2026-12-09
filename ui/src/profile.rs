@@ -674,6 +674,7 @@ pub fn overlay_for(
         set(&mut c, &k, v);
     }
     crate::custom_profile::apply_own(&mut c, own, added);
+    crate::tailscale::apply(&mut c, &settings.tailscale, &crate::tailscale::device_hostname());
     if let Some(tun) = c.get_mut("tun").and_then(Value::as_object_mut) {
         modules.apply_to_tun(tun);
     }

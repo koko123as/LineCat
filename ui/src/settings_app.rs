@@ -213,6 +213,9 @@ pub fn page_meta(settings: &store::Settings, page: &str) -> PageMeta {
     if let Some(meta) = crate::on_demand_app::page_meta(page) {
         return meta;
     }
+    if let Some(meta) = crate::tailscale_app::page_meta(page) {
+        return meta;
+    }
     let t = targets().locked();
     match page {
         "general" => meta("常规", ""),
@@ -334,6 +337,9 @@ impl App {
                 return e.into();
             }
             if let Some(e) = a.pm_check(&key, &v1, &v2) {
+                return e.into();
+            }
+            if let Some(e) = crate::tailscale_app::check(&key, &v1) {
                 return e.into();
             }
             if key.starts_with("map:") {
@@ -468,7 +474,11 @@ impl App {
                 }
                 "about" => settings_view::about(&settings),
                 "backup" => app.backup_sections(&settings),
-                "advanced" => settings_view::advanced(&settings, app.mitm_invalid_hosts(&settings)),
+                "advanced" => settings_view::advanced(
+                    &settings,
+                    app.mitm_invalid_hosts(&settings),
+                    app.tailnet_phase().label(),
+                ),
                 "network" => settings_view::network(&settings),
                 "on-demand" => Vec::new(),
                 "user-agents" => settings_view::user_agents(&settings),
@@ -497,6 +507,7 @@ impl App {
                         })
                         .or_else(|| app.mitm_sections(&settings, id))
                         .or_else(|| crate::icon_sets_app::sections(&settings.icon_sets, id))
+                        .or_else(|| app.tailscale_sections(&settings, id))
                         .or_else(|| {
                             crate::custom_proxies_app::sections(&settings.custom_proxies, id)
                         }) {
@@ -681,6 +692,7 @@ impl App {
             || self.rule_sets_clicked(page, id)
             || self.icon_sets_clicked(page, id)
             || self.custom_proxies_clicked(page, id)
+            || self.tailscale_clicked(page, id)
         {
             return;
         }
@@ -904,6 +916,7 @@ impl App {
         if self.mitm_toggled(page, id, on)
             || self.rules_toggled(page, id, on)
             || self.custom_proxies_toggled(page, id, on)
+            || self.tailscale_toggled(id, on)
         {
             return;
         }
@@ -998,6 +1011,7 @@ impl App {
             || self.logs_picked(key, &value)
             || self.pm_picked(key, &value)
             || self.ext_picked(key, &value)
+            || self.tailscale_picked(key, &value)
         {
             return;
         }
@@ -1053,6 +1067,7 @@ impl App {
             || self.groups_input(key, v1)
             || self.profile_rules_input(key, v1)
             || self.pm_input(key, v1, v2)
+            || self.tailscale_input(key, v1)
         {
             return;
         }

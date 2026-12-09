@@ -87,6 +87,8 @@ pub mod store;
 mod streams_app;
 pub mod theme;
 mod theme_app;
+pub mod tailscale;
+mod tailscale_app;
 pub mod tun_sniffer_ntp;
 pub use theme_app::{apply as apply_theme, show_color_page};
 pub mod colors;
@@ -929,6 +931,7 @@ impl App {
         let s: SharedString = state.into();
         self.ui(move |ui| ui.set_run_state(s));
         self.sync_download_route();
+        self.sync_tailnet();
         if previous == state {
             if service == "STARTED" {
                 self.sync_suspend();
@@ -1037,6 +1040,13 @@ impl App {
             self.on_link(link.as_str().unwrap_or_default());
         }
         self.ui(move |ui| ui.set_is_tv(tv));
+        let names: Vec<String> = hello["deviceNames"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|n| n.as_str().map(String::from))
+            .collect();
+        tailscale::set_device_names(&names);
         let greeting = bridge.call(
             "core.hello",
             json!({"protocol": {"min": 1, "max": 1}, "client": {"name": "seasoncat-ui", "version": VERSION}}),
@@ -3446,6 +3456,7 @@ impl App {
             (a, _) if a.starts_with("update-") => self.update_confirmed(a, &arg, yes),
             (a, _) if a.starts_with("kernel-") => self.kernel_confirmed(a, yes),
             ("ua-delete", true) => self.delete_user_agent(&arg),
+            ("ts-sign-out", true) => self.tailnet_sign_out(),
             ("access-save", _) => self.access_save_answer(yes),
             ("app-settings" | "location-settings", true) => self.open_app_settings(),
             ("send-import", true) => self.import_sent_link(arg),

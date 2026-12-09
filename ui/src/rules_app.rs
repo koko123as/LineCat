@@ -579,8 +579,14 @@ impl App {
                         .collect(),
                 )
             } else {
+                let mesh: &[&str] = if settings.tailscale.enable {
+                    &[crate::tailscale::OUTBOUND]
+                } else {
+                    &[]
+                };
                 let mut items: Vec<ActionItem> = TARGETS
                     .iter()
+                    .chain(mesh)
                     .map(|t| {
                         let on = !d.new_exit && !d.rule.custom_exit && d.rule.target == *t;
                         item(format!("rule-target:{t}"), t, on, "")

@@ -83,6 +83,8 @@ pub struct Settings {
     /// `CustomProxy`s, in the page's order.
     pub custom_proxies: Vec<crate::custom_proxies::CustomProxy>,
     pub mitm_modules: Vec<crate::mitm::MitmModule>,
+    /// `Config.tailscale`: the tailnet joined under `mesh.tailscale`.
+    pub tailscale: crate::tailscale::Tailscale,
 }
 
 /// `TextScale`: off follows the system's font scale.
@@ -292,6 +294,7 @@ impl Default for Settings {
             icon_sets: Vec::new(),
             custom_proxies: Vec::new(),
             mitm_modules: Vec::new(),
+            tailscale: Default::default(),
         }
     }
 }

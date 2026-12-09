@@ -20,6 +20,7 @@ pub(crate) struct Live {
     pub warnings: Vec<Warning>,
     pub update: Option<Status>,
     pub consent: Vec<String>,
+    pub tailnet: Option<live_status::Tailnet>,
     /// The developer page's deck, whose actions do nothing.
     pub preview: bool,
     pub open: bool,
@@ -41,6 +42,7 @@ impl Live {
             update: self.update.clone(),
             consent: self.consent.clone(),
             warnings: self.warnings.clone(),
+            tailnet: self.tailnet.clone(),
         })
     }
 }
@@ -102,7 +104,7 @@ impl App {
         });
     }
 
-    fn with_live(self: &Arc<Self>, f: impl FnOnce(&mut Live)) {
+    pub(crate) fn with_live(self: &Arc<Self>, f: impl FnOnce(&mut Live)) {
         f(&mut self.live.locked());
         self.publish_live();
     }
@@ -120,6 +122,7 @@ impl App {
             }
             Some(Status::Core(Core::Stopped)) if !preview => self.restart_core(),
             Some(Status::Consent(_)) if !preview => self.review_modules(),
+            Some(Status::Tailnet(t)) if !preview => self.tailnet_card_action(&t),
             Some(Status::Ready { .. }) if !preview => {
                 self.with_live(|l| l.open = false);
                 self.install_update();
@@ -141,6 +144,7 @@ impl App {
 
     /// The link to the Core came up, failed with `reason`, or went down.
     pub(crate) fn set_core(self: &Arc<Self>, core: Core, reason: Option<String>) {
+        self.tailnet_link_changed();
         self.with_live(|l| {
             if core == Core::Stopped && l.core.is_none() && reason.is_none() {
                 return;
@@ -212,6 +216,7 @@ impl App {
                 update: l.update.clone(),
                 consent: l.consent.clone(),
                 warnings: l.warnings.clone(),
+                tailnet: l.tailnet.clone(),
                 ..Live::default()
             };
             let pill = live_status::pill(&live.list()).unwrap_or_default();

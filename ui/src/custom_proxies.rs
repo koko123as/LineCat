@@ -327,7 +327,6 @@ pub const TYPES: &[&str] = &[
     "masque",
     "trusttunnel",
     "openvpn",
-    "tailscale",
     "zerotier",
     "easytier",
 ];
@@ -698,7 +697,6 @@ impl CustomProxy {
                 "wireguard",
                 "shadowquic",
                 "masque",
-                "tailscale",
                 "zerotier",
                 "easytier",
             ]),
@@ -1386,7 +1384,7 @@ mod tests {
         let mut seen = HashSet::new();
         assert!(FIELDS.iter().all(|f| seen.insert(f.name)));
         assert_eq!(FIELDS.len(), 85);
-        assert_eq!(TYPES.len(), 28);
+        assert_eq!(TYPES.len(), 27);
         assert_eq!(section_of(field_ref("wsHost")), Section::Transport);
         assert_eq!(section_of(field_ref("privateKey")), Section::Authentication);
         assert_eq!(section_of(field_ref("alpn")), Section::Tls);

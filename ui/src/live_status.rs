@@ -46,6 +46,38 @@ pub enum Status {
     },
     Consent(Vec<String>),
     Warnings(Vec<Warning>),
+    Tailnet(Tailnet),
+}
+
+/// `TailnetLiveStatus`: the tailnet's phase and what its card says of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tailnet {
+    pub phase: crate::tailscale::Phase,
+    pub name: String,
+    pub exit: String,
+    pub error: String,
+    pub login_url: String,
+}
+
+impl Tailnet {
+    /// `watchTailnetStatuses`: nothing while off or waiting for a start.
+    pub fn shown(
+        phase: crate::tailscale::Phase,
+        status: Option<&crate::tailscale::Status>,
+    ) -> Option<Tailnet> {
+        use crate::tailscale::Phase;
+        if matches!(phase, Phase::Off | Phase::Idle) {
+            return None;
+        }
+        let s = status.cloned().unwrap_or_default();
+        Some(Tailnet {
+            phase,
+            exit: s.exit_peer().map(|p| p.name.clone()).unwrap_or_default(),
+            name: s.name,
+            error: s.error,
+            login_url: s.login_url,
+        })
+    }
 }
 
 /// What the statuses are read from.
@@ -57,6 +89,7 @@ pub struct Sources {
     pub update: Option<Status>,
     pub consent: Vec<String>,
     pub warnings: Vec<Warning>,
+    pub tailnet: Option<Tailnet>,
 }
 
 /// `watchLiveStatuses`.
@@ -75,6 +108,9 @@ pub fn statuses(s: &Sources) -> Vec<Status> {
     }
     if !s.warnings.is_empty() {
         out.push(Status::Warnings(s.warnings.clone()));
+    }
+    if let (Some(t), false) = (&s.tailnet, s.core == Some(Core::Stopped)) {
+        out.push(Status::Tailnet(t.clone()));
     }
     if s.separate_core && s.core == Some(Core::Running) {
         out.push(Status::Core(Core::Running));
@@ -112,6 +148,7 @@ fn kind(s: &Status) -> &'static str {
         Status::Ready { .. } => "ready",
         Status::Consent(_) => "consent",
         Status::Warnings(_) => "warnings",
+        Status::Tailnet(_) => "tailnet",
     }
 }
 
@@ -134,6 +171,7 @@ pub fn pill(list: &[Status]) -> Option<Pill> {
         Status::Core(Core::Stopped) => ERROR,
         Status::Warnings(_) | Status::Consent(_) => WARNING,
         Status::Ready { .. } => SUCCESS,
+        Status::Tailnet(_) => PRIMARY,
         _ => NEUTRAL,
     };
     let (text, progress) = match top {
@@ -283,6 +321,45 @@ pub fn card(s: &Status, reason: Option<&str>, installed: &str) -> Card {
             warnings: items.clone(),
             ..base
         },
+        Status::Tailnet(t) => tailnet_card(t, base),
+    }
+}
+
+/// `TailnetLiveStatus.cardOf`.
+fn tailnet_card(t: &Tailnet, base: Card) -> Card {
+    use crate::tailscale::Phase;
+    let body = match t.phase {
+        Phase::NeedsLogin => "在浏览器中完成登录后自动连接。".to_string(),
+        Phase::NeedsApproval => "已登录，管理员批准此设备后自动连接。".to_string(),
+        Phase::Connected => {
+            let mut lines = Vec::new();
+            if !t.name.is_empty() {
+                lines.push(t.name.clone());
+            }
+            if !t.exit.is_empty() {
+                lines.push(crate::tailscale::exit_node_named(&t.exit));
+            }
+            lines.join("\n")
+        }
+        Phase::Failed => t.error.clone(),
+        Phase::Off | Phase::Idle | Phase::Connecting => {
+            "正在向控制服务器获取网络信息。".to_string()
+        }
+    };
+    let (action, action_tone) = match t.phase {
+        Phase::NeedsLogin => ("登录", WARNING),
+        Phase::Connected => ("管理", NEUTRAL),
+        Phase::Failed => ("查看", ERROR),
+        _ => ("", NEUTRAL),
+    };
+    Card {
+        tint: NEUTRAL,
+        title: t.phase.title().into(),
+        body,
+        action: action.into(),
+        action_tone,
+        big: t.phase.label().into(),
+        ..base
     }
 }
 
@@ -321,6 +398,13 @@ pub fn preview() -> Vec<Status> {
                 "key is not supported by this core and is ignored",
             ),
         ]),
+        Status::Tailnet(Tailnet {
+            phase: crate::tailscale::Phase::Connected,
+            name: "example.ts.net".into(),
+            exit: "router".into(),
+            error: String::new(),
+            login_url: String::new(),
+        }),
         Status::Core(Core::Running),
     ]
 }
@@ -414,6 +498,20 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(kind(statuses(&s).last().unwrap()), "running");
+        let tailnet = Tailnet::shown(crate::tailscale::Phase::NeedsLogin, None);
+        let s = Sources {
+            core: Some(Core::Running),
+            tailnet: tailnet.clone(),
+            ..Default::default()
+        };
+        assert_eq!(kind(&statuses(&s)[0]), "tailnet");
+        let s = Sources {
+            core: Some(Core::Stopped),
+            tailnet,
+            ..Default::default()
+        };
+        assert_eq!(statuses(&s).len(), 1);
+        assert!(Tailnet::shown(crate::tailscale::Phase::Idle, None).is_none());
     }
 
     #[test]
@@ -466,7 +564,10 @@ mod tests {
             (c.big.as_str(), c.body.as_str()),
             ("41%", "18.0 MB / 43.0 MB")
         );
-        assert_eq!(preview().len(), 7);
+        assert_eq!(preview().len(), 8);
+        let c = card(&preview()[6], None, "");
+        assert_eq!(c.body, "example.ts.net\n出口节点：router");
+        assert_eq!(c.action, "管理");
     }
 
     #[test]

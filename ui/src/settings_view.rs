@@ -222,7 +222,7 @@ pub fn map(entries: &std::collections::BTreeMap<String, String>, desc: &str) -> 
 
 /// `AdvancedConfigView`: the pages built so far.
 /// `AdvancedConfigView` on Android; `invalid_hosts` of the hostnames the Core refuses.
-pub fn advanced(settings: &Settings, invalid_hosts: usize) -> Vec<SetSection> {
+pub fn advanced(settings: &Settings, invalid_hosts: usize, tailnet: &str) -> Vec<SetSection> {
     let m = &settings.mitm;
     let modules = settings.mitm_modules.len();
     vec![
@@ -235,6 +235,11 @@ pub fn advanced(settings: &Settings, invalid_hosts: usize) -> Vec<SetSection> {
                 open("rules", "rules", "附加规则"),
                 open("scripts", "code", "脚本"),
             ],
+        ),
+        section(
+            "组网",
+            "",
+            vec![row("tailscale", "open", "devices", "Tailscale", tailnet)],
         ),
         section(
             "自定义",
