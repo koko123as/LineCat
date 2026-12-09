@@ -274,40 +274,63 @@ pub fn exit_label(saved: &str, status: Option<&Status>) -> String {
         .unwrap_or(current)
 }
 
-/// `validateControlUrl`: the Core refuses the whole config for any other scheme.
+/// `validateControlUrl`, held to the Core's own check (`names_a_server`): a host and at
+/// most a port, since the Core refuses the whole config for anything else.
 pub fn check_control_url(value: &str) -> Result<(), String> {
     let value = value.trim();
-    if value.is_empty() {
-        return Ok(());
-    }
-    let rest = value
-        .strip_prefix("https://")
-        .or_else(|| value.strip_prefix("http://"));
-    let host = rest
-        .map(|r| r.split(['/', '?', '#']).next().unwrap_or_default())
-        .map(|authority| authority.rsplit('@').next().unwrap_or_default())
-        .unwrap_or_default();
-    if host.is_empty() || host.starts_with(':') {
-        Err("控制服务器必须为URL".into())
-    } else {
+    if value.is_empty() || names_a_server(value) {
         Ok(())
+    } else {
+        Err("控制服务器必须为URL".into())
     }
+}
+
+fn names_a_server(url: &str) -> bool {
+    let Some(rest) = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+    else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.contains('@') || authority.chars().any(char::is_whitespace) {
+        return false;
+    }
+    let (host, port) = match authority.strip_prefix('[') {
+        Some(v6) => {
+            let Some((inner, after)) = v6.split_once(']') else {
+                return false;
+            };
+            if inner.parse::<std::net::Ipv6Addr>().is_err() {
+                return false;
+            }
+            match after {
+                "" => ("v6", None),
+                after => match after.strip_prefix(':') {
+                    Some(port) => ("v6", Some(port)),
+                    None => return false,
+                },
+            }
+        }
+        None => match authority.split_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (authority, None),
+        },
+    };
+    let port_ok = match port {
+        Some(port) => port.parse::<u16>().is_ok(),
+        None => true,
+    };
+    !host.is_empty() && !host.contains(['[', ']']) && port_ok
 }
 
 /// `validateHost`, for 设备名称.
 pub fn check_hostname(value: &str) -> Result<(), String> {
     let value = value.trim();
-    let valid = value.split('.').all(|label| {
-        !label.is_empty()
-            && label.len() <= 63
-            && !label.starts_with('-')
-            && !label.ends_with('-')
-            && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-    });
-    if value.is_empty() || valid {
+    if value.is_empty() || crate::tun_sniffer_ntp::valid_host(value) {
         Ok(())
     } else {
-        Err("请输入有效的主机名".into())
+        Err("请输入域名或 IP 地址".into())
     }
 }
 
@@ -697,6 +720,10 @@ mod tests {
         assert!(check_control_url("https://hs.example.com").is_ok());
         assert!(check_control_url("ftp://x").is_err());
         assert!(check_control_url("https://").is_err());
+        assert!(check_control_url("http://hs.example.com:8080/path").is_ok());
+        assert!(check_control_url("http://[fd7a::1]:443").is_ok());
+        assert!(check_control_url("https://user@hs.example.com").is_err());
+        assert!(check_control_url("https://hs.example.com:http").is_err());
         assert!(check_hostname("my-phone").is_ok());
         assert!(check_hostname("-bad").is_err());
         assert!(check_hostname("a b").is_err());
