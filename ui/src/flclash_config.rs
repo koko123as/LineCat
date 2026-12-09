@@ -529,6 +529,22 @@ fn clash_config(config: &Value, clear_routes: bool) -> Patch {
     r.patch
 }
 
+/// `Config.tailscale` but `authKey`: a backup carries none, so the one entered here stays.
+fn tailscale(config: &Value) -> Patch {
+    let mut r = section(config, "tailscale");
+    r.bool("enable", "/tailscale/enable");
+    r.text("hostname", "/tailscale/hostname");
+    r.text("controlUrl", "/tailscale/control_url");
+    r.bool("ephemeral", "/tailscale/ephemeral");
+    r.bool("acceptRoutes", "/tailscale/accept_routes");
+    r.text("exitNode", "/tailscale/exit_node");
+    r.bool(
+        "exitNodeAllowLanAccess",
+        "/tailscale/exit_node_allow_lan_access",
+    );
+    r.patch
+}
+
 /// `Config.fromJson` onto this app's settings.
 pub fn settings_patch(config: &Value) -> Patch {
     let mut patch = app_settings(config);
@@ -538,6 +554,7 @@ pub fn settings_patch(config: &Value) -> Patch {
     patch.extend(net);
     patch.extend(proxies_style(config));
     patch.extend(clash_config(config, clear_routes));
+    patch.extend(tailscale(config));
     if let Some(dav) = config.get("davProps").filter(|d| d.is_object()) {
         patch.push(("/dav", dav.clone()));
     }
@@ -599,10 +616,14 @@ mod tests {
             },
             "overrideDns": true,
             "excludeSSIDs": ["home"],
+            "tailscale": {"enable": true, "hostname": "phone", "authKey": "tskey-x",
+                "controlUrl": "https://hs.example.com", "acceptRoutes": true,
+                "exitNode": "100.64.0.2", "exitNodeAllowLanAccess": true},
         });
         let mut current = Settings::default();
         current.developer_mode = true;
         current.hide_ip = true;
+        current.tailscale.auth_key = "local".into();
         let done = apply(&current, &settings_patch(&config));
         assert!(done.developer_mode && done.hide_ip);
         assert!(done.general.auto_run && done.restore_override);
@@ -625,6 +646,14 @@ mod tests {
         );
         assert_eq!(done.general_override.model["ipv6"], true);
         assert_eq!(done.exclude_ssids, ["home"]);
+        let ts = &done.tailscale;
+        assert!(ts.enable && ts.accept_routes && ts.exit_node_allow_lan_access && !ts.ephemeral);
+        assert_eq!(
+            (ts.hostname.as_str(), ts.auth_key.as_str()),
+            ("phone", "local")
+        );
+        assert_eq!(ts.control_url, "https://hs.example.com");
+        assert_eq!(ts.exit_node, "100.64.0.2");
     }
 
     #[test]
