@@ -5048,7 +5048,7 @@ component InitErrorPage inherits Rectangle {
     property <length> content-w: min(720px, root.width - 32px);
     flick := Flickable {
         height: root.height - root.bar-h;
-        viewport-height: col.preferred-height + root.top-inset + 56px;
+        content-height: col.preferred-height + root.top-inset + 56px;
         col := VerticalLayout {
             x: (root.width - root.content-w) / 2;
             y: root.top-inset + 32px;
@@ -10730,7 +10730,7 @@ component NavSidebar inherits Rectangle {
         y: root.item-h + 16px;
         width: parent.width;
         height: parent.height - self.y - 4px;
-        viewport-height: root.items.length * root.stride;
+        content-height: root.items.length * root.stride;
         for d[i] in root.items: Rectangle {
             x: 4px;
             y: i * root.stride + 2px;
