@@ -11740,8 +11740,8 @@ export component AppWindow inherits Window {
             ? [{ tab: 0, label: "仪表盘", glyph: Icons.dashboard }, { tab: 4, label: "请求", glyph: Icons.requests }, { tab: 2, label: "配置", glyph: Icons.profiles }, { tab: 3, label: "工具", glyph: Icons.tools }]
             : [{ tab: 0, label: "仪表盘", glyph: Icons.dashboard }, { tab: 2, label: "配置", glyph: Icons.profiles }, { tab: 3, label: "工具", glyph: Icons.tools }]);
     property <int> side-shift: root.has-proxies ? 1 : 0;
-    property <int> req-shift: root.requests-on ? 1 : 0;
-    property <int> side-index: root.tab == 0 ? 0 : root.tab == 1 ? 1 : root.tab == 4 && root.requests-on ? 1 + root.side-shift : root.tab == 2 ? 1 + root.side-shift + root.req-shift : root.tab == 3 ? 2 + root.side-shift + root.req-shift : -1;
+    property <int> side-req-shift: root.requests-on ? 1 : 0;
+    property <int> side-index: root.tab == 0 ? 0 : root.tab == 1 ? 1 : root.tab == 4 && root.requests-on ? 1 + root.side-shift : root.tab == 2 ? 1 + root.side-shift + root.side-req-shift : root.tab == 3 ? 2 + root.side-shift + root.side-req-shift : -1;
     function side-toggle() {
         if (root.desktop) {
             root.set-sidebar-expanded(!root.sidebar-expanded);
