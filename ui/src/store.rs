@@ -183,6 +183,9 @@ pub struct General {
     pub append_system_dns: bool,
     /// `openLogs`: the logs page and its entry.
     pub open_logs: bool,
+    /// 请求捕获: the requests page, its entries, the dashboard's stats card and the
+    /// connection and DNS streams they read.
+    pub open_requests: bool,
     /// `logLevel`, as `LogLevel.name`.
     pub log_level: String,
     /// `keepAliveInterval` and `keepAliveIdle`, in seconds.
@@ -218,6 +221,7 @@ impl Default for General {
             hosts: BTreeMap::new(),
             append_system_dns: false,
             open_logs: false,
+            open_requests: true,
             log_level: "error".into(),
             keep_alive_interval: 30,
             keep_alive_idle: 15,
@@ -1121,8 +1125,19 @@ mod tests {
         assert!(!s.developer_mode && s.auto_check_update);
         assert!(g.check_certificate && g.close_connections && g.show_notification_stop_action);
         assert!(!g.open_logs && !g.allow_lan && !g.authentication.enable);
+        assert!(g.open_requests);
         assert_eq!((g.mixed_port, g.delay_test_timeout), (7890, 8000));
         assert_eq!(g.user_agents.len(), 2);
+    }
+
+    #[test]
+    fn request_capture_reads_and_keeps_its_switch() {
+        let s: Settings = serde_json::from_str(r#"{"general":{"open_logs":true}}"#).unwrap();
+        assert!(s.general.open_requests);
+        let s: Settings = serde_json::from_str(r#"{"general":{"open_requests":false}}"#).unwrap();
+        assert!(!s.general.open_requests);
+        let again: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert!(!again.general.open_requests);
     }
 
     #[test]

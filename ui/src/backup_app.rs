@@ -467,6 +467,8 @@ impl App {
         });
         self.apply_hidden(hidden);
         self.sync_log_feed();
+        self.sync_request_feed();
+        self.publish_dashboard_widgets();
         self.resubscribe_traffic();
         self.reapply();
         self.sync_tailnet();

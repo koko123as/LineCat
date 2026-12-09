@@ -2906,6 +2906,8 @@ component Dashboard inherits Rectangle {
     in property <string> service-verdict;
     in property <bool> service-warn;
     in property <DashStats> stats;
+    // 请求捕获: off, the connection figures and their tables leave the wide dashboard.
+    in property <bool> requests-on: true;
     in property <bool> allow-lan;
     in property <string> port;
     in property <bool> hide-ip;
@@ -2959,7 +2961,8 @@ component Dashboard inherits Rectangle {
     property <length> rows-h: 28px + root.top-h + root.control-h + root.middle-h + root.gap * 3;
     property <length> table-min: (20px + (root.compact ? 16px : 18px) + 12px + 32px + (root.compact ? 32px : 34px) * 3) * root.ds;
     property <bool> tables-fit: root.wide && root.columns == 4 && root.view-h >= root.rows-h + root.table-min;
-    changed tables-fit => { root.table-shown(self.tables-fit); }
+    property <bool> table-on: root.tables-fit && root.requests-on;
+    changed table-on => { root.table-shown(self.table-on); }
     // `DashboardDensity`: a phone column under 640, else the fixed grid of 2 or 4 columns,
     // compact under 1040 with four columns or under 824 high.
     // `DashboardDensityScope.scale`: the size is read in unscaled pixels, and every fixed
@@ -2991,7 +2994,7 @@ component Dashboard inherits Rectangle {
     changed shows-service => { root.layout(root.wide, root.service-columns, root.shows-service); }
     init => {
         root.layout(root.wide, root.service-columns, root.shows-service);
-        root.table-shown(root.tables-fit);
+        root.table-shown(root.table-on);
     }
     function span(n: int) -> length { return root.cw * n + root.gap * (n - 1); }
 
@@ -3287,7 +3290,7 @@ component Dashboard inherits Rectangle {
                 if root.tables-fit: HorizontalLayout {
                     height: root.view-h - root.rows-h;
                     spacing: root.gap;
-                    ConnTableCard {
+                    if root.requests-on: ConnTableCard {
                         width: (root.span(4) - root.gap) * 3 / 5;
                         feed: root.table-feed;
                         counts: root.table-counts;
@@ -3317,9 +3320,9 @@ component Dashboard inherits Rectangle {
                 if !root.tables-fit: HorizontalLayout {
                     height: root.summary-h;
                     spacing: root.gap;
-                    StatsDashCard { width: root.span(root.columns / 2); fill: true; height: root.summary-h; stats: root.stats; open(i) => { root.open-stats(i); } }
+                    if root.requests-on: StatsDashCard { width: root.span(root.columns / 2); fill: true; height: root.summary-h; stats: root.stats; open(i) => { root.open-stats(i); } }
                     GroupsDashCard {
-                        width: root.span(root.columns / 2);
+                        width: root.span(root.requests-on ? root.columns / 2 : root.columns);
                         height: root.summary-h;
                         limit: root.columns == 4 ? 2 : 1;
                         groups: root.groups;
@@ -11228,8 +11231,8 @@ export component AppWindow inherits Window {
     in property <[ActionItem]> req-actions;
     // A tools page pushed over the page (a module's editor from a request's menu) hides it.
     property <bool> tools-covering: root.tools-over && root.tools-page != "";
-    property <bool> req-tab-visible: (root.tab == 4 && !root.tools-covering) || (root.tools-shown && root.tools-page == "requests");
-    out property <bool> req-visible: root.req-tab-visible || (root.tab == 0 && root.feed-open && !root.tools-covering);
+    property <bool> req-tab-visible: root.requests-on && ((root.tab == 4 && !root.tools-covering) || (root.tools-shown && root.tools-page == "requests"));
+    out property <bool> req-visible: root.req-tab-visible || (root.requests-on && root.tab == 0 && root.feed-open && !root.tools-covering);
     // `openDashboardFeed`: the requests page in a sheet over the dashboard, with its own
     // search, filters and selection (`req-feed`).
     in-out property <bool> feed-open;
@@ -11683,6 +11686,16 @@ export component AppWindow inherits Window {
     // `capturesHttp`: while HTTP is captured 请求 is a phone destination too.
     in property <bool> captures-http;
     changed captures-http => { if (!root.captures-http && !root.wide && root.tab == 4) { root.go(0); } }
+    // 请求捕获: off, the requests page and every way to it are gone.
+    in property <bool> requests-on: true;
+    property <bool> phone-requests: root.captures-http && root.requests-on;
+    changed requests-on => {
+        if (!root.requests-on) {
+            root.narrowed-from-requests = false;
+            if (root.feed-open) { root.close-feed(); }
+            if (root.tab == 4) { root.go(0); }
+        }
+    }
     // `shownPageLabelOf`: without capture 请求 has no phone item, so a window narrowed on it
     // shows the first item, and widening again returns to 请求.
     property <bool> narrowed-from-requests;
@@ -11690,7 +11703,7 @@ export component AppWindow inherits Window {
         if (!root.wide && root.tab == 4 && !root.captures-http) {
             root.go(0);
             root.narrowed-from-requests = true;
-        } else if (root.wide && root.narrowed-from-requests && root.tab == 0) {
+        } else if (root.wide && root.narrowed-from-requests && root.tab == 0 && root.requests-on) {
             root.go(4);
             root.narrowed-from-requests = false;
         } else {
@@ -11710,10 +11723,15 @@ export component AppWindow inherits Window {
     animate side-overlay-p { duration: root.desktop ? 0ms : 250ms; easing: cubic-bezier(0.2, 0, 0, 1); }
     changed desktop => { if (self.desktop) { root.side-overlay = false; } }
     property <[SideDest]> side-items: root.has-proxies
-        ? [{ tab: 0, label: "仪表盘", glyph: Icons.dashboard }, { tab: 1, label: "代理", glyph: Icons.proxies }, { tab: 4, label: "请求", glyph: Icons.requests }, { tab: 2, label: "配置", glyph: Icons.profiles }, { tab: 3, label: "工具", glyph: Icons.tools }]
-        : [{ tab: 0, label: "仪表盘", glyph: Icons.dashboard }, { tab: 4, label: "请求", glyph: Icons.requests }, { tab: 2, label: "配置", glyph: Icons.profiles }, { tab: 3, label: "工具", glyph: Icons.tools }];
+        ? (root.requests-on
+            ? [{ tab: 0, label: "仪表盘", glyph: Icons.dashboard }, { tab: 1, label: "代理", glyph: Icons.proxies }, { tab: 4, label: "请求", glyph: Icons.requests }, { tab: 2, label: "配置", glyph: Icons.profiles }, { tab: 3, label: "工具", glyph: Icons.tools }]
+            : [{ tab: 0, label: "仪表盘", glyph: Icons.dashboard }, { tab: 1, label: "代理", glyph: Icons.proxies }, { tab: 2, label: "配置", glyph: Icons.profiles }, { tab: 3, label: "工具", glyph: Icons.tools }])
+        : (root.requests-on
+            ? [{ tab: 0, label: "仪表盘", glyph: Icons.dashboard }, { tab: 4, label: "请求", glyph: Icons.requests }, { tab: 2, label: "配置", glyph: Icons.profiles }, { tab: 3, label: "工具", glyph: Icons.tools }]
+            : [{ tab: 0, label: "仪表盘", glyph: Icons.dashboard }, { tab: 2, label: "配置", glyph: Icons.profiles }, { tab: 3, label: "工具", glyph: Icons.tools }]);
     property <int> side-shift: root.has-proxies ? 1 : 0;
-    property <int> side-index: root.tab == 0 ? 0 : root.tab == 1 ? 1 : root.tab == 4 ? 1 + root.side-shift : root.tab == 2 ? 2 + root.side-shift : root.tab == 3 ? 3 + root.side-shift : -1;
+    property <int> side-req-shift: root.requests-on ? 1 : 0;
+    property <int> side-index: root.tab == 0 ? 0 : root.tab == 1 ? 1 : root.tab == 4 && root.requests-on ? 1 + root.side-shift : root.tab == 2 ? 1 + root.side-shift + root.side-req-shift : root.tab == 3 ? 2 + root.side-shift + root.side-req-shift : -1;
     function side-toggle() {
         if (root.desktop) {
             root.set-sidebar-expanded(!root.sidebar-expanded);
@@ -11920,6 +11938,7 @@ export component AppWindow inherits Window {
                     service-verdict: root.dash-service-verdict;
                     service-warn: root.dash-service-warn;
                     stats: root.dash-stats;
+                    requests-on: root.requests-on;
                     allow-lan: root.dash-allow-lan;
                     vpn-enabled: root.dash-vpn-enabled;
                     set-vpn(on) => { root.dash-set-vpn(on); }
@@ -12698,7 +12717,7 @@ export component AppWindow inherits Window {
                     height: 64px;
                     NavItem { label: "仪表盘"; glyph: Icons.dashboard; active: root.tab == 0; clicked => { root.nav(0); } }
                     if root.has-proxies: NavItem { label: "代理"; glyph: Icons.proxies; active: root.tab == 1; clicked => { root.nav(1); } }
-                    if root.captures-http: NavItem { label: "请求"; glyph: Icons.requests; active: root.tab == 4; clicked => { root.nav(4); } }
+                    if root.phone-requests: NavItem { label: "请求"; glyph: Icons.requests; active: root.tab == 4; clicked => { root.nav(4); } }
                     NavItem { label: "配置"; glyph: Icons.profiles; active: root.tab == 2; clicked => { root.nav(2); } }
                     NavItem { label: "工具"; glyph: Icons.tools; active: root.tab == 3; clicked => { root.nav(3); } }
                 }
@@ -12715,7 +12734,7 @@ export component AppWindow inherits Window {
                     height: 80px;
                     BarItem { label: "仪表盘"; glyph: Icons.dashboard; active: root.tab == 0; clicked => { root.nav(0); } }
                     if root.has-proxies: BarItem { label: "代理"; glyph: Icons.proxies; active: root.tab == 1; clicked => { root.nav(1); } }
-                    if root.captures-http: BarItem { label: "请求"; glyph: Icons.requests; active: root.tab == 4; clicked => { root.nav(4); } }
+                    if root.phone-requests: BarItem { label: "请求"; glyph: Icons.requests; active: root.tab == 4; clicked => { root.nav(4); } }
                     BarItem { label: "配置"; glyph: Icons.profiles; active: root.tab == 2; clicked => { root.nav(2); } }
                     BarItem { label: "工具"; glyph: Icons.tools; active: root.tab == 3; clicked => { root.nav(3); } }
                 }

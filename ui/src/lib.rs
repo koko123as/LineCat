@@ -380,6 +380,8 @@ struct App {
     /// The traffic stream among them, and when it last sent or was opened.
     traffic_watch: Mutex<Option<bridge::WatchId>>,
     log_watch: Mutex<Option<bridge::WatchId>>,
+    /// `connection.watch` and `dns.watch` for the requests page, open while 请求捕获 is on.
+    request_watch: Mutex<Vec<bridge::WatchId>>,
     /// `_feeds['counters']`, open while a page shows connection traffic.
     counters_watch: Mutex<Option<bridge::WatchId>>,
     counters_wanted: AtomicBool,
@@ -1794,18 +1796,20 @@ impl App {
         self.ui(move |ui| ui.set_dash_local_ip(ip.into()));
     }
 
-    fn publish_dashboard_widgets(self: &Arc<Self>) {
-        let list = dashboard::normalize(
-            &self
-                .store
-                .locked()
-                .state
-                .settings
-                .dashboard
-                .clone()
-                .unwrap_or_else(dashboard::default_widgets),
-        );
-        let addable = Self::dash_addable(&list);
+    pub(crate) fn publish_dashboard_widgets(self: &Arc<Self>) {
+        let (saved, requests) = {
+            let store = self.store.locked();
+            let settings = &store.state.settings;
+            (
+                settings
+                    .dashboard
+                    .clone()
+                    .unwrap_or_else(dashboard::default_widgets),
+                settings.general.open_requests,
+            )
+        };
+        let list = dashboard::shown(&dashboard::normalize(&saved), requests);
+        let addable = Self::dash_addable(&list, requests);
         let has_service = list.iter().any(|w| w == "service");
         let list: Vec<SharedString> = list.into_iter().map(Into::into).collect();
         let ip = dashboard::local_ip().unwrap_or_default();
@@ -1821,6 +1825,7 @@ impl App {
     fn edit_dashboard(self: &Arc<Self>, action: &str, widget: &str) {
         {
             let mut store = self.store.locked();
+            let requests = store.state.settings.general.open_requests;
             let mut list = dashboard::normalize(
                 &store
                     .state
@@ -1829,17 +1834,23 @@ impl App {
                     .clone()
                     .unwrap_or_else(dashboard::default_widgets),
             );
-            let at = list.iter().position(|w| w == widget);
-            match (action, at) {
-                ("add", None) if dashboard::WIDGETS.contains(&widget) => {
-                    list.push(widget.to_string())
+            let done = dashboard::edit_shown(&mut list, requests, |list| {
+                let at = list.iter().position(|w| w == widget);
+                match (action, at) {
+                    ("add", None) if dashboard::WIDGETS.contains(&widget) => {
+                        list.push(widget.to_string())
+                    }
+                    ("remove", Some(i)) if dashboard::removable(widget) => {
+                        list.remove(i);
+                    }
+                    ("up", Some(i)) if i > 0 => list.swap(i, i - 1),
+                    ("down", Some(i)) if i + 1 < list.len() => list.swap(i, i + 1),
+                    _ => return false,
                 }
-                ("remove", Some(i)) if dashboard::removable(widget) => {
-                    list.remove(i);
-                }
-                ("up", Some(i)) if i > 0 => list.swap(i, i - 1),
-                ("down", Some(i)) if i + 1 < list.len() => list.swap(i, i + 1),
-                _ => return,
+                true
+            });
+            if !done {
+                return;
             }
             store.state.settings.dashboard = Some(list);
             store.save();
@@ -4319,6 +4330,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         in_background: AtomicBool::new(false),
         traffic_watch: Mutex::new(None),
         log_watch: Mutex::new(None),
+        request_watch: Mutex::new(Vec::new()),
         counters_watch: Mutex::new(None),
         counters_wanted: AtomicBool::new(false),
         events_watch: Mutex::new(None),

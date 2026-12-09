@@ -689,7 +689,11 @@ impl App {
                     .clone()
                     .unwrap_or_else(dashboard::default_widgets),
             );
-            dashboard::reorder(&mut list, from, to);
+            let requests = store.state.settings.general.open_requests;
+            dashboard::edit_shown(&mut list, requests, |list| {
+                dashboard::reorder(list, from, to);
+                true
+            });
             store.state.settings.dashboard = Some(list);
             store.save();
         }
@@ -697,10 +701,11 @@ impl App {
     }
 
     /// The cards the editor can add, each with its label and description.
-    pub(crate) fn dash_addable(list: &[String]) -> Vec<DashAdd> {
+    pub(crate) fn dash_addable(list: &[String], requests: bool) -> Vec<DashAdd> {
         dashboard::WIDGETS
             .iter()
             .filter(|w| !list.iter().any(|l| l == *w))
+            .filter(|w| requests || **w != dashboard::REQUESTS_WIDGET)
             .map(|w| DashAdd {
                 id: (*w).into(),
                 label: dashboard::widget_label(w).into(),

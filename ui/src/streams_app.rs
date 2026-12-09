@@ -200,6 +200,57 @@ impl App {
         });
     }
 
+    /// 请求捕获: the connection and DNS streams open while it is on; turned off, they and
+    /// the records they left go at once.
+    pub(crate) fn sync_request_feed(self: &Arc<Self>) {
+        self.spawn(|app| {
+            let on = app.requests_on();
+            if !on {
+                let ids = {
+                    let mut streams = app.streams.locked();
+                    let ids = std::mem::take(&mut *app.request_watch.locked());
+                    streams.retain(|s| !ids.contains(s));
+                    ids
+                };
+                if let Ok(bridge) = app.bridge() {
+                    for id in ids {
+                        bridge.unwatch(id);
+                    }
+                }
+                app.counters_wanted.store(false, Ordering::SeqCst);
+                app.apply_counters_demand();
+                app.req.locked().forget_feeds();
+                app.publish_stats();
+                app.republish();
+                return;
+            }
+            let Ok(bridge) = app.bridge() else { return };
+            if !app.request_watch.locked().is_empty() {
+                return;
+            }
+            let Ok(ids) = app.watch_request_feeds(&bridge) else {
+                return;
+            };
+            let kept = {
+                let mut streams = app.streams.locked();
+                let mut current = app.request_watch.locked();
+                let live = !streams.is_empty();
+                if live && current.is_empty() && !app.in_background.load(Ordering::SeqCst) {
+                    *current = ids.clone();
+                    streams.extend(ids.iter().copied());
+                    true
+                } else {
+                    false
+                }
+            };
+            if !kept {
+                for id in ids {
+                    bridge.unwatch(id);
+                }
+            }
+        });
+    }
+
     /// `SetupAction`'s run-time ticker and `MemoryInfo.poll` off the traffic stream's beat.
     fn tick_dashboard(self: &Arc<Self>, ui: &AppWindow) {
         let started = *self.started_at.locked();

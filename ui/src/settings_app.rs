@@ -468,6 +468,7 @@ impl App {
             let mobile = width <= 600.0;
             ui.set_tools_sections(models(settings_view::tools(&settings, mobile, PAGES)));
             ui.set_captures_http(crate::http_capture::capturing(&settings.mitm));
+            ui.set_requests_on(settings.general.open_requests);
             ui.set_pure_black(settings.pure_black);
             let page = ui.get_tools_page();
             let sections = match page.as_str() {
@@ -994,6 +995,11 @@ impl App {
                 self.update_general(Effect::None, |g| g.open_logs = on);
                 self.sync_log_feed();
                 self.show_warnings();
+            }
+            ("general", "open-requests") => {
+                self.update_general(Effect::None, |g| g.open_requests = on);
+                self.sync_request_feed();
+                self.publish_dashboard_widgets();
             }
             (page, id) if overrides::spec(page).is_some() => self.override_set(page, id, on.into()),
             _ => {}
