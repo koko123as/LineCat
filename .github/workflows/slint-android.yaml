@@ -30,6 +30,8 @@ env:
   UI_NDK_VERSION: r30
   ANDROID_MIN_SDK: '24'
   CARGO_NDK_VERSION: 4.1.2
+  # concord/crates/tsnet/go/go.mod's toolchain, which its build refuses to differ from.
+  GO_VERSION: '1.27.3'
   CA_BUNDLE: cacert-2026-09-25.pem
   CA_BUNDLE_SHA256: a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505
   CARGO_TERM_COLOR: always
@@ -57,6 +59,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: concord/crates/tsnet/go/go.sum
 
       - name: Setup NDK
         uses: nttld/setup-ndk@v1
@@ -185,7 +193,8 @@ jobs:
         id: apk
         run: |
           apk=android/app/build/outputs/apk/release/app-release.apk
-          unzip -l "$apk" | grep -E 'lib/arm64-v8a/lib(seasoncat_ui|core_jni|concord)\.so'
+          unzip -l "$apk" | grep -E 'lib/arm64-v8a/lib(seasoncat_ui|core_jni|concord|concord_tsnet)\.so'
+          unzip -l "$apk" | grep -q 'lib/arm64-v8a/libconcord_tsnet.so'
           unzip -l "$apk" | grep -q 'lib/arm64-v8a/libseasoncat_ui.so'
           unzip -l "$apk" | grep ' assets/data/GEOIP\.metadb$'
           unzip -l "$apk" | grep ' assets/data/GEOSITE\.dat$'

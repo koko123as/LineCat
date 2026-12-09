@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import org.gradle.process.ExecSpec
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.io.ByteArrayOutputStream
@@ -63,20 +64,36 @@ val cargoAbis =
         ?.map { cargoAbiByPlatform[it.trim()] ?: throw GradleException("No Core for target platform $it") }
         ?: cargoAbiByPlatform.values.toList()
 
+fun toolPath(
+    tool: String,
+    extraDirectories: List<String>,
+    missing: String,
+) = providers.provider {
+    val name = if (isWindows) "$tool.exe" else tool
+    val searchPath = System.getenv("PATH").orEmpty().split(File.pathSeparator) + extraDirectories
+    searchPath
+        .filter { it.isNotEmpty() }
+        .map { File(it, name) }
+        .firstOrNull { it.canExecute() }
+        ?.path
+        ?: throw GradleException(missing)
+}
+
+val home: String = System.getProperty("user.home")
+
 val cargoExecutablePath =
-    providers.provider {
-        val name = if (isWindows) "cargo.exe" else "cargo"
-        val home = System.getProperty("user.home")
-        val searchPath =
-            System.getenv("PATH").orEmpty().split(File.pathSeparator) +
-                listOf("$home/.cargo/bin", "/opt/homebrew/bin", "/usr/local/bin")
-        searchPath
-            .filter { it.isNotEmpty() }
-            .map { File(it, name) }
-            .firstOrNull { it.canExecute() }
-            ?.path
-            ?: throw GradleException("The Android Core is built with cargo, which needs Rust on PATH")
-    }
+    toolPath(
+        "cargo",
+        listOf("$home/.cargo/bin", "/opt/homebrew/bin", "/usr/local/bin"),
+        "The Android Core is built with cargo, which needs Rust on PATH",
+    )
+
+val goExecutablePath =
+    toolPath(
+        "go",
+        listOf("/opt/homebrew/bin", "/usr/local/go/bin", "/usr/local/bin"),
+        "The Tailscale library in the Android Core is built with Go, which needs Go on PATH",
+    )
 
 abstract class CargoBuild : DefaultTask() {
     @get:Inject
@@ -94,6 +111,9 @@ abstract class CargoBuild : DefaultTask() {
 
     @get:Internal
     abstract val cargoExecutable: Property<String>
+
+    @get:Internal
+    abstract val goExecutable: Property<String>
 
     @get:Internal
     abstract val checkoutDirectory: DirectoryProperty
@@ -172,6 +192,20 @@ abstract class CargoBuild : DefaultTask() {
                 // The APK ships no libc++_shared.so for boring-sys to load.
                 environment("BORING_BSSL_RUST_CPPLIB", "c++_static")
                 environment("CONCORD_PRODUCT_NAME", productName.get())
+            }
+            val dist = temporaryDir.resolve("dist/$abi")
+            execOperations.exec {
+                ndkEnvironment()
+                environment("GO", goExecutable.get())
+                workingDir(workspace)
+                commandLine(
+                    cargoExecutable.get(), "run", "--locked", "--target", "host-tuple", "-p", "xtask", "--",
+                    "dist", "--target", triple, "--out", dist.path,
+                    "--remap", "${checkoutDirectory.get().asFile.absoluteFile.normalize().path}=.",
+                )
+            }
+            execOperations.exec {
+                ndkEnvironment()
                 environment(
                     "CARGO_ENCODED_RUSTFLAGS",
                     (rustflags + prefixes.map { (from, to) -> "--remap-path-prefix=$from=$to" }).joinToString("\u001f"),
@@ -179,20 +213,15 @@ abstract class CargoBuild : DefaultTask() {
                 listOf("CFLAGS", "CXXFLAGS").map { "${it}_$underscored" }.forEach { name ->
                     environment(name, (listOfNotNull(System.getenv(name)) + fileMaps + "-DNDEBUG").joinToString(" "))
                 }
-            }
-            execOperations.exec {
-                ndkEnvironment()
-                workingDir(workspace)
-                commandLine(cargoExecutable.get(), "build", "--release", "--locked", "--target", triple, "-p", "concord-android")
-            }
-            execOperations.exec {
-                ndkEnvironment()
                 workingDir(glue)
-                environment("CONCORD_LIB_DIR", release.path)
+                environment("CONCORD_LIB_DIR", dist.path)
                 commandLine(cargoExecutable.get(), "build", "--release", "--locked", "--target", triple)
             }
-            listOf("libconcord.so", "libcore_jni.so").forEach { library ->
-                release.resolve(library).copyTo(output.resolve("$abi/$library"), overwrite = true)
+            // The core and the Tailscale library it loads by name, as dist.json names them.
+            val manifest = JsonSlurper().parse(dist.resolve("dist.json")) as Map<*, *>
+            val published = listOf("core", "tsnet").map { dist.resolve((manifest[it] as Map<*, *>)["file"] as String) }
+            (published + release.resolve("libcore_jni.so")).forEach { library ->
+                library.copyTo(output.resolve("$abi/${library.name}"), overwrite = true)
             }
         }
     }
@@ -237,6 +266,7 @@ val cargoCore =
         glue.set(layout.projectDirectory.dir("jni"))
         checkoutDirectory.set(rootProject.layout.projectDirectory.dir(".."))
         cargoExecutable.set(cargoExecutablePath)
+        goExecutable.set(goExecutablePath)
         triples.set(cargoAbis.map { it.triple })
         abis.set(cargoAbis.map { it.abi })
         clangPrefixes.set(cargoAbis.map { it.clangPrefix })
