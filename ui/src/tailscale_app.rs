@@ -272,7 +272,14 @@ impl App {
     }
 
     fn open_exit_picker(self: &Arc<Self>) {
-        let saved = self.store.locked().state.settings.tailscale.exit_node.clone();
+        let saved = self
+            .store
+            .locked()
+            .state
+            .settings
+            .tailscale
+            .exit_node
+            .clone();
         let status = self.tailnet_status();
         let current = tailscale::current_exit(&saved, status.as_ref());
         let items: Vec<ActionItem> = tailscale::exit_options(&saved, status.as_ref())

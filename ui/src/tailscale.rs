@@ -401,11 +401,7 @@ pub fn sections(v: &View) -> Vec<SetSection> {
     if s.enable {
         first.extend(status_rows(v));
     }
-    let mut out = vec![section(
-        "",
-        if v.tun_on { "" } else { TUN_OFF_NOTE },
-        first,
-    )];
+    let mut out = vec![section("", if v.tun_on { "" } else { TUN_OFF_NOTE }, first)];
     let mut footer = EXIT_NODE_NOTE.to_string();
     if s.accept_routes && v.bypass_private {
         footer.push('\n');
@@ -531,7 +527,12 @@ pub fn peer_sections(
         rows.push(row("os", "plain", "系统", &peer.os));
     }
     if !peer.routes.is_empty() {
-        rows.push(row("copy-routes", "exit", "子网路由", &peer.routes.join("\n")));
+        rows.push(row(
+            "copy-routes",
+            "exit",
+            "子网路由",
+            &peer.routes.join("\n"),
+        ));
     }
     if !peer.online && peer.last_seen > 0 {
         let seen = format!("上次在线 {}", time(peer.last_seen));
@@ -642,7 +643,10 @@ mod tests {
         let names = vec!["  ".to_string(), "Kim's Pixel 8".into(), "Pixel 8".into()];
         assert_eq!(default_hostname(&names), "kims-pixel-8");
         assert_eq!(default_hostname(&["123".into()]), "");
-        assert_eq!(default_hostname(&["my_phone.local".into()]), "my-phone-local");
+        assert_eq!(
+            default_hostname(&["my_phone.local".into()]),
+            "my-phone-local"
+        );
     }
 
     #[test]
