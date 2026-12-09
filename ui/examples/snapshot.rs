@@ -1014,6 +1014,7 @@ fn snapshot_groups(ui: &AppWindow, overlay: &str, w: u32) {
         proxy_providers: ["机场订阅".to_string()].into(),
         provider_types: [("机场订阅".to_string(), "URL".to_string())].into(),
         dialers: Default::default(),
+        mesh: Vec::new(),
     };
     let listed = matches!(
         overlay,
