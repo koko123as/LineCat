@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 
 /// How long typing stops before what came before it is one undo step.
 const PAUSE: Duration = Duration::from_millis(800);
+/// Editors open at once, nested pages included; each history holds its text's snapshots.
+const KEPT: usize = 4;
 
 fn histories() -> &'static Mutex<HashMap<String, (History, Instant)>> {
     static H: OnceLock<Mutex<HashMap<String, (History, Instant)>>> = OnceLock::new();
@@ -25,10 +27,31 @@ fn histories() -> &'static Mutex<HashMap<String, (History, Instant)>> {
 
 fn with_history<T>(key: &str, f: impl FnOnce(&mut History) -> T) -> T {
     let mut all = histories().locked();
-    let (history, _) = all
-        .entry(key.to_string())
-        .or_insert_with(|| (History::default(), Instant::now()));
+    let (history, _) = entry(&mut all, key);
     f(history)
+}
+
+fn entry<'a>(
+    all: &'a mut HashMap<String, (History, Instant)>,
+    key: &str,
+) -> &'a mut (History, Instant) {
+    if !all.contains_key(key) {
+        keep_recent(all, key, KEPT - 1);
+    }
+    all.entry(key.to_string())
+        .or_insert_with(|| (History::default(), Instant::now()))
+}
+
+fn keep_recent(all: &mut HashMap<String, (History, Instant)>, key: &str, size: usize) {
+    while all.len() > size {
+        let oldest = all
+            .iter()
+            .filter(|(k, _)| k.as_str() != key)
+            .min_by_key(|(_, (_, at))| *at)
+            .map(|(k, _)| k.clone());
+        let Some(k) = oldest else { return };
+        all.remove(&k);
+    }
 }
 
 fn offset(v: i32) -> usize {
@@ -143,15 +166,13 @@ impl App {
             }
         });
         kit.on_opened(|key, text| {
-            histories()
-                .locked()
-                .insert(key.to_string(), (History::new(&text), Instant::now()));
+            let mut all = histories().locked();
+            all.insert(key.to_string(), (History::new(&text), Instant::now()));
+            keep_recent(&mut all, &key, KEPT);
         });
         kit.on_typed(|key, text| {
             let mut all = histories().locked();
-            let (history, last) = all
-                .entry(key.to_string())
-                .or_insert_with(|| (History::default(), Instant::now()));
+            let (history, last) = entry(&mut all, &key);
             history.typed(&text, last.elapsed() >= PAUSE);
             *last = Instant::now();
         });

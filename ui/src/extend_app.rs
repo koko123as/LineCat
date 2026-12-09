@@ -11,7 +11,7 @@ use crate::store::State;
 use crate::{ActionItem, App, PageMeta, RuleRow, SetRow, SetSection};
 use serde_json::{json, Value};
 use slint::{ModelRc, SharedString, VecModel};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -477,8 +477,17 @@ impl App {
         let r = std::fs::read_to_string(&path)
             .map_err(|e| e.to_string())
             .and_then(|text| self.read_text(&text, &m.arguments, &m.attachments()))?;
+        let kept: HashSet<String> = self
+            .store
+            .locked()
+            .state
+            .settings
+            .mitm_modules
+            .iter()
+            .map(|k| k.id.clone())
+            .collect();
         let mut cache = MODULES.locked();
-        cache.retain(|(id, _, _)| *id != m.id);
+        cache.retain(|(id, _, _)| *id != m.id && kept.contains(id));
         cache.push((m.id.clone(), stamp, r.clone()));
         Ok(r)
     }
