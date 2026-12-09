@@ -370,7 +370,7 @@ fn settings_shot(ui: &AppWindow, width: u32, page: &str, overlay: &str) {
             }
             seasoncat_ui::overrides::DNS.sections(&s.dns_override)
         }
-        "advanced" => settings_view::advanced(&s, 0),
+        "advanced" => settings_view::advanced(&s, 0, "未开启"),
         "network" => settings_view::network(&s),
         "user-agents" => {
             s.general.global_ua = s.general.user_agents.first().cloned();
