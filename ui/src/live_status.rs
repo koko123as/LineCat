@@ -57,6 +57,10 @@ pub struct Tailnet {
     pub exit: String,
     pub error: String,
     pub login_url: String,
+    /// This device's first address in the tailnet.
+    pub address: String,
+    pub online: usize,
+    pub total: usize,
 }
 
 impl Tailnet {
@@ -73,6 +77,14 @@ impl Tailnet {
         Some(Tailnet {
             phase,
             exit: s.exit_peer().map(|p| p.name.clone()).unwrap_or_default(),
+            address: s
+                .own
+                .as_ref()
+                .and_then(|p| p.address())
+                .unwrap_or_default()
+                .to_string(),
+            online: s.online_count(),
+            total: s.peers.len(),
             name: s.name,
             error: s.error,
             login_url: s.login_url,
@@ -352,6 +364,28 @@ fn tailnet_card(t: &Tailnet, base: Card) -> Card {
         Phase::Failed => ("查看", ERROR),
         _ => ("", NEUTRAL),
     };
+    let chips = match t.phase {
+        Phase::Connected => {
+            let mut chips = Vec::new();
+            if !t.address.is_empty() {
+                chips.push(format!("本机 {}", t.address));
+            }
+            chips.push(format!("{}/{} 在线", t.online, t.total));
+            chips
+        }
+        Phase::NeedsLogin => vec!["尚未登录".to_string()],
+        Phase::NeedsApproval => vec![t.name.clone()],
+        Phase::Failed => vec![t.error.clone()],
+        Phase::Off | Phase::Idle | Phase::Connecting => vec!["控制服务器".to_string()],
+    };
+    let chips = chips.into_iter().filter(|c| !c.is_empty()).collect();
+    let tag = match t.phase {
+        Phase::Connected => "connected",
+        Phase::NeedsLogin => "needsLogin",
+        Phase::NeedsApproval => "needsApproval",
+        Phase::Failed => "failed",
+        Phase::Off | Phase::Idle | Phase::Connecting => "connecting",
+    };
     Card {
         tint: NEUTRAL,
         title: t.phase.title().into(),
@@ -359,6 +393,8 @@ fn tailnet_card(t: &Tailnet, base: Card) -> Card {
         action: action.into(),
         action_tone,
         big: t.phase.label().into(),
+        tag: tag.into(),
+        chips,
         ..base
     }
 }
@@ -404,6 +440,9 @@ pub fn preview() -> Vec<Status> {
             exit: "router".into(),
             error: String::new(),
             login_url: String::new(),
+            address: "100.101.2.3".into(),
+            online: 2,
+            total: 3,
         }),
         Status::Core(Core::Running),
     ]
@@ -568,6 +607,8 @@ mod tests {
         let c = card(&preview()[6], None, "");
         assert_eq!(c.body, "example.ts.net\n出口节点：router");
         assert_eq!(c.action, "管理");
+        assert_eq!(c.chips, ["本机 100.101.2.3", "2/3 在线"]);
+        assert_eq!(c.tag, "connected");
     }
 
     #[test]

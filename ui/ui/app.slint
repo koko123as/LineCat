@@ -2513,6 +2513,7 @@ component LiveStatusButton inherits Rectangle {
             if root.pill.kind == "ready": Icon { glyph: Icons.check-circle; size: 16px; tint: root.fg; }
             if root.pill.kind == "downloading": ProgressRing { value: root.pill.progress; tint: root.fg; }
             if root.pill.kind == "starting": Spinner { width: 16px; height: 16px; indeterminate: true; }
+            if root.pill.kind == "tailnet": Icon { glyph: Icons.devices; size: 16px; tint: root.fg; }
         }
         if root.pill.text != "": Text { text: root.pill.text; font-size: 13px * Type.scale; font-weight: 700; color: root.fg; vertical-alignment: center; }
     }
@@ -2618,6 +2619,61 @@ component LiveCardView inherits Rectangle {
                     alignment: center;
                     Text { text: root.card.big; font-size: 28px * Type.scale; font-weight: 700; color: Theme.s.on-primary-container; horizontal-alignment: center; }
                     Text { text: root.card.tag; font-size: 12px * Type.scale; color: Theme.s.on-primary-container; horizontal-alignment: center; }
+                }
+            }
+            // `_TailnetHero`: this device and the tailnet, the far one marked with the phase.
+            if root.card.kind == "tailnet": VerticalLayout {
+                alignment: center;
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 14px;
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        Icon { glyph: Icons.devices; size: 56px; tint: Theme.s.on-primary-container; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 56px;
+                            height: 2px;
+                            background: root.card.tag == "connected" ? Theme.success : Theme.s.on-surface-variant.with-alpha(0.4);
+                        }
+                    }
+                    Rectangle {
+                        width: 64px;
+                        height: 64px;
+                        Icon { x: 4px; y: 4px; glyph: Icons.devices; size: 56px; tint: Theme.s.on-primary-container; }
+                        Rectangle {
+                            x: parent.width - 26px;
+                            y: parent.height - 26px;
+                            width: 26px;
+                            height: 26px;
+                            border-radius: 13px;
+                            border-width: 2px;
+                            border-color: Theme.s.card;
+                            background: root.card.tag == "connected" ? Theme.success : root.card.tag == "failed" ? Theme.s.error : root.card.tag == "connecting" ? Theme.s.inset : Theme.warning;
+                            if root.card.tag == "needsLogin" || root.card.tag == "needsApproval" || root.card.tag == "failed": Icon {
+                                x: 5px;
+                                y: 5px;
+                                glyph: root.card.tag == "needsApproval" ? Icons.clock : root.card.tag == "failed" ? Icons.error : Icons.lock-open;
+                                size: 16px;
+                                tint: Theme.s.card;
+                            }
+                            if root.card.tag == "connecting": Spinner { x: 4px; y: 4px; width: 18px; height: 18px; indeterminate: true; }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    for chip[i] in root.card.chips: LiveChip {
+                        text: chip;
+                        tint: root.card.tag == "connected" && i == 0 ? Theme.s.on-surface : Theme.s.on-surface-variant;
+                        emphasized: root.card.tag == "connected" && i == 0;
+                    }
                 }
             }
             if root.card.kind == "ready" || root.card.kind == "consent": VerticalLayout {
