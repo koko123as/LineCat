@@ -446,6 +446,7 @@ impl App {
             Err(_) => self.streams.locked().clear(),
         }
         self.ui(|_| TICKER.with(|t| t.stop()));
+        self.purge_heap_soon();
     }
 
     fn away_streams(&self) -> Vec<WatchId> {

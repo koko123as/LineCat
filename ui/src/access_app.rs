@@ -151,8 +151,10 @@ impl App {
 
     pub(crate) fn trim_memory(self: &Arc<Self>, level: i64) {
         if level >= TRIM_MEMORY_RUNNING_LOW {
+            self.forget_inspected();
             self.ui(|ui| Self::drop_app_icons(&ui));
         }
+        self.purge_heap_soon();
     }
 
     pub(crate) fn drop_app_icons(ui: &AppWindow) {

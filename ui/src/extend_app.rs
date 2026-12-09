@@ -367,12 +367,8 @@ impl App {
             Err(e) => (None, Some(format!("读取配置出口失败：{e}"))),
         };
         let mut rules_error = None;
-        let fallback = bridge
-            .call(
-                "profile.inspect",
-                json!({"profile": crate::profile_ref(path)}),
-                Duration::from_secs(20),
-            )
+        let fallback = self
+            .inspect_profile(bridge, path, Duration::from_secs(20))
             .inspect_err(|e| rules_error = Some(format!("读取配置规则失败：{e}")))
             .ok()
             .and_then(|i| {

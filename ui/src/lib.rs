@@ -36,6 +36,7 @@ pub mod flclash_config;
 pub mod flclash_db;
 pub use extend_app::{exit_section, global_view as extend_global_view, main_view as extend_view};
 pub mod fonts;
+pub mod heap;
 pub mod http_body;
 pub mod http_capture;
 pub mod http_export;
@@ -377,6 +378,7 @@ struct App {
     /// The page streams open now, and whether the app is in the background without them.
     streams: Mutex<Vec<bridge::WatchId>>,
     in_background: AtomicBool,
+    inspected: Mutex<Option<(heap::InspectKey, Arc<Value>)>>,
     /// The traffic stream among them, and when it last sent or was opened.
     traffic_watch: Mutex<Option<bridge::WatchId>>,
     log_watch: Mutex<Option<bridge::WatchId>>,
@@ -1061,6 +1063,7 @@ impl App {
                 }
                 self.probe_ip();
                 self.probe_services();
+                self.purge_heap_soon();
             }
             _ => {}
         }
@@ -1275,11 +1278,7 @@ impl App {
             None => self.scripted_profile(bridge, id, &path)?,
         };
         let path = scripted.as_ref().map_or(path, |(p, _)| p.clone());
-        let inspect = bridge.call(
-            "profile.inspect",
-            json!({"profile": profile_ref(&path)}),
-            CALL,
-        )?;
+        let inspect = self.inspect_profile(bridge, &path, CALL)?;
         let match_rules: Vec<String> = inspect
             .get("matchRules")
             .and_then(Value::as_array)
@@ -1509,6 +1508,7 @@ impl App {
         self.spawn(|app| app.sync_providers());
         self.probe_ip();
         self.probe_services();
+        self.purge_heap_soon();
         Ok(())
     }
 
@@ -1550,6 +1550,7 @@ impl App {
         self.refresh_groups();
         self.load_rules_soon();
         self.spawn(|app| app.sync_providers());
+        self.purge_heap_soon();
         Ok(())
     }
 
@@ -4328,6 +4329,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         init_bridge: Mutex::new(None),
         streams: Mutex::new(Vec::new()),
         in_background: AtomicBool::new(false),
+        inspected: Mutex::new(None),
         traffic_watch: Mutex::new(None),
         log_watch: Mutex::new(None),
         request_watch: Mutex::new(Vec::new()),

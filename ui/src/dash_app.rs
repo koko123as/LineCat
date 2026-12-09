@@ -560,15 +560,11 @@ impl App {
         });
         let app = self.clone();
         std::thread::spawn(move || {
-            type Read = (Value, Result<Vec<Value>, String>);
+            type Read = (Arc<Value>, Result<Vec<Value>, String>);
             let read = || -> Result<Read, String> {
                 let bridge = app.bridge()?;
                 let path = path.ok_or_else(|| "配置不存在".to_string())?;
-                let inspect = bridge.call(
-                    "profile.inspect",
-                    json!({"profile": crate::profile_ref(&path)}),
-                    Duration::from_secs(20),
-                )?;
+                let inspect = app.inspect_profile(&bridge, &path, Duration::from_secs(20))?;
                 let providers = bridge
                     .call("provider.list", json!({}), Duration::from_secs(10))
                     .map(|r| {
