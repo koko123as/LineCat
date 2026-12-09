@@ -249,6 +249,75 @@ fn requests_shot(
 }
 
 /// The tools list, a settings page's sections and the picker or input over them.
+/// The Tailscale pages over a tailnet of three: "off" with Tailscale off, "sign-in" waiting
+/// for a sign-in, "busy" while the exit node moves or the peer pings.
+fn tailscale_shot(s: &mut store::Settings, page: &str, overlay: &str) -> Vec<SetSection> {
+    use seasoncat_ui::tailscale::{self, Peer, Phase, Status};
+    let routes = ["10.0.0.0/8", "192.168.1.0/24", "172.16.0.0/12"];
+    let peer = |id: &str, name: &str, addr: &str, online: bool| Peer {
+        id: id.into(),
+        name: name.into(),
+        dns_name: format!("{name}.example.ts.net."),
+        addrs: vec![addr.into(), format!("fd7a:115c:a1e0::{id}")],
+        os: "linux".into(),
+        online,
+        exit_option: id == "2",
+        last_seen: 1_765_000_000_000,
+        key_expiry: 1_780_000_000_000,
+        routes: if id == "2" {
+            routes.map(String::from).to_vec()
+        } else {
+            Vec::new()
+        },
+        ..Peer::default()
+    };
+    let sign_in = overlay == "sign-in";
+    let status = Status {
+        state: if sign_in { "needsLogin" } else { "running" }.into(),
+        login_url: if sign_in {
+            "https://login.tailscale.com/a/1234".into()
+        } else {
+            String::new()
+        },
+        name: "example.ts.net".into(),
+        own: Some(peer("1", "pixel-8", "100.101.2.3", true)),
+        exit_node: "2".into(),
+        peers: vec![
+            peer("2", "router-with-a-rather-long-name", "100.64.0.2", true),
+            peer("3", "nas", "100.64.0.3", true),
+            peer("4", "laptop", "100.64.0.4", false),
+        ],
+        ..Status::default()
+    };
+    s.tailscale.enable = overlay != "off";
+    s.tailscale.accept_routes = true;
+    s.tailscale.exit_node = "100.64.0.2".into();
+    s.network.bypass_private_route = true;
+    let busy = overlay == "busy";
+    match page {
+        "tailscale" => tailscale::sections(&tailscale::View {
+            settings: &s.tailscale,
+            phase: match overlay {
+                "off" => Phase::Off,
+                "sign-in" => Phase::NeedsLogin,
+                _ => Phase::Connected,
+            },
+            status: (overlay != "off").then_some(&status),
+            tun_on: overlay != "off",
+            bypass_private: true,
+            default_name: "pixel-8",
+            exit_busy: busy,
+        }),
+        "tailscale-advanced" => tailscale::advanced_sections(&s.tailscale),
+        "tailscale-devices" => tailscale::devices_sections(Some(&status)),
+        _ => tailscale::peer_sections(
+            &status.peers[0],
+            &|ms| (ms / 86_400_000).to_string(),
+            (if busy { "" } else { "直连 12 ms" }, busy),
+        ),
+    }
+}
+
 fn settings_shot(ui: &AppWindow, width: u32, page: &str, overlay: &str) {
     ui.set_mitm_loading("".into());
     ui.set_confirm_open(false);
@@ -371,6 +440,9 @@ fn settings_shot(ui: &AppWindow, width: u32, page: &str, overlay: &str) {
             seasoncat_ui::overrides::DNS.sections(&s.dns_override)
         }
         "advanced" => settings_view::advanced(&s, 0, "未开启"),
+        "tailscale" | "tailscale-advanced" | "tailscale-devices" | "tailscale-peer" => {
+            tailscale_shot(&mut s, page, overlay)
+        }
         "network" => settings_view::network(&s),
         "user-agents" => {
             s.general.global_ua = s.general.user_agents.first().cloned();
@@ -705,6 +777,9 @@ fn settings_shot(ui: &AppWindow, width: u32, page: &str, overlay: &str) {
     }
     if page == "mitm-module" {
         meta.title = "去广告合集".into();
+    }
+    if page == "tailscale-peer" {
+        meta.title = "router".into();
     }
     if page == "mitm-lines" {
         meta.title = "URL 重写".into();
@@ -3100,6 +3175,19 @@ fn main() {
         ("set-general-dark", 3, "", "general", 2, ""),
         ("set-advanced", 3, "", "advanced", 1, ""),
         ("set-advanced-wide", 3, "", "advanced", 1, ""),
+        ("set-tailscale", 3, "", "tailscale", 1, ""),
+        ("set-tailscale-small", 3, "", "tailscale", 1, ""),
+        ("set-tailscale-dark", 3, "", "tailscale", 2, ""),
+        ("set-tailscale-off", 3, "", "tailscale", 1, "off"),
+        ("set-tailscale-sign-in", 3, "", "tailscale", 1, "sign-in"),
+        ("set-tailscale-exit-busy", 3, "", "tailscale", 1, "busy"),
+        ("set-tailscale-advanced", 3, "", "tailscale-advanced", 1, ""),
+        ("set-tailscale-devices", 3, "", "tailscale-devices", 1, ""),
+        ("set-tailscale-devices-dark", 3, "", "tailscale-devices", 2, ""),
+        ("set-tailscale-devices-small", 3, "", "tailscale-devices", 1, ""),
+        ("set-tailscale-peer", 3, "", "tailscale-peer", 1, ""),
+        ("set-tailscale-peer-ping", 3, "", "tailscale-peer", 1, "busy"),
+        ("set-tailscale-peer-wide", 3, "", "tailscale-peer", 1, ""),
         ("set-network", 3, "", "network", 1, ""),
         ("set-network-small", 3, "", "network", 1, ""),
         ("set-network-wide", 3, "", "network", 1, ""),
