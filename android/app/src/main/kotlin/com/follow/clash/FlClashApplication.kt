@@ -27,4 +27,10 @@ class FlClashApplication : Application() {
             }
         }
     }
+
+    // An active tile is bound only on request, so the first draw after a launch asks too.
+    override fun onCreate() {
+        super.onCreate()
+        TileService.requestUpdate(this)
+    }
 }
