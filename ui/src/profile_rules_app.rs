@@ -684,7 +684,9 @@ impl App {
             pr::TARGETS
                 .iter()
                 .filter(|t| !groups.iter().any(|(n, _)| n == *t))
-                .map(|t| (t.to_string(), String::new()))
+                .map(|t| t.to_string())
+                .chain(data.mesh.iter().cloned())
+                .map(|t| (t, String::new()))
                 .collect(),
         );
         push("规则目标", groups);

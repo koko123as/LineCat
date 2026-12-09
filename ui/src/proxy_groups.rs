@@ -387,13 +387,23 @@ pub struct Data {
     /// `_providerTypes`: URL or 文件 by provider name.
     pub provider_types: BTreeMap<String, String>,
     pub dialers: BTreeMap<String, String>,
+    /// `meshOutbounds`: TAILSCALE while the tailnet is joined.
+    pub mesh: Vec<String>,
 }
 
 impl Data {
-    pub fn rule_targets(&self) -> BTreeSet<String> {
+    /// `ruleBaseTargets`: the reserved names, then the joined networks' outbounds.
+    pub fn base_targets(&self) -> Vec<String> {
         RESERVED
             .iter()
             .map(|s| s.to_string())
+            .chain(self.mesh.iter().cloned())
+            .collect()
+    }
+
+    pub fn rule_targets(&self) -> BTreeSet<String> {
+        self.base_targets()
+            .into_iter()
             .chain(self.groups.iter().map(|(_, g)| name(g)))
             .collect()
     }
@@ -449,6 +459,11 @@ pub fn data(state: &State, profile_id: &str) -> Data {
             })
             .collect(),
         dialers: crate::dialers::by_name(state, profile_id),
+        mesh: if state.settings.tailscale.enable {
+            vec![crate::tailscale::OUTBOUND.to_string()]
+        } else {
+            Vec::new()
+        },
     }
 }
 
@@ -1419,9 +1434,10 @@ pub fn picker_categories(
     vec![
         PickCategory {
             label: "基础策略".into(),
-            entries: RESERVED
+            entries: data
+                .base_targets()
                 .iter()
-                .filter(|t| !taken.contains(**t))
+                .filter(|t| !taken.contains(t.as_str()))
                 .map(|t| entry(MemberKind::Proxy, t, t, ""))
                 .collect(),
         },
@@ -2161,6 +2177,7 @@ mod tests {
             proxy_providers: ["sub".into()].into(),
             provider_types: [("sub".into(), "URL".into())].into(),
             dialers: Default::default(),
+            mesh: vec!["TAILSCALE".into()],
         };
         let presets = vec![
             ("(?i)hk".to_string(), "香港".to_string()),
@@ -2185,6 +2202,7 @@ mod tests {
         let titles =
             |i: usize| -> Vec<String> { cats[i].entries.iter().map(|e| e.title.clone()).collect() };
         assert!(!titles(0).contains(&"DIRECT".to_string()));
+        assert!(titles(0).contains(&"TAILSCALE".to_string()));
         assert_eq!(titles(1), ["全部被引用的代理", "全部被引用的代理集"]);
         assert_eq!(titles(2), ["jp"]);
         assert_eq!(cats[2].entries[0].subtitle, "vmess");

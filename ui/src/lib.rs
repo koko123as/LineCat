@@ -1221,6 +1221,17 @@ impl App {
                 extend::match_target(&match_rules),
             ),
         };
+        // `_applyRulesAndGroups`: the tailnet's outbound is an exit while it is joined, and
+        // a rule sending to it otherwise is dropped, since the Core would refuse it.
+        let mut names = names;
+        let mesh = settings.tailscale.enable;
+        if mesh {
+            names.insert(tailscale::OUTBOUND.to_string());
+        }
+        let added: Vec<_> = added
+            .into_iter()
+            .filter(|r| mesh || r.custom_exit || r.target != tailscale::OUTBOUND)
+            .collect();
         let lines = extend::overlay_rules(&added, &targets, &names, fallback.as_deref());
         let mut config = inspect.get("config").cloned().unwrap_or(Value::Null);
         if let Ok(n) = id.parse::<i64>() {

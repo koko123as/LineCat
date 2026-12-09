@@ -579,7 +579,10 @@ impl App {
                         .collect(),
                 )
             } else {
-                let mesh: &[&str] = if settings.tailscale.enable {
+                // `RuleForm`'s basic targets: the tailnet's outbound while joined, or while
+                // the rule already sends to it.
+                let keeps = !d.rule.custom_exit && d.rule.target == crate::tailscale::OUTBOUND;
+                let mesh: &[&str] = if settings.tailscale.enable || keeps {
                     &[crate::tailscale::OUTBOUND]
                 } else {
                     &[]

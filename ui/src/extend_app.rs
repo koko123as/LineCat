@@ -579,7 +579,15 @@ impl App {
             all
         };
         let (outbounds, fallback) = self.outbounds_for(state, profile_id);
-        let names = outbounds.map(|o| o.names());
+        // `_buildExit`'s `usable`: the tailnet's outbound counts while it is joined.
+        let mesh = state.settings.tailscale.enable;
+        let names = outbounds.map(|o| {
+            let mut names = o.names();
+            if mesh {
+                names.insert(crate::tailscale::OUTBOUND.to_string());
+            }
+            names
+        });
         extend::exits(&rules, &modules, custom)
             .iter()
             .map(|e| {
@@ -684,10 +692,16 @@ impl App {
             "",
         )];
         let groups: BTreeSet<&str> = outbounds.groups.iter().map(|(n, _)| n.as_str()).collect();
+        let mesh: &[&str] = if state.settings.tailscale.enable {
+            &[crate::tailscale::OUTBOUND]
+        } else {
+            &[]
+        };
         let basic: Vec<&str> = crate::rules::TARGETS
             .iter()
             .copied()
             .filter(|t| !groups.contains(t))
+            .chain(mesh.iter().copied())
             .collect();
         for (i, t) in basic.iter().enumerate() {
             items.push(item(t, t, "", if i == 0 { "基础策略" } else { "" }));

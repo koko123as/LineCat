@@ -231,11 +231,7 @@ fn member_text(m: &Member, data: &Data, presets: &[(String, String)]) -> (String
             n.clone(),
             group_type()
                 .or_else(|| data.proxy_types.get(n).cloned())
-                .or_else(|| {
-                    pg::RESERVED
-                        .contains(&n.as_str())
-                        .then(|| "基础策略".into())
-                })
+                .or_else(|| data.base_targets().contains(n).then(|| "基础策略".into()))
                 .unwrap_or_default(),
             !data.rule_targets().contains(n) && !data.proxies.contains(n),
         ),
