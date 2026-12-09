@@ -1100,9 +1100,9 @@ pub fn service_faults(engine: &serde_json::Value) -> Vec<String> {
                 .collect::<Vec<_>>()
                 .join(" ");
             let reason = match get("reason") {
-                "addressInUse" => "地址已被占用。",
-                "addressNotAvailable" => "本机没有这个地址。",
-                "permissionDenied" => "没有权限。",
+                "address_in_use" => "地址已被占用。",
+                "address_not_available" => "本机没有这个地址。",
+                "permission_denied" => "没有权限。",
                 _ => get("message"),
             };
             format!("{label}\n{reason}")
@@ -1415,9 +1415,9 @@ mod tests {
     #[test]
     fn faults_name_the_service_and_reason() {
         let v = serde_json::json!({"state": "running", "faults": [
-            {"service": "mixed", "address": "127.0.0.1:7890", "reason": "addressInUse", "message": "x"},
+            {"service": "mixed", "address": "127.0.0.1:7890", "reason": "address_in_use", "message": "x"},
             {"service": "tun", "reason": "other", "message": "no fd"},
-            {"service": "listener", "name": "in-1", "address": ":1080", "reason": "permissionDenied"},
+            {"service": "listener", "name": "in-1", "address": ":1080", "reason": "permission_denied"},
         ]});
         assert_eq!(
             service_faults(&v),
