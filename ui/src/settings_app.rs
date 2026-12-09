@@ -594,6 +594,7 @@ impl App {
         );
         self.ui(move |ui| {
             ui.set_input_number(key == "mtu");
+            ui.set_input_secret(false);
             ui.set_input_hint("".into());
             ui.set_input_lines(0);
             ui.set_input_lines2(0);

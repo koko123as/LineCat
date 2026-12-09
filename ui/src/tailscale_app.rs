@@ -350,7 +350,14 @@ impl App {
             "ts-control-url" => {
                 self.open_input("ts-control-url", "控制服务器", "", &settings.control_url)
             }
-            "ts-auth-key" => self.open_input("ts-auth-key", "认证密钥", "", &settings.auth_key),
+            "ts-auth-key" => {
+                // `_AuthKeyItem._edit`: hidden, with 可选 as its hint.
+                self.open_input("ts-auth-key", "认证密钥", "", &settings.auth_key);
+                self.ui(|ui| {
+                    ui.set_input_hint("可选".into());
+                    ui.set_input_secret(true);
+                });
+            }
             "ts-sign-out" => self.confirm_labeled(
                 "退出登录",
                 SIGN_OUT_TIP.into(),

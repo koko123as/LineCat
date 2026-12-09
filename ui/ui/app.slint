@@ -11335,6 +11335,8 @@ export component AppWindow inherits Window {
     in property <bool> input-removable;
     in property <string> input-default;
     in property <bool> input-number;
+    // `InputDialog(obscureText: true)`.
+    in property <bool> input-secret;
     // A hint inside the empty field, and a field of at least this many lines.
     in property <string> input-hint;
     in property <int> input-lines;
@@ -13908,7 +13910,7 @@ export component AppWindow inherits Window {
                     placeholder: root.input-hint;
                     min-lines: root.input-lines;
                     text <=> root.input-value;
-                    input-type: root.input-number ? InputType.number : InputType.text;
+                    input-type: root.input-number ? InputType.number : root.input-secret ? InputType.password : InputType.text;
                     init => { self.focus-input(); }
                 }
                 if root.input-label2 != "": Field { label: root.input-label2; min-lines: root.input-lines2; text <=> root.input-value2; }
