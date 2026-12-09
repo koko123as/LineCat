@@ -63,7 +63,8 @@ fn section(title: &str, footer: &str, rows: Vec<SetRow>) -> SetSection {
 pub fn tools(settings: &Settings, mobile: bool, pages: &[&str]) -> Vec<SetSection> {
     let mut more = Vec::new();
     // `NavigationItemMode.moreFull`: while HTTP is captured 请求 is in the phone bar instead.
-    if mobile && !crate::http_capture::capturing(&settings.mitm) {
+    let requests = settings.general.open_requests;
+    if requests && mobile && !crate::http_capture::capturing(&settings.mitm) {
         more.push(open("requests", "requests", "请求"));
     }
     more.push(open("resources", "resources", "资源"));
@@ -185,8 +186,11 @@ pub fn general_with(settings: &Settings, kernel: Vec<SetRow>) -> Vec<SetSection>
         section("内核", &core_footer, core),
         section(
             "日志与诊断",
-            "关闭日志捕获会隐藏日志入口。",
-            vec![toggle("open-logs", "日志捕获", g.open_logs)],
+            "关闭日志捕获会隐藏日志入口；关闭请求捕获会隐藏请求页和仪表盘的连接统计，并停止记录连接与DNS查询。",
+            vec![
+                toggle("open-logs", "日志捕获", g.open_logs),
+                toggle("open-requests", "请求捕获", g.open_requests),
+            ],
         ),
     ]
 }
@@ -681,6 +685,27 @@ mod tests {
             vec!["theme", "access", "backup", "advanced", "general"]
         );
         assert_eq!(all[2], vec!["developer", "about"]);
+        s.general.open_requests = false;
+        assert_eq!(ids(&tools(&s, true, &[]))[0], vec!["resources", "logs"]);
+    }
+
+    #[test]
+    fn request_capture_sits_beside_log_capture() {
+        let mut s = Settings::default();
+        let rows = ids(&general(&s));
+        assert_eq!(
+            rows.last().unwrap(),
+            &vec!["open-logs".to_string(), "open-requests".to_string()]
+        );
+        let on = |s: &Settings| {
+            general(s)
+                .last()
+                .and_then(|sec| sec.rows.iter().find(|r| r.id.as_str() == "open-requests"))
+                .map(|r| r.on)
+        };
+        assert_eq!(on(&s), Some(true));
+        s.general.open_requests = false;
+        assert_eq!(on(&s), Some(false));
     }
 
     #[test]

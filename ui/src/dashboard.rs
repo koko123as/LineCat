@@ -55,6 +55,35 @@ pub fn normalize(list: &[String]) -> Vec<String> {
     out
 }
 
+pub const REQUESTS_WIDGET: &str = "stats";
+
+pub fn shown(list: &[String], requests: bool) -> Vec<String> {
+    list.iter()
+        .filter(|w| requests || w.as_str() != REQUESTS_WIDGET)
+        .cloned()
+        .collect()
+}
+
+/// `edit` on the shown cards, whose indexes the editor uses; a hidden one keeps its place.
+pub fn edit_shown(
+    list: &mut Vec<String>,
+    requests: bool,
+    edit: impl FnOnce(&mut Vec<String>) -> bool,
+) -> bool {
+    let hidden = if requests {
+        None
+    } else {
+        list.iter().position(|w| w == REQUESTS_WIDGET)
+    };
+    let Some(at) = hidden else {
+        return edit(list);
+    };
+    let card = list.remove(at);
+    let done = edit(list);
+    list.insert(at.min(list.len()), card);
+    done
+}
+
 /// `copyAndReorder`: the card at `from` lands at `to`.
 pub fn reorder(list: &mut Vec<String>, from: usize, to: usize) {
     if from >= list.len() {
@@ -1330,6 +1359,28 @@ mod tests {
     }
 
     #[test]
+    fn request_capture_off_hides_the_stats_card_but_keeps_its_place() {
+        let l = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let saved = l(&["status", "stats", "speed", "ip"]);
+        assert_eq!(shown(&saved, true), saved);
+        assert_eq!(shown(&saved, false), l(&["status", "speed", "ip"]));
+        let mut v = saved.clone();
+        assert!(edit_shown(&mut v, false, |s| {
+            reorder(s, 2, 1);
+            true
+        }));
+        assert_eq!(v, l(&["status", "stats", "ip", "speed"]));
+        assert!(!edit_shown(&mut v, false, |_| false));
+        assert_eq!(v, l(&["status", "stats", "ip", "speed"]));
+        let mut v = saved.clone();
+        edit_shown(&mut v, true, |s| {
+            reorder(s, 1, 3);
+            true
+        });
+        assert_eq!(v, l(&["status", "speed", "ip", "stats"]));
+    }
+
+    #[test]
     fn widgets_keep_the_status_card() {
         let l = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert_eq!(
@@ -1345,7 +1396,7 @@ mod tests {
         assert_eq!(v, l(&["d", "b", "c", "a"]));
         reorder(&mut v, 9, 0);
         assert_eq!(v.len(), 4);
-        assert_eq!(widget_label("stats"), "连接统计");
+        assert_eq!(widget_label(REQUESTS_WIDGET), "连接统计");
         assert_eq!(widget_description("status"), "含启动键，不可移除");
         assert_eq!(widget_description("speed"), "");
     }

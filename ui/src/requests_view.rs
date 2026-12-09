@@ -633,6 +633,15 @@ impl ReqState {
     }
 
     /// Drops a selection whose record the logs no longer hold.
+    /// The DNS sequence goes on, so an old selection cannot name a new query.
+    pub fn forget_feeds(&mut self) {
+        self.conns = requests::Log::default();
+        self.dns.start_over();
+        self.dns.seen = 0;
+        self.conn_http = None;
+        self.drop_gone();
+    }
+
     pub fn drop_gone(&mut self) {
         if let Some(id) = self.selected[CONNECTIONS as usize] {
             if !self.conns.conns.contains_key(&id) {
@@ -1745,6 +1754,22 @@ mod tests {
     fn conn(id: i64, host: &str) -> Value {
         json!({"id": id, "start": 60_000 * id, "network": "tcp", "destinationIp": "1.2.3.4", "destinationPort": 443,
                "host": host, "process": "chrome", "chains": ["香港 01", "节点选择"], "rule": "MATCH"})
+    }
+
+    #[test]
+    fn forgetting_the_feeds_drops_their_records_and_selections() {
+        let mut st = ReqState::default();
+        st.conns.take(
+            &json!({"connections": [conn(1, "a.com"), conn(2, "b.com")]}),
+            150_000,
+        );
+        st.dns.push(&json!({"domain": "a.com", "type": "A"}));
+        assert_eq!((st.conns.opened, st.dns.seen), (2, 1));
+        st.selected = [Some(1), None, None];
+        st.forget_feeds();
+        assert!(st.conns.conns.is_empty() && st.dns.queries.is_empty());
+        assert_eq!((st.conns.opened, st.dns.seen), (0, 0));
+        assert_eq!(st.selected, [None; 3]);
     }
 
     #[test]

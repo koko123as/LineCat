@@ -116,36 +116,13 @@ impl App {
         self: &Arc<Self>,
         bridge: &crate::bridge::Bridge,
     ) -> Result<Vec<crate::bridge::WatchId>, String> {
-        let conns = Arc::downgrade(self);
-        let mut ids = vec![bridge.watch(
-            "connection.watch",
-            json!({"counters": false, "maxBatchMs": 250}),
-            Box::new(move |event| {
-                if let Some(app) = conns.upgrade() {
-                    let mut req = app.req.locked();
-                    req.conns.take(&event, now_ms());
-                    req.drop_gone();
-                }
-            }),
-        )?];
-        let dns = Arc::downgrade(self);
-        let lost = Arc::downgrade(self);
-        ids.push(bridge.watch_counting(
-            "dns.watch",
-            json!({}),
-            Box::new(move |event| {
-                if let Some(app) = dns.upgrade() {
-                    let mut req = app.req.locked();
-                    req.dns.push(&event);
-                    req.drop_gone();
-                }
-            }),
-            Box::new(move |n| {
-                if let Some(app) = lost.upgrade() {
-                    app.req.locked().dns.dropped(n);
-                }
-            }),
-        )?);
+        let feeds = if self.requests_on() {
+            self.watch_request_feeds(bridge)?
+        } else {
+            Vec::new()
+        };
+        *self.request_watch.locked() = feeds.clone();
+        let mut ids = feeds;
         let events = Arc::downgrade(self);
         let resynced = Arc::downgrade(self);
         let events_id = bridge.watch_resyncing(
@@ -170,6 +147,53 @@ impl App {
         ids.push(events_id);
         self.resync_state();
         Ok(ids)
+    }
+
+    pub(crate) fn requests_on(&self) -> bool {
+        self.store.locked().state.settings.general.open_requests
+    }
+
+    pub(crate) fn watch_request_feeds(
+        self: &Arc<Self>,
+        bridge: &crate::bridge::Bridge,
+    ) -> Result<Vec<crate::bridge::WatchId>, String> {
+        let conns = Arc::downgrade(self);
+        let conns_id = bridge.watch(
+            "connection.watch",
+            json!({"counters": false, "maxBatchMs": 250}),
+            Box::new(move |event| {
+                if let Some(app) = conns.upgrade() {
+                    let mut req = app.req.locked();
+                    req.conns.take(&event, now_ms());
+                    req.drop_gone();
+                }
+            }),
+        )?;
+        let dns = Arc::downgrade(self);
+        let lost = Arc::downgrade(self);
+        let dns_id = bridge.watch_counting(
+            "dns.watch",
+            json!({}),
+            Box::new(move |event| {
+                if let Some(app) = dns.upgrade() {
+                    let mut req = app.req.locked();
+                    req.dns.push(&event);
+                    req.drop_gone();
+                }
+            }),
+            Box::new(move |n| {
+                if let Some(app) = lost.upgrade() {
+                    app.req.locked().dns.dropped(n);
+                }
+            }),
+        );
+        match dns_id {
+            Ok(dns_id) => Ok(vec![conns_id, dns_id]),
+            Err(e) => {
+                bridge.unwatch(conns_id);
+                Err(e)
+            }
+        }
     }
 
     /// `GeoResourceAction.handleCoreUpdate`.
@@ -326,14 +350,14 @@ impl App {
             let t = self.dash_table.locked();
             t.shown && t.feed != crate::dash_table::Feed::Dns
         };
-        let wanted = ui.get_req_visible() || (ui.get_tab() == 0 && table);
+        let wanted = (ui.get_req_visible() || (ui.get_tab() == 0 && table)) && self.requests_on();
         if wanted == self.counters_wanted.swap(wanted, Ordering::SeqCst) {
             return;
         }
         self.spawn(|app| app.apply_counters_demand());
     }
 
-    fn apply_counters_demand(self: &Arc<Self>) {
+    pub(crate) fn apply_counters_demand(self: &Arc<Self>) {
         let Ok(bridge) = self.bridge() else { return };
         if !self.counters_wanted.load(Ordering::SeqCst) {
             let old = {
