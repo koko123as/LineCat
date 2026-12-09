@@ -369,6 +369,8 @@ pub struct View<'a> {
     pub tun_on: bool,
     pub bypass_private: bool,
     pub default_name: &'a str,
+    /// `mesh.setExitNode` is under way.
+    pub exit_busy: bool,
 }
 
 const TUN_OFF_NOTE: &str = "未开启 TUN 时，只有支持代理的应用能访问此网络。";
@@ -416,7 +418,12 @@ pub fn sections(v: &View) -> Vec<SetSection> {
     let mut routing = vec![
         SetRow {
             trailing: exit_label(&s.exit_node, v.status).into(),
-            ..row("ts-exit", "options", "出口节点", "")
+            ..row(
+                "ts-exit",
+                if v.exit_busy { "busy" } else { "options" },
+                "出口节点",
+                "",
+            )
         },
         toggle("ts-accept-routes", "接受子网路由", s.accept_routes),
     ];
@@ -734,6 +741,7 @@ mod tests {
             tun_on: false,
             bypass_private: true,
             default_name: "pixel",
+            exit_busy: false,
         };
         let sections_off = sections(&view);
         assert_eq!(sections_off[0].footer.as_str(), TUN_OFF_NOTE);
@@ -759,6 +767,11 @@ mod tests {
         assert!(all[1].footer.contains("子网路由"));
         let host = all[2].rows.row_data(0).unwrap();
         assert_eq!(host.subtitle.as_str(), "可选，留空用 pixel");
+        let busy = sections(&View {
+            exit_busy: true,
+            ..view
+        });
+        assert_eq!(busy[1].rows.row_data(0).unwrap().kind.as_str(), "busy");
     }
 
     #[test]

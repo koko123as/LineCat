@@ -1053,6 +1053,7 @@ impl App {
             CALL,
         )?;
         *self.synced_state.locked() = None;
+        self.tailnet_link_changed();
         *self.bridge.locked() = Some(bridge.clone());
         self.nudge();
         self.set_core(live_status::Core::Running, None);

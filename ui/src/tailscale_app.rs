@@ -2,50 +2,83 @@
 //! `mesh.watch` while it runs, and the `mesh.*` calls its rows make. FlClash:
 //! lib/views/config/tailscale.dart, tailscale_devices.dart, lib/providers/tailnet.dart.
 
-use crate::bridge::WatchId;
+use crate::bridge::{Bridge, WatchId};
 use crate::live_status;
 use crate::panics::LockExt;
 use crate::settings_app::Effect;
 use crate::store::Settings;
-use crate::tailscale::{self, Phase, Status, Tailscale};
+use crate::tailscale::{self, Peer, Phase, Status, Tailscale};
 use crate::{ActionItem, App, PageMeta, SetSection, CALL};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// `_pingTimeout`.
 const PING_TIMEOUT_MS: u64 = 5000;
 
+/// A `mesh.watch` the Core refused or ended is asked again after this, at most
+/// `WATCH_RETRIES` times before an event arrives.
+const WATCH_RETRY: Duration = Duration::from_secs(3);
+const WATCH_RETRIES: u32 = 5;
+
 const SIGN_OUT_TIP: &str = "退出后本机将离开 tailnet，需重新登录才能连接。";
 
 #[derive(Default)]
+struct Ping {
+    line: String,
+    busy: bool,
+    seq: u64,
+}
+
 struct State {
+    /// Moves whenever the subscription opens, closes or is lost; an event or an end
+    /// carrying an older one belongs to a subscription no longer wanted.
+    seq: u64,
+    opening: bool,
     watch: Option<WatchId>,
     status: Option<Status>,
+    retries: u32,
     /// The peer the peer page shows, by `id`.
     peer: String,
-    ping: String,
-    pinging: bool,
+    /// `_PeerSheet`'s `?? this.peer`: the peer as last seen, once the status lacks it.
+    seen: Option<Peer>,
+    pings: BTreeMap<String, Ping>,
+    ping_seq: u64,
+    /// `mesh.setExitNode` is under way.
+    exit_busy: bool,
 }
 
 fn state() -> &'static Mutex<State> {
     static S: Mutex<State> = Mutex::new(State {
+        seq: 0,
+        opening: false,
         watch: None,
         status: None,
+        retries: 0,
         peer: String::new(),
-        ping: String::new(),
-        pinging: false,
+        seen: None,
+        pings: BTreeMap::new(),
+        ping_seq: 0,
+        exit_busy: false,
     });
     &S
 }
 
-fn peer_title() -> String {
-    let st = state().locked();
+fn shown_peer(st: &State) -> Option<&Peer> {
     st.status
         .as_ref()
         .and_then(|s| s.peers.iter().find(|p| p.id == st.peer))
-        .map(|p| p.name.clone())
-        .unwrap_or_default()
+        .or_else(|| st.seen.as_ref().filter(|p| p.id == st.peer))
+}
+
+fn peer_title() -> String {
+    let st = state().locked();
+    match shown_peer(&st) {
+        Some(p) => p.name.clone(),
+        None => String::new(),
+    }
 }
 
 pub fn page_meta(page: &str) -> Option<PageMeta> {
@@ -78,8 +111,16 @@ pub fn check(key: &str, value: &str) -> Option<String> {
     Some(checked.err().unwrap_or_default())
 }
 
+/// `DateTime.show`: the local date alone.
 fn time(ms: i64) -> String {
-    crate::requests::full_time(ms, crate::requests_app::utc_offset(ms))
+    let full = crate::requests::full_time(ms, crate::requests_app::utc_offset(ms));
+    full.get(..10).unwrap_or(&full).to_string()
+}
+
+enum Step {
+    Open(Bridge, u64),
+    Close(Option<WatchId>),
+    Keep,
 }
 
 impl App {
@@ -110,15 +151,21 @@ impl App {
                 tun_on: settings.network.vpn,
                 bypass_private: settings.network.bypass_private_route,
                 default_name: &tailscale::device_hostname(),
+                exit_busy: st.exit_busy,
             })),
             "tailscale-advanced" => Some(tailscale::advanced_sections(&settings.tailscale)),
             "tailscale-devices" => Some(tailscale::devices_sections(status)),
-            "tailscale-peer" => Some(
-                status
-                    .and_then(|s| s.peers.iter().find(|p| p.id == st.peer))
-                    .map(|p| tailscale::peer_sections(p, &time, (st.ping.as_str(), st.pinging)))
-                    .unwrap_or_default(),
-            ),
+            "tailscale-peer" => {
+                let ping = match st.pings.get(&st.peer) {
+                    Some(p) => (p.line.as_str(), p.busy),
+                    None => ("", false),
+                };
+                let sections = match shown_peer(&st) {
+                    Some(p) => tailscale::peer_sections(p, &time, ping),
+                    None => Vec::new(),
+                };
+                Some(sections)
+            }
             _ => None,
         }
     }
@@ -126,54 +173,173 @@ impl App {
     /// `tailnetStatusProvider`: watched while enabled and started, on the link as it is.
     pub(crate) fn sync_tailnet(self: &Arc<Self>) {
         let wanted = self.store.locked().state.settings.tailscale.enable && self.tailnet_started();
-        let watching = state().locked().watch;
-        match (wanted, watching) {
-            (true, None) => {
-                let Ok(bridge) = self.bridge() else { return };
-                let app = Arc::downgrade(self);
-                let watched = bridge.watch(
-                    "mesh.watch",
-                    tailscale::params(),
-                    Box::new(move |v| {
-                        if let Some(app) = app.upgrade() {
-                            app.on_tailnet(&v);
-                        }
-                    }),
-                );
-                match watched {
-                    Ok(id) => state().locked().watch = Some(id),
-                    Err(e) => self.app_log("warning", format!("mesh.watch: {e}")),
+        let bridge = self.bridge().ok();
+        let step = {
+            let mut st = state().locked();
+            let held = st.watch.is_some() || st.opening;
+            match (wanted, held, bridge) {
+                (true, false, Some(bridge)) => {
+                    st.seq += 1;
+                    st.opening = true;
+                    Step::Open(bridge, st.seq)
                 }
-            }
-            (false, Some(id)) => {
-                {
-                    let mut st = state().locked();
-                    st.watch = None;
+                (false, true, _) => {
+                    st.seq += 1;
+                    st.opening = false;
                     st.status = None;
+                    Step::Close(st.watch.take())
                 }
+                _ => Step::Keep,
+            }
+        };
+        match step {
+            Step::Open(bridge, seq) => self.open_tailnet_watch(&bridge, seq),
+            Step::Close(Some(id)) => {
                 if let Ok(bridge) = self.bridge() {
                     bridge.unwatch(id);
                 }
             }
-            _ => {}
+            Step::Close(None) | Step::Keep => {}
         }
-        self.publish_tailnet();
+        self.tailnet_changed();
+    }
+
+    fn open_tailnet_watch(self: &Arc<Self>, bridge: &Bridge, seq: u64) {
+        let events = Arc::downgrade(self);
+        let ends = Arc::downgrade(self);
+        let watched = bridge.watch_ending(
+            "mesh.watch",
+            tailscale::params(),
+            Box::new(move |v| {
+                if let Some(app) = events.upgrade() {
+                    app.on_tailnet(&v, seq);
+                }
+            }),
+            Box::new(move || {
+                if let Some(app) = ends.upgrade() {
+                    app.tailnet_ended(seq);
+                }
+            }),
+        );
+        let current = {
+            let mut st = state().locked();
+            let current = st.seq == seq;
+            if current {
+                st.opening = false;
+                st.watch = watched.as_ref().ok().copied();
+            }
+            current
+        };
+        match watched {
+            Ok(id) if !current => bridge.unwatch(id),
+            Ok(id) => {
+                if self.in_background.load(Ordering::SeqCst) {
+                    bridge.pause(id);
+                }
+            }
+            Err(e) => {
+                self.app_log("warning", format!("mesh.watch: {e}"));
+                if current {
+                    self.retry_tailnet();
+                }
+            }
+        }
+    }
+
+    /// The Core refused the watch, or ended it: asked again while still wanted.
+    fn tailnet_ended(self: &Arc<Self>, seq: u64) {
+        let retry = {
+            let mut st = state().locked();
+            if st.seq != seq {
+                return;
+            }
+            st.seq += 1;
+            st.opening = false;
+            st.watch = None;
+            st.status = None;
+            st.retries += 1;
+            st.retries <= WATCH_RETRIES
+        };
+        self.tailnet_changed();
+        if retry {
+            self.retry_tailnet();
+        }
+    }
+
+    fn retry_tailnet(self: &Arc<Self>) {
+        self.spawn(|app| {
+            std::thread::sleep(WATCH_RETRY);
+            app.sync_tailnet();
+        });
     }
 
     /// The link went down or came up again: its subscriptions went with it.
     pub(crate) fn tailnet_link_changed(self: &Arc<Self>) {
-        let mut st = state().locked();
-        st.watch = None;
-        st.status = None;
+        {
+            let mut st = state().locked();
+            st.seq += 1;
+            st.opening = false;
+            st.watch = None;
+            st.status = None;
+            st.retries = 0;
+        }
+        self.tailnet_changed();
     }
 
-    fn on_tailnet(self: &Arc<Self>, v: &Value) {
+    pub(crate) fn tailnet_away(self: &Arc<Self>, bridge: &Bridge, away: bool) {
+        let watch = state().locked().watch;
+        if let Some(id) = watch {
+            if away {
+                bridge.pause(id);
+            } else {
+                bridge.resume(id);
+            }
+        }
+        if !away {
+            self.publish_tailnet_page();
+        }
+    }
+
+    fn on_tailnet(self: &Arc<Self>, v: &Value, seq: u64) {
         let Some(status) = Status::parse(v) else {
             return;
         };
-        state().locked().status = Some(status);
+        {
+            let mut st = state().locked();
+            if st.seq != seq {
+                return;
+            }
+            st.retries = 0;
+            let seen = status.peers.iter().find(|p| p.id == st.peer).cloned();
+            if seen.is_some() {
+                st.seen = seen;
+            }
+            if st.status.as_ref() == Some(&status) {
+                return;
+            }
+            st.status = Some(status);
+        }
+        self.tailnet_changed();
+    }
+
+    /// The phase or the status moved: the dashboard's card, and the page that shows them.
+    fn tailnet_changed(self: &Arc<Self>) {
         self.publish_tailnet();
-        self.publish_settings();
+        self.publish_tailnet_page();
+    }
+
+    /// Only a Tailscale page, or 进阶配置 with its Tailscale row, while the app is in front.
+    fn publish_tailnet_page(self: &Arc<Self>) {
+        if self.in_background.load(Ordering::SeqCst) {
+            return;
+        }
+        let app = self.clone();
+        self.ui(move |ui| {
+            let page = ui.get_tools_page();
+            if page == "advanced" || page.starts_with("tailscale") {
+                app.publish_settings();
+            }
+        });
     }
 
     /// The dashboard's tailnet card.
@@ -215,8 +381,15 @@ impl App {
         });
     }
 
+    /// A value that did not change is not written, so the node is not rebuilt for it.
     fn update_tailscale(self: &Arc<Self>, f: impl FnOnce(&mut Tailscale)) {
-        self.update_settings(Effect::Reapply, |s| f(&mut s.tailscale));
+        let current = self.store.locked().state.settings.tailscale.clone();
+        let mut next = current.clone();
+        f(&mut next);
+        if next == current {
+            return;
+        }
+        self.update_settings(Effect::Reapply, |s| s.tailscale = next);
         self.sync_tailnet();
     }
 
@@ -246,8 +419,32 @@ impl App {
         if key != "ts-exit" {
             return false;
         }
+        let saved = self
+            .store
+            .locked()
+            .state
+            .settings
+            .tailscale
+            .exit_node
+            .clone();
+        let status = self.tailnet_status();
+        if value == tailscale::current_exit(&saved, status.as_ref()) {
+            return true;
+        }
+        {
+            let mut st = state().locked();
+            if st.exit_busy {
+                return true;
+            }
+            st.exit_busy = true;
+        }
+        self.publish_tailnet_page();
         let exit = value.to_string();
-        self.spawn(move |app| app.select_exit(exit));
+        self.spawn(move |app| {
+            app.select_exit(exit);
+            state().locked().exit_busy = false;
+            app.publish_tailnet_page();
+        });
         true
     }
 
@@ -272,6 +469,9 @@ impl App {
     }
 
     fn open_exit_picker(self: &Arc<Self>) {
+        if state().locked().exit_busy {
+            return;
+        }
         let saved = self
             .store
             .locked()
@@ -307,19 +507,19 @@ impl App {
                 {
                     let mut st = state().locked();
                     st.peer = peer.to_string();
-                    st.ping.clear();
-                    st.pinging = false;
+                    st.seen = st
+                        .status
+                        .as_ref()
+                        .and_then(|s| s.peers.iter().find(|p| p.id == peer))
+                        .cloned();
+                    st.pings.remove(peer);
                 }
                 self.open_page("tailscale-peer");
             }
             ("tailscale-peer", "ping") => self.ping_peer(),
             ("tailscale-peer", id) => {
                 let st = state().locked();
-                let text = st
-                    .status
-                    .as_ref()
-                    .and_then(|s| s.peers.iter().find(|p| p.id == st.peer))
-                    .and_then(|p| tailscale::peer_copy(p, id));
+                let text = shown_peer(&st).and_then(|p| tailscale::peer_copy(p, id));
                 drop(st);
                 match text {
                     Some(text) => self.copy_to_clipboard(text),
@@ -382,24 +582,28 @@ impl App {
         });
     }
 
+    /// `_PingItem._ping`: a result lands only on the ping of the peer that asked, and only
+    /// while that ping is the latest one shown for it.
     fn ping_peer(self: &Arc<Self>) {
-        let address = {
+        let job = {
             let mut st = state().locked();
-            if st.pinging {
+            let peer = st.peer.clone();
+            if st.pings.get(&peer).is_some_and(|p| p.busy) {
                 return;
             }
-            let address = st
-                .status
-                .as_ref()
-                .and_then(|s| s.peers.iter().find(|p| p.id == st.peer))
+            let address = shown_peer(&st)
+                .filter(|p| p.online)
                 .and_then(|p| p.address().map(String::from));
-            if address.is_some() {
-                st.pinging = true;
-            }
-            address
+            let Some(address) = address else { return };
+            st.ping_seq += 1;
+            let seq = st.ping_seq;
+            let ping = st.pings.entry(peer.clone()).or_default();
+            ping.busy = true;
+            ping.seq = seq;
+            (peer, address, seq)
         };
-        let Some(address) = address else { return };
-        self.publish_settings();
+        let (peer, address, seq) = job;
+        self.publish_tailnet_page();
         self.spawn(move |app| {
             let mut params = tailscale::params();
             params["addr"] = address.into();
@@ -411,10 +615,15 @@ impl App {
             };
             {
                 let mut st = state().locked();
-                st.pinging = false;
-                st.ping = line;
+                match st.pings.get_mut(&peer).filter(|p| p.seq == seq) {
+                    Some(ping) => {
+                        ping.busy = false;
+                        ping.line = line;
+                    }
+                    None => return,
+                }
             }
-            app.publish_settings();
+            app.publish_tailnet_page();
         });
     }
 }

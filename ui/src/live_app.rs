@@ -143,8 +143,12 @@ impl App {
     }
 
     /// The link to the Core came up, failed with `reason`, or went down.
+    /// A link that came up was already told so before it opened (`setup`), so a watch the
+    /// shell's first `state` opens on it stays.
     pub(crate) fn set_core(self: &Arc<Self>, core: Core, reason: Option<String>) {
-        self.tailnet_link_changed();
+        if core != Core::Running {
+            self.tailnet_link_changed();
+        }
         self.with_live(|l| {
             if core == Core::Stopped && l.core.is_none() && reason.is_none() {
                 return;

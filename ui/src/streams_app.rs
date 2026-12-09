@@ -390,6 +390,7 @@ impl App {
                 for id in self.away_streams().into_iter().chain(quiet) {
                     bridge.pause(id);
                 }
+                self.tailnet_away(&bridge, true);
             }
             Err(_) => self.streams.locked().clear(),
         }
@@ -425,6 +426,7 @@ impl App {
             for id in quiet {
                 bridge.resume(id);
             }
+            app.tailnet_away(&bridge, false);
             let away = app.away_streams();
             if away.is_empty() {
                 let _ = app.open_streams(&bridge);
