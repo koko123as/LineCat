@@ -38,7 +38,8 @@ Read these only when the task touches their area:
   [rules.md](.agents/rules.md).
 - The app runs on an Android device or emulator, never on a shared host; end only processes you started, by recorded
   pid, and never kill by name. See Running the App in [rules.md](.agents/rules.md).
-- The Rust UI makes no JNI calls: Android capabilities go through the Kotlin `UiBridge` socket (`ui/src/bridge.rs`).
+- The Rust UI makes no JNI calls: Android capabilities go through the Kotlin `UiBridge` socket (`ui/src/bridge.rs`),
+  except `ui/src/activity.rs` (see UI Boundaries in [rules.md](.agents/rules.md)).
 - Android service intent arbitration belongs to `ServiceState`; the UI requests transitions, never owns them. Keep
   start/stop/restart latest-intent-safe. See Lifecycle Rules in [rules.md](.agents/rules.md).
 - Commits follow Conventional Commits, carry no `Co-authored-by` trailer for a coding agent, and land follow-ups as

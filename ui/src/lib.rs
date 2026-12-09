@@ -140,6 +140,8 @@ mod qr_import_app;
 pub mod update;
 mod update_app;
 
+mod activity;
+
 slint::include_modules!();
 
 use crate::panics::LockExt;
@@ -178,8 +180,13 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 #[cfg(target_os = "android")]
 static UI_RUNNING: AtomicBool = AtomicBool::new(false);
 
+/// What a UI that waited its turn dropped meanwhile, for the app log once a shell connects.
+static TURN_WAIT: Mutex<Option<String>> = Mutex::new(None);
+
 #[cfg(target_os = "android")]
-struct UiTurn;
+struct UiTurn {
+    waited: bool,
+}
 
 #[cfg(target_os = "android")]
 impl Drop for UiTurn {
@@ -191,29 +198,61 @@ impl Drop for UiTurn {
 #[cfg(target_os = "android")]
 fn take_ui_turn(app: &slint::android::AndroidApp) -> Option<UiTurn> {
     use slint::android::android_activity::{MainEvent, PollEvent};
+    let start = std::time::Instant::now();
+    let mut rounds = 0u32;
+    let mut dropped = 0usize;
+    let mut missed: Vec<&'static str> = Vec::new();
     while UI_RUNNING
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
         .is_err()
     {
+        rounds += 1;
         let mut destroyed = false;
         app.poll_events(Some(Duration::from_millis(100)), |event| {
-            if let PollEvent::Main(MainEvent::Destroy) = event {
-                destroyed = true;
+            let PollEvent::Main(event) = event else {
+                return;
+            };
+            dropped += 1;
+            let name = match event {
+                MainEvent::Destroy => {
+                    destroyed = true;
+                    "Destroy"
+                }
+                MainEvent::InitWindow { .. } => "InitWindow",
+                MainEvent::TerminateWindow { .. } => "TerminateWindow",
+                MainEvent::Resume { .. } => "Resume",
+                MainEvent::Pause => "Pause",
+                MainEvent::GainedFocus => "GainedFocus",
+                MainEvent::LostFocus => "LostFocus",
+                _ => return,
+            };
+            if !missed.contains(&name) {
+                missed.push(name);
             }
         });
         if destroyed {
             return None;
         }
     }
-    Some(UiTurn)
+    let waited = rounds > 0;
+    if waited {
+        *TURN_WAIT.locked() = Some(format!(
+            "UI waited {} ms for the previous one, dropped {dropped} events ({})",
+            start.elapsed().as_millis(),
+            missed.join(", ")
+        ));
+    }
+    Some(UiTurn { waited })
 }
 
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: slint::android::AndroidApp) {
-    let Some(_turn) = take_ui_turn(&app) else {
+    let Some(turn) = take_ui_turn(&app) else {
         return;
     };
+    activity::attach(&app);
+    let instance = app.clone();
     let files = app
         .internal_data_path()
         .unwrap_or_else(|| PathBuf::from("/data/data/season.us.ci.cat/files"));
@@ -229,7 +268,13 @@ fn android_main(app: slint::android::AndroidApp) {
     };
     if let Err(e) = slint::android::init(app) {
         fail(format!("slint init failed: {e:?}"));
+        activity::detach(&instance);
         return;
+    }
+    if turn.waited {
+        let _ = slint::invoke_from_event_loop(|| {
+            activity::resurface();
+        });
     }
     leftovers::remove_later(files.clone());
     // A panic on the UI thread ends the window with the hook's crash file left for the next
@@ -238,6 +283,7 @@ fn android_main(app: slint::android::AndroidApp) {
         Ok(Err(e)) => fail(format!("run failed: {e}")),
         Ok(Ok(())) | Err(_) => {}
     }
+    activity::detach(&instance);
 }
 
 struct App {
@@ -616,7 +662,7 @@ fn start_failure_text(code: Option<&str>) -> &'static str {
 const TOAST_HOLD: Duration = Duration::from_millis(1200);
 const TOAST_ACTION_MIN: Duration = Duration::from_secs(6);
 
-/// `BannerLevel`, in the order `toast-level` numbers it.
+/// `BannerLevel`: how long a toast stays, and an error goes first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ToastLevel {
     Info,
@@ -714,21 +760,6 @@ impl App {
         self.show_toast(text.into(), level, Some(action));
     }
 
-    fn toast_dismissed(self: &Arc<Self>) {
-        let seq = self.toast_seq.load(Ordering::SeqCst);
-        let mut action = self.toast_action.locked();
-        if matches!(*action, Some((at, _)) if at == seq) {
-            *action = None;
-        }
-        drop(action);
-        let app = self.clone();
-        self.ui(move |ui| {
-            if app.toast_seq.load(Ordering::SeqCst) == seq {
-                app.next_toast(&ui);
-            }
-        });
-    }
-
     fn toast_tapped(self: &Arc<Self>) {
         let seq = self.toast_seq.load(Ordering::SeqCst);
         let action = match self.toast_action.locked().take() {
@@ -813,7 +844,6 @@ impl App {
             action: toast.action,
             held: false,
         });
-        ui.set_toast_level(toast.level as i32);
         ui.set_toast(toast.text.into());
         for wait in [TOAST_HOLD, shown] {
             let app = self.clone();
@@ -947,6 +977,9 @@ impl App {
         while self.alive.load(Ordering::SeqCst) {
             match Bridge::connect(&name) {
                 Ok(bridge) => {
+                    if let Some(wait) = TURN_WAIT.locked().take() {
+                        self.app_log("info", wait);
+                    }
                     let first = !self.started_once.load(Ordering::SeqCst);
                     match self.setup(&bridge) {
                         Err(e) if self.bridge().is_err() => {
@@ -4189,6 +4222,7 @@ pub fn run(home: PathBuf) -> Result<(), slint::PlatformError> {
         })
         .map_err(|e| slint::PlatformError::Other(e.to_string()))?;
 
+    activity::set_ui(&ui);
     let _closing = Closing(app);
     ui.run()
 }
@@ -4327,8 +4361,6 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     ui.on_toggle_vpn(move || a.toggle_vpn());
     let a = app.clone();
     ui.on_toast_tapped(move || a.toast_tapped());
-    let a = app.clone();
-    ui.on_toast_dismissed(move || a.toast_dismissed());
     let a = app.clone();
     ui.on_set_mode(move |m| a.set_mode(m));
     let a = app.clone();
