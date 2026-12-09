@@ -113,9 +113,6 @@ object UiBridge {
         }
     }
 
-    val hasUi: Boolean
-        get() = connections.any { it.greeted }
-
     /** A UI that can take a start: one still on its error page or connecting would drop it. */
     val hasReadyUi: Boolean
         get() = connections.any { it.greeted && it.ready }
