@@ -469,6 +469,7 @@ impl App {
         self.sync_log_feed();
         self.resubscribe_traffic();
         self.reapply();
+        self.sync_tailnet();
         // `_restoreMitmModules`.
         self.spawn(|app| {
             app.recheck_module_consent();

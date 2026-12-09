@@ -267,10 +267,11 @@ struct Archive {
 /// `state` is a copy taken under the store lock; the files are read without it.
 pub fn create(dir: &Path, state: &State, core_home: &Path) -> Result<Vec<u8>, String> {
     let mitm_dir = core_home.join("mitm");
-    let archive = Archive {
+    let mut archive = Archive {
         version: ARCHIVE_VERSION,
         state: state.clone(),
     };
+    archive.state.settings.tailscale.auth_key.clear();
     let mut entries = vec![(
         STATE_ENTRY.to_string(),
         serde_json::to_vec_pretty(&archive).map_err(|e| e.to_string())?,
@@ -817,6 +818,7 @@ pub fn apply_with(
         if settings.dav.is_none() {
             settings.dav = current.settings.dav.clone();
         }
+        settings.tailscale.auth_key = kept.tailscale.auth_key.clone();
         let ac = &settings.access_control;
         if ac.accept_list.is_empty() && ac.reject_list.is_empty() {
             let keep = &current.settings.access_control;
@@ -1317,6 +1319,8 @@ mod tests {
         store.state.profiles = vec![profile("p1", "one")];
         store.state.active = Some("p1".into());
         store.state.settings.general.mixed_port = 7999;
+        store.state.settings.tailscale.enable = true;
+        store.state.settings.tailscale.auth_key = "tskey-auth-x".into();
         std::fs::write(store.profile_path("p1"), b"proxies: []\n").unwrap();
         let mitm_dir = dir.join("mitm");
         std::fs::create_dir_all(mitm_dir.join("modules")).unwrap();
@@ -1337,6 +1341,8 @@ mod tests {
         store.state.settings.mitm_modules = vec![local, remote];
         let bytes = create(&store.dir, &store.state, &dir).unwrap();
         let restored = read(&bytes).unwrap();
+        assert!(restored.state.settings.tailscale.enable);
+        assert!(restored.state.settings.tailscale.auth_key.is_empty());
         assert_eq!(
             restored.mitm,
             [
@@ -1359,6 +1365,7 @@ mod tests {
             ..Default::default()
         });
         here.settings.access_control.reject_list = vec!["com.a".into()];
+        here.settings.tailscale.auth_key = "tskey-auth-here".into();
         apply(
             &mut here,
             restored.state.clone(),
@@ -1377,6 +1384,8 @@ mod tests {
         assert_eq!(here.settings.general.mixed_port, 7999);
         assert_eq!(here.settings.dav.as_ref().unwrap().uri, "https://d");
         assert_eq!(here.settings.access_control.reject_list, ["com.a"]);
+        assert!(here.settings.tailscale.enable);
+        assert_eq!(here.settings.tailscale.auth_key, "tskey-auth-here");
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(read(&zip(&[])).err().as_deref(), Some("无效备份文件"));
         let mut json = json!({"state": {"settings": {"general": {"mixed_port": 70000}}}});
