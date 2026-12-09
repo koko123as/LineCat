@@ -237,7 +237,7 @@ pub fn advanced(settings: &Settings, invalid_hosts: usize, tailnet: &str) -> Vec
             ],
         ),
         section(
-            "组网",
+            "Mesh 网络",
             "",
             vec![row("tailscale", "open", "devices", "Tailscale", tailnet)],
         ),
