@@ -140,6 +140,8 @@ mod qr_import_app;
 pub mod update;
 mod update_app;
 
+mod activity;
+
 slint::include_modules!();
 
 use crate::panics::LockExt;
@@ -214,6 +216,8 @@ fn android_main(app: slint::android::AndroidApp) {
     let Some(_turn) = take_ui_turn(&app) else {
         return;
     };
+    activity::attach(&app);
+    let instance = app.clone();
     let files = app
         .internal_data_path()
         .unwrap_or_else(|| PathBuf::from("/data/data/season.us.ci.cat/files"));
@@ -229,6 +233,7 @@ fn android_main(app: slint::android::AndroidApp) {
     };
     if let Err(e) = slint::android::init(app) {
         fail(format!("slint init failed: {e:?}"));
+        activity::detach(&instance);
         return;
     }
     leftovers::remove_later(files.clone());
@@ -238,6 +243,7 @@ fn android_main(app: slint::android::AndroidApp) {
         Ok(Err(e)) => fail(format!("run failed: {e}")),
         Ok(Ok(())) | Err(_) => {}
     }
+    activity::detach(&instance);
 }
 
 struct App {
@@ -4189,6 +4195,7 @@ pub fn run(home: PathBuf) -> Result<(), slint::PlatformError> {
         })
         .map_err(|e| slint::PlatformError::Other(e.to_string()))?;
 
+    activity::set_ui(&ui);
     let _closing = Closing(app);
     ui.run()
 }

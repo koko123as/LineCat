@@ -11854,12 +11854,29 @@ export component AppWindow inherits Window {
         root.close-app();
     }
 
+    // The system back `SlintActivity` hands over whatever holds the focus; one that reaches
+    // the window as Key.Back comes through `keys`.
+    public function system-back() {
+        // An open keyboard closes first, as it does where the system hands it the back itself.
+        if (!root.ime-legacy && root.virtual-keyboard-size.height > 0) {
+            keys.focus();
+            return;
+        }
+        root.nav-pending = -1;
+        root.back-pressed();
+    }
+    // A dialog or search field closed by a tap takes the focus with it; `keys` takes it back
+    // unless another one opened in its place, whose own field the focus belongs to.
+    property <bool> dialog-open: root.alert-open || root.dav-open || root.ports-open || root.input-open || root.choice-open || root.link-open || root.confirm-open || root.age-open || root.cond-open || root.qr-open || root.res-dialog != "" || (root.init-error != "" && root.init-clear-open);
+    property <bool> search-open: root.log-searching || root.feed-searching || root.req-searching || root.proxy-searching || root.group-sheet-searching || root.acc-searching || root.font-searching || root.iconset-searching || root.set-searching || root.ext-searching || root.pr-searching || root.pg-pick-searching || root.gi-searching || root.editor-finding;
+    changed dialog-open => { if (!root.dialog-open) { keys.focus(); } }
+    changed search-open => { if (!root.search-open && !root.dialog-open) { keys.focus(); } }
+
     forward-focus: keys;
     keys := FocusScope {
         key-pressed(event) => {
             if (event.text == Key.Back) {
-                root.nav-pending = -1;
-                root.back-pressed();
+                root.system-back();
                 return accept;
             }
             reject

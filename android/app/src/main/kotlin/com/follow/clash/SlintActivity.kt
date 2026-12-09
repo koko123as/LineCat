@@ -14,6 +14,8 @@ import android.view.SurfaceView
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.WindowManager
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import androidx.core.view.WindowCompat
 
 /**
@@ -33,6 +35,8 @@ class SlintActivity : NativeActivity() {
     private var duplicate = false
     private var surfaceFormat = PixelFormat.RGBA_8888
     private var restartSurface = false
+
+    private var backCallback: Any? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val crash = java.io.File(filesDir, "crash.txt")
@@ -94,7 +98,25 @@ class SlintActivity : NativeActivity() {
         surface.holder.addCallback(this)
         addContentView(surface, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         window.decorView.viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val callback = OnBackInvokedCallback { back() }
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
+            backCallback = callback
+        }
         if (savedInstanceState == null) receiveLink(intent)
+    }
+
+    // Registered by libseasoncat_ui, which NativeActivity loads without System.loadLibrary.
+    private external fun nativeBack(): Boolean
+
+    private fun back() {
+        if (runCatching { nativeBack() }.getOrDefault(false)) return
+        moveTaskToBack(true)
+    }
+
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+    override fun onBackPressed() {
+        if (duplicate) super.onBackPressed() else back()
     }
 
     /** `SystemUiOverlayStyle`'s icon brightness: dark icons over a light page. */
@@ -185,6 +207,10 @@ class SlintActivity : NativeActivity() {
     }
 
     override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            (backCallback as? OnBackInvokedCallback)?.let(onBackInvokedDispatcher::unregisterOnBackInvokedCallback)
+            backCallback = null
+        }
         if (UiBridge.activity === this) UiBridge.activity = null
         window.decorView.viewTreeObserver.let { if (it.isAlive) it.removeOnGlobalLayoutListener(layoutListener) }
         vpnCallback?.invoke(false)
