@@ -245,10 +245,14 @@ object UiBridge {
     private fun deviceNames(): JsonArray =
         JsonArray().apply {
             listOfNotNull(
-                android.provider.Settings.Global.getString(
-                    GlobalState.application.contentResolver,
-                    android.provider.Settings.Global.DEVICE_NAME,
-                ),
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
+                    android.provider.Settings.Global.getString(
+                        GlobalState.application.contentResolver,
+                        android.provider.Settings.Global.DEVICE_NAME,
+                    )
+                } else {
+                    null
+                },
                 Build.MODEL,
             ).forEach { add(it) }
         }
