@@ -256,6 +256,7 @@ impl App {
                 tone: pill.tone,
                 text: pill.text.into(),
                 progress: pill.progress,
+                badge: pill.badge.into(),
             });
             let cards: Vec<LiveCard> = cards.into_iter().map(card_model).collect();
             if let Some(m) = crate::requests_app::set_rows(ui.get_live_cards(), cards) {

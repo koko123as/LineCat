@@ -487,6 +487,7 @@ pub fn advanced_sections(s: &Tailscale) -> Vec<SetSection> {
 
 fn peer_row(peer: &Peer, exit: &str) -> SetRow {
     SetRow {
+        lead: if peer.online { "online" } else { "offline" }.into(),
         trailing: if peer.id == exit { "出口节点" } else { "" }.into(),
         ..row(
             &format!("peer:{}", peer.id),
@@ -533,7 +534,7 @@ pub fn peer_sections(
         .collect();
     let dns = peer.dns_name.strip_suffix('.').unwrap_or(&peer.dns_name);
     if !dns.is_empty() {
-        rows.push(row("copy-dns", "copy", "域名", dns));
+        rows.push(row("copy-dns", "stacked", "域名", dns));
     }
     if !peer.os.is_empty() {
         rows.push(row("os", "plain", "系统", &peer.os));
@@ -541,7 +542,7 @@ pub fn peer_sections(
     if !peer.routes.is_empty() {
         rows.push(row(
             "copy-routes",
-            "copy",
+            "stacked",
             "子网路由",
             &peer.routes.join("\n"),
         ));
@@ -784,6 +785,8 @@ mod tests {
         assert_eq!(first.title.as_str(), "nas");
         let router = list[0].rows.row_data(1).unwrap();
         assert_eq!(router.trailing.as_str(), "出口节点");
+        assert_eq!(router.lead.as_str(), "online");
+        assert_eq!(list[1].rows.row_data(0).unwrap().lead.as_str(), "offline");
         assert!(devices_sections(None).is_empty());
     }
 

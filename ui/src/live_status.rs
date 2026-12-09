@@ -149,6 +149,8 @@ pub struct Pill {
     pub tone: i32,
     pub text: String,
     pub progress: f32,
+    /// `pillBadgeOf`: the tailnet's phase as its card's hero marks it.
+    pub badge: String,
 }
 
 fn kind(s: &Status) -> &'static str {
@@ -194,15 +196,21 @@ pub fn pill(list: &[Status]) -> Option<Pill> {
             Some(p) => (format!("{p}%"), *received as f32 / *total as f32),
             None => (crate::size(*received), 0.0),
         },
+        Status::Tailnet(_) => (String::new(), 0.0),
         _ if count > 1 => (count.to_string(), 0.0),
         Status::Warnings(w) => (w.len().to_string(), 0.0),
         _ => (String::new(), 0.0),
+    };
+    let badge = match top {
+        Status::Tailnet(t) => phase_tag(t.phase).to_string(),
+        _ => String::new(),
     };
     Some(Pill {
         kind: kind(top).into(),
         tone,
         text,
         progress,
+        badge,
     })
 }
 
@@ -337,6 +345,18 @@ pub fn card(s: &Status, reason: Option<&str>, installed: &str) -> Card {
     }
 }
 
+/// The mark `TailnetBadge` draws for a phase.
+fn phase_tag(phase: crate::tailscale::Phase) -> &'static str {
+    use crate::tailscale::Phase;
+    match phase {
+        Phase::Connected => "connected",
+        Phase::NeedsLogin => "needsLogin",
+        Phase::NeedsApproval => "needsApproval",
+        Phase::Failed => "failed",
+        Phase::Off | Phase::Idle | Phase::Connecting => "connecting",
+    }
+}
+
 /// `TailnetLiveStatus.cardOf`.
 fn tailnet_card(t: &Tailnet, base: Card) -> Card {
     use crate::tailscale::Phase;
@@ -379,13 +399,7 @@ fn tailnet_card(t: &Tailnet, base: Card) -> Card {
         Phase::Off | Phase::Idle | Phase::Connecting => vec!["控制服务器".to_string()],
     };
     let chips = chips.into_iter().filter(|c| !c.is_empty()).collect();
-    let tag = match t.phase {
-        Phase::Connected => "connected",
-        Phase::NeedsLogin => "needsLogin",
-        Phase::NeedsApproval => "needsApproval",
-        Phase::Failed => "failed",
-        Phase::Off | Phase::Idle | Phase::Connecting => "connecting",
-    };
+    let tag = phase_tag(t.phase);
     Card {
         tint: NEUTRAL,
         title: t.phase.title().into(),
@@ -434,17 +448,48 @@ pub fn preview() -> Vec<Status> {
                 "key is not supported by this core and is ignored",
             ),
         ]),
-        Status::Tailnet(Tailnet {
-            phase: crate::tailscale::Phase::Connected,
-            name: "example.ts.net".into(),
-            exit: "router".into(),
-            error: String::new(),
-            login_url: String::new(),
-            address: "100.101.2.3".into(),
-            online: 2,
-            total: 3,
-        }),
-        Status::Core(Core::Running),
+    ]
+    .into_iter()
+    .chain(tailnet_previews().into_iter().map(Status::Tailnet))
+    .chain([Status::Core(Core::Running)])
+    .collect()
+}
+
+/// `tailnetStatusPreviews`: connected, connecting, sign-in, approval and failed.
+fn tailnet_previews() -> Vec<Tailnet> {
+    use crate::tailscale::Phase;
+    let status = Tailnet {
+        phase: Phase::Connected,
+        name: "example.ts.net".into(),
+        exit: "router".into(),
+        error: "control server unreachable".into(),
+        login_url: String::new(),
+        address: "100.101.2.3".into(),
+        online: 2,
+        total: 3,
+    };
+    let bare = |phase| Tailnet {
+        phase,
+        name: String::new(),
+        exit: String::new(),
+        error: String::new(),
+        login_url: String::new(),
+        address: String::new(),
+        online: 0,
+        total: 0,
+    };
+    vec![
+        status.clone(),
+        bare(Phase::Connecting),
+        bare(Phase::NeedsLogin),
+        Tailnet {
+            phase: Phase::NeedsApproval,
+            ..status.clone()
+        },
+        Tailnet {
+            phase: Phase::Failed,
+            ..status
+        },
     ]
 }
 
@@ -603,12 +648,23 @@ mod tests {
             (c.big.as_str(), c.body.as_str()),
             ("41%", "18.0 MB / 43.0 MB")
         );
-        assert_eq!(preview().len(), 8);
+        assert_eq!(preview().len(), 12);
+        assert_eq!(kind(&preview()[11]), "running");
         let c = card(&preview()[6], None, "");
         assert_eq!(c.body, "example.ts.net\n出口节点：router");
         assert_eq!(c.action, "管理");
         assert_eq!(c.chips, ["本机 100.101.2.3", "2/3 在线"]);
         assert_eq!(c.tag, "connected");
+        let c = card(&preview()[10], None, "");
+        assert_eq!(
+            (c.tag.as_str(), c.body.as_str()),
+            ("failed", "control server unreachable")
+        );
+        let p = pill(&preview()[8..]).unwrap();
+        assert_eq!(
+            (p.kind.as_str(), p.badge.as_str(), p.text.as_str()),
+            ("tailnet", "needsLogin", "")
+        );
     }
 
     #[test]

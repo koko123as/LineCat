@@ -215,6 +215,9 @@ export struct LivePill {
     tone: int,
     text: string,
     progress: float,
+    // `pillBadgeOf`: the tailnet's phase ("connected", "needsLogin", "needsApproval",
+    // "failed", "connecting").
+    badge: string,
 }
 
 export struct LiveWarning {
@@ -661,6 +664,8 @@ global Icons {
     out property <string> font: "M4 20l6-16h1l6 16 M6.5 14h8 M17 20h4";
     out property <string> text-size: "M3 7V5h10v2 M8 5v14 M6 19h4 M13 12v-1h8v1 M17 11v8 M15.5 19h3";
     out property <string> wrap: "M4 6h16 M4 12h13a3 3 0 0 1 0 6h-6 M13.8 15.2L11 18l2.8 2.8 M4 18h2.5";
+    out property <string> account: "M12 3.5a4 4 0 1 0 0.01 0z M4.5 20.5a7.5 7.5 0 0 1 15 0";
+    out property <string> radar: "M12 3a9 9 0 1 0 9 9 M12 7a5 5 0 1 0 5 5 M12 12l6.5-6.5 M12 11a1 1 0 1 0 0.01 0z";
     out property <string> lock-open: "M5 11h14v10H5z M8 11V7a4 4 0 0 1 7.7-1.5 M12 15v2";
     out property <string> link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1 M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1";
     out property <string> memory: "M6 6h12v12H6z M9 9h6v6H9z M9 3v3 M15 3v3 M9 18v3 M15 18v3 M3 9h3 M3 15h3 M18 9h3 M18 15h3";
@@ -2513,7 +2518,23 @@ component LiveStatusButton inherits Rectangle {
             if root.pill.kind == "ready": Icon { glyph: Icons.check-circle; size: 16px; tint: root.fg; }
             if root.pill.kind == "downloading": ProgressRing { value: root.pill.progress; tint: root.fg; }
             if root.pill.kind == "starting": Spinner { width: 16px; height: 16px; indeterminate: true; }
-            if root.pill.kind == "tailnet": Icon { glyph: Icons.devices; size: 16px; tint: root.fg; }
+            // `TailnetBadge` over the glyph's end corner, a third of it once connected.
+            if root.pill.kind == "tailnet": Rectangle {
+                width: 16px;
+                height: 16px;
+                Icon { glyph: Icons.devices; size: 16px; tint: root.fg; }
+                Rectangle {
+                    property <length> d: root.pill.badge == "connected" ? 7px : 9px;
+                    x: parent.width - self.d + 1px;
+                    y: parent.height - self.d + 1px;
+                    width: self.d;
+                    height: self.d;
+                    border-radius: self.d / 2;
+                    border-width: 1.5px;
+                    border-color: LiveTone.fill(root.pill.tone);
+                    background: root.pill.badge == "connected" ? Theme.success : root.pill.badge == "failed" ? Theme.s.error : root.pill.badge == "connecting" ? Theme.s.inset : Theme.warning;
+                }
+            }
         }
         if root.pill.text != "": Text { text: root.pill.text; font-size: 13px * Type.scale; font-weight: 700; color: root.fg; vertical-alignment: center; }
     }
@@ -2548,8 +2569,10 @@ component LiveChip inherits Rectangle {
     in property <string> text;
     in property <color> tint;
     in property <bool> emphasized;
+    // `Flexible`: a chip alone may take the hero's width, two share it.
+    in property <length> cap: 120px;
     height: 22px;
-    width: min(t.preferred-width + 20px, 120px);
+    width: min(t.preferred-width + 20px, root.cap);
     border-radius: 11px;
     background: Theme.s.card;
     t := Text { x: 10px; width: parent.width - 20px; text: root.text; font-size: 13px * Type.scale; font-weight: root.emphasized ? 600 : 400; color: root.tint; vertical-alignment: center; horizontal-alignment: center; overflow: elide; }
@@ -2658,7 +2681,7 @@ component LiveCardView inherits Rectangle {
                             if root.card.tag == "needsLogin" || root.card.tag == "needsApproval" || root.card.tag == "failed": Icon {
                                 x: 5px;
                                 y: 5px;
-                                glyph: root.card.tag == "needsApproval" ? Icons.clock : root.card.tag == "failed" ? Icons.error : Icons.lock-open;
+                                glyph: root.card.tag == "needsApproval" ? Icons.clock : root.card.tag == "failed" ? Icons.error : Icons.account;
                                 size: 16px;
                                 tint: Theme.s.card;
                             }
@@ -2671,6 +2694,7 @@ component LiveCardView inherits Rectangle {
                     spacing: 8px;
                     for chip[i] in root.card.chips: LiveChip {
                         text: chip;
+                        cap: root.card.chips.length > 1 ? 120px : 240px;
                         tint: root.card.tag == "connected" && i == 0 ? Theme.s.on-surface : Theme.s.on-surface-variant;
                         emphasized: root.card.tag == "connected" && i == 0;
                     }
@@ -5110,19 +5134,32 @@ component SetRowView inherits Rectangle {
     property <bool> selectable: root.item.kind == "select" || root.item.kind == "host-select";
     property <bool> eye: root.item.kind == "value" && (root.item.glyph == "eye" || root.item.glyph == "eye-off");
     property <bool> leading: !root.pictured && root.item.glyph != "" && root.item.kind != "value" && root.item.kind != "check";
-    // `_buildExit`: the subtitle keeps every line, so the row grows with them.
+    // `_buildExit`: the subtitle keeps every line, so the row grows with them; so does a
+    // `DetailRow.stacked` copy row (`stacked`).
     property <bool> exit: root.item.kind == "exit";
+    property <bool> grow: root.exit || root.item.kind == "stacked";
+    // `_PeerItem`'s online dot leads the row ("online" / "offline").
+    property <bool> dotted: root.item.lead == "online" || root.item.lead == "offline";
     // A row follows the text size down to a 44 tap target as it follows it up (FlClash: lib/ui/list_item.dart);
     // a 16 title adds about 19 a line, a 13 subtitle about 16.
-    height: root.exit ? max(64px, row-lay.preferred-height) : max(44px, root.item.subtitle != "" ? 64px + 35px * (Type.scale - 1) : 52px + 19px * (Type.scale - 1));
+    height: root.grow ? max(64px, row-lay.preferred-height) : max(44px, root.item.subtitle != "" ? 64px + 35px * (Type.scale - 1) : 52px + 19px * (Type.scale - 1));
     background: ta.pressed && root.item.kind != "person" ? Theme.s.inset : transparent;
     opacity: root.item.enabled ? 1 : 0.45;
     row-lay := HorizontalLayout {
-        padding-left: root.item.lead != "" ? 52px : 16px;
+        padding-left: root.item.lead != "" && !root.dotted ? 52px : 16px;
         padding-right: 16px;
-        padding-top: root.exit ? 10px : 0px;
-        padding-bottom: root.exit ? 10px : 0px;
+        padding-top: root.grow ? 10px : 0px;
+        padding-bottom: root.grow ? 10px : 0px;
         spacing: 14px;
+        if root.dotted: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: root.item.lead == "online" ? Theme.success : Theme.s.on-surface-variant.with-alpha(0.6);
+            }
+        }
         if root.item.kind == "check": VerticalLayout {
             alignment: center;
             width: 24px;
@@ -5189,10 +5226,11 @@ component SetRowView inherits Rectangle {
                     }
                 }
             }
-            if root.item.subtitle != "" && !root.exit: Text { text: root.item.subtitle; font-size: 13px * Type.scale; color: root.item.invalid && (root.item.kind == "line" || root.mono || root.item.kind == "resource") ? Theme.s.error : Theme.s.on-surface-variant; overflow: elide; }
-            if root.item.subtitle != "" && root.exit: Text { text: root.item.subtitle; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
+            if root.item.subtitle != "" && !root.grow: Text { text: root.item.subtitle; font-size: 13px * Type.scale; color: root.item.invalid && (root.item.kind == "line" || root.mono || root.item.kind == "resource") ? Theme.s.error : Theme.s.on-surface-variant; overflow: elide; }
+            if root.item.subtitle != "" && root.grow: Text { text: root.item.subtitle; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
         }
-        if root.item.trailing != "" && !root.exit: Text { text: root.item.trailing; font-size: (root.item.kind == "options" ? 16px : 13px) * Type.scale; color: root.mono ? Theme.warning : Theme.s.on-surface-variant; vertical-alignment: center; }
+        // A picked value or a peer's mark gives way to the title past this width.
+        if root.item.trailing != "" && !root.exit: Text { text: root.item.trailing; font-size: (root.item.kind == "options" ? 16px : 13px) * Type.scale; color: root.mono ? Theme.warning : Theme.s.on-surface-variant; vertical-alignment: center; overflow: elide; max-width: root.item.kind == "options" || root.item.kind == "busy" || root.item.kind == "peer" ? 160px * Type.scale : 10000px; }
         // The target, red once it names nothing the profile has.
         if root.exit: Text { text: root.item.trailing; font-size: 15px * Type.scale; color: root.item.invalid ? Theme.s.error : Theme.s.tertiary; vertical-alignment: center; }
         if root.item.invalid && !root.exit && root.item.kind != "issue" && root.item.kind != "resource": VerticalLayout {
@@ -5213,7 +5251,7 @@ component SetRowView inherits Rectangle {
             alignment: center;
             Icon { glyph: Icons.updown; size: 18px; tint: Theme.s.on-surface-variant; }
         }
-        if root.item.kind == "open" || root.item.kind == "value-icon": VerticalLayout {
+        if root.item.kind == "open" || root.item.kind == "value-icon" || root.item.kind == "peer": VerticalLayout {
             alignment: center;
             Icon { glyph: Icons.chevron; size: 20px; tint: Theme.s.on-surface-variant; }
         }
@@ -5230,9 +5268,14 @@ component SetRowView inherits Rectangle {
             alignment: center;
             Icon { glyph: Icons.external; size: 20px; tint: Theme.s.on-surface-variant; }
         }
-        if root.item.kind == "copy": VerticalLayout {
+        if root.item.kind == "copy" || root.item.kind == "stacked": VerticalLayout {
             alignment: center;
             Icon { glyph: Icons.copy; size: 20px; tint: Theme.s.on-surface-variant; }
+        }
+        // `_PingItem`'s radar; its spinner is the `busy` row's.
+        if root.item.kind == "ping": VerticalLayout {
+            alignment: center;
+            Icon { glyph: Icons.radar; size: 20px; tint: Theme.s.on-surface-variant; }
         }
         if (root.item.kind == "check" && root.item.glyph == "edit") || root.eye: Rectangle { width: 40px; }
         // `Checkbox(isCircle: true)` at the row's end.
@@ -5250,7 +5293,7 @@ component SetRowView inherits Rectangle {
         }
     }
     if root.divider: Rectangle {
-        x: root.item.lead != "" ? 52px : root.pictured ? 62px : root.leading ? 54px : 16px;
+        x: root.dotted ? 38px : root.item.lead != "" ? 52px : root.pictured ? 62px : root.leading ? 54px : 16px;
         y: parent.height - 1px;
         width: parent.width - self.x;
         height: 1px;
@@ -5273,8 +5316,8 @@ component SetRowView inherits Rectangle {
     ta := TouchArea {
         width: (root.item.kind == "check" && root.item.glyph == "edit") || root.eye || (root.item.kind == "issue" && root.item.invalid) ? parent.width - 56px : root.item.kind == "switch" ? parent.width - 84px : root.selectable ? parent.width - 52px : parent.width - self.x;
         x: root.item.lead == "remove" ? 48px : 0;
-        // A MITM module's remote file (`_resourceItem`) is a status line, not a button.
-        enabled: root.item.enabled && root.item.kind != "person" && root.item.kind != "resource";
+        // A MITM module's remote file (`_resourceItem`) and a `plain` line are not buttons.
+        enabled: root.item.enabled && root.item.kind != "person" && root.item.kind != "resource" && root.item.kind != "plain";
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) { root.long-fired = false; }
         }

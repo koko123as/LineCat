@@ -2379,7 +2379,13 @@ fn main() {
         ("live-consent", 0, "", "", 1, "live:4"),
         ("live-warnings", 0, "", "", 1, "live:5"),
         ("live-warnings-small", 0, "", "", 1, "live:5"),
-        ("live-running-wide", 0, "", "", 1, "live:6"),
+        ("live-tailnet", 0, "", "", 1, "live:6"),
+        ("live-tailnet-dark", 0, "", "", 2, "live:6"),
+        ("live-tailnet-connecting", 0, "", "", 1, "live:7"),
+        ("live-tailnet-sign-in", 0, "", "", 1, "live:8"),
+        ("live-tailnet-approval", 0, "", "", 1, "live:9"),
+        ("live-tailnet-failed", 0, "", "", 1, "live:10"),
+        ("live-running-wide", 0, "", "", 1, "live:11"),
         ("live-open", 0, "", "", 1, "live-open"),
         ("live-open-small", 0, "", "", 1, "live-open"),
         ("live-open-wide", 0, "", "", 1, "live-open"),
@@ -2387,6 +2393,8 @@ fn main() {
         ("pill-warnings-small", 0, "", "", 1, "pill:warnings"),
         ("pill-download-wide", 0, "", "", 1, "pill:downloading"),
         ("pill-running-tablet", 0, "", "", 2, "pill:running"),
+        ("pill-tailnet", 0, "", "", 1, "pill:tailnet"),
+        ("pill-tailnet-sign-in", 0, "", "", 1, "pill:tailnet-sign-in"),
         ("dashboard-table-1280x1000", 0, "", "", 1, ""),
         ("dashboard-table-1600x1100", 0, "", "", 2, ""),
         ("dashboard-edit", 0, "", "", 1, "edit"),
@@ -3286,7 +3294,9 @@ fn main() {
             Some("stopped") => live_status::pill(&list[..1]),
             Some("warnings") => live_status::pill(&list[5..6]),
             Some("downloading") => live_status::pill(&list[3..6]),
-            Some("running") => live_status::pill(&list[6..]),
+            Some("running") => live_status::pill(&list[11..]),
+            Some("tailnet") => live_status::pill(&list[6..7]),
+            Some("tailnet-sign-in") => live_status::pill(&list[8..9]),
             _ => None,
         }
         .unwrap_or_default();
@@ -3295,6 +3305,7 @@ fn main() {
             tone: pill.tone,
             text: pill.text.into(),
             progress: pill.progress,
+            badge: pill.badge.into(),
         });
         let mut st = ui.get_dash_status();
         st.failed = *overlay == "failed";
