@@ -303,7 +303,6 @@ export struct DashProfileDetail {
     providers: string,
     updated: string,
     script: string,
-    remote: bool,
 }
 
 // `_ExternalProviderItem`: the count, or with a subscription its traffic meter and the
@@ -4559,7 +4558,6 @@ component EditProfilePage inherits Rectangle {
     callback save();
     callback back();
     callback edit-file();
-    callback upload-file();
     // `ContextMenuRegion` on the 配置 row, opened at `Anchor`.
     callback file-menu();
     background: Theme.s.page;
@@ -12111,7 +12109,6 @@ export component AppWindow inherits Window {
                     save => { root.edit-save(); }
                     back => { root.edit-back(); }
                     edit-file => { root.edit-file(); }
-                    upload-file => { root.upload-file(); }
                 }
                 if (root.profiles-shown && root.profiles-page == "editor") || ((root.tab == 2 || root.tab == 0) && root.profiles-page == "preview"): EditorPage {
                     x: root.po-x(parent.width);
