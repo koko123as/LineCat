@@ -296,7 +296,6 @@ export struct DashProfileDetail {
     providers: string,
     updated: string,
     script: string,
-    remote: bool,
 }
 
 // `_ExternalProviderItem`: the count, or with a subscription its traffic meter and the
@@ -697,8 +696,6 @@ global Glyphs {
     }
 }
 
-// Installed apps' icons by package name; `rev` moves when more arrive, so bindings that pass
-// it ask again.
 // `suspendProvider` while started: the Wi-Fi in use is excluded and the run is parked.
 export global Suspend {
     in property <bool> suspended;
@@ -809,6 +806,8 @@ export struct MemberPickSection {
     rows: [MemberPick],
 }
 
+// Installed apps' icons by package name; `rev` moves when more arrive, so bindings that pass
+// it ask again.
 export global AppIcons {
     in-out property <int> rev;
     pure callback icon(string, int) -> image;
@@ -4555,7 +4554,6 @@ component EditProfilePage inherits Rectangle {
     callback save();
     callback back();
     callback edit-file();
-    callback upload-file();
     // `ContextMenuRegion` on the 配置 row, opened at `Anchor`.
     callback file-menu();
     background: Theme.s.page;
@@ -4631,7 +4629,6 @@ component EditProfilePage inherits Rectangle {
     }
 }
 
-// EditorPage: the profile file to edit, or the runtime config to read.
 component NullStatus inherits Rectangle {
     in property <string> label;
     in property <string> description;
@@ -5046,7 +5043,7 @@ component InitErrorPage inherits Rectangle {
     property <length> content-w: min(720px, root.width - 32px);
     flick := Flickable {
         height: root.height - root.bar-h;
-        viewport-height: col.preferred-height + root.top-inset + 56px;
+        content-height: col.preferred-height + root.top-inset + 56px;
         col := VerticalLayout {
             x: (root.width - root.content-w) / 2;
             y: root.top-inset + 32px;
@@ -10239,6 +10236,7 @@ component FindBar inherits Rectangle {
     }
 }
 
+// EditorPage: the profile file to edit, or the runtime config to read.
 component EditorPage inherits Rectangle {
     in-out property <string> title;
     in-out property <string> text;
@@ -10728,7 +10726,7 @@ component NavSidebar inherits Rectangle {
         y: root.item-h + 16px;
         width: parent.width;
         height: parent.height - self.y - 4px;
-        viewport-height: root.items.length * root.stride;
+        content-height: root.items.length * root.stride;
         for d[i] in root.items: Rectangle {
             x: 4px;
             y: i * root.stride + 2px;
@@ -12137,7 +12135,6 @@ export component AppWindow inherits Window {
                     save => { root.edit-save(); }
                     back => { root.edit-back(); }
                     edit-file => { root.edit-file(); }
-                    upload-file => { root.upload-file(); }
                 }
                 if (root.profiles-shown && root.profiles-page == "editor") || ((root.tab == 2 || root.tab == 0) && root.profiles-page == "preview"): EditorPage {
                     x: root.po-x(parent.width);

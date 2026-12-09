@@ -607,7 +607,6 @@ impl App {
                     providers: providers.into(),
                     updated: updated.into(),
                     script: script.into(),
-                    remote: false,
                 });
             });
         });

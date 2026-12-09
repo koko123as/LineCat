@@ -1949,7 +1949,6 @@ fn main() {
         providers: "2".into(),
         updated: "3 分钟前".into(),
         script: "无".into(),
-        remote: true,
     });
     ui.set_profile_providers(ModelRc::new(VecModel::from(vec![
         ProviderRow {

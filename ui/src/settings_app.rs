@@ -1459,7 +1459,6 @@ impl App {
         });
     }
 
-    /// `handleClear`: every setting and profile goes, then the app exits.
     /// `handleClear`: the provider files of every profile, gone ones too, then `clearAppData`.
     pub(crate) fn clear_data(self: &Arc<Self>) {
         // Held until the exit: a second confirm meanwhile is ignored.

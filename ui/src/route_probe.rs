@@ -10,7 +10,6 @@ use std::time::Duration;
 
 pub const SETTLE: Duration = Duration::from_millis(1500);
 pub const MOVE_SETTLE: Duration = Duration::from_millis(300);
-pub const THROTTLE: Duration = Duration::from_secs(5);
 pub const CONFIRM: Duration = Duration::from_secs(1);
 pub const RECHECK: [Duration; 3] = [
     Duration::from_secs(60),
@@ -61,12 +60,6 @@ pub enum Change {
 }
 
 impl Route {
-    pub fn has_moved_since(&self, s: &Stamp) -> bool {
-        s.core_epoch != self.core_epoch
-            || s.host_epoch != self.host_epoch
-            || s.proxied != self.proxied
-    }
-
     /// `applySnapshot`: the first stamp after a sync loss counts as a move.
     pub fn apply(&self, stamp: &Value) -> Route {
         let n = |k: &str| stamp.get(k).and_then(Value::as_u64).unwrap_or(0);
@@ -239,8 +232,6 @@ mod tests {
         );
         assert_eq!(s.route_version, 4);
         assert_eq!(s.hits[0].exit, "n");
-        assert!(!v.has_moved_since(&s));
-        assert!(stopped.has_moved_since(&s));
     }
 
     #[test]
