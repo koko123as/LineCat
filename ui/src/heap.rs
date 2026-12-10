@@ -1,4 +1,9 @@
-//! Freed heap pages back to the system, the Core's too: it runs in this process.
+//! Freed heap pages back to the system. With the Core in a process of its own (`:core`, the
+//! default), a purge here hands back only this library's heap: the window's in the UI's
+//! process, the agent's in the Core's. The Core releases its own after an apply (concord's
+//! `release_free_memory`), and the agent asks it again 15 s after a background apply
+//! (`core.releaseMemory`). The late purge below only still covers the Core when everything runs
+//! in one process (`-Psplit-process=false`).
 
 use crate::App;
 use std::path::{Path, PathBuf};

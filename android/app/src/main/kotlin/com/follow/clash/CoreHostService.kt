@@ -18,5 +18,12 @@ class CoreHostService : Service() {
         UiBridge.startCore(applicationContext)
     }
 
+    // A start (RestartActivity after a kernel switch) only brings the process back; the UI's
+    // binding is what keeps it, so the start does not linger as a started service.
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        stopSelf(startId)
+        return START_NOT_STICKY
+    }
+
     override fun onBind(intent: Intent?): IBinder = binder
 }

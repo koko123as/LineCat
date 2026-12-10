@@ -90,6 +90,8 @@ pub trait EngineHost: Send + Sync {
     fn module_consent(&self, _module: &MitmModule) {}
     fn resource_busy(&self, _key: &str, _busy: bool) {}
     fn apply_started(&self) {}
+    /// Right before `config.apply` of profile `id`, for the Core's apply guard.
+    fn apply_begins(&self, _id: &str) {}
     fn apply_ended(&self, _ok: Option<&str>) {}
     fn applied(&self, _outcome: &Applied) {}
     /// Just before the quick start state is compared and sent.
@@ -1506,6 +1508,7 @@ impl Engine {
         }
         self.forget_applied();
         self.tell(|h| h.apply_started());
+        self.tell(|h| h.apply_begins(&id));
         let applied = bridge.call_coded("config.apply", params.clone(), APPLY);
         *self.last_push.locked() = pushed.elapsed();
         self.tell(|h| h.apply_ended(applied.as_ref().ok().map(|_| id.as_str())));

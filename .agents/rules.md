@@ -67,6 +67,10 @@ leaving a repo-wide policy as a comment reaches only the reader of that one file
 - The UI crate makes no JNI or Android calls. Everything Android, the VPN consent, the services, the Core session, files,
   the camera and the system CA stores, goes through the Kotlin shell's `UiBridge` socket (`ui/src/bridge.rs`,
   `android/app/src/main/kotlin/com/follow/clash/UiBridge.kt`). A new capability is a new shell command there.
+  A command that needs the service state or the Core belongs to the Core's side and is listed in `core_op`
+  (`ui/src/bridge.rs`); everything else runs in the UI's process, which must never reference `ServiceState`.
+- The agent's C ABI entry (`seasoncat_agent_start` in `ui/agent`) is loaded by the core JNI glue; it catches panics and
+  takes nothing but the files directory. Never call the agent while holding the store's lock (`SharedStore::locked`).
 - The one exception is `ui/src/activity.rs`, which reaches `SlintActivity` over JNI for what must work with no shell
   connection or whatever holds the focus: the system back (`nativeBack`), the surface a waiting UI missed
   (`resurface`) and leaving the screen (`moveTaskToBack` / `finish`). Keep the Kotlin side of those to what JNI cannot

@@ -30,8 +30,9 @@ internal fun Service.notifyVpnRevoked() {
 private val coreMemoryCalls =
     Executors.newSingleThreadExecutor { task -> Thread(task, "core-memory").apply { isDaemon = true } }
 
-// UI_HIDDEN reaches the services too, since they share the activity's process,
-// and Android 14 stopped delivering the running levels this answers to.
+// UI_HIDDEN reached the services only while they shared the activity's process. In `:core`
+// (the default) there is no activity, so this answers onLowMemory and the RUNNING_* levels,
+// which Android 14 stopped delivering; MemoryPressureModule's polling covers the rest.
 @Suppress("DEPRECATION")
 internal fun trimCoreMemory(
     level: Int,

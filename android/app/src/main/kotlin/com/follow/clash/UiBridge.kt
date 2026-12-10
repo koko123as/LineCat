@@ -506,6 +506,8 @@ object UiBridge {
                 addProperty("sdkInt", Build.VERSION.SDK_INT)
                 addProperty("state", ServiceState.runState.value.name)
                 addProperty("wifi", onWifi)
+                // How the Core's process ended last, for the agent's apply guard.
+                GlobalState.lastExitInfo(GlobalState.coreProcessName)?.let { add("lastCoreExit", gson.toJsonTree(it)) }
             }
         } else if (from?.kind == KIND_CORE) {
             // The Core's half of the UI's hello; the activity's half comes on the shell socket.
