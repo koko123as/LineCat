@@ -12,7 +12,7 @@ pub(crate) fn set_ui(ui: &AppWindow) {
 }
 
 /// `SlintActivity.nativeBack`: false when no UI runs to take it.
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[cfg_attr(not(all(target_os = "android", feature = "window")), allow(dead_code))]
 fn back() -> bool {
     let Some(ui) = UI.locked().clone() else {
         return false;
@@ -24,19 +24,19 @@ fn back() -> bool {
 /// `handleClose` without the shell: the task goes back, else the activity finishes. Ending the
 /// event loop instead left the activity on screen with nothing drawing into it.
 pub(crate) fn leave(minimize: bool) {
-    #[cfg(target_os = "android")]
+    #[cfg(all(target_os = "android", feature = "window"))]
     if jni::leave(minimize) {
         return;
     }
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(all(target_os = "android", feature = "window")))]
     let _ = minimize;
     let _ = slint::quit_event_loop();
 }
 
-#[cfg(target_os = "android")]
+#[cfg(all(target_os = "android", feature = "window"))]
 pub(crate) use jni::{attach, detach, resurface};
 
-#[cfg(target_os = "android")]
+#[cfg(all(target_os = "android", feature = "window"))]
 mod jni {
     //! Raw JNI through the function tables' slots (jni.h order), so the crate adds no binding.
 

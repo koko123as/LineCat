@@ -178,25 +178,25 @@ enum Applies {
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// NativeActivity starts a main per instance; a second one waits for the first UI to end.
-#[cfg(target_os = "android")]
+#[cfg(all(target_os = "android", feature = "window"))]
 static UI_RUNNING: AtomicBool = AtomicBool::new(false);
 
 /// What a UI that waited its turn dropped meanwhile, for the app log once a shell connects.
 static TURN_WAIT: Mutex<Option<String>> = Mutex::new(None);
 
-#[cfg(target_os = "android")]
+#[cfg(all(target_os = "android", feature = "window"))]
 struct UiTurn {
     waited: bool,
 }
 
-#[cfg(target_os = "android")]
+#[cfg(all(target_os = "android", feature = "window"))]
 impl Drop for UiTurn {
     fn drop(&mut self) {
         UI_RUNNING.store(false, Ordering::SeqCst);
     }
 }
 
-#[cfg(target_os = "android")]
+#[cfg(all(target_os = "android", feature = "window"))]
 fn take_ui_turn(app: &slint::android::AndroidApp) -> Option<UiTurn> {
     use slint::android::android_activity::{MainEvent, PollEvent};
     let start = std::time::Instant::now();
@@ -246,7 +246,7 @@ fn take_ui_turn(app: &slint::android::AndroidApp) -> Option<UiTurn> {
     Some(UiTurn { waited })
 }
 
-#[cfg(target_os = "android")]
+#[cfg(all(target_os = "android", feature = "window"))]
 #[unsafe(no_mangle)]
 fn android_main(app: slint::android::AndroidApp) {
     let Some(turn) = take_ui_turn(&app) else {
