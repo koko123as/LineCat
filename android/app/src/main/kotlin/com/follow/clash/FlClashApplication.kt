@@ -38,18 +38,6 @@ class FlClashApplication : Application() {
         // Only the Core's process holds the service state and serves `<pkg>.ui`, whichever of
         // its components started it. The UI's, `:crash` and `:restart` stay out of it.
         if (!GlobalState.isCoreProcess) return
-        // In a process of its own the Core's Java crashes are written apart from the UI's
-        // crash.txt; the UI tells of them when it next connects (lastCoreExit, core-crash.txt).
-        if (GlobalState.coreProcessName != packageName) {
-            val previous = Thread.getDefaultUncaughtExceptionHandler()
-            Thread.setDefaultUncaughtExceptionHandler { t, e ->
-                runCatching {
-                    File(filesDir, "core-crash.txt")
-                        .writeText("java crash in ${t.name}:\n" + android.util.Log.getStackTraceString(e))
-                }
-                previous?.uncaughtException(t, e)
-            }
-        }
         // An active tile is bound only on request, so the first draw after a launch asks too.
         TileService.requestUpdate(this)
         UiBridge.startCore(this)

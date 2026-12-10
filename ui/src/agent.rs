@@ -35,7 +35,6 @@ pub struct Agent {
     log_lines: Mutex<Option<usize>>,
     round_running: AtomicBool,
     park: Mutex<Park>,
-    guarded: AtomicBool,
 }
 
 static STARTED: AtomicBool = AtomicBool::new(false);
@@ -59,7 +58,6 @@ pub fn start(home: PathBuf) -> i32 {
             service: "OFFLINE".into(),
             ..Default::default()
         }),
-        guarded: AtomicBool::new(false),
     });
     engine.set_host(agent.clone());
     let files = home.to_string_lossy().into_owned();
@@ -158,11 +156,6 @@ impl Agent {
             agent.shell_event(&event);
         }));
         let hello = link.shell("hello", json!({"role": "agent"}), Duration::from_secs(90))?;
-        // Before anything here can apply: a note left by a Core that died mid-apply is read
-        // first, once per agent (the agent and the Core share their process).
-        if !self.guarded.swap(true, Ordering::SeqCst) {
-            self.guard_after_restart(&hello, link);
-        }
         let home = hello
             .get("home")
             .and_then(Value::as_str)
@@ -224,41 +217,6 @@ impl Agent {
     /// What runs once the Core link is up: the suspend reads where it is.
     fn after_connect(self: &Arc<Self>, hello: &Value) {
         self.park_connected(hello);
-    }
-
-    fn guard_path(&self) -> PathBuf {
-        self.engine.home.join("ui").join("core-boot.json")
-    }
-
-    /// The Core's process died twice in a row applying the same profile: it is deselected,
-    /// and the quick start state that would apply it again natively is dropped.
-    fn guard_after_restart(self: &Arc<Self>, hello: &Value, link: &Bridge) {
-        let exit = hello
-            .get("lastCoreExit")
-            .and_then(crate::boot_guard::ExitInfo::from_json);
-        let Some(id) = crate::core_guard::after_restart(&self.guard_path(), exit.as_ref()) else {
-            return;
-        };
-        let label = {
-            let mut store = self.engine.store.locked();
-            let label = store
-                .state
-                .profiles
-                .iter()
-                .find(|p| p.id == id)
-                .map(|p| p.name.clone())
-                .unwrap_or_else(|| id.clone());
-            if store.state.active.as_deref() == Some(id.as_str()) {
-                store.state.active = None;
-                store.save();
-            }
-            label
-        };
-        let _ = link.shell("app.clearPreferences", json!({}), CALL);
-        let text = format!("配置「{label}」连续两次在应用时导致内核进程崩溃，已取消选中");
-        self.write_log("error", &text);
-        self.event(json!({"ev": "toast", "text": text}));
-        self.event(json!({"ev": "profiles", "updating": self.busy_ids()}));
     }
 
     // ------------------------------------------------------------ updates
@@ -406,12 +364,7 @@ impl EngineHost for Agent {
         self.event(json!({"ev": "applyStarted"}));
     }
 
-    fn apply_begins(&self, id: &str) {
-        crate::core_guard::begin(&self.guard_path(), id);
-    }
-
     fn apply_ended(&self, ok: Option<&str>) {
-        crate::core_guard::end(&self.guard_path());
         self.event(json!({"ev": "applyEnded", "ok": ok}));
     }
 

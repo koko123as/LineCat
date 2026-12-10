@@ -64,31 +64,6 @@ one channel byte and the payload.
 
 `SlintActivity` is the launcher `NativeActivity` the UI renders into (meta-data `android.app.lib_name`).
 
-## Processes
-
-By default (`-Psplit-process`, true) the app runs in two processes:
-
-- The app's own process holds `SlintActivity` (`libseasoncat_ui.so`), `QrScanActivity` and the activity's half of
-  `UiBridge`, which listens on `<applicationId>.shell`: prompts, pickers, insets, links, clipboard, packages, CA, updates.
-- `:core` holds the VPN and proxy services, `FilesProvider`, the tile, `QuickActionActivity`,
-  `ServiceBroadcastReceiver`, `ParkService`, `CoreHostService`, the Core (`libconcord.so`) and the background agent
-  (`libseasoncat_agent.so`). Its application starts the Core's half of `UiBridge` on `<applicationId>.ui`: the Core
-  sessions, the run state, `vpn.begin/start/sync/stop`, quick start prefs, `park.*`, `wifi.ssid`. Code in the app's
-  process never touches `ServiceState`.
-- The agent (`ui/src/agent.rs`) is the only `config.apply` caller. It runs the 20-minute auto updates, the on-demand
-  park on excluded Wi-Fi (with `ParkService`'s notification while parked) and the Core's apply guard
-  (`ui/core-boot.json`, `core_guard.rs`). The window talks to it on `<applicationId>.agent` (`agent_link.rs`); with no
-  agent in reach it applies itself.
-- `ui/src/bridge.rs` routes each shell op by `core_op`: the Core's ops go on `.ui`, the rest on `.shell`. A UI start
-  is `vpn.begin` (ticket) → `vpn.prepare` (prompts, in the UI's process) → `vpn.start` (ticket); a tile toggle in
-  between voids the ticket and sends `cancelStart`.
-- One-time launch work (auto run, the update check, the launch guard, dropping an untouched new custom profile) runs
-  once per Core process (`coreSession` in the Core's hello, `ui/session.json`), not per UI process.
-- Switching kernels (`app.restart`) restarts only `:core`; the UI reconnects. `ui/state.json` is shared through
-  `flock` (`store.rs`, `flock.rs`).
-
-`-Psplit-process=false` puts every component back in one process; both sockets are then served there.
-
 ## Android Service Lifecycle
 
 The UI's requests are optimistic and the native layer is authoritative:

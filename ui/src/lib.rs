@@ -62,7 +62,6 @@ mod logs_app;
 pub mod net_images;
 pub use items_app::sections as items_sections;
 pub use logs_app::log_item;
-pub mod core_guard;
 mod core_session;
 pub mod on_demand;
 mod on_demand_app;
@@ -1302,11 +1301,7 @@ impl App {
         // none of the launch's one-time work again (auto run, update check, guard, drafts).
         let first_here = !self.started_once.load(Ordering::SeqCst);
         // A first connection that failed after claiming keeps its claim for the retry.
-        let new_session = self.claim_core_session(&hello);
-        if new_session {
-            self.report_core_exit(&hello);
-        }
-        let claimed = new_session || self.launch_once.load(Ordering::SeqCst);
+        let claimed = self.claim_core_session(&hello) || self.launch_once.load(Ordering::SeqCst);
         let once = claimed && first_here;
         self.launch_once.store(once, Ordering::SeqCst);
         if once {

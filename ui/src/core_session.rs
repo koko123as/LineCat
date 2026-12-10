@@ -9,9 +9,6 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::Arc;
 
-/// An exit older than this was told by an earlier UI, or is not worth telling now.
-const RECENT_MS: i64 = 10 * 60 * 1000;
-
 /// True when `session` is new to `path`, which then holds it. A Core that names no session
 /// (an older shell) counts as new each time, as a UI process did.
 pub fn claim(path: &Path, session: Option<&str>) -> bool {
@@ -38,37 +35,6 @@ impl App {
     pub(crate) fn claim_core_session(&self, hello: &Value) -> bool {
         let path = self.home.join("ui").join("session.json");
         claim(&path, hello.get("coreSession").and_then(Value::as_str))
-    }
-
-    /// A new Core's process after one that crashed: told once, from the exit Android recorded
-    /// (recent ones only) or the Java crash the Core's process wrote down.
-    pub(crate) fn report_core_exit(self: &Arc<Self>, hello: &Value) {
-        let path = self.home.join("core-crash.txt");
-        let java = std::fs::read_to_string(&path).ok();
-        if java.is_some() {
-            let _ = std::fs::remove_file(&path);
-        }
-        let exit = hello
-            .get("lastCoreExit")
-            .and_then(crate::boot_guard::ExitInfo::from_json)
-            .filter(|e| e.reason.is_crash())
-            .filter(|e| crate::now_secs() as i64 * 1000 - e.timestamp < RECENT_MS);
-        if java.is_none() && exit.is_none() {
-            return;
-        }
-        let detail = java
-            .as_deref()
-            .and_then(|t| t.lines().nth(1).or_else(|| t.lines().next()))
-            .map(str::to_string)
-            .or_else(|| exit.and_then(|e| e.description))
-            .unwrap_or_default();
-        let text = if detail.is_empty() {
-            "内核进程异常退出，已重新连接".to_string()
-        } else {
-            format!("内核进程异常退出，已重新连接：{detail}")
-        };
-        self.app_log("error", &text);
-        self.toast(text);
     }
 
     /// `discard_new_custom`, once per Core's life rather than at every open of the store.
