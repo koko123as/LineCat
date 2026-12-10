@@ -26,7 +26,7 @@ val targetAbis =
 // The Core, the VPN service and the agent run in a `:core` process of their own when true,
 // beside the UI's; false keeps everything in the app's one process. `-Psplit-process=false`
 // builds the single process again.
-val splitProcess = (rootProject.findProperty("split-process") as String?)?.toBoolean() ?: false
+val splitProcess = (rootProject.findProperty("split-process") as String?)?.toBoolean() ?: true
 
 // The process the manifest's Core components name: an id equal to the package is the default.
 fun coreProcess(applicationId: String) = if (splitProcess) ":core" else applicationId
