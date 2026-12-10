@@ -301,6 +301,11 @@ impl Engine {
     /// One write at a time to a file the UI and the agent both write (a rule set's, a
     /// profile's), in this process and across both. None when the lock file cannot be made,
     /// which leaves the write unguarded rather than undone.
+    /// `ui/core-boot.json`, the Core's apply guard (`core_guard`), whichever process applies.
+    pub(crate) fn boot_guard_path(&self) -> PathBuf {
+        self.home.join("ui").join("core-boot.json")
+    }
+
     pub(crate) fn file_lock(&self, kind: &str, key: &str) -> Option<crate::flock::FileLock> {
         let dir = self.home.join("ui");
         crate::flock::FileLock::exclusive(&crate::flock::lock_path(&dir, kind, key)).ok()

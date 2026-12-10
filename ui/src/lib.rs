@@ -479,8 +479,14 @@ impl engine::EngineHost for AppHost {
         self.with(|app| app.state_sync.locked().apply_started());
     }
 
+    /// The window applies only with no agent to reach; the Core's guard notes it the same.
+    fn apply_begins(&self, id: &str) {
+        self.with(|app| crate::core_guard::begin(&app.engine.boot_guard_path(), id));
+    }
+
     fn apply_ended(&self, ok: Option<&str>) {
         self.with(|app| {
+            crate::core_guard::end(&app.engine.boot_guard_path());
             if app.state_sync.locked().apply_ended(ok.map(str::to_string)) {
                 app.resync_state();
             }

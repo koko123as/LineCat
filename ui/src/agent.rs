@@ -248,7 +248,7 @@ impl Agent {
     }
 
     fn guard_path(&self) -> PathBuf {
-        self.engine.home.join("ui").join("core-boot.json")
+        self.engine.boot_guard_path()
     }
 
     /// The Core's process died twice in a row applying the same profile: it is deselected,

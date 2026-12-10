@@ -20,6 +20,13 @@ object Mobile {
     @JvmStatic
     external fun startAgent(home: String): Int
 
+    // The agent's config.apply lock for a quick start; see `lock_apply` in android/core/jni.
+    @JvmStatic
+    external fun lockApply(home: String): Int
+
+    @JvmStatic
+    external fun unlockApply(lock: Int)
+
     @JvmStatic
     external fun openSession(receiver: FrameReceiver): Long
 

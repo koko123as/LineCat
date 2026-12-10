@@ -3,6 +3,7 @@
 
 #![cfg(target_os = "android")]
 
+mod apply_lock;
 mod concord;
 mod logcat;
 
@@ -252,6 +253,35 @@ pub fn start_agent<'local>(
             return Ok(3);
         };
         Ok(concord::start_agent(&home))
+    })
+    .resolve::<Logcat>()
+}
+
+/// Takes the agent's `config.apply` lock under the app's files at `home`, for a quick start:
+/// the descriptor holding it, or -1 when it was not had in time. [unlock_apply] lets it go.
+#[jni_mangle("com.follow.clash.core.mobile.Mobile")]
+pub fn lock_apply<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JObject<'local>,
+    home: JString<'local>,
+) -> jint {
+    env.with_env(|env| -> Result<jint, Error> {
+        if home.is_null() {
+            return Ok(-1);
+        }
+        let Ok(home) = home.try_to_string(env) else {
+            return Ok(-1);
+        };
+        Ok(apply_lock::take(std::path::Path::new(&home)))
+    })
+    .resolve::<Logcat>()
+}
+
+#[jni_mangle("com.follow.clash.core.mobile.Mobile")]
+pub fn unlock_apply<'local>(mut env: EnvUnowned<'local>, _class: JObject<'local>, lock: jint) {
+    env.with_env(|_| -> Result<(), Error> {
+        apply_lock::release(lock);
+        Ok(())
     })
     .resolve::<Logcat>()
 }

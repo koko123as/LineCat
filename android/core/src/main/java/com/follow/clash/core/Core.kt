@@ -90,17 +90,24 @@ object Core {
         onTraffic: (up: Long, down: Long) -> Unit,
     ): AutoCloseable = client.watchTraffic(onlyProxy, onLost, onTraffic)
 
+    // Under the agent's config.apply lock (the app's files at `home`), waited for off the caller's thread.
     fun quickSetup(
         initParams: String,
         setupParams: String,
+        home: String,
         trustsCa: (String) -> Boolean,
         callback: (String) -> Unit,
     ) {
+        val locked = CompletableFuture.supplyAsync({ NativeCore.lockApply(home) }) { Thread(it, "apply-lock").start() }
         val steps: CompletableFuture<JsonElement?> =
-            try {
-                client.quickSetup(JsonParser.parseString(initParams), JsonParser.parseString(setupParams), trustsCa)
-            } catch (error: Exception) {
-                CompletableFuture.failedFuture(error)
+            locked.thenCompose { lock ->
+                val setup =
+                    try {
+                        client.quickSetup(JsonParser.parseString(initParams), JsonParser.parseString(setupParams), trustsCa)
+                    } catch (error: Exception) {
+                        CompletableFuture.failedFuture(error)
+                    }
+                setup.whenComplete { _, _ -> NativeCore.unlockApply(lock) }
             }
         steps.whenComplete { _, error ->
             callback(error?.let { (it.cause ?: it).message.orEmpty().ifEmpty { "unknown error" } }.orEmpty())

@@ -54,7 +54,7 @@ object ServiceController {
     ): Result<String> = runCatching {
         NetworkObserver.start()
         suspendCancellableCoroutine { continuation ->
-            Core.quickSetup(initParams, setupParams, SystemCaStore::trusts) { result ->
+            Core.quickSetup(initParams, setupParams, GlobalState.application.filesDir.path, SystemCaStore::trusts) { result ->
                 continuation.resume(result)
             }
         }

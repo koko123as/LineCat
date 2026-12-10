@@ -45,4 +45,10 @@ object NativeCore : FrameTransport {
     fun setPlatformHost(host: PlatformHost?) = Mobile.setPlatformHost(host)
 
     fun adoptFd(fd: Int): Long = Mobile.adoptFd(fd)
+
+    fun lockApply(home: String): Int = runCatching { Mobile.lockApply(home) }.getOrDefault(-1)
+
+    fun unlockApply(lock: Int) {
+        runCatching { Mobile.unlockApply(lock) }
+    }
 }
