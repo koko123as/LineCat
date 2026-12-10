@@ -62,7 +62,6 @@ mod logs_app;
 pub mod net_images;
 pub use items_app::sections as items_sections;
 pub use logs_app::log_item;
-mod core_session;
 pub mod on_demand;
 mod on_demand_app;
 pub mod override_yaml;
@@ -303,9 +302,6 @@ struct App {
     ui: slint::Weak<AppWindow>,
     /// The open connection while it is not set up, so a restart can drop it and retry.
     pending_bridge: Mutex<Option<Bridge>>,
-    /// The activity's link (`<pkg>.shell`, in this process): prompts, pickers, insets. The
-    /// Core's link routes the activity's ops to it.
-    shell_link: Mutex<Option<Bridge>>,
     alive: AtomicBool,
     /// Wakes the auto update loop when the Core link comes up or the window goes away.
     nudge: (Mutex<()>, Condvar),
@@ -363,8 +359,6 @@ struct App {
     logo_taps: Mutex<(u32, Option<std::time::Instant>)>,
     /// Auto run and the update check go once per process, not on every reconnect.
     started_once: AtomicBool,
-    /// This connection is the first of the Core's life seen by any UI (see `claim_core_session`).
-    launch_once: AtomicBool,
     /// `resumeOnRestart`: the cat tapped while the Core was down starts the VPN once it is back.
     resume_on_restart: AtomicBool,
     vpn_starting: AtomicBool,
@@ -860,24 +854,9 @@ impl App {
         });
     }
 
-    /// The ops the Core's process serves (`bridge::core_op`: stops, restarts, the quick start
-    /// preferences), which the activity's link would carry to the UI's process instead. A
-    /// link to the Core's side that has not finished connecting serves too.
-    fn core_shell_bridge(&self) -> Result<Bridge, String> {
-        let open = |b: Option<Bridge>| b.filter(|b| !b.is_closed());
-        self.bridge().or_else(|e| {
-            open(self.pending_bridge.locked().clone())
-                .or_else(|| open(self.init_bridge.locked().clone()))
-                .ok_or(e)
-        })
-    }
-
     /// Files, clipboard, links: with the Core down, a link that only reached the shell serves.
     fn shell_bridge(&self) -> Result<Bridge, String> {
         let open = |b: Option<Bridge>| b.filter(|b| !b.is_closed());
-        if let Some(shell) = open(self.shell_link.locked().clone()) {
-            return Ok(shell);
-        }
         self.bridge().or_else(|e| {
             open(self.pending_bridge.locked().clone())
                 .or_else(|| open(self.init_bridge.locked().clone()))
@@ -1118,7 +1097,6 @@ impl App {
         while self.alive.load(Ordering::SeqCst) {
             match Bridge::connect(&name) {
                 Ok(bridge) => {
-                    bridge.route_shell(self.ensure_shell_link());
                     if let Some(wait) = TURN_WAIT.locked().take() {
                         self.app_log("info", wait);
                     }
@@ -1204,116 +1182,49 @@ impl App {
         }
     }
 
-    /// The activity's link, opened once and kept: it lives in this process, so it only goes
-    /// with the window. None when there is no shell socket; the Core's link serves alone then.
-    fn ensure_shell_link(self: &Arc<Self>) -> Option<Bridge> {
-        if let Some(link) = self.shell_link.locked().clone().filter(|b| !b.is_closed()) {
-            return Some(link);
-        }
-        let name = bridge::shell_socket_name(&self.home.to_string_lossy());
-        for _ in 0..20 {
-            if let Ok(link) = Bridge::connect(&name) {
-                let app = Arc::downgrade(self);
-                link.set_shell_listener(Box::new(move |event| {
-                    if let Some(app) = app.upgrade() {
-                        app.on_shell_event(event);
-                    }
-                }));
-                *self.shell_link.locked() = Some(link.clone());
-                return Some(link);
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        None
-    }
-
-    /// The activity's hello, laid under the Core's: insets, seeds, links, the UI's last exit.
-    fn merged_hello(self: &Arc<Self>, mut hello: Value) -> Value {
-        let shell = self.shell_link.locked().clone().filter(|b| !b.is_closed());
-        let Some(shell) = shell else { return hello };
-        match shell.shell("hello", json!({}), Duration::from_secs(90)) {
-            Ok(Value::Object(fields)) => {
-                if let Some(merged) = hello.as_object_mut() {
-                    for (k, v) in fields {
-                        merged.entry(k).or_insert(v);
-                    }
-                }
-            }
-            Ok(_) => {}
-            Err(e) => self.app_log("warning", format!("shell hello: {e}")),
-        }
-        hello
-    }
-
-    /// Events from either link: the Core's side sends the run's, the activity's the rest.
-    fn on_shell_event(self: &Arc<Self>, event: Value) {
-        let app = self;
-        match event.get("ev").and_then(Value::as_str) {
-            Some("state") => {
-                if let Some(s) = event.get("state").and_then(Value::as_str) {
-                    app.set_run_state(s);
-                }
-            }
-            Some("insets") => app.set_edges(event),
-            Some("link") => app.on_link(event["url"].as_str().unwrap_or_default()),
-            Some("network") => app.on_network(
-                event["wifi"].as_bool() == Some(true),
-                event["vpn"].as_bool(),
-            ),
-            Some("packages") => app.packages_changed(),
-            Some("trimMemory") => app.trim_memory(event["level"].as_i64().unwrap_or(0)),
-            Some("battery") => app.battery_changed(event["ignored"].as_bool()),
-            Some("resume") => {
-                if let Some(scale) = event.get("fontScale").and_then(Value::as_f64) {
-                    app.set_system_font_scale(scale as f32);
-                }
-                app.on_foreground();
-                app.on_resume();
-                if app.started_at.locked().is_some() {
-                    app.sync_run_time();
-                }
-                app.trust_resumed();
-            }
-            Some("pause") => app.on_pause(),
-            Some("start") => app.start_requested(),
-            Some("stopped") => app.service_stopped(event["failure"].as_str()),
-            // The tile toggled while this UI's consent dialog was up: it goes too.
-            Some("cancelStart") => app.spawn(|app| {
-                let _ = app
-                    .shell_bridge()
-                    .and_then(|b| b.shell("vpn.prepare.cancel", json!({}), CALL));
-            }),
-            _ => {}
-        }
-    }
-
     fn setup(self: &Arc<Self>, bridge: &Bridge) -> Result<(), String> {
         let app = Arc::downgrade(self);
         bridge.set_shell_listener(Box::new(move |event| {
-            if let Some(app) = app.upgrade() {
-                app.on_shell_event(event);
+            let Some(app) = app.upgrade() else { return };
+            match event.get("ev").and_then(Value::as_str) {
+                Some("state") => {
+                    if let Some(s) = event.get("state").and_then(Value::as_str) {
+                        app.set_run_state(s);
+                    }
+                }
+                Some("insets") => app.set_edges(event),
+                Some("link") => app.on_link(event["url"].as_str().unwrap_or_default()),
+                Some("network") => app.on_network(
+                    event["wifi"].as_bool() == Some(true),
+                    event["vpn"].as_bool(),
+                ),
+                Some("packages") => app.packages_changed(),
+                Some("trimMemory") => app.trim_memory(event["level"].as_i64().unwrap_or(0)),
+                Some("battery") => app.battery_changed(event["ignored"].as_bool()),
+                Some("resume") => {
+                    if let Some(scale) = event.get("fontScale").and_then(Value::as_f64) {
+                        app.set_system_font_scale(scale as f32);
+                    }
+                    app.on_foreground();
+                    app.on_resume();
+                    if app.started_at.locked().is_some() {
+                        app.sync_run_time();
+                    }
+                    app.trust_resumed();
+                }
+                Some("pause") => app.on_pause(),
+                Some("start") => app.start_requested(),
+                Some("stopped") => app.service_stopped(event["failure"].as_str()),
+                _ => {}
             }
         }));
         let resumes = streams_app::resumes();
         let hello = bridge.shell("hello", json!({}), Duration::from_secs(90))?;
-        let hello = self.merged_hello(hello);
-        // Once per Core's life, not per UI process: a UI recreated under a running Core runs
-        // none of the launch's one-time work again (auto run, update check, guard, drafts).
-        let first_here = !self.started_once.load(Ordering::SeqCst);
-        // A first connection that failed after claiming keeps its claim for the retry.
-        let claimed = self.claim_core_session(&hello) || self.launch_once.load(Ordering::SeqCst);
-        let once = claimed && first_here;
-        self.launch_once.store(once, Ordering::SeqCst);
-        if once {
-            self.settle_boot(
-                hello
-                    .get("lastExit")
-                    .and_then(boot_guard::ExitInfo::from_json),
-            );
-            self.discard_drafts();
-        } else {
-            self.boot_pending.locked().take();
-        }
+        self.settle_boot(
+            hello
+                .get("lastExit")
+                .and_then(boot_guard::ExitInfo::from_json),
+        );
         self.kernel_check_disk();
         let home = hello
             .get("home")
@@ -1898,7 +1809,7 @@ impl App {
         // Outlasts a consent dialog in front, which Kotlin waits on without a limit.
         // The start persists its own copy of the state, so the next sync goes out again.
         *self.synced_state.locked() = None;
-        let started = Self::start_with_ticket(&bridge, state);
+        let started = bridge.shell("vpn.start", state, Duration::from_secs(3600));
         self.vpn_start_sent.store(false, Ordering::SeqCst);
         self.vpn_starting.store(false, Ordering::SeqCst);
         let given_up = started?.get("cancelled").and_then(Value::as_bool) == Some(true);
@@ -1926,35 +1837,6 @@ impl App {
             None => self.apply_debounce(),
         }
         Ok(())
-    }
-
-    /// The Core's side hands out a ticket (`vpn.begin`), the activity asks for the VPN consent
-    /// and the permissions (`vpn.prepare`, without a limit while a dialog is up), and the start
-    /// goes with the ticket (`vpn.start`), which a tile's toggle in between has voided.
-    fn start_with_ticket(bridge: &Bridge, mut state: Value) -> Result<Value, String> {
-        let begun = bridge.shell("vpn.begin", json!({}), CALL)?;
-        let Some(ticket) = begun.get("ticket").and_then(Value::as_u64) else {
-            return bridge.shell("vpn.start", state, Duration::from_secs(3600));
-        };
-        let options = state["vpnOptions"].clone();
-        let prepared = bridge.shell(
-            "vpn.prepare",
-            json!({"vpnOptions": options}),
-            Duration::from_secs(3600),
-        );
-        state["ticket"] = json!(ticket);
-        match prepared {
-            Ok(answer) => {
-                state["granted"] = json!(answer["granted"].as_bool() == Some(true));
-                bridge.shell("vpn.start", state, CALL)
-            }
-            Err(e) => {
-                // The ticket goes back unused, so the tile's toggle is not left waiting on it.
-                state["granted"] = json!(false);
-                let _ = bridge.shell("vpn.start", state, CALL);
-                Err(e)
-            }
-        }
     }
 
     fn show_mode(self: &Arc<Self>, mode: i32, changed: bool) {
@@ -3857,8 +3739,7 @@ pub fn headless(home: PathBuf) -> Result<AppWindow, slint::PlatformError> {
 
 fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     let ui = AppWindow::new()?;
-    // Drafts are dropped once per Core's life, on the first connection (core_session).
-    let store = Store::open_headless(&home);
+    let store = Store::open(&home);
     profile::load_host_credential(&store.dir);
     let settings = store.state.settings.clone();
     let engine = engine::Engine::new(home, store);
@@ -3868,7 +3749,6 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         agent_log_mark: AtomicU64::new(0),
         ui: ui.as_weak(),
         pending_bridge: Mutex::new(None),
-        shell_link: Mutex::new(None),
         alive: AtomicBool::new(true),
         nudge: (Mutex::new(()), Condvar::new()),
         imports: AtomicU64::new(0),
@@ -3910,7 +3790,6 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         app_version: Mutex::new(String::new()),
         logo_taps: Mutex::new((0, None)),
         started_once: AtomicBool::new(false),
-        launch_once: AtomicBool::new(false),
         resume_on_restart: AtomicBool::new(false),
         vpn_starting: AtomicBool::new(false),
         start_cancels: AtomicU64::new(0),

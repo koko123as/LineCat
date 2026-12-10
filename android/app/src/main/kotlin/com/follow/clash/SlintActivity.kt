@@ -72,11 +72,9 @@ class SlintActivity : NativeActivity() {
             runCatching { crash.writeText("java crash in ${t.name}:\n" + android.util.Log.getStackTraceString(e)) }
             previous?.uncaughtException(t, e)
         }
-        // The shell listens before the native thread starts and connects to it; the Core's
-        // side lives in the Core's process, which this binding starts and holds.
-        UiBridge.startShell(applicationContext)
+        // The bridge listens before the native thread starts and connects to it.
+        UiBridge.start(applicationContext)
         UiBridge.activity = this
-        bindCore()
         SystemFont.export(applicationContext)
         super.onCreate(savedInstanceState)
         // Draw into a SurfaceView sized by layout, as GameActivity does, instead of the window
@@ -222,31 +220,12 @@ class SlintActivity : NativeActivity() {
         if (hasFocus) window.decorView.post { reportEdges() }
     }
 
-    private var coreBound = false
-
-    private val coreConnection = object : android.content.ServiceConnection {
-        override fun onServiceConnected(name: android.content.ComponentName?, service: android.os.IBinder?) {}
-
-        override fun onServiceDisconnected(name: android.content.ComponentName?) {}
-    }
-
-    private fun bindCore() {
-        coreBound = runCatching {
-            bindService(Intent(this, CoreHostService::class.java), coreConnection, android.content.Context.BIND_AUTO_CREATE)
-        }.onFailure { com.follow.clash.common.GlobalState.log("Unable to bind the Core's process: $it") }
-            .getOrDefault(false)
-    }
-
     override fun onDestroy() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             (backCallback as? OnBackInvokedCallback)?.let(onBackInvokedDispatcher::unregisterOnBackInvokedCallback)
             backCallback = null
         }
         surfaceView = null
-        if (coreBound) {
-            runCatching { unbindService(coreConnection) }
-            coreBound = false
-        }
         if (UiBridge.activity === this) UiBridge.activity = null
         window.decorView.viewTreeObserver.let { if (it.isAlive) it.removeOnGlobalLayoutListener(layoutListener) }
         vpnCallback?.invoke(false)

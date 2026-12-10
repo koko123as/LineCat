@@ -34,20 +34,7 @@ object GlobalState : CoroutineScope by CoroutineScope(SupervisorJob() + Dispatch
         Log.d("FlClash", text)
     }
 
-    /**
-     * The process the Core, the VPN and the agent run in: the app's own until the split puts
-     * them in `:core`. Set by the application from CoreHostService's declared process.
-     */
-    @Volatile
-    var coreProcessName: String = ""
-        get() = field.ifEmpty { application.packageName }
-
-    /** Whether this process is the Core's (also true while everything runs in one process). */
-    @Volatile
-    var isCoreProcess: Boolean = true
-
-    /** The last exit of [processName]: the UI's process and the Core's are told apart. */
-    fun lastExitInfo(processName: String = application.packageName): Map<String, Any?>? {
+    fun lastExitInfo(): Map<String, Any?>? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         val manager = application.getSystemService(ActivityManager::class.java) ?: return null
         val info = runCatching {
@@ -56,7 +43,7 @@ object GlobalState : CoroutineScope by CoroutineScope(SupervisorJob() + Dispatch
                 ANY_PID,
                 EVERY_EXIT_RECORD,
             )
-        }.getOrNull()?.firstOrNull { it.processName == processName } ?: return null
+        }.getOrNull()?.firstOrNull { it.processName == application.packageName } ?: return null
         return mapOf(
             "reason" to info.reason,
             "timestamp" to info.timestamp,

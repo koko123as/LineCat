@@ -61,16 +61,6 @@ object UiBridge {
     private const val ROLE_UI = "ui"
     private const val ROLE_AGENT = "agent"
 
-    // Which socket a connection came in on: `<pkg>.ui` is the Core's side (the VPN, the run
-    // state, quick start prefs), `<pkg>.shell` the activity's (prompts, pickers, insets).
-    // Once the Core runs in its own process each socket is served by its own process; in one
-    // process both are served here.
-    private const val KIND_CORE = 0
-    private const val KIND_SHELL = 1
-
-    /** This Core process's lifetime, so a UI recreated under the same Core runs no one-time work again. */
-    val coreSession: String = java.util.UUID.randomUUID().toString()
-
     private val gson = Gson()
     private val packageResolver by lazy {
         PackageResolver(GlobalState.application.packageManager, GlobalState.application.packageName)
@@ -108,15 +98,8 @@ object UiBridge {
 
     fun cancelPendingStart(): Boolean {
         val waiting = isStartWaiting
-        val ticket = startTickets.incrementAndGet()
+        startTickets.incrementAndGet()
         abandonVpnPreparation?.invoke()
-        // The consent dialog may be up in the UI's process: the UI drops it (vpn.prepare.cancel).
-        if (waiting) {
-            broadcast(KIND_CORE, JsonObject().apply {
-                addProperty("ev", "cancelStart")
-                addProperty("ticket", ticket)
-            })
-        }
         return waiting
     }
 
@@ -127,7 +110,7 @@ object UiBridge {
             addProperty("url", url)
         }
         synchronized(pendingLinks) {
-            val delivered = connections.filter { it.greeted && it.kind == KIND_SHELL }.count { it.send(CH_SHELL, message) }
+            val delivered = connections.filter { it.greeted }.count { it.send(CH_SHELL, message) }
             if (delivered == 0) pendingLinks.add(url)
         }
     }
@@ -138,13 +121,13 @@ object UiBridge {
 
     /** TilePlugin.handleStart: a UI that is up starts with its latest config and prompts. */
     fun requestStart() {
-        broadcast(KIND_CORE, JsonObject().apply { addProperty("ev", "start") })
+        broadcast(JsonObject().apply { addProperty("ev", "start") })
     }
 
     /** ServicePlugin.notifyStopped: a stop or a start given up, unless a newer request replaced it. */
     fun reportStopped(failure: String?) {
         if (ServiceState.isRunRequested) return
-        broadcast(KIND_CORE, JsonObject().apply {
+        broadcast(JsonObject().apply {
             addProperty("ev", "stopped")
             failure?.let { addProperty("failure", it) }
         })
@@ -158,49 +141,15 @@ object UiBridge {
         }
     }
 
-    @Volatile
-    private var coreStarted = false
-
-    @Volatile
-    private var shellStarted = false
-
-    /**
-     * The Core's side, in the process the VPN runs in: the Core, the agent, the network
-     * observer and `<pkg>.ui`. Started by the application of that process, whatever started
-     * it (the activity's binding, the tile, Always-on), so the socket is there for every entry.
-     */
     @Synchronized
-    fun startCore(context: Context) {
-        if (coreStarted) return
-        coreStarted = true
+    fun start(context: Context) {
+        if (started) return
+        started = true
         // Off the main thread, as ServicePlugin loads it; a connection loads it again if first.
-        // The GEO files come first, so a Core set up before any UI connects finds them.
         Thread({
-            runCatching { extractGeoAssets() }.onFailure { GlobalState.log("Unable to unpack GEO files: $it") }
             loadCore()
             startAgent()
         }, "core-load").apply { isDaemon = true }.start()
-        NetworkObserver.start()
-        coreNetworkWatcher = watcher(context, KIND_CORE)
-        val server = runCatching { LocalServerSocket("${context.packageName}.ui") }
-            .onFailure { GlobalState.log("Unable to open the UI bridge: $it") }
-            .getOrNull() ?: return
-        Thread({ accept(server, KIND_CORE) }, "ui-bridge-accept").apply { isDaemon = true }.start()
-        GlobalState.launch {
-            ServiceState.runState.collect { state ->
-                broadcast(KIND_CORE, JsonObject().apply {
-                    addProperty("ev", "state")
-                    addProperty("state", state.name)
-                })
-            }
-        }
-    }
-
-    /** The activity's side, in the UI's process: `<pkg>.shell` and what only an activity can do. */
-    @Synchronized
-    fun startShell(context: Context) {
-        if (shellStarted) return
-        shellStarted = true
         context.applicationContext.registerReceiverCompat(
             installStatusReceiver,
             android.content.IntentFilter(installStatusAction()),
@@ -214,37 +163,41 @@ object UiBridge {
                 addDataScheme("package")
             },
         )
-        networkWatcher = watcher(context, KIND_SHELL)
-        val server = runCatching { LocalServerSocket("${context.packageName}.shell") }
-            .onFailure { GlobalState.log("Unable to open the activity shell: $it") }
-            .getOrNull() ?: return
-        Thread({ accept(server, KIND_SHELL) }, "ui-shell-accept").apply { isDaemon = true }.start()
-    }
-
-    private fun watcher(context: Context, kind: Int) =
-        context.getSystemService(android.net.ConnectivityManager::class.java)?.let { connectivity ->
+        NetworkObserver.start()
+        networkWatcher = context.getSystemService(android.net.ConnectivityManager::class.java)?.let { connectivity ->
             DefaultNetworkWatcher(connectivity) { state ->
                 val wifi = state["wifi"] == true
                 onWifi = wifi
-                broadcast(kind, JsonObject().apply {
+                broadcast(JsonObject().apply {
                     addProperty("ev", "network")
                     addProperty("wifi", wifi)
                     addProperty("vpn", state["vpn"] == true)
                 })
             }
         }
+        val server = runCatching { LocalServerSocket("${context.packageName}.ui") }
+            .onFailure { GlobalState.log("Unable to open the UI bridge: $it") }
+            .getOrNull() ?: return
+        Thread({ accept(server) }, "ui-bridge-accept").apply { isDaemon = true }.start()
+        GlobalState.launch {
+            ServiceState.runState.collect { state ->
+                broadcast(JsonObject().apply {
+                    addProperty("ev", "state")
+                    addProperty("state", state.name)
+                })
+            }
+        }
+    }
 
-    private var coreNetworkWatcher: DefaultNetworkWatcher? = null
     private var networkWatcher: DefaultNetworkWatcher? = null
     private var watching = false
     private var watchingNetwork = false
-    private var watchingShellNetwork = false
 
     // BatteryPlugin.onListen: watched only while a UI is connected. AppPlugin's watchNetwork
     // also while the agent is, which parks and resumes on the Wi-Fi in use.
     @Synchronized
     private fun syncWatchers() {
-        val wanted = connections.any { it.kind == KIND_SHELL }
+        val wanted = connections.any { it.role != ROLE_AGENT }
         if (wanted != watching) {
             watching = wanted
             if (wanted) {
@@ -253,26 +206,20 @@ object UiBridge {
                 OnDemandHost.unwatchOptimizations()
             }
         }
-        // The UI's network events come from the shell's watcher, the agent's from the Core's.
-        val shellNetwork = connections.any { it.kind == KIND_SHELL }
-        if (shellNetwork != watchingShellNetwork) {
-            watchingShellNetwork = shellNetwork
-            if (shellNetwork) networkWatcher?.start() else networkWatcher?.stop()
-        }
-        val coreNetwork = connections.any { it.kind == KIND_CORE && it.role == ROLE_AGENT }
-        if (coreNetwork != watchingNetwork) {
-            watchingNetwork = coreNetwork
-            if (coreNetwork) coreNetworkWatcher?.start() else coreNetworkWatcher?.stop()
+        val network = connections.isNotEmpty()
+        if (network != watchingNetwork) {
+            watchingNetwork = network
+            if (network) networkWatcher?.start() else networkWatcher?.stop()
         }
     }
 
     /** The paused notification's 停止, for the agent that keeps the park. */
     fun parkStopRequested() {
-        broadcast(KIND_CORE, JsonObject().apply { addProperty("ev", "parkStop") })
+        broadcast(JsonObject().apply { addProperty("ev", "parkStop") })
     }
 
     private fun reportBattery(ignored: Boolean) {
-        broadcast(KIND_SHELL, JsonObject().apply {
+        broadcast(JsonObject().apply {
             addProperty("ev", "battery")
             addProperty("ignored", ignored)
         })
@@ -300,7 +247,7 @@ object UiBridge {
     /** The activity came back to the front: permissions may have changed in the settings. */
     fun resumed() {
         foreground = true
-        broadcast(KIND_SHELL, JsonObject().apply {
+        broadcast(JsonObject().apply {
             addProperty("ev", "resume")
             addProperty("fontScale", fontScale())
         })
@@ -309,11 +256,11 @@ object UiBridge {
     /** The activity left the screen: the UI drops its page streams until the next resume. */
     fun paused() {
         foreground = false
-        broadcast(KIND_SHELL, JsonObject().apply { addProperty("ev", "pause") })
+        broadcast(JsonObject().apply { addProperty("ev", "pause") })
     }
 
     fun trimMemory(level: Int) {
-        broadcast(KIND_SHELL, JsonObject().apply {
+        broadcast(JsonObject().apply {
             addProperty("ev", "trimMemory")
             addProperty("level", level)
         })
@@ -338,7 +285,7 @@ object UiBridge {
             ).forEach { add(it) }
         }
 
-    private fun accept(server: LocalServerSocket, kind: Int) {
+    private fun accept(server: LocalServerSocket) {
         while (true) {
             val socket = try {
                 server.accept()
@@ -352,7 +299,7 @@ object UiBridge {
                 runCatching { socket.close() }
                 continue
             }
-            Connection(socket, kind).start()
+            Connection(socket).start()
         }
     }
 
@@ -362,14 +309,14 @@ object UiBridge {
     fun reportEdges(message: JsonObject) {
         if (message == edges) return
         edges = message
-        broadcast(KIND_SHELL, message)
+        broadcast(message)
     }
 
-    private fun broadcast(kind: Int, message: JsonObject) {
-        connections.forEach { if (it.kind == kind) it.send(CH_SHELL, message) }
+    private fun broadcast(message: JsonObject) {
+        connections.forEach { it.send(CH_SHELL, message) }
     }
 
-    private class Connection(private val socket: LocalSocket, val kind: Int) {
+    private class Connection(private val socket: LocalSocket) {
         // A UI that stops reading is dropped, and reconnects, instead of growing this without end.
         private val output = LinkedBlockingQueue<Pair<Int, ByteArray>>(MAX_QUEUED)
         private var session = 0L
@@ -389,18 +336,11 @@ object UiBridge {
         @Volatile
         var role = ROLE_UI
 
-        // The start this UI began (vpn.begin), dropped if the UI goes before it starts.
-        @Volatile
-        var beganTicket = 0L
-
         fun start() {
-            // Only the Core's socket opens a Core session; the shell's carries no Core frames.
-            if (kind == KIND_CORE) {
-                loadCore()
-                session = NativeCore.open { frame ->
-                    if (!closed) enqueue(CH_CORE, frame)
-                    true
-                }
+            loadCore()
+            session = NativeCore.open { frame ->
+                if (!closed) enqueue(CH_CORE, frame)
+                true
             }
             connections.add(this)
             syncWatchers()
@@ -464,9 +404,6 @@ object UiBridge {
             closed = true
             connections.remove(this)
             syncWatchers()
-            // A UI gone in the middle of its start's prompts must not leave the tile's toggle
-            // swallowed by a wait nobody ends.
-            if (beganTicket != 0L && waitingStart == beganTicket) waitingStart = 0L
             output.clear()
             output.offer(-1 to ByteArray(0))
             val ended = session
@@ -507,28 +444,16 @@ object UiBridge {
                 addProperty("state", ServiceState.runState.value.name)
                 addProperty("wifi", onWifi)
             }
-        } else if (from?.kind == KIND_CORE) {
-            // The Core's half of the UI's hello; the activity's half comes on the shell socket.
-            val lastCoreExit = withContext(Dispatchers.IO) {
-                extractGeoAssets()
-                GlobalState.lastExitInfo(GlobalState.coreProcessName)
-            }
-            from?.greeted = true
-            ok {
-                addProperty("home", GlobalState.application.filesDir.path)
-                addProperty("sdkInt", Build.VERSION.SDK_INT)
-                addProperty("state", ServiceState.runState.value.name)
-                addProperty("coreSession", coreSession)
-                lastCoreExit?.let { add("lastCoreExit", gson.toJsonTree(it)) }
-            }
         } else {
             val lastExit = withContext(Dispatchers.IO) {
-                GlobalState.lastExitInfo(GlobalState.application.packageName)
+                extractGeoAssets()
+                GlobalState.lastExitInfo()
             }
             ok {
                 addProperty("home", GlobalState.application.filesDir.path)
                 addProperty("sdkInt", Build.VERSION.SDK_INT)
                 addProperty("versionName", versionName())
+                addProperty("state", ServiceState.runState.value.name)
                 addProperty("wifi", onWifi)
                 addProperty("foreground", foreground)
                 edges?.let { add("insets", it) }
@@ -572,39 +497,15 @@ object UiBridge {
             ok()
         }
 
-        // A UI start in three steps, so the prompts can run in the UI's process while the
-        // tickets stay with the service: begin here, prepare on the shell, start here.
-        "vpn.begin" -> {
-            val ticket = startTickets.incrementAndGet()
-            waitingStart = ticket
-            from?.beganTicket = ticket
-            ok { addProperty("ticket", ticket) }
-        }
-
-        "vpn.prepare" -> {
-            val options = gson.fromJson(request.get("vpnOptions"), VpnOptions::class.java)
-                ?: error("vpnOptions missing")
-            val granted = awaitStartPrompts(options)
-            ok { addProperty("granted", granted) }
-        }
-
-        // The tile toggled while the consent dialog was up (ev:cancelStart).
-        "vpn.prepare.cancel" -> {
-            abandonVpnPreparation?.invoke()
-            ok()
-        }
-
         "vpn.start" -> {
             val options = gson.fromJson(request.get("vpnOptions"), VpnOptions::class.java)
                 ?: error("vpnOptions missing")
-            val begun = request.get("ticket")?.asLong
-            val ticket = begun ?: startTickets.incrementAndGet()
-            if (begun == null) waitingStart = ticket
+            val ticket = startTickets.incrementAndGet()
+            waitingStart = ticket
             val permitted = try {
-                if (begun == null) awaitStartPrompts(options) else request.get("granted")?.asBoolean == true
+                awaitStartPrompts(options)
             } finally {
                 if (waitingStart == ticket) waitingStart = 0L
-                if (from?.beganTicket == ticket) from?.beganTicket = 0L
             }
             if (ticket != startTickets.get()) {
                 ok {
@@ -967,7 +868,7 @@ object UiBridge {
                 intent.getBooleanExtra(android.content.Intent.EXTRA_REPLACING, false)
             if (addedByUpdate) return
             packageResolver.invalidate()
-            broadcast(KIND_SHELL, JsonObject().apply { addProperty("ev", "packages") })
+            broadcast(JsonObject().apply { addProperty("ev", "packages") })
         }
     }
 
@@ -1297,10 +1198,8 @@ object UiBridge {
     }
 
     // CoreController.initGeo: the Core reads these from its home; the APK carries them under
-    // `assets/data` (app/build.gradle.kts). Once at a time: the Core's start, the agent's hello
-    // and the UI's all ask for them as the Core's process comes up, and two copies written to
-    // the same `.part` file at once would leave a broken one in place.
-    private fun extractGeoAssets() = synchronized(GEO_ASSETS) {
+    // `assets/data` (app/build.gradle.kts).
+    private fun extractGeoAssets() {
         val home = GlobalState.application.filesDir
         GEO_ASSETS.forEach { name ->
             val target = File(home, name)
