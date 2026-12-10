@@ -683,33 +683,7 @@ pub fn overlay_for(
         modules.apply_to_tun(tun);
     }
     sniff_ports_as_text(&mut c);
-    lazy_health_checks(&mut c);
     Value::Object(c)
-}
-
-/// Health checks the config leaves unset run only while their group or provider is in use.
-fn lazy_health_checks(c: &mut Map<String, Value>) {
-    if let Some(groups) = c.get_mut("proxy-groups").and_then(Value::as_array_mut) {
-        for group in groups.iter_mut().filter_map(Value::as_object_mut) {
-            let checked = matches!(
-                group.get("type").and_then(Value::as_str),
-                Some("url-test" | "fallback" | "load-balance")
-            );
-            if checked && !group.contains_key("lazy") {
-                group.insert("lazy".into(), true.into());
-            }
-        }
-    }
-    if let Some(providers) = c.get_mut("proxy-providers").and_then(Value::as_object_mut) {
-        for provider in providers.values_mut() {
-            if let Some(check) = provider
-                .get_mut("health-check")
-                .and_then(Value::as_object_mut)
-            {
-                check.entry("lazy").or_insert(true.into());
-            }
-        }
-    }
 }
 
 /// FlClash lib/common/task.dart: every sniffed protocol's `ports` go to the Core as text.
@@ -1533,48 +1507,5 @@ mod tests {
         std::fs::write(&file, "a: 2").unwrap();
         assert_ne!(first, config_digest(&params, &file));
         let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn checked_groups_without_lazy_become_lazy() {
-        let mut c = json!({"proxy-groups": [
-            {"name": "u", "type": "url-test", "proxies": ["a"]},
-            {"name": "f", "type": "fallback", "proxies": ["a"], "lazy": false},
-            {"name": "l", "type": "load-balance", "proxies": ["a"], "lazy": true},
-            {"name": "s", "type": "select", "proxies": ["a"]},
-            {"name": "r", "type": "relay", "proxies": ["a"]}
-        ]});
-        lazy_health_checks(c.as_object_mut().unwrap());
-        let g = &c["proxy-groups"];
-        assert_eq!(g[0]["lazy"], true);
-        assert_eq!(g[1]["lazy"], false);
-        assert_eq!(g[2]["lazy"], true);
-        assert!(g[3].get("lazy").is_none());
-        assert!(g[4].get("lazy").is_none());
-    }
-
-    #[test]
-    fn only_provider_health_checks_without_lazy_become_lazy() {
-        let mut c = json!({"proxy-providers": {
-            "a": {"type": "http", "health-check": {"enable": true, "url": "u"}},
-            "b": {"type": "http", "health-check": {"enable": true, "lazy": false}},
-            "c": {"type": "http", "health-check": {"enable": true, "lazy": true}},
-            "d": {"type": "file"}
-        }});
-        lazy_health_checks(c.as_object_mut().unwrap());
-        let p = &c["proxy-providers"];
-        assert_eq!(p["a"]["health-check"]["lazy"], true);
-        assert_eq!(p["b"]["health-check"]["lazy"], false);
-        assert_eq!(p["c"]["health-check"]["lazy"], true);
-        assert_eq!(p["d"], json!({"type": "file"}));
-    }
-
-    #[test]
-    fn the_overlay_makes_unset_health_checks_lazy() {
-        let base = json!({
-            "proxy-providers": {"p": {"type": "http", "health-check": {"enable": true}}}
-        });
-        let o = overlay(&base, "rule", &crate::store::Settings::default());
-        assert_eq!(o["proxy-providers"]["p"]["health-check"]["lazy"], true);
     }
 }
