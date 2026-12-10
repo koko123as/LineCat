@@ -28,15 +28,18 @@ class ParkService : Service() {
             UiBridge.parkStopRequested()
             return START_NOT_STICKY
         }
+        // Owed for every start from show(), hide() or not: stopping first ends the process.
         try {
             ensureNotificationChannel()
             showForeground(notification())
         } catch (error: Exception) {
-            // Android 12+ may refuse a foreground start from the background; the park still
-            // holds, only without the notification keeping the process.
             GlobalState.log("Unable to show the paused notification: $error")
-            stopSelf()
         }
+        val stop = synchronized(lock) {
+            if (starting > 0) starting--
+            !wanted && starting == 0
+        }
+        if (stop) stopSelf()
         return START_NOT_STICKY
     }
 
@@ -85,7 +88,20 @@ class ParkService : Service() {
         private const val NOTIFICATION_ID = 2
         private const val ACTION_STOP = "com.follow.clash.action.PARK_STOP"
 
+        private val lock = Any()
+        private var wanted = false
+        private var starting = 0
+
         fun show(context: Context) {
+            synchronized(lock) { showLocked(context) }
+        }
+
+        fun hide(context: Context) {
+            synchronized(lock) { hideLocked(context) }
+        }
+
+        private fun showLocked(context: Context) {
+            wanted = true
             val intent = Intent(context, ParkService::class.java)
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -93,13 +109,16 @@ class ParkService : Service() {
                 } else {
                     context.startService(intent)
                 }
+                starting++
             } catch (error: Exception) {
                 // ForegroundServiceStartNotAllowedException and its kin on Android 12+.
                 GlobalState.log("Unable to start the paused notification: $error")
             }
         }
 
-        fun hide(context: Context) {
+        private fun hideLocked(context: Context) {
+            wanted = false
+            if (starting > 0) return
             runCatching { context.stopService(Intent(context, ParkService::class.java)) }
                 .onFailure { GlobalState.log("Unable to stop the paused notification: $it") }
         }
