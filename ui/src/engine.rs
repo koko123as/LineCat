@@ -132,6 +132,9 @@ pub struct Engine {
     /// The agent's: a change it made itself waits until the Core runs a config, rather
     /// than applying to a Core nobody set up.
     pub(crate) only_when_configured: AtomicBool,
+    /// Held while the window restores a backup or clears the data: nothing here downloads,
+    /// applies or writes until it lets go, so no stale copy is written back over theirs.
+    pub(crate) paused: AtomicBool,
     host: Mutex<Option<Arc<dyn EngineHost>>>,
     debounces: Mutex<HashMap<&'static str, Debounce>>,
     me: Weak<Engine>,
@@ -170,6 +173,7 @@ impl Engine {
             service_state: Mutex::new("OFFLINE".into()),
             applier: AtomicBool::new(true),
             only_when_configured: AtomicBool::new(false),
+            paused: AtomicBool::new(false),
             host: Mutex::new(None),
             debounces: Mutex::new(HashMap::new()),
             me: me.clone(),
@@ -1045,6 +1049,7 @@ impl Engine {
     /// One remote rule set (`rule:<id>`) or script (`script:<id>`) downloaded again, with
     /// the row marked busy meanwhile.
     pub(crate) fn update_resource(&self, key: &str) -> Result<(), String> {
+        self.halted()?;
         self.tell(|h| h.resource_busy(key, true));
         let result = match key.split_once(':') {
             Some(("script", id)) => self.update_script(id),
@@ -1296,7 +1301,17 @@ impl Engine {
         outcome
     }
 
+    /// Refuses work while [Engine::paused].
+    pub(crate) fn halted(&self) -> Result<(), String> {
+        if self.paused.load(Ordering::SeqCst) {
+            Err("正在恢复或清除数据，稍后再试".into())
+        } else {
+            Ok(())
+        }
+    }
+
     pub(crate) fn update_one(&self, id: &str) -> Result<(), String> {
+        self.halted()?;
         match self.download_profile(id)? {
             Some(Applies::Current) => self.request_apply(false),
             Some(Applies::Referenced) => self.request_apply(true),
@@ -1326,6 +1341,9 @@ impl Engine {
     /// `_autoUpdateProfilesTask`'s round: the profiles past their interval, then the rule
     /// sets, scripts and modules past theirs.
     pub(crate) fn auto_update_round(&self) {
+        if self.halted().is_err() {
+            return;
+        }
         let now = crate::now_secs();
         let due: Vec<String> = {
             let store = self.store.locked();
@@ -1453,6 +1471,7 @@ impl Engine {
     }
 
     pub(crate) fn apply_profile(&self, force: bool) -> Result<(), String> {
+        self.halted()?;
         let bridge = self.bridge()?;
         // Building writes the scripted and custom files the apply reads, and the digest
         // follows the apply: all of it once at a time, whichever process runs it.

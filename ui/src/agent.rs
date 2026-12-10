@@ -27,6 +27,10 @@ const ROUND_GAP: Duration = Duration::from_secs(20 * 60);
 const LOG_LINES: usize = 500;
 /// After a background apply, the Core hands what the old config held back to the system.
 const RELEASE_AFTER_APPLY: Duration = Duration::from_secs(15);
+/// How long `pause` waits for a download or an apply under way to end.
+const PAUSE_SETTLE: Duration = Duration::from_secs(60);
+/// A pause the window never lifted lifts by itself.
+const PAUSE_LIMIT: Duration = Duration::from_secs(10 * 60);
 
 pub struct Agent {
     engine: Arc<Engine>,
@@ -39,6 +43,8 @@ pub struct Agent {
 }
 
 static STARTED: AtomicBool = AtomicBool::new(false);
+/// Each `pause`, so only the newest one's time limit lifts it.
+static PAUSES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Starts the agent over the app's files at `home`, once per process: 0 when it runs.
 pub fn start(home: PathBuf) -> i32 {
@@ -285,6 +291,35 @@ impl Agent {
         self.round_running.store(false, Ordering::SeqCst);
     }
 
+    /// `pause`: answered once nothing is downloading or applying. A window that went away
+    /// without `resume` does not hold it for ever.
+    fn pause(self: &Arc<Self>) -> Result<Value, String> {
+        self.engine.paused.store(true, Ordering::SeqCst);
+        let until = Instant::now() + PAUSE_SETTLE;
+        while (self.round_running.load(Ordering::SeqCst) || !self.engine.busy.locked().is_empty())
+            && Instant::now() < until
+        {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        // An apply under way holds this lock to its end.
+        drop(self.engine.file_lock("apply", "config"));
+        let generation = PAUSES.fetch_add(1, Ordering::SeqCst) + 1;
+        let agent = Arc::downgrade(self);
+        let _ = std::thread::Builder::new()
+            .name("agent-pause".into())
+            .spawn(move || {
+                std::thread::sleep(PAUSE_LIMIT);
+                if let Some(agent) = agent.upgrade() {
+                    let latest = PAUSES.load(Ordering::SeqCst) == generation;
+                    if latest && agent.engine.paused.swap(false, Ordering::SeqCst) {
+                        agent.write_log("warning", "后台服务暂停超时，已继续");
+                    }
+                }
+            });
+        self.write_log("info", "后台服务暂停（恢复或清除数据）");
+        Ok(json!({}))
+    }
+
     fn busy_ids(&self) -> Vec<String> {
         self.engine.busy.locked().iter().cloned().collect()
     }
@@ -305,6 +340,24 @@ impl Agent {
                 "lastApply": self.engine.last_apply.locked().clone(),
                 "park": self.park_json(),
             })),
+            "pause" => self.pause(),
+            "resume" => {
+                self.engine.paused.store(false, Ordering::SeqCst);
+                self.write_log("info", "后台服务继续");
+                Ok(json!({}))
+            }
+            // The window cleared the data: this process's copies are gone with it. The Core's
+            // process ends (the VPN was stopped first) and comes back over the empty files.
+            "exit" => {
+                self.engine.paused.store(true, Ordering::SeqCst);
+                let _ = std::thread::Builder::new()
+                    .name("agent-exit".into())
+                    .spawn(|| {
+                        std::thread::sleep(Duration::from_millis(200));
+                        std::process::exit(0);
+                    });
+                Ok(json!({}))
+            }
             "park.start" => self.park_start(),
             "park.stop" => self.park_stop(),
             // The excluded list or the location permission changed in the window.

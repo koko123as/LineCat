@@ -151,9 +151,14 @@ impl App {
                 let _ = b.shell("vpn.stop", json!({}), Duration::from_secs(20));
                 let _ = b.shell("app.clearPreferences", json!({}), CALL);
             }
-            let saving = app.store.locked().stop_saving();
-            let _ = std::fs::remove_dir_all(home.join("profiles").join("providers"));
-            match std::fs::remove_dir_all(&dir) {
+            let (removed, saving) = app.with_agent_paused(|| {
+                let saving = app.store.locked().stop_saving();
+                let _ = std::fs::remove_dir_all(home.join("profiles").join("providers"));
+                let removed = std::fs::remove_dir_all(&dir);
+                let gone = !matches!(&removed, Err(e) if e.kind() != std::io::ErrorKind::NotFound);
+                ((removed, saving), gone)
+            });
+            match removed {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
                     app.store.locked().resume_saving(saving);
                     app.ui(|ui| ui.set_init_exiting(false));

@@ -387,58 +387,70 @@ impl App {
                     bytes?
                 };
                 let restored = backup::read(&bytes)?;
-                let dir = app.store.locked().dir.clone();
-                let core_home = app.core_home_or_home();
-                let rule_dir = core_home.join(backup::RULE_SETS_DIR);
-                let profiles = dir.join("profiles");
-                let files = restored
-                    .files
-                    .iter()
-                    .map(|(id, d)| (profiles.join(format!("{id}.yaml")), d))
-                    .chain(
-                        restored
-                            .mitm
+                // The agent waits meanwhile, so it writes no stale copy back over the restore.
+                app.with_agent_paused(|| {
+                    let written = (|| -> Result<Option<Restore>, String> {
+                        let dir = app.store.locked().dir.clone();
+                        let core_home = app.core_home_or_home();
+                        let rule_dir = core_home.join(backup::RULE_SETS_DIR);
+                        let profiles = dir.join("profiles");
+                        let files = restored
+                            .files
                             .iter()
-                            .map(|(p, d)| (core_home.join("mitm").join(p), d)),
-                    )
-                    .chain(restored.scripts.iter().map(|(id, d)| {
-                        let name = format!("{id}.js");
-                        (dir.join(backup::SCRIPTS_DIR).join(name), d)
-                    }))
-                    .chain(
-                        restored
-                            .rule_sets
-                            .iter()
-                            .map(|(n, d)| (rule_dir.join(n), d)),
-                    );
-                put_files(files.collect())?;
-                for (name, _) in &restored.rule_sets {
-                    let _ = std::fs::remove_file(rule_dir.join(format!("{name}.mrs")));
-                }
-                let (gone, port) = {
-                    let mut store = app.store.locked();
-                    let previous = store.state.settings.rule_sets.clone();
-                    let over = store.state.settings.restore_override;
-                    let patch = restored.settings_patch.as_ref();
-                    backup::apply_with(&mut store.state, restored.state, patch, option, over);
-                    store.save();
-                    let kept = &store.state.settings.rule_sets;
-                    let gone: Vec<String> = previous
-                        .iter()
-                        .filter(|p| !kept.iter().any(|k| k.file_name() == p.file_name()))
-                        .map(|p| p.file_name())
-                        .collect();
-                    (gone, store.state.settings.general.mixed_port)
-                };
-                // `_clearReplacedProviderCaches`.
-                for file in gone {
-                    let _ = std::fs::remove_file(rule_dir.join(&file));
-                    let _ = std::fs::remove_file(rule_dir.join(format!("{file}.mrs")));
-                }
-                let reset = (option == RestoreOption::All)
-                    .then_some(restored.mixed_port_reset)
-                    .flatten();
-                Ok(Some(Restore { reset, port }))
+                            .map(|(id, d)| (profiles.join(format!("{id}.yaml")), d))
+                            .chain(
+                                restored
+                                    .mitm
+                                    .iter()
+                                    .map(|(p, d)| (core_home.join("mitm").join(p), d)),
+                            )
+                            .chain(restored.scripts.iter().map(|(id, d)| {
+                                let name = format!("{id}.js");
+                                (dir.join(backup::SCRIPTS_DIR).join(name), d)
+                            }))
+                            .chain(
+                                restored
+                                    .rule_sets
+                                    .iter()
+                                    .map(|(n, d)| (rule_dir.join(n), d)),
+                            );
+                        put_files(files.collect())?;
+                        for (name, _) in &restored.rule_sets {
+                            let _ = std::fs::remove_file(rule_dir.join(format!("{name}.mrs")));
+                        }
+                        let (gone, port) = {
+                            let mut store = app.store.locked();
+                            let previous = store.state.settings.rule_sets.clone();
+                            let over = store.state.settings.restore_override;
+                            let patch = restored.settings_patch.as_ref();
+                            backup::apply_with(
+                                &mut store.state,
+                                restored.state,
+                                patch,
+                                option,
+                                over,
+                            );
+                            store.save();
+                            let kept = &store.state.settings.rule_sets;
+                            let gone: Vec<String> = previous
+                                .iter()
+                                .filter(|p| !kept.iter().any(|k| k.file_name() == p.file_name()))
+                                .map(|p| p.file_name())
+                                .collect();
+                            (gone, store.state.settings.general.mixed_port)
+                        };
+                        // `_clearReplacedProviderCaches`.
+                        for file in gone {
+                            let _ = std::fs::remove_file(rule_dir.join(&file));
+                            let _ = std::fs::remove_file(rule_dir.join(format!("{file}.mrs")));
+                        }
+                        let reset = (option == RestoreOption::All)
+                            .then_some(restored.mixed_port_reset)
+                            .flatten();
+                        Ok(Some(Restore { reset, port }))
+                    })();
+                    (written, false)
+                })
             })();
             match result {
                 Ok(Some(Restore { reset, port })) => {

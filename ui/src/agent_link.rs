@@ -132,6 +132,12 @@ impl AgentLink {
     }
 
     pub fn call(&self, op: &str, mut args: Value, timeout: Duration) -> Result<Value, String> {
+        // The agent takes the same store lock to answer most requests: asked under it, it
+        // would wait on this thread, which waits on it. Refused, loudly in debug builds.
+        if crate::store::held_here() {
+            debug_assert!(false, "agent {op} called while holding the store lock");
+            return Err(format!("agent {op}: called while holding the store lock"));
+        }
         if self.is_closed() {
             return Err("后台服务未连接".into());
         }
