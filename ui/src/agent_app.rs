@@ -164,6 +164,12 @@ impl App {
     fn agent_connected(self: &Arc<Self>, link: &AgentLink) {
         self.engine.set_applier(false);
         if let Ok(state) = link.call("state", json!({}), crate::CALL) {
+            if state["configured"].as_bool() == Some(true) {
+                self.configured.store(true, Ordering::SeqCst);
+            }
+            if !state["lastApply"].is_null() {
+                *self.last_apply.locked() = Some(state["lastApply"].clone());
+            }
             self.take_updating(&state["updating"]);
             self.refresh_profiles();
             self.took_park(&state["park"]);
