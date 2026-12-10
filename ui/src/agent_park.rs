@@ -36,7 +36,7 @@ impl Agent {
         let mut event = self.park_json();
         let parked = event["parked"].as_bool() == Some(true);
         on_demand::set_parked(parked);
-        self.save_park(parked);
+        self.save_park();
         event["ev"] = json!("park");
         self.event(event);
     }
@@ -47,11 +47,18 @@ impl Agent {
 
     /// `ui/park.json` holds while a run is parked, so a Core's process the system ended
     /// comes back paused rather than forgetting the run; its time moves on at most hourly.
-    fn save_park(&self, parked: bool) {
+    /// Written from the park as it is under its lock, so a write that raced the park being
+    /// let go cannot leave the file behind it. A park read back and not yet confirmed by a
+    /// Wi-Fi read keeps its old time.
+    fn save_park(&self) {
+        let park = self.park.locked();
         let path = self.park_path();
-        if !parked {
+        if !park.parked {
             SAVED_AT.store(0, Ordering::SeqCst);
             let _ = std::fs::remove_file(&path);
+            return;
+        }
+        if park.held {
             return;
         }
         let now = crate::now_secs();
@@ -60,6 +67,13 @@ impl Agent {
             SAVED_AT.store(now, Ordering::SeqCst);
             let _ = std::fs::write(&path, json!({"at": now}).to_string());
         }
+    }
+
+    /// Called every round: a park that still holds moves its saved time on, so the day it is
+    /// kept for counts from when this process was last seen holding it, not from when it
+    /// began.
+    pub(super) fn keep_park_fresh(&self) {
+        self.save_park();
     }
 
     pub(super) fn restore_park(&self) {

@@ -289,6 +289,7 @@ impl Agent {
             while self.engine.bridge().is_err() {
                 self.doze(Duration::from_secs(30));
             }
+            self.keep_park_fresh();
             self.run_round();
             let next = Instant::now() + ROUND_GAP;
             while let Some(left) = next.checked_duration_since(Instant::now()) {
