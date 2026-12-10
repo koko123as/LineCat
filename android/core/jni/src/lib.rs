@@ -221,6 +221,10 @@ pub fn start_core<'local>(
                 return Ok(2);
             }
         };
+        // The app calls `provider.update` or applies again after every provider file it
+        // writes, so the Core's 2 s polling of those files only wakes the phone. A Core that
+        // does not know the variable keeps polling.
+        unsafe { std::env::set_var("CONCORD_PROVIDER_FILE_WATCH", "0") };
         if unsafe { (api.start)(Some(attach_thread), std::ptr::null_mut()) } != 0 {
             logcat::error("the Concord core did not start");
             return Ok(3);

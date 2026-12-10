@@ -470,7 +470,9 @@ impl App {
         self.sync_request_feed();
         self.publish_dashboard_widgets();
         self.resubscribe_traffic();
-        self.reapply();
+        // Forced: the restored rule sets and provider profiles keep their paths, which the
+        // digest and the Core (its file polling off) would both take as unchanged.
+        self.reapply_forced();
         self.sync_tailnet();
         // `_restoreMitmModules`.
         self.spawn(|app| {
