@@ -191,31 +191,20 @@ object UiBridge {
 
     private var networkWatcher: DefaultNetworkWatcher? = null
     private var watching = false
-    private var watchingNetwork = false
 
-    // BatteryPlugin.onListen: watched only while a UI is connected. AppPlugin's watchNetwork
-    // also while the agent is, which parks and resumes on the Wi-Fi in use.
+    // BatteryPlugin.onListen and AppPlugin's watchNetwork: watched only while a UI is connected.
     @Synchronized
     private fun syncWatchers() {
         val wanted = connections.any { it.role != ROLE_AGENT }
-        if (wanted != watching) {
-            watching = wanted
-            if (wanted) {
-                OnDemandHost.watchOptimizations(::reportBattery)
-            } else {
-                OnDemandHost.unwatchOptimizations()
-            }
+        if (wanted == watching) return
+        watching = wanted
+        if (wanted) {
+            OnDemandHost.watchOptimizations(::reportBattery)
+            networkWatcher?.start()
+        } else {
+            OnDemandHost.unwatchOptimizations()
+            networkWatcher?.stop()
         }
-        val network = connections.isNotEmpty()
-        if (network != watchingNetwork) {
-            watchingNetwork = network
-            if (network) networkWatcher?.start() else networkWatcher?.stop()
-        }
-    }
-
-    /** The paused notification's 停止, for the agent that keeps the park. */
-    fun parkStopRequested() {
-        broadcast(JsonObject().apply { addProperty("ev", "parkStop") })
     }
 
     private fun reportBattery(ignored: Boolean) {
@@ -442,7 +431,6 @@ object UiBridge {
                 addProperty("home", GlobalState.application.filesDir.path)
                 addProperty("sdkInt", Build.VERSION.SDK_INT)
                 addProperty("state", ServiceState.runState.value.name)
-                addProperty("wifi", onWifi)
             }
         } else {
             val lastExit = withContext(Dispatchers.IO) {
@@ -535,27 +523,6 @@ object UiBridge {
 
         "vpn.stop" -> {
             ServiceState.requestStop().await()
-            ok { addProperty("state", ServiceState.runState.value.name) }
-        }
-
-        // The agent parks a run on an excluded Wi-Fi: the paused notification goes up first,
-        // while the VPN's own still holds the process in the foreground, then the VPN stops.
-        "park.enter" -> {
-            ParkService.show(GlobalState.application)
-            if (request.get("stop")?.asBoolean == true) {
-                ServiceState.requestStop().await()
-            }
-            ok { addProperty("state", ServiceState.runState.value.name) }
-        }
-
-        // Leaving it: the run starts again from the quick start state the agent keeps, and
-        // only then the paused notification goes, so the process is never left unheld.
-        "park.leave" -> {
-            if (request.get("resume")?.asBoolean == true) {
-                runCatching { ServiceState.resumeFromPark() }
-                    .onFailure { GlobalState.log("Unable to resume the parked run: $it") }
-            }
-            ParkService.hide(GlobalState.application)
             ok { addProperty("state", ServiceState.runState.value.name) }
         }
 

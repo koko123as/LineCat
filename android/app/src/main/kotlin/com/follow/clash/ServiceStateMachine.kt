@@ -115,14 +115,6 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
         startFromPreferences()
     }
 
-    // A parked run resumes from the saved quick start state, whether or not a UI is up.
-    suspend fun handleResumeAction() {
-        if (isRunRequested) {
-            return
-        }
-        startFromPreferences()
-    }
-
     suspend fun handleStopAction() {
         if (!isRunRequested) {
             return

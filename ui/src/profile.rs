@@ -360,7 +360,8 @@ fn route_proxy(route: &DownloadRoute, url: &str) -> Option<ureq::Proxy> {
         .split(['/', ':', '?', '#'])
         .next()
         .unwrap_or("");
-    download_proxy(route, crate::on_demand::parked(), host).and_then(|p| ureq::Proxy::new(&p).ok())
+    download_proxy(route, crate::on_demand_app::parked(), host)
+        .and_then(|p| ureq::Proxy::new(&p).ok())
 }
 
 /// `FlClashHttpOverrides`: the app's own requests go as a download does; `url` spots loopback.

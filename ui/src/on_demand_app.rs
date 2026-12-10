@@ -20,6 +20,8 @@ const ASK: Duration = Duration::from_secs(600);
 struct State {
     on_wifi: bool,
     vpn: Option<bool>,
+    ssid: Option<String>,
+    ssid_seq: u64,
     permission: Permission,
     auto_requested: bool,
     requesting: bool,
@@ -27,8 +29,9 @@ struct State {
     battery: Option<bool>,
     /// The run the service reports, before a park is laid over it.
     service: String,
-    /// The agent's word: the Wi-Fi in use is one of the excluded.
-    suspended: bool,
+    /// Started by the user, its service stopped while on an excluded Wi-Fi.
+    parked: bool,
+    resuming: bool,
     selected: BTreeSet<String>,
     /// Each read's last unasked failure, told once until the read succeeds again.
     failed: HashMap<&'static str, String>,
@@ -56,11 +59,8 @@ pub fn page_meta(page: &str) -> Option<PageMeta> {
 /// Whether traffic leaves through the Core: started and not parked (`findProxy`'s DIRECT
 /// while suspended).
 pub fn parked() -> bool {
-    on_demand::parked()
+    state().locked().parked
 }
-
-/// How long a start waits for the agent to say whether it parks instead.
-const PARK_ASK: Duration = Duration::from_secs(10);
 
 impl App {
     fn excluded(&self) -> Vec<String> {
@@ -71,12 +71,13 @@ impl App {
     pub(crate) fn shown_run_state(&self, service: &str) -> String {
         let mut st = state().locked();
         st.service = service.to_string();
-        on_demand::shown_state(service, on_demand::parked()).to_string()
+        on_demand::shown_state(service, st.parked).to_string()
     }
 
     pub(crate) fn on_demand_connected(self: &Arc<Self>, hello: &Value) {
         state().locked().on_wifi = hello.get("wifi").and_then(Value::as_bool) == Some(true);
         self.refresh_location();
+        self.update_ssid();
     }
 
     /// `_handleConnectivityChanged`: the LAN address is read again, and a new network under
@@ -89,6 +90,7 @@ impl App {
             st.vpn = vpn;
             same
         };
+        self.update_ssid();
         if !self.defer_while_away(Stale::LocalIp) {
             self.publish_local_ip();
         }
@@ -152,7 +154,7 @@ impl App {
                 ask
             };
             app.publish_on_demand();
-            app.park_sync();
+            app.update_ssid();
             if ask {
                 app.request_location(false);
             }
@@ -188,7 +190,7 @@ impl App {
                 st.permission = p;
             }
             app.publish_on_demand();
-            app.park_sync();
+            app.update_ssid();
             if from_page {
                 match p {
                     Permission::Granted => {}
@@ -258,73 +260,113 @@ impl App {
         });
     }
 
-    /// The agent reads the SSID and parks; it reads again after a change made here.
-    pub(crate) fn park_sync(self: &Arc<Self>) {
-        self.spawn(|app| {
-            if let Some(agent) = app.wait_agent() {
-                if let Err(e) = agent.call("park.sync", json!({}), CALL) {
-                    app.app_log("warning", format!("agent park.sync: {e}"));
-                }
-            }
+    /// `ConnectivityManager._updateSsid`: the newest read wins.
+    pub(crate) fn update_ssid(self: &Arc<Self>) {
+        let excluded = self.excluded();
+        let (seq, reads) = {
+            let mut st = state().locked();
+            st.ssid_seq += 1;
+            (st.ssid_seq, on_demand::reads_ssid(st.on_wifi, &excluded))
+        };
+        if !reads {
+            self.publish_ssid(seq, None);
+            return;
+        }
+        self.spawn(move |app| {
+            let ssid = app
+                .shell_bridge()
+                .and_then(|b| b.shell("wifi.ssid", json!({}), CALL))
+                .ok()
+                .and_then(|a| a["ssid"].as_str().map(str::to_string));
+            app.publish_ssid(seq, ssid);
         });
     }
 
-    /// The agent's `park` event, and its state on connecting.
-    pub(crate) fn took_park(self: &Arc<Self>, park: &Value) {
-        let parked = park.get("parked").and_then(Value::as_bool) == Some(true);
-        let suspended = park.get("suspended").and_then(Value::as_bool) == Some(true);
-        let changed = on_demand::parked() != parked;
-        on_demand::set_parked(parked);
-        let service = {
+    fn publish_ssid(self: &Arc<Self>, seq: u64, ssid: Option<String>) {
+        {
             let mut st = state().locked();
-            st.suspended = suspended;
-            st.service.clone()
+            if st.ssid_seq != seq {
+                return;
+            }
+            st.ssid = ssid;
+        }
+        self.sync_suspend();
+    }
+
+    /// `syncSuspend`: an excluded Wi-Fi parks a run without ending it, and leaving it
+    /// starts the service again.
+    pub(crate) fn sync_suspend(self: &Arc<Self>) {
+        let excluded = self.excluded();
+        let (suspend, park, resume) = {
+            let mut st = state().locked();
+            let suspend = on_demand::suspended(st.ssid.as_deref(), &excluded);
+            let park = suspend && !st.parked && st.service == "STARTED";
+            let resume = !suspend && st.parked && !st.resuming;
+            if park {
+                st.parked = true;
+            }
+            if resume {
+                st.resuming = true;
+            }
+            (suspend, park, resume)
         };
-        self.ui(move |ui| ui.global::<crate::Suspend>().set_suspended(suspended));
-        if changed {
-            self.set_run_state(&service);
+        self.ui(move |ui| ui.global::<crate::Suspend>().set_suspended(suspend));
+        if park {
+            self.spawn(|app| {
+                if let Err(e) = app
+                    .bridge()
+                    .and_then(|b| b.shell("vpn.stop", json!({}), CALL))
+                {
+                    state().locked().parked = false;
+                    app.toast(e);
+                }
+            });
+        }
+        if resume {
+            self.spawn(|app| {
+                let result = app.start_vpn();
+                let service = {
+                    let mut st = state().locked();
+                    st.resuming = false;
+                    st.parked = false;
+                    st.service.clone()
+                };
+                app.set_run_state(&service);
+                if let Err(e) = result {
+                    app.toast(e);
+                }
+            });
         }
     }
 
-    /// A start on an excluded Wi-Fi parks at once instead of starting the service: asked of
-    /// the agent, which keeps the park, off the UI thread. False when the agent is not there.
+    /// A start on an excluded Wi-Fi parks at once instead of starting the service.
     pub(crate) fn park_instead_of_start(self: &Arc<Self>) -> bool {
-        if !state().locked().suspended {
-            return false;
-        }
-        let Some(agent) = self.agent() else {
-            return false;
+        let excluded = self.excluded();
+        let park = {
+            let mut st = state().locked();
+            let park = on_demand::suspended(st.ssid.as_deref(), &excluded);
+            if park {
+                st.parked = true;
+            }
+            park
         };
-        match agent.call("park.start", json!({}), PARK_ASK) {
-            Ok(answer) if answer["parked"].as_bool() == Some(true) => {
-                on_demand::set_parked(true);
-                let service = state().locked().service.clone();
-                self.set_run_state(&service);
-                true
-            }
-            Ok(_) => false,
-            Err(e) => {
-                self.app_log("warning", format!("agent park.start: {e}"));
-                false
-            }
+        if park {
+            let service = state().locked().service.clone();
+            self.set_run_state(&service);
         }
+        park
     }
 
     /// A stop while parked only lets the park go: the service is already stopped.
     pub(crate) fn unpark_instead_of_stop(self: &Arc<Self>) -> bool {
-        if !on_demand::parked() {
-            return false;
-        }
-        on_demand::set_parked(false);
-        let service = state().locked().service.clone();
-        self.spawn(|app| {
-            let answer = app
-                .agent()
-                .map(|a| a.call("park.stop", json!({}), PARK_ASK));
-            if let Some(Err(e)) = answer {
-                app.toast_error(e);
+        let service = {
+            let mut st = state().locked();
+            if !st.parked {
+                return false;
             }
-        });
+            st.parked = false;
+            st.service.clone()
+        };
         if service == "STARTED" {
             return false;
         }
@@ -381,7 +423,7 @@ impl App {
         if was_empty != self.excluded().is_empty() {
             self.refresh_location();
         } else {
-            self.park_sync();
+            self.sync_suspend();
         }
     }
 
