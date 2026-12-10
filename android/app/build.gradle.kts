@@ -23,6 +23,14 @@ val targetAbis =
         ?.split(",")
         ?.map { abiByPlatform[it.trim()] ?: throw GradleException("Unknown target platform $it") }
 
+// The Core, the VPN service and the agent run in a `:core` process of their own when true,
+// beside the UI's; false keeps everything in the app's one process. `-Psplit-process=false`
+// builds the single process again.
+val splitProcess = (rootProject.findProperty("split-process") as String?)?.toBoolean() ?: false
+
+// The process the manifest's Core components name: an id equal to the package is the default.
+fun coreProcess(applicationId: String) = if (splitProcess) ":core" else applicationId
+
 val localProperties = Properties().apply {
     val localPropertiesFile = rootProject.file("local.properties")
     if (localPropertiesFile.exists()) {
@@ -79,6 +87,7 @@ android {
         debug {
             isMinifyEnabled = false
             applicationIdSuffix = ".dev"
+            manifestPlaceholders["coreProcess"] = coreProcess("season.us.ci.cat.dev")
         }
 
         release {
@@ -86,9 +95,11 @@ android {
             isShrinkResources = true
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
+                manifestPlaceholders["coreProcess"] = coreProcess("season.us.ci.cat")
             } else {
                 signingConfig = signingConfigs.getByName("debug")
                 applicationIdSuffix = ".dev"
+                manifestPlaceholders["coreProcess"] = coreProcess("season.us.ci.cat.dev")
             }
 
             proguardFiles(

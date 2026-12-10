@@ -1512,7 +1512,7 @@ impl App {
             for clear in clears {
                 let _ = clear.join();
             }
-            match app.shell_bridge().ok() {
+            match app.core_shell_bridge().ok() {
                 Some(b) => {
                     let _ = b.shell("vpn.stop", json!({}), Duration::from_secs(20));
                     let _ = b.shell("app.clearPreferences", json!({}), CALL);
@@ -1576,9 +1576,11 @@ impl App {
         if general.hidden {
             self.apply_hidden(true);
         }
-        if !self
-            .started_once
-            .swap(true, std::sync::atomic::Ordering::SeqCst)
+        self.started_once
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        if self
+            .launch_once
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
         {
             self.clear_update_downloads();
             if auto_check {
