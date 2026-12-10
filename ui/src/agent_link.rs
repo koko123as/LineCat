@@ -6,9 +6,9 @@
 use crate::panics::LockExt;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::{SocketAddr, UnixListener, UnixStream};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -70,6 +70,56 @@ fn write_or_drop(stream: &Mutex<UnixStream>, value: &Value) -> bool {
     sent
 }
 
+/// The longest request line the agent reads from a window: requests are small, and a peer
+/// that sends more without a newline is cut off instead of growing the agent's memory.
+const REQUEST_LINE_LIMIT: usize = 1 << 20;
+/// The longest line the window reads from the agent (a built config's preview included).
+const ANSWER_LINE_LIMIT: usize = 64 << 20;
+/// Requests the agent answers at once, across every window; more are refused at once.
+const REQUESTS_AT_ONCE: usize = 32;
+/// The longest the accept loop waits after the listener failed (no fds left, say).
+const ACCEPT_BACKOFF_LIMIT: Duration = Duration::from_secs(1);
+
+/// One line from `reader` without its newline, `None` at the end of the stream. A line longer
+/// than `limit` bytes is an error, read no further than `limit + 1` bytes.
+fn read_line_capped<R: BufRead>(reader: &mut R, limit: usize) -> std::io::Result<Option<String>> {
+    let mut buf = Vec::new();
+    let mut capped = Read::take(&mut *reader, limit as u64 + 1);
+    let read = capped.read_until(b'\n', &mut buf)?;
+    if read == 0 {
+        return Ok(None);
+    }
+    if buf.last() == Some(&b'\n') {
+        buf.pop();
+        if buf.last() == Some(&b'\r') {
+            buf.pop();
+        }
+    } else if buf.len() > limit {
+        let kind = std::io::ErrorKind::InvalidData;
+        return Err(std::io::Error::new(kind, "line too long"));
+    }
+    String::from_utf8(buf)
+        .map(Some)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+}
+
+/// Gives back its slot among [REQUESTS_AT_ONCE] however the request ends.
+struct Slot(Arc<AtomicUsize>);
+
+impl Slot {
+    fn take(count: &Arc<AtomicUsize>) -> Option<Slot> {
+        let free = |n: usize| (n < REQUESTS_AT_ONCE).then_some(n + 1);
+        let taken = count.fetch_update(Ordering::SeqCst, Ordering::SeqCst, free);
+        taken.is_ok().then(|| Slot(count.clone()))
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 type EventHandler = Box<dyn Fn(Value) + Send + Sync>;
 
 /// The window's end.
@@ -98,8 +148,8 @@ impl AgentLink {
         std::thread::Builder::new()
             .name("agent-link".into())
             .spawn(move || {
-                for line in BufReader::new(reader).lines() {
-                    let Ok(line) = line else { break };
+                let mut reader = BufReader::new(reader);
+                while let Ok(Some(line)) = read_line_capped(&mut reader, ANSWER_LINE_LIMIT) {
                     let Ok(value) = serde_json::from_str::<Value>(&line) else {
                         continue;
                     };
@@ -115,8 +165,11 @@ impl AgentLink {
                     }
                 }
                 if let Some(link) = weak.upgrade() {
+                    // Under the lock `call` registers under, so no call can slip in a wait
+                    // between the two that nothing would ever answer.
+                    let mut pending = link.pending.locked();
                     link.closed.store(true, Ordering::SeqCst);
-                    link.pending.locked().clear();
+                    pending.clear();
                 }
             })?;
         Ok(link)
@@ -138,9 +191,6 @@ impl AgentLink {
             debug_assert!(false, "agent {op} called while holding the store lock");
             return Err(format!("agent {op}: called while holding the store lock"));
         }
-        if self.is_closed() {
-            return Err("后台服务未连接".into());
-        }
         let id = self.next.fetch_add(1, Ordering::SeqCst);
         if !args.is_object() {
             args = json!({});
@@ -148,7 +198,15 @@ impl AgentLink {
         args["id"] = json!(id);
         args["op"] = json!(op);
         let (tx, rx) = mpsc::channel();
-        self.pending.locked().insert(id, tx);
+        {
+            // The reader marks the link closed and drops every waiting call under this lock:
+            // checked here under it too, a call either sees the link closed or is dropped.
+            let mut pending = self.pending.locked();
+            if self.is_closed() {
+                return Err("后台服务未连接".into());
+            }
+            pending.insert(id, tx);
+        }
         if !write_line(&self.writer, &args) {
             self.pending.locked().remove(&id);
             self.close();
@@ -187,6 +245,8 @@ pub type Handler = Arc<dyn Fn(&str, &Value) -> Result<Value, String> + Send + Sy
 #[derive(Default)]
 pub struct Clients {
     list: Mutex<Vec<Arc<Mutex<UnixStream>>>>,
+    /// Requests being answered now, held under [REQUESTS_AT_ONCE].
+    answering: Arc<AtomicUsize>,
 }
 
 impl Clients {
@@ -206,8 +266,18 @@ impl Clients {
         std::thread::Builder::new()
             .name("agent-accept".into())
             .spawn(move || {
+                let mut backoff = Duration::ZERO;
                 for stream in listener.incoming() {
-                    let Ok(stream) = stream else { continue };
+                    let Ok(stream) = stream else {
+                        // A failing accept (EMFILE, ENOMEM) fails again at once: wait, longer
+                        // each time, instead of spinning on it.
+                        backoff = (backoff * 2)
+                            .max(Duration::from_millis(10))
+                            .min(ACCEPT_BACKOFF_LIMIT);
+                        std::thread::sleep(backoff);
+                        continue;
+                    };
+                    backoff = Duration::ZERO;
                     if !same_uid(&stream) {
                         continue;
                     }
@@ -231,19 +301,41 @@ impl Clients {
         let _ = std::thread::Builder::new()
             .name("agent-client".into())
             .spawn(move || {
-                for line in BufReader::new(reader).lines() {
-                    let Ok(line) = line else { break };
+                let mut reader = BufReader::new(reader);
+                // A line past the limit ends this window's connection.
+                while let Ok(Some(line)) = read_line_capped(&mut reader, REQUEST_LINE_LIMIT) {
                     let Ok(request) = serde_json::from_str::<Value>(&line) else {
                         continue;
                     };
-                    let (writer, handler) = (writer.clone(), handler.clone());
-                    let _ = std::thread::Builder::new()
+                    let id = request.get("id").cloned();
+                    let Some(slot) = Slot::take(&clients.answering) else {
+                        refuse(&writer, id, "后台服务忙");
+                        continue;
+                    };
+                    let (w, handler) = (writer.clone(), handler.clone());
+                    let spawned = std::thread::Builder::new()
                         .name("agent-request".into())
-                        .spawn(move || answer(&writer, &handler, &request));
+                        .spawn(move || {
+                            let _slot = slot;
+                            answer(&w, &handler, &request);
+                        });
+                    // The closure, and the slot in it, is dropped with a thread that never ran.
+                    if spawned.is_err() {
+                        refuse(&writer, id, "后台服务忙");
+                    }
                 }
                 clients.list.locked().retain(|c| !Arc::ptr_eq(c, &writer));
             });
     }
+}
+
+/// Answers a request the agent will not run, so its caller does not wait out its timeout.
+fn refuse(writer: &Mutex<UnixStream>, id: Option<Value>, error: &str) {
+    let mut reply = json!({"ok": false, "error": error});
+    if let Some(id) = id {
+        reply["id"] = id;
+    }
+    write_or_drop(writer, &reply);
 }
 
 fn answer(writer: &Mutex<UnixStream>, handler: &Handler, request: &Value) {
@@ -267,6 +359,32 @@ fn answer(writer: &Mutex<UnixStream>, handler: &Handler, request: &Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_past_the_limit_is_refused() {
+        fn line(r: &mut std::io::Cursor<Vec<u8>>) -> Option<String> {
+            read_line_capped(r, 4).unwrap()
+        }
+        let mut r = std::io::Cursor::new(b"abc\r\nabcdef\nxyz".to_vec());
+        assert_eq!(line(&mut r).as_deref(), Some("abc"));
+        assert!(read_line_capped(&mut r, 4).is_err());
+        let mut r = std::io::Cursor::new(b"abcd\nxyz".to_vec());
+        assert_eq!(line(&mut r).as_deref(), Some("abcd"));
+        assert_eq!(line(&mut r).as_deref(), Some("xyz"));
+        assert_eq!(line(&mut r), None);
+    }
+
+    #[test]
+    fn requests_past_the_limit_get_no_slot_until_one_is_given_back() {
+        let count = Arc::new(AtomicUsize::new(0));
+        let slots: Vec<Slot> = (0..REQUESTS_AT_ONCE)
+            .map(|_| Slot::take(&count).unwrap())
+            .collect();
+        assert!(Slot::take(&count).is_none());
+        drop(slots);
+        assert_eq!(count.load(Ordering::SeqCst), 0);
+        assert!(Slot::take(&count).is_some());
+    }
 
     #[test]
     fn the_agent_socket_sits_beside_the_shell_one() {
