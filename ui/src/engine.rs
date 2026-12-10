@@ -96,8 +96,6 @@ pub trait EngineHost: Send + Sync {
     fn shared_state_due(&self) {}
     /// An engine that does not apply asks whoever does.
     fn apply_wanted(&self, _force: bool) {}
-    /// Likewise for the quick start state, which whoever applies keeps.
-    fn sync_wanted(&self) {}
 }
 
 struct Debounce {
@@ -1569,10 +1567,6 @@ impl Engine {
 
     /// Quick starts read what was saved last, so it follows every change, running or not.
     pub(crate) fn sync_shared_state_soon(&self) {
-        if !self.is_applier() {
-            self.tell(|h| h.sync_wanted());
-            return;
-        }
         self.debounce("shared", Duration::from_secs(1), |engine| {
             engine.tell(|h| h.shared_state_due());
             let no_profile = engine.store.locked().active().is_none();

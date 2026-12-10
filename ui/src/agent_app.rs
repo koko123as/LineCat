@@ -21,96 +21,9 @@ pub(crate) fn agent_failures(list: &Value) -> Vec<(String, String)> {
         .collect()
 }
 
-/// How long a window that just connected waits for the agent before it applies itself.
-const AGENT_WAIT: Duration = Duration::from_secs(3);
-
 impl App {
     pub(crate) fn agent(&self) -> Option<Arc<AgentLink>> {
         self.agent.locked().clone().filter(|a| !a.is_closed())
-    }
-
-    /// The agent, once its line is up: it comes up with the Core, a moment after the shell's.
-    pub(crate) fn wait_agent(&self) -> Option<Arc<AgentLink>> {
-        let until = std::time::Instant::now() + AGENT_WAIT;
-        loop {
-            if let Some(agent) = self.agent() {
-                return Some(agent);
-            }
-            if std::time::Instant::now() >= until || !self.alive.load(Ordering::SeqCst) {
-                return None;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
-    }
-
-    /// The agent is the one `config.apply` caller; these stand in for the engine's own. With
-    /// no agent to reach (its library failed to load) this window applies itself.
-    pub(crate) fn apply_active(self: &Arc<Self>) -> Result<(), String> {
-        self.agent_apply("apply", false)
-    }
-
-    pub(crate) fn apply_forced(self: &Arc<Self>) -> Result<(), String> {
-        self.agent_apply("apply", true)
-    }
-
-    pub(crate) fn replay_active(self: &Arc<Self>) -> Result<(), String> {
-        self.agent_apply("replay", false)
-    }
-
-    pub(crate) fn apply_debounce(self: &Arc<Self>) {
-        self.apply_later(false);
-    }
-
-    pub(crate) fn apply_debounce_forced(self: &Arc<Self>) {
-        self.apply_later(true);
-    }
-
-    fn agent_apply(self: &Arc<Self>, op: &str, force: bool) -> Result<(), String> {
-        match self.wait_agent() {
-            Some(agent) => agent
-                .call(op, json!({"force": force}), crate::APPLY + crate::CALL)
-                .map(|_| ()),
-            None => {
-                self.app_log("warning", "agent unreachable, applying from the window");
-                match (op, force) {
-                    ("replay", _) => self.engine.replay_active(),
-                    (_, true) => self.engine.apply_forced(),
-                    _ => self.engine.apply_active(),
-                }
-            }
-        }
-    }
-
-    fn apply_later(self: &Arc<Self>, force: bool) {
-        if self.agent().is_none() && self.engine.is_applier() {
-            return if force {
-                self.engine.apply_debounce_forced()
-            } else {
-                self.engine.apply_debounce()
-            };
-        }
-        self.ask_agent_later("applyLater", json!({"force": force}));
-    }
-
-    /// A request the agent answers at once and works on after, sent off this thread.
-    pub(crate) fn ask_agent_later(self: &Arc<Self>, op: &'static str, args: Value) {
-        self.spawn(move |app| match app.wait_agent() {
-            Some(agent) => {
-                if let Err(e) = agent.call(op, args, crate::CALL) {
-                    app.app_log("warning", format!("agent {op}: {e}"));
-                }
-            }
-            None => {
-                app.engine.set_applier(true);
-                if op == "sync" {
-                    app.engine.sync_shared_state_soon();
-                } else if args["force"].as_bool() == Some(true) {
-                    app.engine.apply_debounce_forced();
-                } else {
-                    app.engine.apply_debounce();
-                }
-            }
-        });
     }
 
     /// Keeps a line to the agent, which runs beside the Core and comes back with it.
@@ -142,7 +55,6 @@ impl App {
     }
 
     fn agent_connected(self: &Arc<Self>, link: &AgentLink) {
-        self.engine.set_applier(false);
         if let Ok(state) = link.call("state", json!({}), crate::CALL) {
             self.take_updating(&state["updating"]);
             self.refresh_profiles();

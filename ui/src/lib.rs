@@ -487,20 +487,6 @@ impl engine::EngineHost for AppHost {
     fn shared_state_due(&self) {
         self.with(|app| app.check_vpn_restart());
     }
-
-    fn apply_wanted(&self, force: bool) {
-        self.with(|app| {
-            if force {
-                app.apply_debounce_forced();
-            } else {
-                app.apply_debounce();
-            }
-        });
-    }
-
-    fn sync_wanted(&self) {
-        self.with(|app| app.ask_agent_later("sync", json!({})));
-    }
 }
 
 /// An outbound IP probe is owed: skipped in the background or failed.
@@ -2885,13 +2871,14 @@ impl App {
         self.open_profile_editor(&id, "preview", true);
         let load = items_app::editor_load();
         self.spawn(move |app| {
-            let result = match app.wait_agent() {
-                Some(agent) => agent.call("preview", json!({"id": id}), CALL),
-                None => app.bridge().and_then(|b| {
-                    let params = app.build_params(&b, &id)?;
-                    b.call("profile.build", params, CALL)
-                }),
-            };
+            let result = app.bridge().and_then(|b| {
+                let (path, overlay) = app.profile_params(&b, &id)?;
+                b.call(
+                    "profile.build",
+                    json!({"profile": profile_ref(&path), "overlay": overlay}),
+                    CALL,
+                )
+            });
             let text = result.map(|r| {
                 r.get("text")
                     .and_then(Value::as_str)
@@ -3825,8 +3812,6 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     });
 
     engine.set_host(Arc::new(AppHost(Arc::downgrade(&app))));
-    // The agent applies; this window only when the agent cannot be reached.
-    engine.set_applier(false);
     let weak = Arc::downgrade(&app);
     store::on_write_failure(move |text| {
         if let Some(app) = weak.upgrade() {
