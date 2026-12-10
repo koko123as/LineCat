@@ -36,6 +36,14 @@ pub struct Park {
     pub service: String,
     pub parked: bool,
     pub resuming: bool,
+    /// A park read back after the Core's process ended resumes only after a fresh Wi-Fi read.
+    pub held: bool,
+}
+
+pub const PARK_KEPT_SECS: u64 = 24 * 60 * 60;
+
+pub fn park_kept(at: u64, now: u64) -> bool {
+    now >= at && now - at < PARK_KEPT_SECS
 }
 
 impl Park {
@@ -50,7 +58,7 @@ impl Park {
         if suspend && self.service == "STARTED" && !self.resuming {
             self.parked = true;
             ParkStep::Park
-        } else if !suspend && self.parked && !self.resuming {
+        } else if !suspend && self.parked && !self.resuming && !self.held {
             self.resuming = true;
             ParkStep::Resume
         } else {
@@ -63,8 +71,20 @@ impl Park {
         let park = self.suspended(excluded);
         if park {
             self.parked = true;
+        } else if self.held {
+            self.parked = false;
+            self.held = false;
         }
         park
+    }
+
+    pub fn restore(&mut self) {
+        self.parked = true;
+        self.held = true;
+    }
+
+    pub fn network_read(&mut self) {
+        self.held = false;
     }
 
     /// A stop while parked only lets the park go: true when the service is already stopped.
@@ -74,6 +94,7 @@ impl Park {
         }
         self.parked = false;
         self.resuming = false;
+        self.held = false;
         self.service != "STARTED"
     }
 
@@ -81,6 +102,7 @@ impl Park {
     pub fn resumed(&mut self) {
         self.resuming = false;
         self.parked = false;
+        self.held = false;
     }
 }
 
@@ -234,6 +256,30 @@ mod tests {
         p.resumed();
         assert!(!p.parked && !p.resuming);
         assert_eq!(p.step(&list), ParkStep::Nothing);
+    }
+
+    #[test]
+    fn a_restored_park_waits_for_a_fresh_wifi_read() {
+        let list = v(&["Home"]);
+        let mut p = Park {
+            service: "STOPPED".into(),
+            ..Default::default()
+        };
+        p.restore();
+        assert_eq!(p.step(&list), ParkStep::Nothing);
+        p.ssid = Some("Home".into());
+        p.network_read();
+        assert_eq!(p.step(&list), ParkStep::Nothing);
+        assert!(p.parked);
+        p.ssid = Some("Cafe".into());
+        assert_eq!(p.step(&list), ParkStep::Resume);
+        let mut p = Park::default();
+        p.restore();
+        assert!(!p.start(&list));
+        assert!(!p.parked && !p.held);
+        assert!(park_kept(100, 100 + PARK_KEPT_SECS - 1));
+        assert!(!park_kept(100, 100 + PARK_KEPT_SECS));
+        assert!(!park_kept(100, 99));
     }
 
     #[test]

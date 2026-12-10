@@ -77,6 +77,7 @@ pub fn start(home: PathBuf) -> i32 {
         guarded: AtomicBool::new(false),
     });
     engine.set_host(agent.clone());
+    agent.restore_park();
     let files = home.to_string_lossy().into_owned();
     let served = agent
         .clients

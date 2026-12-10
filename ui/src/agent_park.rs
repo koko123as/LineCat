@@ -8,7 +8,11 @@ use crate::on_demand::{self, ParkStep};
 use crate::panics::LockExt;
 use crate::CALL;
 use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+
+static SAVED_AT: AtomicU64 = AtomicU64::new(0);
 
 impl Agent {
     fn excluded(&self) -> Vec<String> {
@@ -30,14 +34,94 @@ impl Agent {
 
     fn tell_park(&self) {
         let mut event = self.park_json();
-        on_demand::set_parked(event["parked"].as_bool() == Some(true));
+        let parked = event["parked"].as_bool() == Some(true);
+        on_demand::set_parked(parked);
+        self.save_park(parked);
         event["ev"] = json!("park");
         self.event(event);
     }
 
+    fn park_path(&self) -> PathBuf {
+        self.engine.home.join("ui").join("park.json")
+    }
+
+    /// `ui/park.json` holds while a run is parked, so a Core's process the system ended
+    /// comes back paused rather than forgetting the run; its time moves on at most hourly.
+    fn save_park(&self, parked: bool) {
+        let path = self.park_path();
+        if !parked {
+            SAVED_AT.store(0, Ordering::SeqCst);
+            let _ = std::fs::remove_file(&path);
+            return;
+        }
+        let now = crate::now_secs();
+        let at = SAVED_AT.load(Ordering::SeqCst);
+        if at == 0 || !(at..at + 3600).contains(&now) {
+            SAVED_AT.store(now, Ordering::SeqCst);
+            let _ = std::fs::write(&path, json!({"at": now}).to_string());
+        }
+    }
+
+    pub(super) fn restore_park(&self) {
+        let path = self.park_path();
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return;
+        };
+        let at = serde_json::from_str::<Value>(&text)
+            .ok()
+            .and_then(|v| v["at"].as_u64());
+        match at {
+            Some(at) if on_demand::park_kept(at, crate::now_secs()) => {
+                SAVED_AT.store(at, Ordering::SeqCst);
+                self.park.locked().restore();
+                on_demand::set_parked(true);
+                self.write_log("info", "已恢复暂停状态（排除的 Wi-Fi）");
+            }
+            _ => {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
+
     pub(super) fn park_connected(self: &Arc<Self>, hello: &Value) {
-        self.park.locked().on_wifi = hello.get("wifi").and_then(Value::as_bool) == Some(true);
+        let held = {
+            let mut park = self.park.locked();
+            park.on_wifi = hello.get("wifi").and_then(Value::as_bool) == Some(true);
+            park.held
+        };
+        if held {
+            self.hold_restored_park(hello);
+        }
         self.update_ssid();
+    }
+
+    /// A park read back is let go when the user or an update ended the process.
+    fn hold_restored_park(self: &Arc<Self>, hello: &Value) {
+        use crate::boot_guard::{ExitInfo, ExitReason};
+        let ended_by_user = hello
+            .get("lastCoreExit")
+            .and_then(ExitInfo::from_json)
+            .is_some_and(|e| {
+                matches!(
+                    e.reason,
+                    ExitReason::UserRequested
+                        | ExitReason::UserStopped
+                        | ExitReason::PackageStateChange
+                        | ExitReason::PackageUpdated
+                )
+            });
+        if ended_by_user {
+            self.park.locked().resumed();
+            self.tell_park();
+            return;
+        }
+        self.in_background("agent-park", |agent| {
+            if let Ok(link) = agent.engine.bridge() {
+                if let Err(e) = link.shell("park.enter", json!({"stop": false}), CALL) {
+                    agent.write_log("warning", &format!("暂停通知：{e}"));
+                }
+            }
+        });
     }
 
     pub(super) fn park_network(self: &Arc<Self>, event: &Value) {
@@ -85,6 +169,7 @@ impl Agent {
                 return;
             }
             park.ssid = ssid;
+            park.network_read();
         }
         self.sync_suspend();
     }
@@ -137,7 +222,13 @@ impl Agent {
     /// `park.start`: true when the start parked instead, its notification put up.
     pub(super) fn park_start(self: &Arc<Self>) -> Result<Value, String> {
         let excluded = self.excluded();
-        let parked = self.park.locked().start(&excluded);
+        let (was, parked) = {
+            let mut park = self.park.locked();
+            (park.parked, park.start(&excluded))
+        };
+        if was && !parked {
+            self.tell_park();
+        }
         if parked {
             self.tell_park();
             let link = self.engine.bridge()?;
