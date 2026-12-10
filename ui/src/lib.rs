@@ -34,7 +34,6 @@ mod extend_app;
 pub mod flags;
 pub mod flclash_config;
 pub mod flclash_db;
-pub mod flock;
 pub use extend_app::{exit_section, global_view as extend_global_view, main_view as extend_view};
 pub mod fonts;
 pub mod heap;
