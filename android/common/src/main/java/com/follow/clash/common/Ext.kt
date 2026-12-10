@@ -79,15 +79,23 @@ fun Context.ensureNotificationChannel() {
     )
 }
 
+// The agent resumes a parked run from the Core's process with no activity in front, and
+// Android 12+ may refuse the foreground then (ForegroundServiceStartNotAllowedException, an
+// IllegalStateException): the VPN keeps running without its notification instead of taking
+// the process down.
 fun Service.startForeground(notification: Notification) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-        startForeground(
-            GlobalState.NOTIFICATION_ID,
-            notification,
-            FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
-        )
-    } else {
-        startForeground(GlobalState.NOTIFICATION_ID, notification)
+    try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                GlobalState.NOTIFICATION_ID,
+                notification,
+                FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+            )
+        } else {
+            startForeground(GlobalState.NOTIFICATION_ID, notification)
+        }
+    } catch (error: IllegalStateException) {
+        GlobalState.log("Unable to keep the service in the foreground: $error")
     }
 }
 

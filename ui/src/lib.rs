@@ -1148,9 +1148,6 @@ impl App {
         self.engine.set_service_state(service);
         self.sync_tailnet();
         if previous == state {
-            if service == "STARTED" {
-                self.sync_suspend();
-            }
             return;
         }
         match state {
@@ -1182,9 +1179,6 @@ impl App {
                 self.purge_heap_soon();
             }
             _ => {}
-        }
-        if service == "STARTED" {
-            self.sync_suspend();
         }
     }
 
@@ -1664,7 +1658,6 @@ impl App {
             || state == "STARTING"
             || self.vpn_starting.load(Ordering::SeqCst)
             || REQUESTED.load(Ordering::SeqCst)
-            || self.park_instead_of_start()
         {
             return;
         }
@@ -1673,6 +1666,9 @@ impl App {
         };
         self.spawn(move |app| {
             let _busy = busy;
+            if app.park_instead_of_start() {
+                return;
+            }
             if let Err(e) = app.start_vpn() {
                 app.toast_error(e);
             }
@@ -1703,9 +1699,6 @@ impl App {
         // `toggleRunning` flips the wanted state: a start still under way is stopped,
         // one waiting on the VPN consent included.
         let mut running = state == "STARTED" || state == "STARTING";
-        if !running && !self.vpn_starting.load(Ordering::SeqCst) && self.park_instead_of_start() {
-            return;
-        }
         let cancels = self.start_cancels.load(Ordering::SeqCst);
         struct Starting(Arc<App>);
         impl Drop for Starting {
@@ -1736,6 +1729,9 @@ impl App {
                 app.bridge()
                     .and_then(|b| b.shell("vpn.stop", json!({}), APPLY))
                     .map(|_| ())
+            } else if starting.is_some() && app.park_instead_of_start() {
+                drop(starting);
+                Ok(())
             } else {
                 let result = app.start_vpn_unless(cancels);
                 drop(starting);

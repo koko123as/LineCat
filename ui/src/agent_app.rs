@@ -146,12 +146,15 @@ impl App {
         if let Ok(state) = link.call("state", json!({}), crate::CALL) {
             self.take_updating(&state["updating"]);
             self.refresh_profiles();
+            self.took_park(&state["park"]);
         }
         self.show_agent_log();
     }
 
     fn agent_disconnected(self: &Arc<Self>) {
         self.busy.locked().clear();
+        // The park went with the agent; it reads it again when it comes back.
+        self.took_park(&json!({}));
         self.refresh_profiles();
     }
 
@@ -258,6 +261,7 @@ impl App {
                 self.on_applied(&outcome);
             }
             "sharedDue" => self.check_vpn_restart(),
+            "park" => self.took_park(&event),
             _ => {}
         }
     }

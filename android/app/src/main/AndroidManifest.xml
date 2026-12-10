@@ -118,6 +118,15 @@
         </activity>
 
         <service
+            android:name=".ParkService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="vpn-paused" />
+        </service>
+
+        <service
             android:name=".TileService"
             android:exported="true"
             android:icon="@drawable/ic"

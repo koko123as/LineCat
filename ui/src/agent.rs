@@ -3,10 +3,14 @@
 //! (`hello {"role": "agent"}`), keeps the profiles and resources up to date on its own, and
 //! serves the window on `<applicationId>.agent` (see `agent_link`).
 
+#[path = "agent_park.rs"]
+mod park;
+
 use crate::agent_link::{self, Clients};
 use crate::bridge::{self, Bridge};
 use crate::engine::{Applied, Engine, EngineHost};
 use crate::mitm::MitmModule;
+use crate::on_demand::Park;
 use crate::panics::LockExt;
 use crate::store::Store;
 use crate::{heap, profile, CALL};
@@ -30,6 +34,7 @@ pub struct Agent {
     nudge: (Mutex<()>, Condvar),
     log_lines: Mutex<Option<usize>>,
     round_running: AtomicBool,
+    park: Mutex<Park>,
 }
 
 static STARTED: AtomicBool = AtomicBool::new(false);
@@ -49,6 +54,10 @@ pub fn start(home: PathBuf) -> i32 {
         nudge: (Mutex::new(()), Condvar::new()),
         log_lines: Mutex::new(None),
         round_running: AtomicBool::new(false),
+        park: Mutex::new(Park {
+            service: "OFFLINE".into(),
+            ..Default::default()
+        }),
     });
     engine.set_host(agent.clone());
     let files = home.to_string_lossy().into_owned();
@@ -181,6 +190,7 @@ impl Agent {
         )?;
         if let Some(state) = hello.get("state").and_then(Value::as_str) {
             self.engine.set_service_state(state);
+            self.park.locked().service = state.to_string();
         }
         self.after_connect(&hello);
         self.wake();
@@ -188,18 +198,26 @@ impl Agent {
     }
 
     fn shell_event(self: &Arc<Self>, event: &Value) {
-        if let Some("state") = event.get("ev").and_then(Value::as_str) {
-            if let Some(state) = event.get("state").and_then(Value::as_str) {
-                self.engine.set_service_state(state);
-                self.service_state_changed(state);
+        match event.get("ev").and_then(Value::as_str) {
+            Some("state") => {
+                if let Some(state) = event.get("state").and_then(Value::as_str) {
+                    self.engine.set_service_state(state);
+                    self.park_service(state);
+                }
             }
+            Some("network") => self.park_network(event),
+            // The paused notification's 停止.
+            Some("parkStop") => {
+                let _ = self.park_stop();
+            }
+            _ => {}
         }
     }
 
-    /// Hooks for what runs once the Core link is up and on each run state; see `on_demand`.
-    fn after_connect(self: &Arc<Self>, _hello: &Value) {}
-
-    fn service_state_changed(self: &Arc<Self>, _state: &str) {}
+    /// What runs once the Core link is up: the suspend reads where it is.
+    fn after_connect(self: &Arc<Self>, hello: &Value) {
+        self.park_connected(hello);
+    }
 
     // ------------------------------------------------------------ updates
 
@@ -243,7 +261,15 @@ impl Agent {
                 "updating": self.busy_ids(),
                 "configured": self.engine.configured.load(Ordering::SeqCst),
                 "lastApply": self.engine.last_apply.locked().clone(),
+                "park": self.park_json(),
             })),
+            "park.start" => self.park_start(),
+            "park.stop" => self.park_stop(),
+            // The excluded list or the location permission changed in the window.
+            "park.sync" => {
+                self.update_ssid();
+                Ok(json!({}))
+            }
             "update.profile" => self.engine.update_one(text("id")).map(|_| json!({})),
             "update.all" => {
                 let failures: Vec<Value> = self
