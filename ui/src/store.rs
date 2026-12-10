@@ -1028,17 +1028,6 @@ impl Store {
 /// other process: each `locked` takes the file lock, reads what the other saved, and holds
 /// the lock until the guard drops, so a change is made to the newest state and saved before
 /// anyone else reads.
-thread_local! {
-    /// Store guards this thread holds: the lock is shared with the agent's process, so a call
-    /// to the agent made under it can wait on itself (see `agent_link::AgentLink::call`).
-    static HELD: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-}
-
-/// Whether this thread holds the store's lock now.
-pub fn held_here() -> bool {
-    HELD.with(|h| h.get() > 0)
-}
-
 pub struct SharedStore {
     store: Mutex<Store>,
     lock: Option<std::fs::File>,
@@ -1070,14 +1059,12 @@ impl SharedStore {
             .as_ref()
             .filter(|f| crate::flock::lock(f, libc::LOCK_EX).is_ok());
         store.refresh();
-        HELD.with(|h| h.set(h.get() + 1));
         StoreGuard { store, held }
     }
 }
 
 impl Drop for StoreGuard<'_> {
     fn drop(&mut self) {
-        HELD.with(|h| h.set(h.get().saturating_sub(1)));
         if let Some(file) = self.held {
             let _ = crate::flock::lock(file, libc::LOCK_UN);
         }
@@ -1101,22 +1088,6 @@ impl std::ops::DerefMut for StoreGuard<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_guard_marks_its_thread_while_held() {
-        let home = std::env::temp_dir().join(format!("seasoncat-held-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&home);
-        let shared = SharedStore::new(Store::open_headless(&home));
-        assert!(!held_here());
-        {
-            let _guard = shared.locked();
-            assert!(held_here());
-            let other = std::thread::spawn(held_here).join().unwrap();
-            assert!(!other, "another thread holds nothing");
-        }
-        assert!(!held_here());
-        let _ = std::fs::remove_dir_all(&home);
-    }
 
     #[test]
     fn root_certificates_are_read_as_pem_or_der() {

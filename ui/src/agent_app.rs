@@ -113,26 +113,6 @@ impl App {
         });
     }
 
-    /// Runs `f` with the agent paused (no downloads, applies or writes of its own), so it
-    /// cannot write a stale copy back over a restore. Unpaused after, unless `f` says the
-    /// data is gone (true): then the Core's process is ended to start again over empty files.
-    pub(crate) fn with_agent_paused<T>(self: &Arc<Self>, f: impl FnOnce() -> (T, bool)) -> T {
-        let agent = self.wait_agent();
-        if let Some(agent) = &agent {
-            if let Err(e) = agent.call("pause", json!({}), Duration::from_secs(90)) {
-                self.app_log("warning", format!("agent pause: {e}"));
-            }
-        }
-        let (out, cleared) = f();
-        if let Some(agent) = agent {
-            let op = if cleared { "exit" } else { "resume" };
-            if let Err(e) = agent.call(op, json!({}), crate::CALL) {
-                self.app_log("warning", format!("agent {op}: {e}"));
-            }
-        }
-        out
-    }
-
     /// Keeps a line to the agent, which runs beside the Core and comes back with it.
     pub(crate) fn agent_loop(self: Arc<Self>) {
         let name = crate::agent_link::socket_name(&self.home.to_string_lossy());
