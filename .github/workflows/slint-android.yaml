@@ -101,8 +101,6 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -y -q libfontconfig-dev
           cargo fmt --check
           cargo test --locked
-          # Without `window` the library carries no Android backend, as the agent links it.
-          cargo check --locked --lib --no-default-features
 
       - name: Build libseasoncat_ui.so (arm64-v8a)
         working-directory: ui

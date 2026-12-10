@@ -11,9 +11,7 @@ crate-type = ["cdylib", "lib"]
 path = "src/lib.rs"
 
 [dependencies]
-# The Android backend (and with it Skia and android-activity) comes with `window`; without it
-# the generated types and models still build, for the background agent's library.
-slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-android-activity-06"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ureq = { version = "=3.5.2", default-features = false, features = ["rustls", "gzip"] }
@@ -28,12 +26,8 @@ resvg = { version = "=0.49.0", default-features = false, features = ["raster-ima
 rquickjs = { version = "0.12", default-features = false }
 rusqlite = { version = "0.43", default-features = false, features = ["bundled", "serialize"] }
 
-[features]
-default = ["window"]
-window = ["slint/backend-android-activity-06", "dep:android-activity"]
-
 [target.'cfg(target_os = "android")'.dependencies]
-android-activity = { version = "=0.6.1", features = ["native-activity"], optional = true }
+android-activity = { version = "=0.6.1", features = ["native-activity"] }
 # rquickjs ships pre-generated bindings for every target but Android, where the build
 # generates them.
 rquickjs = { version = "0.12", default-features = false, features = ["bindgen"] }
