@@ -7,7 +7,7 @@ use crate::extend::{self, Outbounds};
 use crate::mitm::{self, MitmModule, ModuleRead};
 use crate::mitm_network::Network;
 use crate::panics::LockExt;
-use crate::rule_sets::RuleSet;
+use crate::rule_sets::{self, RuleSet};
 use crate::store::{self, Store};
 use crate::{
     heap, http_capture, items, profile, provider_paths, providers, script, tailscale, Applies,
@@ -1000,7 +1000,7 @@ impl Engine {
             let mut store = self.store.locked();
             if let Some(x) = store.state.settings.scripts.iter_mut().find(|x| x.id == id) {
                 x.url = Some(url.to_string());
-                x.updated = crate::now_secs() * 1000;
+                x.updated = crate::now_secs() as i64 * 1000;
             }
             store.save();
         }

@@ -7,6 +7,7 @@ use crate::{profile, store, ActionItem, App, PageMeta, SetRow, SetSection, CALL}
 use serde_json::{json, Value};
 use slint::{ModelRc, SharedString, VecModel};
 use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
