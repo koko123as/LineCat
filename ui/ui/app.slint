@@ -5836,6 +5836,7 @@ component IconSetPage inherits Rectangle {
 // `ProxyGroupMembersSliver`: each member with its remove button, kind chip, issue mark and
 // handle, then the add row. A 400ms hold lifts a row; it follows the finger, the others
 // slide aside, and the order changes on release.
+// The lifted row's touch area rides on it, so the finger is read in window coordinates.
 component MemberList inherits VerticalLayout {
     in property <string> title;
     in property <string> add-label;
@@ -5916,14 +5917,14 @@ component MemberList inherits VerticalLayout {
                         }
                     }
                     moved => {
-                        if (root.drag-from == i) { root.shift = self.mouse-y - root.press-y; }
+                        if (root.drag-from == i) { root.shift = self.absolute-position.y + self.mouse-y - root.press-y; }
                     }
                 }
                 Timer {
                     interval: 400ms;
                     running: ml-ta.pressed && root.drag-from < 0;
                     triggered => {
-                        root.press-y = ml-ta.mouse-y;
+                        root.press-y = ml-ta.absolute-position.y + ml-ta.mouse-y;
                         root.shift = 0px;
                         root.drag-from = i;
                     }
