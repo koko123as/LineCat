@@ -101,26 +101,6 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -y -q libfontconfig-dev
           cargo fmt --check
           cargo test --locked
-          # Without `window` the library carries no Android backend, as the agent links it.
-          cargo check --locked --lib --no-default-features
-
-      # Before the UI library: building the agent builds the UI crate without `window` as its
-      # dependency, and cargo names that cdylib as it names the UI's, so the UI build comes last.
-      - name: Build libseasoncat_agent.so (arm64-v8a)
-        working-directory: ui
-        env:
-          ANDROID_NDK_HOME: ${{ steps.ui-ndk.outputs.ndk-path }}
-        run: |
-          rustup target add aarch64-linux-android
-          llvm="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
-          export LIBCLANG_PATH="$(dirname "$(ls "$llvm"/lib/libclang.so* "$llvm"/lib64/libclang.so* 2>/dev/null | head -1)")"
-          bindgen_args="--target=aarch64-linux-android$ANDROID_MIN_SDK --sysroot=$llvm/sysroot -I$llvm/sysroot/usr/include/aarch64-linux-android"
-          mkdir -p "$RUNNER_TEMP/agent-lib"
-          env "BINDGEN_EXTRA_CLANG_ARGS_aarch64-linux-android=$bindgen_args" \
-            cargo ndk -t arm64-v8a --platform "$ANDROID_MIN_SDK" -o "$RUNNER_TEMP/agent-lib" build --release --locked -p seasoncat_agent
-          mkdir -p ../android/app/src/main/jniLibs/arm64-v8a
-          cp "$RUNNER_TEMP/agent-lib/arm64-v8a/libseasoncat_agent.so" ../android/app/src/main/jniLibs/arm64-v8a/
-          echo "libseasoncat_agent.so: $(stat -c %s ../android/app/src/main/jniLibs/arm64-v8a/libseasoncat_agent.so) bytes" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build libseasoncat_ui.so (arm64-v8a)
         working-directory: ui
@@ -159,8 +139,7 @@ jobs:
           "$RUNNER_TEMP/elfcheck/bin/pip" install --quiet pyelftools==0.33
           echo "ELFCHECK_PY=$RUNNER_TEMP/elfcheck/bin/python" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/elfcheck/bin/python" ui/tools/check_so_symbols.py --sysroot-lib "$SYSROOT_LIB" --api "$ANDROID_MIN_SDK" \
-            android/app/src/main/jniLibs/arm64-v8a/libseasoncat_ui.so \
-            android/app/src/main/jniLibs/arm64-v8a/libseasoncat_agent.so
+            android/app/src/main/jniLibs/arm64-v8a/libseasoncat_ui.so
 
       - name: Gradle version
         id: gradle-version
@@ -214,10 +193,9 @@ jobs:
         id: apk
         run: |
           apk=android/app/build/outputs/apk/release/app-release.apk
-          unzip -l "$apk" | grep -E 'lib/arm64-v8a/lib(seasoncat_ui|seasoncat_agent|core_jni|concord|concord_tsnet)\.so'
+          unzip -l "$apk" | grep -E 'lib/arm64-v8a/lib(seasoncat_ui|core_jni|concord|concord_tsnet)\.so'
           unzip -l "$apk" | grep -q 'lib/arm64-v8a/libconcord_tsnet.so'
           unzip -l "$apk" | grep -q 'lib/arm64-v8a/libseasoncat_ui.so'
-          unzip -l "$apk" | grep -q 'lib/arm64-v8a/libseasoncat_agent.so'
           unzip -l "$apk" | grep ' assets/data/GEOIP\.metadb$'
           unzip -l "$apk" | grep ' assets/data/GEOSITE\.dat$'
           # Check the copy packaged in the APK too, against the libraries packaged beside it.
@@ -225,7 +203,7 @@ jobs:
           "$ELFCHECK_PY" ui/tools/check_so_symbols.py \
             --sysroot-lib "${{ steps.ui-ndk.outputs.ndk-path }}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android" \
             --api "$ANDROID_MIN_SDK" --extra-dir apk-libs/lib/arm64-v8a \
-            apk-libs/lib/arm64-v8a/libseasoncat_ui.so apk-libs/lib/arm64-v8a/libseasoncat_agent.so
+            apk-libs/lib/arm64-v8a/libseasoncat_ui.so
           mkdir -p dist
           cp "$apk" dist/SeasonCat-slint-arm64-v8a.apk
           (cd dist && sha256sum SeasonCat-slint-arm64-v8a.apk > SeasonCat-slint-arm64-v8a.apk.sha256)

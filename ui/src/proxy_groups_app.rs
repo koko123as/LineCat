@@ -9,11 +9,11 @@ use crate::panics::LockExt;
 use crate::providers::{self as pv, PKind, POpt, POPTS};
 use crate::proxy_groups::{self as pg, Data, Issue, Member, MemberKind, Opt, OPTS};
 use crate::{
-    profile_ref, ActionItem, Anchor, App, GroupRow, IconSection, IconTile, MemberItem, MemberPick,
-    MemberPickSection, SetRow, SetSection, CALL,
+    profile_ref, ActionItem, Anchor, App, AppWindow, GroupRow, IconSection, IconTile, MemberItem,
+    MemberPick, MemberPickSection, SetRow, SetSection, CALL,
 };
 use serde_json::{json, Value};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -193,10 +193,22 @@ fn section(title: &str, rows: Vec<SetRow>) -> SetSection {
 /// `ProxyGroupMembersSliver`'s rows: title, kind chip, and whether the member names
 /// something the profile lacks.
 pub fn member_items(d: &Draft, data: &Data, presets: &[(String, String)]) -> Vec<MemberItem> {
+    let ctx = MemberCtx {
+        data,
+        presets,
+        group_kinds: data
+            .groups
+            .iter()
+            .rev()
+            .map(|(_, g)| (pg::name(g), pg::kind(g)))
+            .collect(),
+        base: data.base_targets().into_iter().collect(),
+        targets: data.rule_targets(),
+    };
     pg::members(&d.def)
         .iter()
         .map(|m| {
-            let (title, chip, invalid) = member_text(m, data, presets);
+            let (title, chip, invalid) = member_text(m, &ctx);
             MemberItem {
                 title: title.into(),
                 chip: chip.into(),
@@ -211,29 +223,35 @@ pub fn member_items(d: &Draft, data: &Data, presets: &[(String, String)]) -> Vec
         .collect()
 }
 
-fn member_text(m: &Member, data: &Data, presets: &[(String, String)]) -> (String, String, bool) {
+/// What every member row reads, gathered once per list.
+struct MemberCtx<'a> {
+    data: &'a Data,
+    presets: &'a [(String, String)],
+    group_kinds: BTreeMap<String, String>,
+    base: BTreeSet<String>,
+    targets: BTreeSet<String>,
+}
+
+fn member_text(m: &Member, ctx: &MemberCtx) -> (String, String, bool) {
     let n = &m.name;
+    let data = ctx.data;
     let preset = || {
-        presets
+        ctx.presets
             .iter()
             .find(|(regex, _)| regex == n)
             .map(|(_, label)| label.clone())
             .unwrap_or_else(|| n.clone())
     };
-    let group_type = || {
-        data.groups
-            .iter()
-            .find(|(_, g)| pg::name(g) == *n)
-            .map(|(_, g)| pg::kind(g))
-    };
     match m.kind {
         MemberKind::Proxy => (
             n.clone(),
-            group_type()
+            ctx.group_kinds
+                .get(n)
+                .cloned()
                 .or_else(|| data.proxy_types.get(n).cloned())
-                .or_else(|| data.base_targets().contains(n).then(|| "基础策略".into()))
+                .or_else(|| ctx.base.contains(n).then(|| "基础策略".into()))
                 .unwrap_or_default(),
-            !data.rule_targets().contains(n) && !data.proxies.contains(n),
+            !ctx.targets.contains(n) && !data.proxies.contains(n),
         ),
         MemberKind::Provider => (
             n.clone(),
@@ -254,6 +272,39 @@ fn member_message(m: &Member) -> String {
         MemberKind::Provider => format!("{} 是一个无效的代理集", m.name),
         _ => String::new(),
     }
+}
+
+/// A drop on the UI's thread: the draft and the shown rows move the one row, leaving the
+/// form and the other rows as they are. False leaves the move to a full republish.
+fn move_member_row(ui: &AppWindow, from: usize, to: usize) -> bool {
+    let model = ui.get_pg_members();
+    let Some(rows) = model.as_any().downcast_ref::<VecModel<MemberItem>>() else {
+        return false;
+    };
+    let n = rows.row_count();
+    if from >= n || to >= n || from == to || !ui.get_pg_issue().is_empty() {
+        return false;
+    }
+    {
+        let mut st = section_state().locked();
+        let Some(d) = st.draft.as_mut() else {
+            return false;
+        };
+        let mut list = pg::members(&d.def);
+        if list.len() != n {
+            return false;
+        }
+        let m = list.remove(from);
+        list.insert(to, m);
+        let def = pg::with_members(&d.def, &list);
+        if pg::members(&def) != list {
+            return false;
+        }
+        d.def = def;
+    }
+    let item = rows.remove(from);
+    rows.insert(to, item);
+    true
 }
 
 /// The form's sections around the members: 常规, then 选项 and 操作.
@@ -1460,6 +1511,13 @@ impl App {
             }
             ("move", [from, to]) => {
                 let (from, to) = (*from, *to);
+                if self
+                    .ui
+                    .upgrade()
+                    .is_some_and(|ui| move_member_row(&ui, from, to))
+                {
+                    return;
+                }
                 self.edit_group_draft(move |d| d.def = pg::moved_member(&d.def, from, to));
             }
             ("info", [i]) => {

@@ -9,9 +9,9 @@ use crate::panics::LockExt;
 use crate::rules_app::{self, PAGES};
 use crate::store::State;
 use crate::{ActionItem, App, PageMeta, RuleRow, SetRow, SetSection};
-use serde_json::Value;
+use serde_json::{json, Value};
 use slint::{ModelRc, SharedString, VecModel};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -56,6 +56,11 @@ static EXT: Mutex<ExtUi> = Mutex::new(ExtUi {
     read_error: None,
     rules_error: None,
 });
+
+static MODULES: Mutex<Vec<(String, String, ModuleRead)>> = Mutex::new(Vec::new());
+
+/// `profile.outbounds` of a profile file, by profile id and update time.
+static OUTBOUNDS: Mutex<Option<(String, u64, Outbounds)>> = Mutex::new(None);
 
 fn row(id: &str, kind: &str, title: &str, subtitle: &str) -> SetRow {
     SetRow {
@@ -388,12 +393,125 @@ impl App {
         }
     }
 
+    /// `profile.outbounds` of the profile's file, kept until the profile updates.
+    pub(crate) fn profile_outbounds(
+        &self,
+        bridge: &crate::bridge::Bridge,
+        id: &str,
+        path: &Path,
+    ) -> Option<Outbounds> {
+        self.read_outbounds(bridge, id, path).ok().flatten()
+    }
+
+    /// `profile_outbounds` with the Core's error; `None` for a profile no longer listed.
+    fn read_outbounds(
+        &self,
+        bridge: &crate::bridge::Bridge,
+        id: &str,
+        path: &Path,
+    ) -> Result<Option<Outbounds>, String> {
+        let updated = {
+            let store = self.store.locked();
+            match store.state.profiles.iter().find(|p| p.id == id) {
+                Some(p) => p.updated,
+                None => return Ok(None),
+            }
+        };
+        if let Some((cid, cu, o)) = OUTBOUNDS.locked().as_ref() {
+            if cid == id && *cu == updated {
+                return Ok(Some(o.clone()));
+            }
+        }
+        let answer = bridge.call(
+            "profile.outbounds",
+            json!({"profile": crate::profile_ref(path)}),
+            Duration::from_secs(20),
+        )?;
+        let o = extend::outbounds_of(&answer);
+        *OUTBOUNDS.locked() = Some((id.into(), updated, o.clone()));
+        Ok(Some(o))
+    }
+
+    /// `enabledMitmModules`, each read once per version of its file, arguments and attachments.
+    pub(crate) fn enabled_module_reads(&self) -> Vec<(MitmModule, ModuleRead)> {
+        let settings = self.store.locked().state.settings.clone();
+        if !settings.mitm.enable {
+            return Vec::new();
+        }
+        settings
+            .mitm_modules
+            .iter()
+            .filter(|m| m.enabled)
+            .filter_map(|m| Some((m.clone(), self.module_read(m).ok()?)))
+            .collect()
+    }
+
+    /// `mitmModuleContentProvider`: the module read once per version of its file, arguments
+    /// and attachments.
+    pub(crate) fn module_read(&self, m: &MitmModule) -> Result<ModuleRead, String> {
+        let path = self.module_path(m);
+        let stamp = std::fs::metadata(&path)
+            .map(|md| {
+                let at = md
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_nanos());
+                format!(
+                    "{}:{}:{at}:{:?}:{:?}",
+                    m.updated,
+                    md.len(),
+                    m.arguments,
+                    m.attachments()
+                )
+            })
+            .unwrap_or_default();
+        let cached = MODULES
+            .locked()
+            .iter()
+            .find(|(id, s, _)| *id == m.id && *s == stamp)
+            .map(|(_, _, r)| r.clone());
+        if let Some(r) = cached {
+            return Ok(r);
+        }
+        let r = std::fs::read_to_string(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|text| self.read_text(&text, &m.arguments, &m.attachments()))?;
+        let kept: HashSet<String> = self
+            .store
+            .locked()
+            .state
+            .settings
+            .mitm_modules
+            .iter()
+            .map(|k| k.id.clone())
+            .collect();
+        let mut cache = MODULES.locked();
+        cache.retain(|(id, _, _)| *id != m.id && kept.contains(id));
+        cache.push((m.id.clone(), stamp, r.clone()));
+        Ok(r)
+    }
+
+    pub(crate) fn module_exits(&self) -> Vec<(String, Vec<String>)> {
+        let read: Vec<(String, Vec<String>)> = self
+            .enabled_module_reads()
+            .into_iter()
+            .map(|(m, r)| (m.name, r.named_policies))
+            .collect();
+        extend::module_exits(&read)
+    }
+
+    pub(crate) fn module_network(&self) -> Network {
+        let read = self.enabled_module_reads();
+        Network::merge(read.iter().map(|(_, r)| &r.network))
+    }
+
     pub(crate) fn cached_module_reads(&self) -> Vec<(MitmModule, ModuleRead)> {
         let settings = self.store.locked().state.settings.clone();
         if !settings.mitm.enable {
             return Vec::new();
         }
-        let cache = crate::engine::MODULES.locked();
+        let cache = MODULES.locked();
         settings
             .mitm_modules
             .iter()

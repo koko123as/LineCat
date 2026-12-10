@@ -222,36 +222,18 @@ pub fn start_core<'local>(
             }
         };
         // The app calls `provider.update` or applies again after every provider file it
-        // writes, so the Core's 2 s polling of those files only wakes the phone. A Core that
-        // does not know the variable keeps polling.
-        unsafe { std::env::set_var("CONCORD_PROVIDER_FILE_WATCH", "0") };
+        // writes, so the Core's 2 s polling of those files only wakes the phone. Switched off
+        // through the Core's own call, not `setenv`, which races `getenv` on the JVM's other
+        // threads. A Core without the call keeps polling.
+        if let Some(set_provider_file_watch) = api.set_provider_file_watch {
+            unsafe { set_provider_file_watch(false) };
+        }
         if unsafe { (api.start)(Some(attach_thread), std::ptr::null_mut()) } != 0 {
             logcat::error("the Concord core did not start");
             return Ok(3);
         }
         concord::keep(api);
         Ok(0)
-    })
-    .resolve::<Logcat>()
-}
-
-/// Loads the APK's `libseasoncat_agent.so` and starts the background agent over the app's
-/// files at `home`: 0 once it runs, 1 when the library does not open, 2 when it lacks its
-/// entry, 3 when its start fails. The agent starts once per process.
-#[jni_mangle("com.follow.clash.core.mobile.Mobile")]
-pub fn start_agent<'local>(
-    mut env: EnvUnowned<'local>,
-    _class: JObject<'local>,
-    home: JString<'local>,
-) -> jint {
-    env.with_env(|env| -> Result<jint, Error> {
-        if home.is_null() {
-            return Ok(3);
-        }
-        let Ok(home) = home.try_to_string(env) else {
-            return Ok(3);
-        };
-        Ok(concord::start_agent(&home))
     })
     .resolve::<Logcat>()
 }

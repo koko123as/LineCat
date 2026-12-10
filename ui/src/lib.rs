@@ -3,10 +3,6 @@
 //! socket, see `bridge`.
 
 pub mod access;
-pub mod agent;
-mod agent_app;
-pub mod agent_link;
-use agent_app::agent_failures;
 mod access_app;
 pub use access_app::menu_items as access_menu_items;
 pub mod app_icons;
@@ -38,7 +34,6 @@ mod extend_app;
 pub mod flags;
 pub mod flclash_config;
 pub mod flclash_db;
-pub mod flock;
 pub use extend_app::{exit_section, global_view as extend_global_view, main_view as extend_view};
 pub mod fonts;
 pub mod heap;
@@ -62,8 +57,6 @@ mod logs_app;
 pub mod net_images;
 pub use items_app::sections as items_sections;
 pub use logs_app::log_item;
-pub mod core_guard;
-mod core_session;
 pub mod on_demand;
 mod on_demand_app;
 pub mod override_yaml;
@@ -80,6 +73,7 @@ pub mod route_probe;
 pub mod rules;
 mod rules_app;
 pub mod script;
+mod script_app;
 pub use rules_app::sections as rules_sections;
 mod requests_app;
 pub mod requests_view;
@@ -106,7 +100,6 @@ mod custom_import_app;
 pub mod custom_profile;
 mod custom_profile_app;
 pub mod dialers;
-pub mod engine;
 mod profile_more_app;
 pub mod state_sync;
 pub use profile_more_app::view as profile_more_view;
@@ -157,7 +150,7 @@ use crate::streams_app::Stale;
 use bridge::Bridge;
 use serde_json::{json, Value};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -165,9 +158,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use store::Store;
 
 const CALL: Duration = Duration::from_secs(180);
-/// A download through the agent: every profile in turn, each with the Core's checks.
-const AGENT_UPDATE: Duration = Duration::from_secs(30 * 60);
 const APPLY: Duration = Duration::from_secs(180);
+const MIN_APPLY_DEBOUNCE: Duration = Duration::from_secs(2);
+const MAX_APPLY_DEBOUNCE: Duration = Duration::from_secs(10);
 /// `Debouncer`'s default, which `changeProxyDebounce` uses.
 const SELECT_DEBOUNCE: Duration = Duration::from_millis(600);
 const MODE_DEBOUNCE: Duration = Duration::from_millis(600);
@@ -185,25 +178,25 @@ enum Applies {
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// NativeActivity starts a main per instance; a second one waits for the first UI to end.
-#[cfg(all(target_os = "android", feature = "window"))]
+#[cfg(target_os = "android")]
 static UI_RUNNING: AtomicBool = AtomicBool::new(false);
 
 /// What a UI that waited its turn dropped meanwhile, for the app log once a shell connects.
 static TURN_WAIT: Mutex<Option<String>> = Mutex::new(None);
 
-#[cfg(all(target_os = "android", feature = "window"))]
+#[cfg(target_os = "android")]
 struct UiTurn {
     waited: bool,
 }
 
-#[cfg(all(target_os = "android", feature = "window"))]
+#[cfg(target_os = "android")]
 impl Drop for UiTurn {
     fn drop(&mut self) {
         UI_RUNNING.store(false, Ordering::SeqCst);
     }
 }
 
-#[cfg(all(target_os = "android", feature = "window"))]
+#[cfg(target_os = "android")]
 fn take_ui_turn(app: &slint::android::AndroidApp) -> Option<UiTurn> {
     use slint::android::android_activity::{MainEvent, PollEvent};
     let start = std::time::Instant::now();
@@ -253,7 +246,7 @@ fn take_ui_turn(app: &slint::android::AndroidApp) -> Option<UiTurn> {
     Some(UiTurn { waited })
 }
 
-#[cfg(all(target_os = "android", feature = "window"))]
+#[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: slint::android::AndroidApp) {
     let Some(turn) = take_ui_turn(&app) else {
@@ -295,23 +288,24 @@ fn android_main(app: slint::android::AndroidApp) {
 }
 
 struct App {
-    /// What runs without the window, which the agent also runs; `App` derefs to it.
-    engine: Arc<engine::Engine>,
-    /// The background agent's line, while it is up.
-    agent: Mutex<Option<Arc<agent_link::AgentLink>>>,
-    /// The time of the newest agent log line shown, so a reconnect adds only what is newer.
-    agent_log_mark: AtomicU64,
     ui: slint::Weak<AppWindow>,
+    home: PathBuf,
+    store: Mutex<Store>,
+    bridge: Mutex<Option<Bridge>>,
     /// The open connection while it is not set up, so a restart can drop it and retry.
     pending_bridge: Mutex<Option<Bridge>>,
-    /// The activity's link (`<pkg>.shell`, in this process): prompts, pickers, insets. The
-    /// Core's link routes the activity's ops to it.
-    shell_link: Mutex<Option<Bridge>>,
     alive: AtomicBool,
     /// Wakes the auto update loop when the Core link comes up or the window goes away.
     nudge: (Mutex<()>, Condvar),
+    configured: AtomicBool,
     /// Profile imports running; ⊕ spins while any is.
     imports: AtomicU64,
+    last_apply: Mutex<Option<Value>>,
+    /// `lastConfigMd5`: the digest of the config the Core holds, see `profile::config_digest`.
+    applied_digest: Mutex<Option<String>>,
+    last_push: Mutex<Duration>,
+    applies: profile::ApplyTurns,
+    force_apply: AtomicBool,
     run_state: Mutex<String>,
     groups: Mutex<Value>,
     /// Per group: the debounced pick's sequence, the selection to roll back to, and the
@@ -333,10 +327,14 @@ struct App {
     /// while the phone sleeps, which made 运行时间 fall behind.
     started_at: Mutex<Option<i64>>,
     ip_seq: AtomicU64,
+    busy: Mutex<HashSet<String>>,
     /// Install-config urls waiting for their confirm.
     pending_links: Mutex<VecDeque<String>>,
     /// Confirms that came while an install-config confirm was showing.
     queued_confirms: Mutex<VecDeque<QueuedConfirm>>,
+    /// Profiles asked to update while busy, with the url and age key asked for: they download
+    /// once more when it ends if that source differs from the one fetched.
+    rerun: Mutex<HashMap<String, (String, String)>>,
     pending_logs: Mutex<Vec<logs::Record>>,
     logs: Mutex<logs_app::LogsState>,
     services: Mutex<dash_app::Services>,
@@ -354,6 +352,7 @@ struct App {
     sort_order: Mutex<Vec<String>>,
     req: Mutex<requests_view::ReqState>,
     http_reading: AtomicBool,
+    core_home: Mutex<PathBuf>,
     /// Geo files being fetched, by `GeoResource` name, and those a tap asked for.
     geo_busy: Mutex<HashSet<String>>,
     geo_manual: Mutex<HashSet<String>>,
@@ -364,8 +363,6 @@ struct App {
     logo_taps: Mutex<(u32, Option<std::time::Instant>)>,
     /// Auto run and the update check go once per process, not on every reconnect.
     started_once: AtomicBool,
-    /// This connection is the first of the Core's life seen by any UI (see `claim_core_session`).
-    launch_once: AtomicBool,
     /// `resumeOnRestart`: the cat tapped while the Core was down starts the VPN once it is back.
     resume_on_restart: AtomicBool,
     vpn_starting: AtomicBool,
@@ -381,6 +378,7 @@ struct App {
     /// The page streams open now, and whether the app is in the background without them.
     streams: Mutex<Vec<bridge::WatchId>>,
     in_background: AtomicBool,
+    inspected: Mutex<Option<(heap::InspectKey, Arc<Value>)>>,
     /// The traffic stream among them, and when it last sent or was opened.
     traffic_watch: Mutex<Option<bridge::WatchId>>,
     log_watch: Mutex<Option<bridge::WatchId>>,
@@ -399,115 +397,12 @@ struct App {
     /// `runningVpnOptionsProvider`'s effective options, and the last ones seen.
     running_vpn: Mutex<Option<Value>>,
     shown_vpn: Mutex<Option<Value>>,
+    /// The last state `vpn.sync` delivered on this bridge, so an unchanged one is not resent.
+    synced_state: Mutex<Option<Value>>,
     toast_action: Mutex<Option<(u64, &'static str)>>,
     toast_link: Mutex<String>,
     toasts: Mutex<Toasts>,
     throttled: Mutex<HashMap<&'static str, std::time::Instant>>,
-}
-
-impl std::ops::Deref for App {
-    type Target = engine::Engine;
-
-    fn deref(&self) -> &engine::Engine {
-        &self.engine
-    }
-}
-
-/// The window's side of what the engine reports.
-struct AppHost(std::sync::Weak<App>);
-
-impl AppHost {
-    fn with(&self, f: impl FnOnce(&Arc<App>)) {
-        if let Some(app) = self.0.upgrade() {
-            f(&app);
-        }
-    }
-}
-
-impl engine::EngineHost for AppHost {
-    fn toast(&self, text: String) {
-        self.with(|app| app.toast(text));
-    }
-
-    fn log(&self, level: &str, text: String) {
-        self.with(|app| {
-            app.push_log(&json!({"level": level, "time": now_secs() as i64 * 1000, "text": text}))
-        });
-    }
-
-    fn failures(&self, list: Vec<(String, String)>) {
-        self.with(|app| app.show_failures(list));
-    }
-
-    fn profiles_changed(&self) {
-        self.with(|app| app.refresh_profiles());
-    }
-
-    fn profile_updated(&self, _id: &str) {
-        // The open detail sheet shows the active profile's counts and update time.
-        self.with(|app| {
-            let a = app.clone();
-            app.ui(move |ui| {
-                if ui.get_profile_sheet_open() {
-                    a.load_profile_detail();
-                }
-            });
-        });
-    }
-
-    fn settings_changed(&self) {
-        self.with(|app| app.publish_settings());
-    }
-
-    fn modules_changed(&self) {
-        self.with(|app| {
-            app.ui(|ui| ui.set_meta_rev(ui.get_meta_rev() + 1));
-            app.publish_mitm_consent();
-            app.mitm_publish();
-        });
-    }
-
-    fn module_consent(&self, module: &mitm::MitmModule) {
-        self.with(|app| app.offer_module(module));
-    }
-
-    fn resource_busy(&self, key: &str, busy: bool) {
-        self.with(|app| app.mark_resource_busy(key, busy));
-    }
-
-    fn apply_started(&self) {
-        self.with(|app| app.state_sync.locked().apply_started());
-    }
-
-    fn apply_ended(&self, ok: Option<&str>) {
-        self.with(|app| {
-            if app.state_sync.locked().apply_ended(ok.map(str::to_string)) {
-                app.resync_state();
-            }
-        });
-    }
-
-    fn applied(&self, outcome: &engine::Applied) {
-        self.with(|app| app.on_applied(outcome));
-    }
-
-    fn shared_state_due(&self) {
-        self.with(|app| app.check_vpn_restart());
-    }
-
-    fn apply_wanted(&self, force: bool) {
-        self.with(|app| {
-            if force {
-                app.apply_debounce_forced();
-            } else {
-                app.apply_debounce();
-            }
-        });
-    }
-
-    fn sync_wanted(&self) {
-        self.with(|app| app.ask_agent_later("sync", json!({})));
-    }
 }
 
 /// An outbound IP probe is owed: skipped in the background or failed.
@@ -820,51 +715,22 @@ fn profile_ref(path: &std::path::Path) -> Value {
 }
 
 impl App {
-    /// What the window shows after an apply, whoever ran it.
-    fn on_applied(self: &Arc<Self>, outcome: &engine::Applied) {
-        use engine::Applied;
-        match outcome {
-            Applied::Kept { id } => {
-                self.note_applied(id);
-                self.load_warnings();
-                self.refresh_groups();
-            }
-            Applied::Full { id } => {
-                self.note_applied(id);
-                self.load_warnings();
-                self.refresh_groups();
-                self.load_rules_soon();
-                self.spawn(|app| app.sync_providers());
-                self.probe_ip();
-                self.probe_services();
-                self.purge_heap_soon();
-            }
-            Applied::Rejected => {
-                self.load_warnings();
-                self.refresh_groups();
-                self.load_rules_soon();
-            }
-            Applied::Empty { ok: false } => self.load_warnings(),
-            Applied::Empty { ok: true } => {
-                self.load_warnings();
-                self.refresh_groups();
-                self.load_rules_soon();
-                self.spawn(|app| app.sync_providers());
-                self.purge_heap_soon();
-            }
-        }
-    }
-
     fn ui(&self, f: impl FnOnce(AppWindow) + Send + 'static) {
         let _ = self.ui.upgrade_in_event_loop(move |ui| {
             let _ = panics::catch(|| f(ui));
         });
     }
 
-    /// The ops the Core's process serves (`bridge::core_op`: stops, restarts, the quick start
-    /// preferences), which the activity's link would carry to the UI's process instead. A
-    /// link to the Core's side that has not finished connecting serves too.
-    fn core_shell_bridge(&self) -> Result<Bridge, String> {
+    fn bridge(&self) -> Result<Bridge, String> {
+        self.bridge
+            .locked()
+            .clone()
+            .filter(|b| !b.is_closed())
+            .ok_or_else(|| "未连接到内核".to_string())
+    }
+
+    /// Files, clipboard, links: with the Core down, a link that only reached the shell serves.
+    fn shell_bridge(&self) -> Result<Bridge, String> {
         let open = |b: Option<Bridge>| b.filter(|b| !b.is_closed());
         self.bridge().or_else(|e| {
             open(self.pending_bridge.locked().clone())
@@ -873,17 +739,13 @@ impl App {
         })
     }
 
-    /// Files, clipboard, links: with the Core down, a link that only reached the shell serves.
-    fn shell_bridge(&self) -> Result<Bridge, String> {
-        let open = |b: Option<Bridge>| b.filter(|b| !b.is_closed());
-        if let Some(shell) = open(self.shell_link.locked().clone()) {
-            return Ok(shell);
+    fn core_home_or_home(&self) -> PathBuf {
+        let core_home = self.core_home.locked().clone();
+        if core_home.as_os_str().is_empty() {
+            self.home.clone()
+        } else {
+            core_home
         }
-        self.bridge().or_else(|e| {
-            open(self.pending_bridge.locked().clone())
-                .or_else(|| open(self.init_bridge.locked().clone()))
-                .ok_or(e)
-        })
     }
 
     fn toast(self: &Arc<Self>, text: impl Into<String>) {
@@ -1119,7 +981,6 @@ impl App {
         while self.alive.load(Ordering::SeqCst) {
             match Bridge::connect(&name) {
                 Ok(bridge) => {
-                    bridge.route_shell(self.ensure_shell_link());
                     if let Some(wait) = TURN_WAIT.locked().take() {
                         self.app_log("info", wait);
                     }
@@ -1168,9 +1029,12 @@ impl App {
         let previous = std::mem::replace(&mut *self.run_state.locked(), state.to_string());
         let s: SharedString = state.into();
         self.ui(move |ui| ui.set_run_state(s));
-        self.engine.set_service_state(service);
+        self.sync_download_route();
         self.sync_tailnet();
         if previous == state {
+            if service == "STARTED" {
+                self.sync_suspend();
+            }
             return;
         }
         match state {
@@ -1203,122 +1067,54 @@ impl App {
             }
             _ => {}
         }
-    }
-
-    /// The activity's link, opened once and kept: it lives in this process, so it only goes
-    /// with the window. None when there is no shell socket; the Core's link serves alone then.
-    fn ensure_shell_link(self: &Arc<Self>) -> Option<Bridge> {
-        if let Some(link) = self.shell_link.locked().clone().filter(|b| !b.is_closed()) {
-            return Some(link);
-        }
-        let name = bridge::shell_socket_name(&self.home.to_string_lossy());
-        for _ in 0..20 {
-            if let Ok(link) = Bridge::connect(&name) {
-                let app = Arc::downgrade(self);
-                link.set_shell_listener(Box::new(move |event| {
-                    if let Some(app) = app.upgrade() {
-                        app.on_shell_event(event);
-                    }
-                }));
-                *self.shell_link.locked() = Some(link.clone());
-                return Some(link);
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        None
-    }
-
-    /// The activity's hello, laid under the Core's: insets, seeds, links, the UI's last exit.
-    fn merged_hello(self: &Arc<Self>, mut hello: Value) -> Value {
-        let shell = self.shell_link.locked().clone().filter(|b| !b.is_closed());
-        let Some(shell) = shell else { return hello };
-        match shell.shell("hello", json!({}), Duration::from_secs(90)) {
-            Ok(Value::Object(fields)) => {
-                if let Some(merged) = hello.as_object_mut() {
-                    for (k, v) in fields {
-                        merged.entry(k).or_insert(v);
-                    }
-                }
-            }
-            Ok(_) => {}
-            Err(e) => self.app_log("warning", format!("shell hello: {e}")),
-        }
-        hello
-    }
-
-    /// Events from either link: the Core's side sends the run's, the activity's the rest.
-    fn on_shell_event(self: &Arc<Self>, event: Value) {
-        let app = self;
-        match event.get("ev").and_then(Value::as_str) {
-            Some("state") => {
-                if let Some(s) = event.get("state").and_then(Value::as_str) {
-                    app.set_run_state(s);
-                }
-            }
-            Some("insets") => app.set_edges(event),
-            Some("link") => app.on_link(event["url"].as_str().unwrap_or_default()),
-            Some("network") => app.on_network(
-                event["wifi"].as_bool() == Some(true),
-                event["vpn"].as_bool(),
-            ),
-            Some("packages") => app.packages_changed(),
-            Some("trimMemory") => app.trim_memory(event["level"].as_i64().unwrap_or(0)),
-            Some("battery") => app.battery_changed(event["ignored"].as_bool()),
-            Some("resume") => {
-                if let Some(scale) = event.get("fontScale").and_then(Value::as_f64) {
-                    app.set_system_font_scale(scale as f32);
-                }
-                app.on_foreground();
-                app.on_resume();
-                if app.started_at.locked().is_some() {
-                    app.sync_run_time();
-                }
-                app.trust_resumed();
-            }
-            Some("pause") => app.on_pause(),
-            Some("start") => app.start_requested(),
-            Some("stopped") => app.service_stopped(event["failure"].as_str()),
-            // The tile toggled while this UI's consent dialog was up: it goes too.
-            Some("cancelStart") => app.spawn(|app| {
-                let _ = app
-                    .shell_bridge()
-                    .and_then(|b| b.shell("vpn.prepare.cancel", json!({}), CALL));
-            }),
-            _ => {}
+        if service == "STARTED" {
+            self.sync_suspend();
         }
     }
 
     fn setup(self: &Arc<Self>, bridge: &Bridge) -> Result<(), String> {
         let app = Arc::downgrade(self);
         bridge.set_shell_listener(Box::new(move |event| {
-            if let Some(app) = app.upgrade() {
-                app.on_shell_event(event);
+            let Some(app) = app.upgrade() else { return };
+            match event.get("ev").and_then(Value::as_str) {
+                Some("state") => {
+                    if let Some(s) = event.get("state").and_then(Value::as_str) {
+                        app.set_run_state(s);
+                    }
+                }
+                Some("insets") => app.set_edges(event),
+                Some("link") => app.on_link(event["url"].as_str().unwrap_or_default()),
+                Some("network") => app.on_network(
+                    event["wifi"].as_bool() == Some(true),
+                    event["vpn"].as_bool(),
+                ),
+                Some("packages") => app.packages_changed(),
+                Some("trimMemory") => app.trim_memory(event["level"].as_i64().unwrap_or(0)),
+                Some("battery") => app.battery_changed(event["ignored"].as_bool()),
+                Some("resume") => {
+                    if let Some(scale) = event.get("fontScale").and_then(Value::as_f64) {
+                        app.set_system_font_scale(scale as f32);
+                    }
+                    app.on_foreground();
+                    app.on_resume();
+                    if app.started_at.locked().is_some() {
+                        app.sync_run_time();
+                    }
+                    app.trust_resumed();
+                }
+                Some("pause") => app.on_pause(),
+                Some("start") => app.start_requested(),
+                Some("stopped") => app.service_stopped(event["failure"].as_str()),
+                _ => {}
             }
         }));
         let resumes = streams_app::resumes();
         let hello = bridge.shell("hello", json!({}), Duration::from_secs(90))?;
-        let hello = self.merged_hello(hello);
-        // Once per Core's life, not per UI process: a UI recreated under a running Core runs
-        // none of the launch's one-time work again (auto run, update check, guard, drafts).
-        let first_here = !self.started_once.load(Ordering::SeqCst);
-        // A first connection that failed after claiming keeps its claim for the retry.
-        let new_session = self.claim_core_session(&hello);
-        if new_session {
-            self.report_core_exit(&hello);
-        }
-        let claimed = new_session || self.launch_once.load(Ordering::SeqCst);
-        let once = claimed && first_here;
-        self.launch_once.store(once, Ordering::SeqCst);
-        if once {
-            self.settle_boot(
-                hello
-                    .get("lastExit")
-                    .and_then(boot_guard::ExitInfo::from_json),
-            );
-            self.discard_drafts();
-        } else {
-            self.boot_pending.locked().take();
-        }
+        self.settle_boot(
+            hello
+                .get("lastExit")
+                .and_then(boot_guard::ExitInfo::from_json),
+        );
         self.kernel_check_disk();
         let home = hello
             .get("home")
@@ -1409,7 +1205,6 @@ impl App {
         self.on_demand_connected(&hello);
         self.kernel_connected();
         self.recheck_trust();
-        self.spawn(|app| app.auto_update_icons());
         // Tile and shortcut starts come to this UI only from here on; before, they start natively.
         let _ = bridge.shell("ui.ready", json!({}), CALL);
         Ok(())
@@ -1442,6 +1237,281 @@ impl App {
 
     // ------------------------------------------------------------ config
 
+    /// The file and overlay `config.apply` and `profile.build` take for a profile. A custom
+    /// profile's file is written first, from its groups' proxies.
+    fn profile_params(&self, bridge: &Bridge, id: &str) -> Result<(PathBuf, Value), String> {
+        let (path, settings, mut own, base, rule_sets, custom, added, targets) = {
+            let store = self.store.locked();
+            let Some(p) = store.state.profiles.iter().find(|p| p.id == id) else {
+                return Err("添加一个配置文件后即可开始使用".into());
+            };
+            let own = custom_profile::own(&store.state, p);
+            let custom = p.is_custom().then(|| p.clone());
+            let rule_sets = custom_profile::rule_sets_used(&store.state, p);
+            let base = p
+                .is_custom()
+                .then(|| custom_profile::base_file(&store.state.settings.custom_proxies, &own));
+            (
+                store.profile_path(id),
+                store.state.settings.clone(),
+                own,
+                base,
+                rule_sets,
+                custom,
+                extend::added_rules(&store.state, p),
+                p.exit_targets.clone(),
+            )
+        };
+        own.rule_providers = self.rule_providers(rule_sets);
+        if let Some(p) = custom {
+            let store = self.store.locked();
+            own.proxy_providers = providers::injected(&store.state, &p, |id| {
+                store.profile_path(id).to_string_lossy().into_owned()
+            });
+        }
+        if let Some(base) = &base {
+            std::fs::write(&path, serde_json::to_vec(base).unwrap_or_default())
+                .map_err(|e| e.to_string())?;
+        }
+        let scripted = match base {
+            Some(_) => None,
+            None => self.scripted_profile(bridge, id, &path)?,
+        };
+        let path = scripted.as_ref().map_or(path, |(p, _)| p.clone());
+        let inspect = self.inspect_profile(bridge, &path, CALL)?;
+        let match_rules: Vec<String> = inspect
+            .get("matchRules")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let policies: BTreeSet<String> = if settings.mitm.enable {
+            self.module_exits().into_iter().map(|(e, _)| e).collect()
+        } else {
+            BTreeSet::new()
+        };
+        let named = added.iter().any(|r| r.custom_exit) || !policies.is_empty();
+        let (names, fallback) = match (&base, &scripted) {
+            (None, Some((_, config))) => (
+                extend::config_outbounds(config).names(),
+                extend::match_target(&script::match_lines(config)),
+            ),
+            (Some(b), _) => {
+                let mut names = extend::config_outbounds(b).names();
+                names.extend(
+                    own.groups
+                        .iter()
+                        .filter_map(|g| g.get("name").and_then(Value::as_str).map(str::to_string)),
+                );
+                (names, extend::match_target(&own.rules))
+            }
+            (None, None) => (
+                if named {
+                    self.profile_outbounds(bridge, id, &path)
+                        .map(|o| o.names())
+                        .unwrap_or_default()
+                } else {
+                    BTreeSet::new()
+                },
+                extend::match_target(&match_rules),
+            ),
+        };
+        // `_applyRulesAndGroups`: the tailnet's outbound is an exit while it is joined, and
+        // a rule sending to it otherwise is dropped, since the Core would refuse it.
+        let mut names = names;
+        let mesh = settings.tailscale.enable;
+        if mesh {
+            names.insert(tailscale::OUTBOUND.to_string());
+        }
+        let added: Vec<_> = added
+            .into_iter()
+            .filter(|r| mesh || r.custom_exit || r.target != tailscale::OUTBOUND)
+            .collect();
+        let lines = extend::overlay_rules(&added, &targets, &names, fallback.as_deref());
+        let mut config = inspect.get("config").cloned().unwrap_or(Value::Null);
+        if let Ok(n) = id.parse::<i64>() {
+            let moves = provider_paths::confine(&mut config, n);
+            provider_paths::migrate(&self.core_home.locked().clone(), &moves);
+        }
+        let mut overlay = profile::overlay_for(
+            &config,
+            store::mode_name(settings.mode),
+            &settings,
+            &own,
+            lines,
+            &self.module_network(),
+        );
+        let read: HashSet<String> = self
+            .enabled_module_reads()
+            .into_iter()
+            .map(|(m, _)| m.id)
+            .collect();
+        mitm::turn_off_unread(&mut overlay, &read);
+        if !policies.is_empty() {
+            if let Some(m) = overlay.get_mut("mitm").and_then(Value::as_object_mut) {
+                m.insert(
+                    "module-policy".into(),
+                    extend::module_policy(&policies, &targets, &names, fallback.as_deref()),
+                );
+            }
+        }
+        Ok((path, overlay))
+    }
+
+    fn apply_active(self: &Arc<Self>) -> Result<(), String> {
+        let ticket = self.applies.ticket();
+        self.applies.run(ticket, || self.apply_profile(false))
+    }
+
+    fn apply_forced(self: &Arc<Self>) -> Result<(), String> {
+        let ticket = self.applies.ticket();
+        self.applies.run(ticket, || self.apply_profile(true))
+    }
+
+    fn replay_active(self: &Arc<Self>) -> Result<(), String> {
+        *self.applied_digest.locked() = std::fs::read_to_string(self.applied_digest_path()).ok();
+        self.apply_active()
+    }
+
+    pub(crate) fn apply_debounce(self: &Arc<Self>) {
+        let wait = (*self.last_push.locked()).clamp(MIN_APPLY_DEBOUNCE, MAX_APPLY_DEBOUNCE);
+        core_feeds_app::debounce(self, "apply-profile", wait, |app| {
+            let applied = if app.force_apply.swap(false, Ordering::SeqCst) {
+                app.apply_forced()
+            } else {
+                app.apply_active()
+            };
+            if let Err(e) = applied {
+                app.toast(e);
+            }
+        });
+    }
+
+    /// `applyProfileDebounce(force: true)`: same paths, new content, which the digest misses.
+    pub(crate) fn apply_debounce_forced(self: &Arc<Self>) {
+        self.force_apply.store(true, Ordering::SeqCst);
+        self.apply_debounce();
+    }
+
+    fn applied_digest_path(&self) -> PathBuf {
+        self.store.locked().dir.join("applied.digest")
+    }
+
+    fn applied_digest(params: &Value) -> String {
+        let path = params.pointer("/profile/path").and_then(Value::as_str);
+        profile::config_digest(params, std::path::Path::new(path.unwrap_or("")))
+    }
+
+    /// Kept for `replay_active` once the Core holds these params.
+    pub(crate) fn remember_applied(&self, params: &Value) {
+        let digest = Self::applied_digest(params);
+        let _ = std::fs::write(self.applied_digest_path(), &digest);
+        *self.applied_digest.locked() = Some(digest);
+    }
+
+    pub(crate) fn forget_applied(&self) {
+        *self.applied_digest.locked() = None;
+        let _ = std::fs::remove_file(self.applied_digest_path());
+    }
+
+    fn patch_host(self: &Arc<Self>, bridge: &Bridge, params: &Value) {
+        let mut host = params["host"].clone();
+        host["options"] = params["options"].clone();
+        if let Err(e) = bridge.call("config.patch", host, CALL) {
+            self.app_log("warning", format!("host settings: {e}"));
+        }
+    }
+
+    fn apply_profile(self: &Arc<Self>, force: bool) -> Result<(), String> {
+        let bridge = self.bridge()?;
+        let (active, settings) = {
+            let mut store = self.store.locked();
+            if store.recover_missing_profile() {
+                store.save();
+            }
+            let active = store.active().map(|p| (p.id.clone(), p.selection.clone()));
+            (active, store.state.settings.clone())
+        };
+        // `_setupConfig` with no current profile runs the settings over an empty config.
+        let Some((id, selection)) = active else {
+            return self.apply_empty(&bridge, &settings);
+        };
+        let missing = {
+            let store = self.store.locked();
+            store.active().is_some_and(|p| p.is_url()) && !store.profile_path(&id).exists()
+        };
+        if missing {
+            if let Err(e) = self.download_profile(&id) {
+                self.show_failures(vec![(self.label_of(&id), e)]);
+            }
+        }
+        let pushed = std::time::Instant::now();
+        let (path, overlay) = match self.profile_params(&bridge, &id) {
+            Ok(built) => built,
+            Err(e) => {
+                let _ = self.apply_empty(&bridge, &settings);
+                return Err(e);
+            }
+        };
+        let mut params = json!({
+            "profile": profile_ref(&path),
+            "overlay": overlay,
+            "selection": selection,
+            "options": profile::options(&settings, http_capture::capturing(&settings.mitm)),
+        });
+        params["host"] = profile::host_settings(&settings.general);
+        let digest = Self::applied_digest(&params);
+        let same = self.applied_digest.locked().as_deref() == Some(digest.as_str());
+        if same && !force && self.configured.load(Ordering::SeqCst) {
+            self.note_applied(&id);
+            self.load_warnings();
+            self.patch_host(&bridge, &params);
+            *self.last_apply.locked() = Some(params);
+            self.sync_shared_state_soon();
+            self.refresh_groups();
+            return Ok(());
+        }
+        self.forget_applied();
+        self.state_sync.locked().apply_started();
+        let applied = bridge.call_coded("config.apply", params.clone(), APPLY);
+        *self.last_push.locked() = pushed.elapsed();
+        if self
+            .state_sync
+            .locked()
+            .apply_ended(applied.is_ok().then(|| id.clone()))
+        {
+            self.resync_state();
+        }
+        if let Err(e) = applied {
+            *self.last_apply.locked() = None;
+            // A rejected config leaves the Core on its default, with its own warnings and groups.
+            if e.is_rejected() {
+                // The digest is gone, so later changes still push a full apply.
+                self.configured.store(true, Ordering::SeqCst);
+                self.load_warnings();
+                self.refresh_groups();
+                self.load_rules_soon();
+            }
+            return Err(e.message);
+        }
+        self.remember_applied(&params);
+        self.note_applied(&id);
+        self.load_warnings();
+        *self.last_apply.locked() = Some(params.clone());
+        self.sync_shared_state_soon();
+        self.configured.store(true, Ordering::SeqCst);
+        self.refresh_groups();
+        self.load_rules_soon();
+        self.spawn(|app| app.sync_providers());
+        self.probe_ip();
+        self.probe_services();
+        self.purge_heap_soon();
+        Ok(())
+    }
+
     /// `_loadCapabilities`: a Core that does not answer keeps every choice offered.
     fn load_capabilities(bridge: &Bridge) {
         let answer = bridge.call("core.capabilities", json!({}), CALL).ok();
@@ -1456,6 +1526,51 @@ impl App {
                 .ok();
             core_caps::set_rules(answer.as_ref().and_then(core_caps::RuleTable::of));
         });
+    }
+
+    /// `_setupConfig` for a profile that failed to build: the Core drops the old config.
+    fn apply_empty(
+        self: &Arc<Self>,
+        bridge: &Bridge,
+        settings: &store::Settings,
+    ) -> Result<(), String> {
+        *self.last_apply.locked() = None;
+        self.forget_applied();
+        let params = self.empty_params(settings).ok_or("无法写入空配置")?;
+        self.state_sync.locked().apply_started();
+        let applied = bridge.call("config.apply", params.clone(), APPLY);
+        if self.state_sync.locked().apply_ended(None) {
+            self.resync_state();
+        }
+        self.load_warnings();
+        applied?;
+        *self.last_apply.locked() = Some(params);
+        self.sync_shared_state_soon();
+        self.configured.store(true, Ordering::SeqCst);
+        self.refresh_groups();
+        self.load_rules_soon();
+        self.spawn(|app| app.sync_providers());
+        self.purge_heap_soon();
+        Ok(())
+    }
+
+    fn empty_params(&self, settings: &store::Settings) -> Option<Value> {
+        let path = self.store.locked().dir.join("empty.yaml");
+        std::fs::write(&path, "").ok()?;
+        let mut params = json!({
+            "profile": profile_ref(&path),
+            "overlay": profile::overlay(&Value::Null, store::mode_name(settings.mode), settings),
+            "selection": {},
+            "options": profile::options(settings, http_capture::capturing(&settings.mitm)),
+        });
+        params["host"] = profile::host_settings(&settings.general);
+        Some(params)
+    }
+
+    /// `sharedStateProvider` before any profile: a quick start runs an empty config.
+    fn empty_setup(&self) -> Option<Value> {
+        let settings = self.store.locked().state.settings.clone();
+        self.empty_params(&settings)
     }
 
     // ------------------------------------------------------------ dashboard
@@ -1695,10 +1810,6 @@ impl App {
             )
         };
         let list = dashboard::shown(&dashboard::normalize(&saved), requests);
-        dash_app::MEMORY_CARD.store(
-            list.iter().any(|w| w == "memory"),
-            std::sync::atomic::Ordering::SeqCst,
-        );
         let addable = Self::dash_addable(&list, requests);
         let has_service = list.iter().any(|w| w == "service");
         let list: Vec<SharedString> = list.into_iter().map(Into::into).collect();
@@ -1756,6 +1867,7 @@ impl App {
             || state == "STARTING"
             || self.vpn_starting.load(Ordering::SeqCst)
             || REQUESTED.load(Ordering::SeqCst)
+            || self.park_instead_of_start()
         {
             return;
         }
@@ -1764,9 +1876,6 @@ impl App {
         };
         self.spawn(move |app| {
             let _busy = busy;
-            if app.park_instead_of_start() {
-                return;
-            }
             if let Err(e) = app.start_vpn() {
                 app.toast_error(e);
             }
@@ -1797,6 +1906,9 @@ impl App {
         // `toggleRunning` flips the wanted state: a start still under way is stopped,
         // one waiting on the VPN consent included.
         let mut running = state == "STARTED" || state == "STARTING";
+        if !running && !self.vpn_starting.load(Ordering::SeqCst) && self.park_instead_of_start() {
+            return;
+        }
         let cancels = self.start_cancels.load(Ordering::SeqCst);
         struct Starting(Arc<App>);
         impl Drop for Starting {
@@ -1827,9 +1939,6 @@ impl App {
                 app.bridge()
                     .and_then(|b| b.shell("vpn.stop", json!({}), APPLY))
                     .map(|_| ())
-            } else if starting.is_some() && app.park_instead_of_start() {
-                drop(starting);
-                Ok(())
             } else {
                 let result = app.start_vpn_unless(cancels);
                 drop(starting);
@@ -1841,13 +1950,29 @@ impl App {
         });
     }
 
+    /// Quick starts read what was saved last, so it follows every change, running or not.
+    pub(crate) fn sync_shared_state_soon(self: &Arc<Self>) {
+        core_feeds_app::debounce(self, "shared", Duration::from_secs(1), |app| {
+            app.check_vpn_restart();
+            let no_profile = app.store.locked().active().is_none();
+            let last = app.last_apply.locked().clone();
+            let setup = match last {
+                None if no_profile => app.empty_setup(),
+                setup => setup,
+            };
+            if let (Some(setup), Ok(bridge)) = (setup, app.bridge()) {
+                app.sync_shared_state(&bridge, setup);
+            }
+        });
+    }
+
     fn effective_vpn(&self) -> Value {
         let settings = self.store.locked().state.settings.clone();
         profile::effective_vpn(&profile::vpn_options(&settings, &self.module_network()))
     }
 
     /// `VpnManager`: a change the running VPN has not taken offers a restart.
-    pub(crate) fn check_vpn_restart(self: &Arc<Self>) {
+    fn check_vpn_restart(self: &Arc<Self>) {
         let next = self.effective_vpn();
         let prev = self.shown_vpn.locked().replace(next.clone());
         let running = self.running_vpn.locked().clone();
@@ -1868,6 +1993,35 @@ impl App {
             if let Err(e) = result {
                 app.toast_error(e);
             }
+        });
+    }
+
+    fn sync_shared_state(self: &Arc<Self>, bridge: &Bridge, setup: Value) {
+        let (name, settings) = {
+            let store = self.store.locked();
+            let name = store
+                .active()
+                .map_or("SeasonCat".into(), |p| p.name.clone());
+            (name, store.state.settings.clone())
+        };
+        let state = profile::shared_state(&name, &settings, &self.module_network(), setup);
+        // `needSyncSharedState`: only a changed state is sent (and persisted by Kotlin).
+        if self.synced_state.locked().as_ref() == Some(&state) {
+            return;
+        }
+        match bridge.shell("vpn.sync", state.clone(), CALL) {
+            Ok(_) => *self.synced_state.locked() = Some(state),
+            Err(e) => self.toast(e),
+        }
+    }
+
+    fn sync_download_route(&self) {
+        let general = self.store.locked().state.settings.general.clone();
+        profile::set_download_route(profile::DownloadRoute {
+            running: self.run_state.locked().as_str() == "STARTED",
+            mixed_port: general.mixed_port,
+            credential: profile::host_credential(),
+            user_agent: general.global_ua.clone().unwrap_or_default(),
         });
     }
 
@@ -1907,7 +2061,7 @@ impl App {
         // Outlasts a consent dialog in front, which Kotlin waits on without a limit.
         // The start persists its own copy of the state, so the next sync goes out again.
         *self.synced_state.locked() = None;
-        let started = Self::start_with_ticket(&bridge, state);
+        let started = bridge.shell("vpn.start", state, Duration::from_secs(3600));
         self.vpn_start_sent.store(false, Ordering::SeqCst);
         self.vpn_starting.store(false, Ordering::SeqCst);
         let given_up = started?.get("cancelled").and_then(Value::as_bool) == Some(true);
@@ -1935,35 +2089,6 @@ impl App {
             None => self.apply_debounce(),
         }
         Ok(())
-    }
-
-    /// The Core's side hands out a ticket (`vpn.begin`), the activity asks for the VPN consent
-    /// and the permissions (`vpn.prepare`, without a limit while a dialog is up), and the start
-    /// goes with the ticket (`vpn.start`), which a tile's toggle in between has voided.
-    fn start_with_ticket(bridge: &Bridge, mut state: Value) -> Result<Value, String> {
-        let begun = bridge.shell("vpn.begin", json!({}), CALL)?;
-        let Some(ticket) = begun.get("ticket").and_then(Value::as_u64) else {
-            return bridge.shell("vpn.start", state, Duration::from_secs(3600));
-        };
-        let options = state["vpnOptions"].clone();
-        let prepared = bridge.shell(
-            "vpn.prepare",
-            json!({"vpnOptions": options}),
-            Duration::from_secs(3600),
-        );
-        state["ticket"] = json!(ticket);
-        match prepared {
-            Ok(answer) => {
-                state["granted"] = json!(answer["granted"].as_bool() == Some(true));
-                bridge.shell("vpn.start", state, CALL)
-            }
-            Err(e) => {
-                // The ticket goes back unused, so the tile's toggle is not left waiting on it.
-                state["granted"] = json!(false);
-                let _ = bridge.shell("vpn.start", state, CALL);
-                Err(e)
-            }
-        }
     }
 
     fn show_mode(self: &Arc<Self>, mode: i32, changed: bool) {
@@ -2052,7 +2177,7 @@ impl App {
         }
     }
 
-    pub(crate) fn refresh_profiles(&self) {
+    fn refresh_profiles(&self) {
         if self.defer_while_away(Stale::Profiles) {
             return;
         }
@@ -2198,7 +2323,7 @@ impl App {
     }
 
     /// `showFailures`: one line per profile that failed.
-    pub(crate) fn show_failures(self: &Arc<Self>, failures: Vec<(String, String)>) {
+    fn show_failures(self: &Arc<Self>, failures: Vec<(String, String)>) {
         if failures.is_empty() {
             return;
         }
@@ -2208,6 +2333,103 @@ impl App {
             .collect::<Vec<_>>()
             .join("\n");
         self.alert("提示", text);
+    }
+
+    fn temp_for(&self, key: &str) -> PathBuf {
+        self.store.locked().dir.join(format!("{key}.part.yaml"))
+    }
+
+    fn first_issue(bridge: &Bridge, path: &std::path::Path) -> Result<Option<String>, String> {
+        let r = bridge.call(
+            "config.validate",
+            json!({"profile": profile_ref(path)}),
+            CALL,
+        )?;
+        Ok(r.pointer("/issues/0/message")
+            .and_then(Value::as_str)
+            .map(String::from))
+    }
+
+    /// `validateProfile` (FlClash: lib/core/controller.dart) on the file at `path`: an age-encrypted
+    /// file is decrypted in place, and a file the Core cannot load as a config is tried as a
+    /// share-link list and rewritten into a config of its proxies.
+    fn ingest(&self, path: &std::path::Path, age_key: &str) -> Result<(), Ingest> {
+        let bridge = self.bridge().map_err(Ingest::Failed)?;
+        let encrypted = std::fs::File::open(path)
+            .and_then(|mut f| {
+                let mut head = vec![0u8; profile::AGE_ARMOR_HEADER.len()];
+                std::io::Read::read_exact(&mut f, &mut head).map(|_| head)
+            })
+            .is_ok_and(|head| head == profile::AGE_ARMOR_HEADER);
+        if encrypted {
+            if age_key.trim().is_empty() {
+                return Err(Ingest::NeedKey);
+            }
+            let plain = bridge
+                .call(
+                    "config.decrypt",
+                    json!({"profile": profile_ref(path), "key": age_key.trim()}),
+                    CALL,
+                )
+                .map_err(Ingest::Failed)?;
+            let text = plain.get("text").and_then(Value::as_str).unwrap_or("");
+            std::fs::write(path, text).map_err(|e| Ingest::Failed(e.to_string()))?;
+        }
+        let Some(issue) = Self::first_issue(&bridge, path).map_err(Ingest::Failed)? else {
+            return Ok(());
+        };
+        let converted = bridge
+            .call(
+                "convert.subscription",
+                json!({"profile": profile_ref(path)}),
+                CALL,
+            )
+            .ok()
+            .and_then(|r| r.get("proxies").cloned())
+            .filter(|p| p.as_array().is_some_and(|a| !a.is_empty()));
+        let Some(proxies) = converted else {
+            return Err(Ingest::Failed(issue));
+        };
+        // JSON is YAML, so the Core reads this as a config.
+        std::fs::write(
+            path,
+            serde_json::to_vec(&json!({"proxies": proxies})).unwrap(),
+        )
+        .map_err(|e| Ingest::Failed(e.to_string()))?;
+        match Self::first_issue(&bridge, path).map_err(Ingest::Failed)? {
+            Some(issue) => Err(Ingest::Failed(issue)),
+            None => Ok(()),
+        }
+    }
+
+    /// `Profile.saveFile`: the bytes at `tmp` replace the profile's file once they pass.
+    fn save_file(&self, tmp: &std::path::Path, id: &str, age_key: &str) -> Result<(), Ingest> {
+        let result = self.ingest(tmp, age_key);
+        if result.is_err() {
+            let _ = std::fs::remove_file(tmp);
+            return result;
+        }
+        let dest = self.store.locked().profile_path(id);
+        std::fs::rename(tmp, &dest).map_err(|e| Ingest::Failed(e.to_string()))
+    }
+
+    /// `Profile.update`: downloads the url into the profile's file. Returns the
+    /// content-disposition name and the subscription info.
+    fn download_into(
+        &self,
+        id: &str,
+        url: &str,
+        age_key: &str,
+    ) -> Result<(Option<String>, store::Subscription), Ingest> {
+        let check = self.store.locked().state.settings.general.check_certificate;
+        let download = profile::download(url, check).map_err(Ingest::Failed)?;
+        let tmp = self.temp_for(id);
+        std::fs::write(&tmp, &download.bytes).map_err(|e| Ingest::Failed(e.to_string()))?;
+        self.save_file(&tmp, id, age_key)?;
+        Ok((
+            download.name,
+            store::Subscription::parse(download.userinfo.as_deref().unwrap_or("")),
+        ))
     }
 
     fn new_id(&self) -> String {
@@ -2550,22 +2772,143 @@ impl App {
         });
     }
 
+    /// `updateProfile`: edits and deletes made while it downloads win.
+    fn update_one(self: &Arc<Self>, id: &str) -> Result<(), String> {
+        match self.download_profile(id)? {
+            Some(Applies::Current) => self.apply_debounce(),
+            Some(Applies::Referenced) => self.apply_debounce_forced(),
+            None => {}
+        }
+        // The open detail sheet shows the active profile's counts and update time.
+        let app = self.clone();
+        self.ui(move |ui| {
+            if ui.get_profile_sheet_open() {
+                app.load_profile_detail();
+            }
+        });
+        Ok(())
+    }
+
+    fn download_source(&self, id: &str) -> Option<(String, String)> {
+        let store = self.store.locked();
+        store
+            .state
+            .profiles
+            .iter()
+            .find(|p| p.id == id && p.is_url())
+            .map(|p| (p.url.clone(), p.age_key.clone()))
+    }
+
+    fn download_profile(self: &Arc<Self>, id: &str) -> Result<Option<Applies>, String> {
+        let Some(mut source) = self.download_source(id) else {
+            return Ok(None);
+        };
+        {
+            let mut busy = self.busy.locked();
+            if !busy.insert(id.to_string()) {
+                self.rerun.locked().insert(id.to_string(), source);
+                return Ok(None);
+            }
+        }
+        self.refresh_profiles();
+        let result = loop {
+            let result = self.download_into(id, &source.0, &source.1);
+            {
+                let mut busy = self.busy.locked();
+                let asked = self.rerun.locked().remove(id);
+                if asked.is_none_or(|asked| asked == source) {
+                    busy.remove(id);
+                    break result;
+                }
+            }
+            // An edit changed the url or age key meanwhile: fetch what it asks for now.
+            match self.download_source(id) {
+                Some(next) => source = next,
+                None => {
+                    self.busy.locked().remove(id);
+                    break result;
+                }
+            }
+        };
+        if !self
+            .store
+            .locked()
+            .state
+            .profiles
+            .iter()
+            .any(|p| p.id == id)
+        {
+            self.clear_effect(id);
+            self.refresh_profiles();
+            return Ok(None);
+        }
+        let outcome = match result {
+            Ok((name, sub)) => {
+                let active = {
+                    let mut store = self.store.locked();
+                    let mut renamed = None;
+                    let mut label = String::new();
+                    if let Some(p) = store.profile_mut(id) {
+                        p.updated = now_secs();
+                        p.subscription = Some(sub);
+                        if p.name.trim().is_empty() {
+                            renamed = Some((p.label(), name.unwrap_or_default()));
+                        }
+                        label = p.label();
+                    }
+                    if let Some((_, name)) = renamed.as_mut() {
+                        let url = store
+                            .state
+                            .profiles
+                            .iter()
+                            .find(|p| p.id == id)
+                            .map(|p| p.url.clone())
+                            .unwrap_or_default();
+                        *name = store.state.unique_profile_name(id, name, &url);
+                        if let Some(p) = store.profile_mut(id) {
+                            p.name = name.clone();
+                            label = p.label();
+                        }
+                    }
+                    if let Some((old, new)) = renamed {
+                        providers::rename_provider(&mut store.state, &old, &new);
+                    }
+                    store.save();
+                    if store.state.active.as_deref() == Some(id) {
+                        Some(Applies::Current)
+                    } else {
+                        providers::active_uses(&store.state, &label).then_some(Applies::Referenced)
+                    }
+                };
+                Ok(active)
+            }
+            Err(e) => Err(e.text()),
+        };
+        self.refresh_profiles();
+        outcome
+    }
+
     fn update_profile(self: &Arc<Self>, id: String) {
         if self.read_only_refused() {
             return;
         }
         self.spawn(move |app| {
             let label = app.label_of(&id);
-            let updated = match app.agent() {
-                Some(agent) => agent
-                    .call("update.profile", json!({"id": id}), AGENT_UPDATE)
-                    .map(|_| ()),
-                None => app.update_one(&id),
-            };
-            if let Err(e) = updated {
+            if let Err(e) = app.update_one(&id) {
                 app.show_failures(vec![(label, e)]);
             }
         });
+    }
+
+    fn label_of(&self, id: &str) -> String {
+        let store = self.store.locked();
+        store
+            .state
+            .profiles
+            .iter()
+            .find(|p| p.id == id)
+            .map(|p| p.label())
+            .unwrap_or_default()
     }
 
     /// The app bar's update: every remote profile at once, failures shown together.
@@ -2590,18 +2933,6 @@ impl App {
         let Some(busy) = panics::Busy::take(&UPDATING) else {
             return;
         };
-        if let Some(agent) = self.agent() {
-            self.ui(|ui| ui.set_profiles_updating(true));
-            return self.spawn(move |app| {
-                let _busy = busy;
-                let answer = agent.call("update.all", json!({}), AGENT_UPDATE);
-                app.ui(|ui| ui.set_profiles_updating(false));
-                match answer {
-                    Ok(r) => app.show_failures(agent_failures(&r["failures"])),
-                    Err(e) => app.toast_error(e),
-                }
-            });
-        }
         let busy = Arc::new(busy);
         self.ui(|ui| ui.set_profiles_updating(true));
         let failures = Arc::new(Mutex::new(Vec::new()));
@@ -2622,10 +2953,61 @@ impl App {
         }
     }
 
+    /// `_initApp`'s round, then `_autoUpdateProfilesTask`'s, 20 minutes after the last ends.
+    fn auto_update_loop(self: Arc<Self>) {
+        const ROUND_GAP: Duration = Duration::from_secs(20 * 60);
+        while self.alive.load(Ordering::SeqCst) && self.bridge().is_err() {
+            self.doze(Duration::from_secs(30));
+        }
+        while self.alive.load(Ordering::SeqCst) {
+            if self.bridge().is_ok() {
+                self.auto_update_round();
+            }
+            let next = std::time::Instant::now() + ROUND_GAP;
+            while self.alive.load(Ordering::SeqCst) {
+                let Some(left) = next.checked_duration_since(std::time::Instant::now()) else {
+                    break;
+                };
+                self.doze(left);
+            }
+        }
+    }
+
+    /// Sleeps up to [limit], or until [Self::nudge].
+    fn doze(&self, limit: Duration) {
+        let (lock, cv) = &self.nudge;
+        drop(cv.wait_timeout(lock.locked(), limit));
+    }
+
     fn nudge(&self) {
         let (lock, cv) = &self.nudge;
         let _guard = lock.locked();
         cv.notify_all();
+    }
+
+    fn auto_update_round(self: &Arc<Self>) {
+        let now = now_secs();
+        let due: Vec<String> = {
+            let store = self.store.locked();
+            if store.read_only() {
+                Vec::new()
+            } else {
+                store
+                    .state
+                    .profiles
+                    .iter()
+                    .filter(|p| p.due(now))
+                    .map(|p| p.id.clone())
+                    .collect()
+            }
+        };
+        for id in due {
+            if let Err(e) = self.update_one(&id) {
+                self.push_log(&json!({"level": "warning", "time": now as i64 * 1000, "text": format!("{}: {e}", self.label_of(&id))}));
+            }
+        }
+        self.auto_update_resources();
+        self.auto_update_modules();
     }
 
     fn select_profile(self: &Arc<Self>, id: String) {
@@ -2713,6 +3095,20 @@ impl App {
         if was_active {
             self.full_setup();
         }
+    }
+
+    /// `clearEffect`: the profile's file and the provider files the Core kept for it.
+    fn clear_effect(self: &Arc<Self>, id: &str) {
+        if self.store.locked().read_only() {
+            return;
+        }
+        let _ = std::fs::remove_file(self.store.locked().profile_path(id));
+        let Ok(n) = id.parse::<i64>() else { return };
+        self.spawn(move |app| {
+            if let Ok(b) = app.bridge() {
+                let _ = b.call("profile.clearEffect", json!({"profileId": n}), CALL);
+            }
+        });
     }
 
     // Edit. FlClash: lib/views/profiles/edit.dart.
@@ -2939,7 +3335,7 @@ impl App {
             let result = std::fs::write(&tmp, &text)
                 .map_err(|e| e.to_string())
                 .and_then(|_| app.bridge())
-                .and_then(|b| engine::Engine::first_issue(&b, &tmp));
+                .and_then(|b| Self::first_issue(&b, &tmp));
             match result {
                 Ok(None) => {
                     let _ = std::fs::rename(&tmp, app.temp_for("edit"));
@@ -3008,13 +3404,14 @@ impl App {
         self.open_profile_editor(&id, "preview", true);
         let load = items_app::editor_load();
         self.spawn(move |app| {
-            let result = match app.wait_agent() {
-                Some(agent) => agent.call("preview", json!({"id": id}), CALL),
-                None => app.bridge().and_then(|b| {
-                    let params = app.build_params(&b, &id)?;
-                    b.call("profile.build", params, CALL)
-                }),
-            };
+            let result = app.bridge().and_then(|b| {
+                let (path, overlay) = app.profile_params(&b, &id)?;
+                b.call(
+                    "profile.build",
+                    json!({"profile": profile_ref(&path), "overlay": overlay}),
+                    CALL,
+                )
+            });
             let text = result.map(|r| {
                 r.get("text")
                     .and_then(Value::as_str)
@@ -3834,9 +4231,12 @@ pub fn run(home: PathBuf) -> Result<(), slint::PlatformError> {
 
     let a = app.clone();
     std::thread::Builder::new()
-        .name("ui-agent".into())
+        .name("ui-auto-update".into())
         .spawn(move || {
-            panics::keep_running(|| a.alive.load(Ordering::SeqCst), || a.clone().agent_loop())
+            panics::keep_running(
+                || a.alive.load(Ordering::SeqCst),
+                || a.clone().auto_update_loop(),
+            )
         })
         .map_err(|e| slint::PlatformError::Other(e.to_string()))?;
 
@@ -3866,21 +4266,24 @@ pub fn headless(home: PathBuf) -> Result<AppWindow, slint::PlatformError> {
 
 fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     let ui = AppWindow::new()?;
-    // Drafts are dropped once per Core's life, on the first connection (core_session).
-    let store = Store::open_headless(&home);
+    let store = Store::open(&home);
     profile::load_host_credential(&store.dir);
     let settings = store.state.settings.clone();
-    let engine = engine::Engine::new(home, store);
     let app = Arc::new(App {
-        engine: engine.clone(),
-        agent: Mutex::new(None),
-        agent_log_mark: AtomicU64::new(0),
         ui: ui.as_weak(),
+        home,
+        store: Mutex::new(store),
+        bridge: Mutex::new(None),
         pending_bridge: Mutex::new(None),
-        shell_link: Mutex::new(None),
         alive: AtomicBool::new(true),
         nudge: (Mutex::new(()), Condvar::new()),
+        configured: AtomicBool::new(false),
         imports: AtomicU64::new(0),
+        last_apply: Mutex::new(None),
+        applied_digest: Mutex::new(None),
+        last_push: Mutex::new(Duration::ZERO),
+        applies: profile::ApplyTurns::default(),
+        force_apply: AtomicBool::new(false),
         run_state: Mutex::new("OFFLINE".into()),
         groups: Mutex::new(Value::Null),
         picks: Mutex::new(HashMap::new()),
@@ -3896,8 +4299,10 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         peaks: Mutex::new((0, 0)),
         started_at: Mutex::new(None),
         ip_seq: AtomicU64::new(0),
+        busy: Mutex::new(HashSet::new()),
         pending_links: Mutex::new(VecDeque::new()),
         queued_confirms: Mutex::new(VecDeque::new()),
+        rerun: Mutex::new(HashMap::new()),
         pending_logs: Mutex::new(Vec::new()),
         logs: Mutex::new(logs_app::LogsState::default()),
         services: Mutex::new(dash_app::Services::default()),
@@ -3913,13 +4318,13 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         sort_order: Mutex::new(Vec::new()),
         req: Mutex::new(requests_view::ReqState::default()),
         http_reading: AtomicBool::new(false),
+        core_home: Mutex::new(PathBuf::new()),
         geo_busy: Mutex::new(HashSet::new()),
         geo_manual: Mutex::new(HashSet::new()),
         edges: Mutex::new(None),
         app_version: Mutex::new(String::new()),
         logo_taps: Mutex::new((0, None)),
         started_once: AtomicBool::new(false),
-        launch_once: AtomicBool::new(false),
         resume_on_restart: AtomicBool::new(false),
         vpn_starting: AtomicBool::new(false),
         start_cancels: AtomicU64::new(0),
@@ -3930,6 +4335,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         init_bridge: Mutex::new(None),
         streams: Mutex::new(Vec::new()),
         in_background: AtomicBool::new(false),
+        inspected: Mutex::new(None),
         traffic_watch: Mutex::new(None),
         log_watch: Mutex::new(None),
         request_watch: Mutex::new(Vec::new()),
@@ -3944,15 +4350,13 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         state_sync: Mutex::new(state_sync::StateSync::default()),
         running_vpn: Mutex::new(None),
         shown_vpn: Mutex::new(None),
+        synced_state: Mutex::new(None),
         toast_action: Mutex::new(None),
         toast_link: Mutex::new(String::new()),
         toasts: Mutex::new(Toasts::default()),
         throttled: Mutex::new(HashMap::new()),
     });
 
-    engine.set_host(Arc::new(AppHost(Arc::downgrade(&app))));
-    // The agent applies; this window only when the agent cannot be reached.
-    engine.set_applier(false);
     let weak = Arc::downgrade(&app);
     store::on_write_failure(move |text| {
         if let Some(app) = weak.upgrade() {

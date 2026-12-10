@@ -16,10 +16,6 @@ object Mobile {
     @JvmStatic
     external fun startCore(path: String?): Int
 
-    // 0 once the background agent runs beside the Core; see `start_agent` in android/core/jni.
-    @JvmStatic
-    external fun startAgent(home: String): Int
-
     @JvmStatic
     external fun openSession(receiver: FrameReceiver): Long
 

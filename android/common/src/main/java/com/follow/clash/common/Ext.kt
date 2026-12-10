@@ -79,9 +79,9 @@ fun Context.ensureNotificationChannel() {
     )
 }
 
-// The agent resumes a parked run from the Core's process with no activity in front, and
-// Android 12+ may refuse the foreground then (ForegroundServiceStartNotAllowedException, an
-// IllegalStateException): the VPN keeps running without its notification instead of taking
+// The on-demand run resumes the VPN when the excluded Wi-Fi is left, often with no activity in
+// front, and Android 12+ may refuse the foreground then (ForegroundServiceStartNotAllowedException,
+// an IllegalStateException): the VPN keeps running without its notification instead of taking
 // the process down.
 fun Service.startForeground(notification: Notification) {
     try {

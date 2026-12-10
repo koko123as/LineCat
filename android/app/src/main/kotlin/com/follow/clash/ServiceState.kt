@@ -33,9 +33,6 @@ object ServiceState {
         machine.handleStopAction()
     }
 
-    /** The agent leaves an excluded Wi-Fi: the run it parked starts natively, without a toast. */
-    suspend fun resumeFromPark() = machine.handleResumeAction()
-
     suspend fun handleVpnRevokeAction() = machine.handleVpnRevokeAction()
 
     suspend fun awaitRunTime(): Long = machine.awaitRunTime()

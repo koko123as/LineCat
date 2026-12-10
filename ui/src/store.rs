@@ -636,51 +636,30 @@ pub struct Store {
     read_only: bool,
     generation: AtomicU64,
     written: Arc<Mutex<u64>>,
-    /// Flushes what `save_later` wrote to the disk, off the caller's thread.
-    syncer: OnceLock<Sender<()>>,
-    /// `state.json` as this store last read or wrote it; another writer changes it.
-    seen: Mutex<Option<FileStamp>>,
+    writer: OnceLock<Sender<Snapshot>>,
 }
 
 /// A serialized state and its generation, taken while the store was locked.
 type Snapshot = (u64, Vec<u8>);
 
-/// What tells one `state.json` from the next: every write renames a new file in.
-type FileStamp = (u64, u64, i64, i64);
-
-fn file_stamp(dir: &Path) -> Option<FileStamp> {
-    use std::os::unix::fs::MetadataExt;
-    let m = std::fs::metadata(dir.join("state.json")).ok()?;
-    Some((m.ino(), m.len(), m.mtime(), m.mtime_nsec()))
+fn newest(waiting: impl IntoIterator<Item = Snapshot>) -> Option<Snapshot> {
+    waiting
+        .into_iter()
+        .max_by_key(|(generation, _)| *generation)
 }
 
-/// A write lagging behind a later save must not put the older state back. `sync` waits for
-/// the disk; without it the file is in place for every reader at once and reaches the disk
-/// later. False when nothing was written.
-fn write_state(
-    dir: &Path,
-    written: &Mutex<u64>,
-    (generation, bytes): Snapshot,
-    sync: bool,
-) -> bool {
+/// A write lagging behind a later save must not put the older state back.
+fn write_state(dir: &Path, written: &Mutex<u64>, (generation, bytes): Snapshot) {
     let mut last = written.locked();
     if generation <= *last {
-        return false;
+        return;
     }
     *last = generation;
     let tmp = dir.join("state.json.part");
-    let target = dir.join("state.json");
-    let result = if sync {
-        write_synced(&tmp, &bytes, &target)
-    } else {
-        std::fs::write(&tmp, &bytes).and_then(|_| std::fs::rename(&tmp, &target))
-    };
-    if let Err(e) = result {
+    if let Err(e) = write_synced(&tmp, &bytes, &dir.join("state.json")) {
         let _ = std::fs::remove_file(&tmp);
         report_write_failure(format!("state.json write failed: {e}"));
-        return false;
     }
-    true
 }
 
 /// FlClash's `writeAsStringAtomically`: the temp file reaches the disk before it replaces the old one.
@@ -841,68 +820,14 @@ impl Store {
             read_only,
             generation: AtomicU64::new(0),
             written: Arc::default(),
-            syncer: OnceLock::new(),
-            seen: Mutex::new(None),
+            writer: OnceLock::new(),
         };
-        *store.seen.locked() = file_stamp(&store.dir);
         store.discard_new_custom();
         store
     }
 
-    /// `open` without the new custom page's discard: the agent's, which must not drop a
-    /// draft the window still shows.
-    pub fn open_headless(home: &Path) -> Store {
-        let dir = home.join("ui");
-        let _ = std::fs::create_dir_all(dir.join("profiles"));
-        let (mut state, trouble) = read_state(&dir);
-        let read_only = matches!(
-            trouble,
-            Some(Trouble::Newer(_) | Trouble::Broken { kept: false })
-        );
-        state.migrate();
-        follow_certificate(&state);
-        if !read_only {
-            state.version = STATE_VERSION;
-        }
-        let seen = Mutex::new(file_stamp(&dir));
-        Store {
-            dir,
-            state,
-            trouble,
-            read_only,
-            generation: AtomicU64::new(0),
-            written: Arc::default(),
-            syncer: OnceLock::new(),
-            seen,
-        }
-    }
-
-    /// Takes in what another writer saved since this store last read or wrote the file.
-    /// True when the state in memory changed.
-    pub fn refresh(&mut self) -> bool {
-        if self.read_only {
-            return false;
-        }
-        let now = file_stamp(&self.dir);
-        let mut seen = self.seen.locked();
-        if now.is_none() || *seen == now {
-            return false;
-        }
-        *seen = now;
-        drop(seen);
-        let (mut state, trouble) = read_state(&self.dir);
-        if trouble.is_some() {
-            return false;
-        }
-        state.migrate();
-        state.version = STATE_VERSION;
-        follow_certificate(&state);
-        self.state = state;
-        true
-    }
-
     /// The new custom page's discard on dispose, for a process that ended with it open.
-    pub fn discard_new_custom(&mut self) {
+    fn discard_new_custom(&mut self) {
         if self.read_only {
             return;
         }
@@ -931,42 +856,32 @@ impl Store {
     }
 
     pub fn save(&self) {
-        self.write(true);
+        if let Some(snapshot) = self.snapshot() {
+            write_state(&self.dir, &self.written, snapshot);
+        }
     }
 
-    /// `save` with the wait for the disk on the store's syncer thread, for callers on the UI
-    /// thread. The file itself is replaced at once, so the agent reads the change.
+    /// `save` with the file written on the store's writer thread, for callers on the UI thread.
     pub fn save_later(&self) {
-        self.write(false);
-    }
-
-    fn write(&self, sync: bool) {
         let Some(snapshot) = self.snapshot() else {
             return;
         };
-        if !write_state(&self.dir, &self.written, snapshot, sync) {
-            return;
-        }
-        *self.seen.locked() = file_stamp(&self.dir);
-        if sync {
-            return;
-        }
-        let syncer = self.syncer.get_or_init(|| {
-            let (tx, rx) = mpsc::channel::<()>();
-            let dir = self.dir.clone();
+        let writer = self.writer.get_or_init(|| {
+            let (tx, rx) = mpsc::channel::<Snapshot>();
+            let (dir, written) = (self.dir.clone(), self.written.clone());
             let _ = std::thread::Builder::new()
-                .name("state-sync".into())
+                .name("state-writer".into())
                 .spawn(move || {
-                    while rx.recv().is_ok() {
-                        while rx.try_recv().is_ok() {}
-                        let _ =
-                            std::fs::File::open(dir.join("state.json")).and_then(|f| f.sync_all());
-                        let _ = std::fs::File::open(&dir).and_then(|d| d.sync_all());
+                    while let Ok(first) = rx.recv() {
+                        let waiting = std::iter::once(first).chain(rx.try_iter());
+                        if let Some(snapshot) = newest(waiting) {
+                            let _ = crate::panics::catch(|| write_state(&dir, &written, snapshot));
+                        }
                     }
                 });
             tx
         });
-        let _ = syncer.send(());
+        let _ = writer.send(snapshot);
     }
 
     /// Before the data is cleared: waits out a write in progress, drops the queued ones and
@@ -1024,99 +939,9 @@ impl Store {
     }
 }
 
-/// One `Store` shared by the threads of a process and, through `ui/state.lock`, with the
-/// other process: each `locked` takes the file lock, reads what the other saved, and holds
-/// the lock until the guard drops, so a change is made to the newest state and saved before
-/// anyone else reads.
-thread_local! {
-    /// Store guards this thread holds: the lock is shared with the agent's process, so a call
-    /// to the agent made under it can wait on itself (see `agent_link::AgentLink::call`).
-    static HELD: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-}
-
-/// Whether this thread holds the store's lock now.
-pub fn held_here() -> bool {
-    HELD.with(|h| h.get() > 0)
-}
-
-pub struct SharedStore {
-    store: Mutex<Store>,
-    lock: Option<std::fs::File>,
-}
-
-pub struct StoreGuard<'a> {
-    store: std::sync::MutexGuard<'a, Store>,
-    held: Option<&'a std::fs::File>,
-}
-
-impl SharedStore {
-    pub fn new(store: Store) -> SharedStore {
-        let lock = std::fs::OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(store.dir.join("state.lock"))
-            .ok();
-        SharedStore {
-            store: Mutex::new(store),
-            lock,
-        }
-    }
-
-    pub fn locked(&self) -> StoreGuard<'_> {
-        let mut store = self.store.locked();
-        let held = self
-            .lock
-            .as_ref()
-            .filter(|f| crate::flock::lock(f, libc::LOCK_EX).is_ok());
-        store.refresh();
-        HELD.with(|h| h.set(h.get() + 1));
-        StoreGuard { store, held }
-    }
-}
-
-impl Drop for StoreGuard<'_> {
-    fn drop(&mut self) {
-        HELD.with(|h| h.set(h.get().saturating_sub(1)));
-        if let Some(file) = self.held {
-            let _ = crate::flock::lock(file, libc::LOCK_UN);
-        }
-    }
-}
-
-impl std::ops::Deref for StoreGuard<'_> {
-    type Target = Store;
-
-    fn deref(&self) -> &Store {
-        &self.store
-    }
-}
-
-impl std::ops::DerefMut for StoreGuard<'_> {
-    fn deref_mut(&mut self) -> &mut Store {
-        &mut self.store
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_guard_marks_its_thread_while_held() {
-        let home = std::env::temp_dir().join(format!("seasoncat-held-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&home);
-        let shared = SharedStore::new(Store::open_headless(&home));
-        assert!(!held_here());
-        {
-            let _guard = shared.locked();
-            assert!(held_here());
-            let other = std::thread::spawn(held_here).join().unwrap();
-            assert!(!other, "another thread holds nothing");
-        }
-        assert!(!held_here());
-        let _ = std::fs::remove_dir_all(&home);
-    }
 
     #[test]
     fn root_certificates_are_read_as_pem_or_der() {
@@ -1208,25 +1033,19 @@ mod tests {
         let home = std::env::temp_dir().join(format!("sc-store-order-{}", std::process::id()));
         let store = Store::open(&home);
         let read = || std::fs::read(store.dir.join("state.json")).unwrap();
-        assert!(write_state(
-            &store.dir,
-            &store.written,
-            (2, b"new".to_vec()),
-            true
-        ));
-        assert!(!write_state(
-            &store.dir,
-            &store.written,
-            (1, b"old".to_vec()),
-            false
-        ));
+        assert_eq!(
+            newest(vec![
+                (2, b"b".to_vec()),
+                (3, b"c".to_vec()),
+                (1, b"a".to_vec())
+            ]),
+            Some((3, b"c".to_vec()))
+        );
+        assert_eq!(newest(Vec::new()), None);
+        write_state(&store.dir, &store.written, (2, b"new".to_vec()));
+        write_state(&store.dir, &store.written, (1, b"old".to_vec()));
         assert_eq!(read(), b"new");
-        assert!(write_state(
-            &store.dir,
-            &store.written,
-            (3, b"newer".to_vec()),
-            false
-        ));
+        write_state(&store.dir, &store.written, (3, b"newer".to_vec()));
         assert_eq!(read(), b"newer");
         let _ = std::fs::remove_dir_all(home);
     }
@@ -1377,49 +1196,6 @@ mod tests {
         store.state.active = Some("1".into());
         store.remove("1");
         assert_eq!(store.state.active.as_deref(), Some("2"));
-        let _ = std::fs::remove_dir_all(home);
-    }
-    #[test]
-    fn two_shared_stores_keep_each_others_changes() {
-        let home = std::env::temp_dir().join(format!("sc-store-shared-{}", std::process::id()));
-        let a = Arc::new(SharedStore::new(Store::open_headless(&home)));
-        let b = Arc::new(SharedStore::new(Store::open_headless(&home)));
-        let writer = |s: Arc<SharedStore>, prefix: &'static str| {
-            std::thread::spawn(move || {
-                for i in 0..100 {
-                    let mut store = s.locked();
-                    store.state.profiles.push(Profile {
-                        id: format!("{prefix}{i}"),
-                        ..Default::default()
-                    });
-                    if i % 2 == 0 {
-                        store.save();
-                    } else {
-                        store.save_later();
-                    }
-                }
-            })
-        };
-        let (ta, tb) = (writer(a.clone(), "a"), writer(b.clone(), "b"));
-        ta.join().unwrap();
-        tb.join().unwrap();
-        let read = Store::open_headless(&home);
-        assert_eq!(read.state.profiles.len(), 200);
-        assert_eq!(a.locked().state.profiles.len(), 200);
-        let _ = std::fs::remove_dir_all(home);
-    }
-
-    #[test]
-    fn a_headless_open_keeps_the_new_custom_draft() {
-        let home = std::env::temp_dir().join(format!("sc-store-draft-{}", std::process::id()));
-        let mut store = Store::open(&home);
-        let p = crate::custom_profile::new_profile("1".into(), "未命名", 1);
-        store.state.profiles.push(p);
-        store.state.new_custom = Some(("1".into(), "未命名".into()));
-        store.save();
-        let headless = Store::open_headless(&home);
-        assert_eq!(headless.state.profiles.len(), 1);
-        assert!(headless.state.new_custom.is_some());
         let _ = std::fs::remove_dir_all(home);
     }
 }

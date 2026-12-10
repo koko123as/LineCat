@@ -65,9 +65,6 @@ struct Inner {
     paused: Mutex<HashMap<WatchId, u64>>,
     shell_pending: Mutex<HashMap<u64, Sender<Value>>>,
     on_shell_event: Mutex<Option<Handler>>,
-    /// The activity's own link (`<pkg>.shell`), which takes every shell op the Core's side
-    /// does not serve; see [`core_op`].
-    route: Mutex<Option<Bridge>>,
     closed: AtomicBool,
     ended: (Mutex<()>, Condvar),
 }
@@ -111,34 +108,6 @@ pub fn socket_name(files_dir: &str) -> String {
     format!("{package}.ui")
 }
 
-/// `<applicationId>.shell`: the activity's socket, in the UI's own process.
-pub fn shell_socket_name(files_dir: &str) -> String {
-    let ui = socket_name(files_dir);
-    format!("{}.shell", ui.trim_end_matches(".ui"))
-}
-
-/// The ops the Core's process answers on `<pkg>.ui`: the run, its tickets, the quick start
-/// state and what the agent reads. Every other op is the activity's.
-pub fn core_op(op: &str) -> bool {
-    matches!(
-        op,
-        "hello"
-            | "ui.ready"
-            | "vpn.state"
-            | "vpn.runTime"
-            | "vpn.begin"
-            | "vpn.start"
-            | "vpn.sync"
-            | "vpn.stop"
-            | "park.enter"
-            | "park.leave"
-            | "app.restart"
-            | "app.clearPreferences"
-            | "wifi.ssid"
-            | "proc.memory"
-    )
-}
-
 impl Bridge {
     #[cfg(target_os = "android")]
     pub fn connect(name: &str) -> std::io::Result<Self> {
@@ -169,7 +138,6 @@ impl Bridge {
             paused: Mutex::new(HashMap::new()),
             shell_pending: Mutex::new(HashMap::new()),
             on_shell_event: Mutex::new(None),
-            route: Mutex::new(None),
             closed: AtomicBool::new(false),
             ended: (Mutex::new(()), Condvar::new()),
         });
@@ -219,18 +187,6 @@ impl Bridge {
 
     pub fn set_shell_listener(&self, handler: Handler) {
         *self.0.on_shell_event.locked() = Some(handler);
-    }
-
-    /// Sends the activity's ops to `shell` from here on; None (or a closed link) keeps them here.
-    pub fn route_shell(&self, shell: Option<Bridge>) {
-        *self.0.route.locked() = shell;
-    }
-
-    fn shell_route(&self, op: &str) -> Option<Bridge> {
-        if core_op(op) {
-            return None;
-        }
-        self.0.route.locked().clone().filter(|b| !b.is_closed())
     }
 
     fn send(&self, channel: u8, value: &Value) -> Result<(), String> {
@@ -582,9 +538,6 @@ impl Bridge {
 
     /// A shell command; the answer is the shell's JSON object.
     pub fn shell(&self, op: &str, mut body: Value, timeout: Duration) -> Result<Value, String> {
-        if let Some(shell) = self.shell_route(op) {
-            return shell.shell(op, body, timeout);
-        }
         if self.is_closed() {
             return Err("未连接到应用外壳".into());
         }
@@ -672,18 +625,6 @@ mod tests {
         let (ch, payload) = read_frame(&mut buf.as_slice()).unwrap();
         assert_eq!(ch, 1);
         assert_eq!(payload, br#"{"op":"vpn.state"}"#);
-    }
-
-    #[test]
-    fn ops_split_between_the_core_and_the_activity() {
-        assert_eq!(
-            shell_socket_name("/data/user/0/season.us.ci.cat/files"),
-            "season.us.ci.cat.shell"
-        );
-        assert!(core_op("vpn.begin") && core_op("vpn.start") && core_op("wifi.ssid"));
-        assert!(core_op("proc.memory"));
-        assert!(!core_op("vpn.prepare") && !core_op("vpn.prepare.cancel"));
-        assert!(!core_op("clipboard.set") && !core_op("wifi.permission"));
     }
 
     #[test]

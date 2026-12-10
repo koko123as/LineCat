@@ -1512,26 +1512,20 @@ impl App {
             for clear in clears {
                 let _ = clear.join();
             }
-            match app.core_shell_bridge().ok() {
+            match app.shell_bridge().ok() {
                 Some(b) => {
                     let _ = b.shell("vpn.stop", json!({}), Duration::from_secs(20));
                     let _ = b.shell("app.clearPreferences", json!({}), CALL);
                 }
                 None => app.app_log("warning", "clearData: no shell to stop the VPN"),
             }
-            // The agent stops writing first; once the data is gone its process starts over.
-            let (removed, saving) = app.with_agent_paused(|| {
-                let _ = std::fs::remove_dir_all(&providers);
-                let (dir, saving) = {
-                    let mut store = app.store.locked();
-                    let saving = store.stop_saving();
-                    (store.dir.clone(), saving)
-                };
-                let removed = std::fs::remove_dir_all(&dir);
-                let gone = !matches!(&removed, Err(e) if e.kind() != std::io::ErrorKind::NotFound);
-                ((removed, saving), gone)
-            });
-            match removed {
+            let _ = std::fs::remove_dir_all(&providers);
+            let (dir, saving) = {
+                let mut store = app.store.locked();
+                let saving = store.stop_saving();
+                (store.dir.clone(), saving)
+            };
+            match std::fs::remove_dir_all(&dir) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
                     app.store.locked().resume_saving(saving);
                     app.mitm_loading("");
@@ -1582,11 +1576,9 @@ impl App {
         if general.hidden {
             self.apply_hidden(true);
         }
-        self.started_once
-            .store(true, std::sync::atomic::Ordering::SeqCst);
-        if self
-            .launch_once
-            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        if !self
+            .started_once
+            .swap(true, std::sync::atomic::Ordering::SeqCst)
         {
             self.clear_update_downloads();
             if auto_check {

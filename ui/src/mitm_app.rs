@@ -610,6 +610,14 @@ impl App {
         self.store.locked().state.settings.clone()
     }
 
+    fn modules_dir(&self) -> PathBuf {
+        self.core_home.locked().join("mitm").join("modules")
+    }
+
+    pub(crate) fn module_path(&self, m: &MitmModule) -> PathBuf {
+        self.modules_dir().join(m.file_name())
+    }
+
     fn module(&self, id: &str) -> Option<MitmModule> {
         self.mitm_settings()
             .mitm_modules
@@ -1560,6 +1568,22 @@ impl App {
         });
     }
 
+    /// `readMitmModule`: the Core reads the text with these argument values.
+    pub(crate) fn read_text(
+        &self,
+        text: &str,
+        arguments: &BTreeMap<String, String>,
+        attachments: &BTreeMap<String, String>,
+    ) -> Result<ModuleRead, String> {
+        let language = mitm::LANGUAGE;
+        let answer = self.bridge()?.call(
+            "mitm.readModule",
+            json!({"text": text, "arguments": arguments, "attachments": attachments, "language": language}),
+            CALL,
+        )?;
+        Ok(mitm::read_module(text, &answer))
+    }
+
     /// `_save`: the text is written and the module takes what it reads as.
     fn save_module(
         self: &Arc<Self>,
@@ -1587,6 +1611,9 @@ impl App {
         };
         let saved = mitm::saved(&current, &read, url, now_secs());
         self.put_module(saved.clone(), first);
+        if self.store.locked().state.settings.mitm.enable {
+            self.reapply_forced();
+        }
         if state().locked().module == saved.id {
             state().locked().read = Some(Ok(read));
             self.mitm_publish();
@@ -1595,7 +1622,7 @@ impl App {
     }
 
     /// `offerMitmModule`: a module left off for its scripts asks to be turned on.
-    pub(crate) fn offer_module(self: &Arc<Self>, m: &MitmModule) {
+    fn offer_module(self: &Arc<Self>, m: &MitmModule) {
         if !m.enabled && m.asks_before_turning_on() && m.accepted.is_none() {
             self.ask_consent(m);
         }
@@ -1889,6 +1916,43 @@ impl App {
                 let _ = std::fs::remove_file(entry.path());
             }
         }
+    }
+
+    /// `autoUpdate`: with MITM on, each remote module past the update interval while
+    /// resources update on their own, and any whose file is gone; one run at a time.
+    pub(crate) fn auto_update_modules(self: &Arc<Self>) {
+        static RUNNING: AtomicBool = AtomicBool::new(false);
+        let settings = self.mitm_settings();
+        if !settings.mitm.enable || RUNNING.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        for m in &settings.mitm_modules {
+            let missing = !self.module_path(m).exists();
+            let Some(due) = mitm::auto_update(
+                m,
+                missing,
+                settings.geo_auto_update,
+                settings.geo_update_interval,
+                now_secs(),
+            ) else {
+                continue;
+            };
+            let result = self.fetch_module_text(m, None).and_then(|saved| {
+                if due && saved.enabled {
+                    self.bridge()?
+                        .call("mitm.fetchModule", json!({"name": saved.id}), CALL)?;
+                }
+                Ok(())
+            });
+            if let Err(e) = result {
+                self.push_log(&json!({
+                    "level": "warning",
+                    "time": now_secs() as i64 * 1000,
+                    "text": format!("auto update {}: {e}", m.name),
+                }));
+            }
+        }
+        RUNNING.store(false, Ordering::SeqCst);
     }
 
     fn import_module_urls(self: &Arc<Self>, input: String) {
