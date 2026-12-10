@@ -725,7 +725,7 @@ impl Engine {
         };
         self.tell(|h| h.modules_changed());
         if mitm_on {
-            self.reapply();
+            self.reapply_forced();
         }
         if m.enabled && !saved.enabled {
             self.tell(|h| h.module_consent(&saved));

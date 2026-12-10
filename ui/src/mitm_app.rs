@@ -1587,6 +1587,9 @@ impl App {
         };
         let saved = mitm::saved(&current, &read, url, now_secs());
         self.put_module(saved.clone(), first);
+        if self.store.locked().state.settings.mitm.enable {
+            self.reapply_forced();
+        }
         if state().locked().module == saved.id {
             state().locked().read = Some(Ok(read));
             self.mitm_publish();
