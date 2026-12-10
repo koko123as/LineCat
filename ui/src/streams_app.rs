@@ -437,8 +437,23 @@ impl App {
         }
         match self.bridge() {
             Ok(bridge) => {
-                let quiet = QUIET.locked().clone();
-                for id in self.away_streams().into_iter().chain(quiet) {
+                // The page streams are dropped, not paused: a paused push subscription (the
+                // connections, DNS queries, logs and the per-second counters) still has the Core
+                // build and queue every event for nobody. The next resume opens them again from
+                // fresh snapshots (`open_streams`, as `away_streams` is empty then).
+                let away = self.away_streams();
+                {
+                    let mut streams = self.streams.locked();
+                    streams.retain(|id| !away.contains(id));
+                    *self.counters_watch.locked() = None;
+                    self.counters_wanted.store(false, Ordering::SeqCst);
+                    *self.log_watch.locked() = None;
+                    *self.traffic_watch.locked() = None;
+                }
+                for id in away {
+                    bridge.unwatch(id);
+                }
+                for id in QUIET.locked().clone() {
                     bridge.pause(id);
                 }
                 self.tailnet_away(&bridge, true);
