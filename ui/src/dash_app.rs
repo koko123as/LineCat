@@ -80,7 +80,7 @@ fn core_process(bridge: Result<crate::bridge::Bridge, String>) -> CoreProcess {
         Ok(a) => {
             CORE_IN_PROCESS.store(false, Ordering::SeqCst);
             let text = |k: &str| a.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-            CoreProcess::Apart(dashboard::ProcessMemory::parse(
+            CoreProcess::Apart(dashboard::ProcessMemory::parse_whole(
                 &text("status"),
                 &text("rollup"),
             ))
@@ -551,7 +551,7 @@ impl App {
             // With the Core in `:core`, each process reads its own figures.
             if let CoreProcess::Apart(core) = core_process(app.bridge()) {
                 MEMORY_BUSY.store(false, Ordering::SeqCst);
-                let Some(ui) = dashboard::ProcessMemory::read() else {
+                let Some(ui) = dashboard::ProcessMemory::read_whole() else {
                     return;
                 };
                 let split = dashboard::SplitMemory { ui, core };
@@ -629,7 +629,7 @@ impl App {
             // What the card shows: both processes when the Core runs apart, and this one's
             // heap goes back too, as only the Core's is released by the call.
             let shown = |app: &Arc<App>| match core_process(app.bridge()) {
-                CoreProcess::Apart(core) => dashboard::ProcessMemory::read()
+                CoreProcess::Apart(core) => dashboard::ProcessMemory::read_whole()
                     .map(|ui| dashboard::SplitMemory { ui, core }.total())
                     .unwrap_or(0),
                 CoreProcess::Same => dashboard::resident_memory().unwrap_or(0),

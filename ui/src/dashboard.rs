@@ -951,6 +951,24 @@ impl ProcessMemory {
         Self::parse(&status, &rollup)
     }
 
+    /// `parse`, or the resident size alone where the kernel (before 4.5) has no `RssAnon`.
+    pub fn parse_whole(status: &str, rollup: &str) -> Option<ProcessMemory> {
+        Self::parse(status, rollup).or_else(|| {
+            let rest = status.lines().find_map(|l| l.strip_prefix("VmRSS:"))?;
+            let kb: i64 = rest.split_whitespace().next()?.parse().ok()?;
+            Some(ProcessMemory {
+                rss: kb * 1024,
+                ..Default::default()
+            })
+        })
+    }
+
+    pub fn read_whole() -> Option<ProcessMemory> {
+        let status = std::fs::read_to_string("/proc/self/status").ok()?;
+        let rollup = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
+        Self::parse_whole(&status, &rollup)
+    }
+
     /// What the split card counts for the process: its proportional share (PSS), so the
     /// libraries both processes map are not counted twice; the resident size where the
     /// kernel gives no PSS.
@@ -1403,6 +1421,11 @@ mod tests {
         assert_eq!(m.rows().len(), 3);
         assert!(m.estimate_text().contains("PSS"));
         assert!(ProcessMemory::parse("VmRSS: 1 kB\n", "").is_none());
+        let whole = ProcessMemory::parse_whole("VmRSS: 1 kB\n", "").unwrap();
+        assert_eq!(
+            (whole.rss, whole.figure(), whole.rows().len()),
+            (1024, 1024, 0)
+        );
         assert_eq!(ProcessMemory::parse(status, "").unwrap().pss, 0);
     }
 
