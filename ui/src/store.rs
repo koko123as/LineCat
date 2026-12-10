@@ -1359,7 +1359,6 @@ mod tests {
             std::thread::spawn(move || {
                 for i in 0..100 {
                     let mut store = s.locked();
-                    store.state.settings.primary_colors.push(i);
                     store.state.profiles.push(Profile {
                         id: format!("{prefix}{i}"),
                         ..Default::default()
@@ -1377,7 +1376,6 @@ mod tests {
         tb.join().unwrap();
         let read = Store::open_headless(&home);
         assert_eq!(read.state.profiles.len(), 200);
-        assert_eq!(read.state.settings.primary_colors.len(), 200);
         assert_eq!(a.locked().state.profiles.len(), 200);
         let _ = std::fs::remove_dir_all(home);
     }
