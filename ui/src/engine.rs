@@ -17,7 +17,7 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 const MIN_APPLY_DEBOUNCE: Duration = Duration::from_secs(2);
@@ -106,7 +106,7 @@ struct Debounce {
 
 pub struct Engine {
     pub(crate) home: PathBuf,
-    pub(crate) store: Mutex<Store>,
+    pub(crate) store: store::SharedStore,
     pub(crate) bridge: Mutex<Option<Bridge>>,
     pub(crate) core_home: Mutex<PathBuf>,
     pub(crate) configured: AtomicBool,
@@ -130,14 +130,6 @@ pub struct Engine {
     me: Weak<Engine>,
 }
 
-/// One write at a time to a rule set's file, which the resources page, its menu, 外部资源 and
-/// the auto update all start.
-fn file_lock(file: &str) -> Arc<Mutex<()>> {
-    static LOCKS: OnceLock<Mutex<BTreeMap<String, Arc<Mutex<()>>>>> = OnceLock::new();
-    let mut locks = LOCKS.get_or_init(Default::default).locked();
-    locks.entry(file.to_string()).or_default().clone()
-}
-
 /// `isCompiled`: a text set of domains or addresses also keeps an mrs copy for the Core.
 pub(crate) fn compiled(s: &RuleSet) -> bool {
     s.is_text() && s.behavior != "classical"
@@ -155,7 +147,7 @@ impl Engine {
     pub fn new(home: PathBuf, store: Store) -> Arc<Engine> {
         Arc::new_cyclic(|me| Engine {
             home,
-            store: Mutex::new(store),
+            store: store::SharedStore::new(store),
             bridge: Mutex::new(None),
             core_home: Mutex::new(PathBuf::new()),
             configured: AtomicBool::new(false),
@@ -270,6 +262,14 @@ impl Engine {
             let me = self.clone();
             let _ = crate::panics::catch(move || job(me));
         }
+    }
+
+    /// One write at a time to a file the UI and the agent both write (a rule set's, a
+    /// profile's), in this process and across both. None when the lock file cannot be made,
+    /// which leaves the write unguarded rather than undone.
+    pub(crate) fn file_lock(&self, kind: &str, key: &str) -> Option<crate::flock::FileLock> {
+        let dir = self.home.join("ui");
+        crate::flock::FileLock::exclusive(&crate::flock::lock_path(&dir, kind, key)).ok()
     }
 
     pub(crate) fn bridge(&self) -> Result<Bridge, String> {
@@ -774,8 +774,7 @@ impl Engine {
         let dir = self.rule_sets_dir();
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let file = s.file_name();
-        let lock = file_lock(&file);
-        let _held = lock.locked();
+        let _held = self.file_lock("rule", &file);
         let compile = |name: &str| -> Result<RuleSet, String> {
             let info = self
                 .bridge()?
@@ -855,8 +854,7 @@ impl Engine {
             let s = if core_path(&s).exists() {
                 s
             } else {
-                let lock = file_lock(&s.file_name());
-                let _held = lock.locked();
+                let _held = self.file_lock("rule", &s.file_name());
                 let download = prepare_downloads(&s, dir.join(s.file_name()).exists());
                 match self.compile_stored(s.clone(), download) {
                     Ok(next) => {
@@ -1177,6 +1175,7 @@ impl Engine {
     ) -> Result<(Option<String>, store::Subscription), Ingest> {
         let check = self.store.locked().state.settings.general.check_certificate;
         let download = profile::download(url, check).map_err(Ingest::Failed)?;
+        let _held = self.file_lock("profile", id);
         let tmp = self.temp_for(id);
         std::fs::write(&tmp, &download.bytes).map_err(|e| Ingest::Failed(e.to_string()))?;
         self.save_file(&tmp, id, age_key)?;
@@ -1442,6 +1441,9 @@ impl Engine {
 
     pub(crate) fn apply_profile(&self, force: bool) -> Result<(), String> {
         let bridge = self.bridge()?;
+        // Building writes the scripted and custom files the apply reads, and the digest
+        // follows the apply: all of it once at a time, whichever process runs it.
+        let _applying = self.file_lock("apply", "config");
         let (active, settings) = {
             let mut store = self.store.locked();
             if store.recover_missing_profile() {
@@ -1480,7 +1482,10 @@ impl Engine {
         });
         params["host"] = profile::host_settings(&settings.general);
         let digest = Self::digest_of(&params);
-        let same = self.applied_digest.locked().as_deref() == Some(digest.as_str());
+        // The file, not this process's copy: the other process may have applied since.
+        let held = std::fs::read_to_string(self.applied_digest_path()).ok();
+        *self.applied_digest.locked() = held.clone();
+        let same = held.as_deref() == Some(digest.as_str());
         if same && !force && self.configured.load(Ordering::SeqCst) {
             self.patch_host(&bridge, &params);
             *self.last_apply.locked() = Some(params);
