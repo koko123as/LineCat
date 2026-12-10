@@ -16,7 +16,7 @@ use crate::{
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
@@ -135,9 +135,29 @@ pub struct Engine {
     /// Held while the window restores a backup or clears the data: nothing here downloads,
     /// applies or writes until it lets go, so no stale copy is written back over theirs.
     pub(crate) paused: AtomicBool,
+    /// An apply the pause refused, run when it lifts: 1, or 2 when forced.
+    held_apply: AtomicU8,
+    pub(crate) resources_running: AtomicUsize,
     host: Mutex<Option<Arc<dyn EngineHost>>>,
     debounces: Mutex<HashMap<&'static str, Debounce>>,
     me: Weak<Engine>,
+}
+
+const HALTED: &str = "正在恢复或清除数据，稍后再试";
+
+pub(crate) struct Counted<'a>(&'a AtomicUsize);
+
+impl<'a> Counted<'a> {
+    pub(crate) fn new(count: &'a AtomicUsize) -> Self {
+        count.fetch_add(1, Ordering::SeqCst);
+        Counted(count)
+    }
+}
+
+impl Drop for Counted<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 /// `isCompiled`: a text set of domains or addresses also keeps an mrs copy for the Core.
@@ -174,6 +194,8 @@ impl Engine {
             applier: AtomicBool::new(true),
             only_when_configured: AtomicBool::new(false),
             paused: AtomicBool::new(false),
+            held_apply: AtomicU8::new(0),
+            resources_running: AtomicUsize::new(0),
             host: Mutex::new(None),
             debounces: Mutex::new(HashMap::new()),
             me: me.clone(),
@@ -1049,6 +1071,8 @@ impl Engine {
     /// One remote rule set (`rule:<id>`) or script (`script:<id>`) downloaded again, with
     /// the row marked busy meanwhile.
     pub(crate) fn update_resource(&self, key: &str) -> Result<(), String> {
+        // Counted before the check, so a pause either waits for it or refuses it.
+        let _running = Counted::new(&self.resources_running);
         self.halted()?;
         self.tell(|h| h.resource_busy(key, true));
         let result = match key.split_once(':') {
@@ -1304,9 +1328,38 @@ impl Engine {
     /// Refuses work while [Engine::paused].
     pub(crate) fn halted(&self) -> Result<(), String> {
         if self.paused.load(Ordering::SeqCst) {
-            Err("正在恢复或清除数据，稍后再试".into())
+            Err(HALTED.into())
         } else {
             Ok(())
+        }
+    }
+
+    /// An apply refused by the pause is kept, forced or not, for [Engine::resume].
+    pub(crate) fn hold_if_halted(
+        &self,
+        force: bool,
+        applied: Result<(), String>,
+    ) -> Result<(), String> {
+        if applied.as_ref().is_err_and(|e| e == HALTED) {
+            self.held_apply
+                .fetch_max(if force { 2 } else { 1 }, Ordering::SeqCst);
+            if self.halted().is_ok() {
+                self.run_held_apply();
+            }
+        }
+        applied
+    }
+
+    pub(crate) fn resume(&self) {
+        self.paused.store(false, Ordering::SeqCst);
+        self.run_held_apply();
+    }
+
+    fn run_held_apply(&self) {
+        match self.held_apply.swap(0, Ordering::SeqCst) {
+            2 => self.apply_debounce_forced(),
+            1 => self.apply_debounce(),
+            _ => {}
         }
     }
 
@@ -1418,12 +1471,17 @@ impl Engine {
     pub(crate) fn apply_debounce(&self) {
         let wait = (*self.last_push.locked()).clamp(MIN_APPLY_DEBOUNCE, MAX_APPLY_DEBOUNCE);
         self.debounce("apply-profile", wait, |engine| {
-            let applied = if engine.force_apply.swap(false, Ordering::SeqCst) {
+            let force = engine.force_apply.swap(false, Ordering::SeqCst);
+            let applied = if force {
                 engine.apply_forced()
             } else {
                 engine.apply_active()
             };
-            if let Err(e) = applied {
+            if let Some(e) = engine
+                .hold_if_halted(force, applied)
+                .err()
+                .filter(|e| e != HALTED)
+            {
                 engine.tell(|h| h.toast(e));
             }
         });
@@ -1476,6 +1534,7 @@ impl Engine {
         // Building writes the scripted and custom files the apply reads, and the digest
         // follows the apply: all of it once at a time, whichever process runs it.
         let _applying = self.file_lock("apply", "config");
+        self.halted()?;
         let (active, settings) = {
             let mut store = self.store.locked();
             if store.recover_missing_profile() {

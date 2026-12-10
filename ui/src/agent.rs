@@ -311,7 +311,9 @@ impl Agent {
     fn pause(self: &Arc<Self>) -> Result<Value, String> {
         self.engine.paused.store(true, Ordering::SeqCst);
         let until = Instant::now() + PAUSE_SETTLE;
-        while (self.round_running.load(Ordering::SeqCst) || !self.engine.busy.locked().is_empty())
+        while (self.round_running.load(Ordering::SeqCst)
+            || self.engine.resources_running.load(Ordering::SeqCst) > 0
+            || !self.engine.busy.locked().is_empty())
             && Instant::now() < until
         {
             std::thread::sleep(Duration::from_millis(100));
@@ -326,7 +328,8 @@ impl Agent {
                 std::thread::sleep(PAUSE_LIMIT);
                 if let Some(agent) = agent.upgrade() {
                     let latest = PAUSES.load(Ordering::SeqCst) == generation;
-                    if latest && agent.engine.paused.swap(false, Ordering::SeqCst) {
+                    if latest && agent.engine.paused.load(Ordering::SeqCst) {
+                        agent.engine.resume();
                         agent.write_log("warning", "后台服务暂停超时，已继续");
                     }
                 }
@@ -357,7 +360,7 @@ impl Agent {
             })),
             "pause" => self.pause(),
             "resume" => {
-                self.engine.paused.store(false, Ordering::SeqCst);
+                self.engine.resume();
                 self.write_log("info", "后台服务继续");
                 Ok(json!({}))
             }
@@ -402,7 +405,9 @@ impl Agent {
                 } else {
                     self.engine.apply_active()
                 };
-                applied.map(|_| json!({}))
+                self.engine
+                    .hold_if_halted(force, applied)
+                    .map(|_| json!({}))
             }
             "replay" => self.engine.replay_active().map(|_| json!({})),
             "applyLater" => {
