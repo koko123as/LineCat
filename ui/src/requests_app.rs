@@ -935,19 +935,6 @@ impl App {
         });
     }
 
-    pub(crate) fn reapply(self: &Arc<Self>) {
-        if !self.configured.load(Ordering::SeqCst) {
-            return;
-        }
-        self.apply_debounce();
-    }
-
-    pub(crate) fn reapply_forced(self: &Arc<Self>) {
-        if self.configured.load(Ordering::SeqCst) {
-            self.apply_debounce_forced();
-        }
-    }
-
     // ------------------------------------------------------------ resources
 
     pub(crate) fn publish_resources(self: &Arc<Self>, ui: &AppWindow) {
@@ -1181,47 +1168,36 @@ impl App {
             .unwrap_or_default()
     }
 
-    /// `ResourcesAction.autoUpdate`; the geo files are left to the Core.
-    pub(crate) fn auto_update_resources(self: &Arc<Self>) {
+    /// `ResourcesAction.autoUpdate` for the icon sets, which only this window shows; the
+    /// engine updates the rest.
+    pub(crate) fn auto_update_icons(self: &Arc<Self>) {
         let settings = self.store.locked().state.settings.clone();
         if !settings.geo_auto_update {
             return;
         }
         let (hours, now) = (settings.geo_update_interval, crate::now_secs());
-        let mut due: Vec<String> = Vec::new();
         for r in resources::remote_icon_sets(&settings.icon_sets) {
-            if resources::is_due(r.updated, hours, now) {
-                due.push(r.key);
+            if !resources::is_due(r.updated, hours, now) {
+                continue;
             }
-        }
-        for r in resources::remote_scripts(&settings.scripts) {
-            if resources::is_due(r.updated, hours, now) {
-                due.push(r.key);
-            }
-        }
-        let dir = self.rule_sets_dir();
-        for s in settings.rule_sets.iter().filter(|s| s.is_remote()) {
-            let updated = crate::rule_sets_app::modified_secs(&dir.join(s.file_name()));
-            if resources::is_due(updated, hours, now) {
-                due.push(format!("rule:{}", s.id));
-            }
-        }
-        for key in due {
-            if key.starts_with("rule:") && self.bridge().is_err() {
-                break;
-            }
-            let result = match key.split_once(':') {
-                Some(("script", id)) => self.update_script(id),
-                _ => self.track_update_set(&key),
-            };
-            if let Err(e) = result {
+            if let Err(e) = self.track_update_set(&r.key) {
                 self.push_log(&json!({
                     "level": "warning",
                     "time": crate::now_secs() as i64 * 1000,
-                    "text": format!("auto update {}: {e}", self.resource_title(&key)),
+                    "text": format!("auto update {}: {e}", self.resource_title(&r.key)),
                 }));
             }
         }
+    }
+
+    /// The engine's resource update marks its row as 同步 does.
+    pub(crate) fn mark_resource_busy(self: &Arc<Self>, key: &str, busy: bool) {
+        if busy {
+            res_syncing().locked().insert(key.to_string());
+        } else {
+            res_syncing().locked().remove(key);
+        }
+        self.republish_resources();
     }
 
     fn open_geo_url(self: &Arc<Self>, key: &str) {
