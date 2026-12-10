@@ -9,6 +9,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 internal const val MEMORY_POLL_INTERVAL_MS = 15_000L
@@ -22,7 +24,7 @@ internal class MemoryPressureModule(
         val activityManager = service.getSystemService<ActivityManager>() ?: return
         val info = ActivityManager.MemoryInfo()
         scope.launch {
-            pollWhile(ServiceConfig.mitm) {
+            pollWhile(pollGate(ServiceConfig.mitm, screenOnFlow(service))) {
                 activityManager.getMemoryInfo(info)
                 MitmPressure.onMemoryInfo(info)
             }
@@ -39,3 +41,6 @@ internal suspend fun pollWhile(enabled: Flow<Boolean>, poll: () -> Unit) =
             delay(MEMORY_POLL_INTERVAL_MS)
         }
     }
+
+internal fun pollGate(mitm: Flow<Boolean>, screenOn: Flow<Boolean>): Flow<Boolean> =
+    combine(mitm, screenOn) { on, interactive -> on && interactive }.distinctUntilChanged()

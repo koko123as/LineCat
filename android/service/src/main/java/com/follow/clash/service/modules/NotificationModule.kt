@@ -5,15 +5,12 @@ import android.app.Service
 import android.app.Service.STOP_FOREGROUND_REMOVE
 import android.content.Intent
 import android.os.Build
-import android.os.PowerManager
 import androidx.core.app.NotificationCompat
-import androidx.core.content.getSystemService
 import com.follow.clash.common.Components
 import com.follow.clash.common.GlobalState
 import com.follow.clash.common.QuickAction
 import com.follow.clash.common.ensureNotificationChannel
 import com.follow.clash.common.quickIntent
-import com.follow.clash.common.receiveBroadcastFlow
 import com.follow.clash.common.startForeground
 import com.follow.clash.common.toPendingIntent
 import com.follow.clash.service.R
@@ -28,7 +25,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
 private data class ExtendedNotificationParams(
@@ -56,17 +52,7 @@ internal class NotificationModule(
         scope.launch {
             // Some ROMs, vivo's among them, drop updates posted behind the
             // keyguard, so unlocking restarts the loop to post once more.
-            // SystemUI, an app, sends USER_PRESENT, which a receiver that is
-            // not exported never gets; all three actions are protected.
-            service.receiveBroadcastFlow(exported = true) {
-                addAction(Intent.ACTION_SCREEN_ON)
-                addAction(Intent.ACTION_SCREEN_OFF)
-                addAction(Intent.ACTION_USER_PRESENT)
-            }.map { intent ->
-                intent.action != Intent.ACTION_SCREEN_OFF
-            }.onStart {
-                emit(isScreenOn())
-            }.collectLatest { screenOn ->
+            screenOnFlow(service).collectLatest { screenOn ->
                 if (!screenOn) return@collectLatest
                 val params = ServiceConfig.notificationParams
                 params.map { it.onlyStatisticsProxy }
@@ -78,9 +64,6 @@ internal class NotificationModule(
             }
         }
     }
-
-    private fun isScreenOn() =
-        service.getSystemService<PowerManager>()?.isInteractive ?: true
 
     private val notificationBuilder: NotificationCompat.Builder by lazy {
         val intent = Intent().setComponent(Components.mainActivity)
