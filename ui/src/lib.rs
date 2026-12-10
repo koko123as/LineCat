@@ -1695,6 +1695,10 @@ impl App {
             )
         };
         let list = dashboard::shown(&dashboard::normalize(&saved), requests);
+        dash_app::MEMORY_CARD.store(
+            list.iter().any(|w| w == "memory"),
+            std::sync::atomic::Ordering::SeqCst,
+        );
         let addable = Self::dash_addable(&list, requests);
         let has_service = list.iter().any(|w| w == "service");
         let list: Vec<SharedString> = list.into_iter().map(Into::into).collect();

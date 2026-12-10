@@ -660,6 +660,17 @@ object UiBridge {
             ok { addProperty("state", ServiceState.runState.value.name) }
         }
 
+        // The memory card's figures for this process (the Core's, when it runs in `:core`): the
+        // raw /proc files, read when the UI asks while the card shows; the UI parses them.
+        "proc.memory" -> withContext(Dispatchers.IO) {
+            val read = { name: String -> runCatching { File("/proc/self/$name").readText() }.getOrDefault("") }
+            ok {
+                addProperty("pid", Process.myPid())
+                addProperty("status", read("status"))
+                addProperty("rollup", read("smaps_rollup"))
+            }
+        }
+
         "clipboard.set" -> {
             val text = request.get("text")?.asString ?: ""
             withContext(Dispatchers.Main) {

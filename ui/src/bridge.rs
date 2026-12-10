@@ -135,6 +135,7 @@ pub fn core_op(op: &str) -> bool {
             | "app.restart"
             | "app.clearPreferences"
             | "wifi.ssid"
+            | "proc.memory"
     )
 }
 
@@ -680,6 +681,7 @@ mod tests {
             "season.us.ci.cat.shell"
         );
         assert!(core_op("vpn.begin") && core_op("vpn.start") && core_op("wifi.ssid"));
+        assert!(core_op("proc.memory"));
         assert!(!core_op("vpn.prepare") && !core_op("vpn.prepare.cancel"));
         assert!(!core_op("clipboard.set") && !core_op("wifi.permission"));
     }
