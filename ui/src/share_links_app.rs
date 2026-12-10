@@ -224,6 +224,7 @@ impl App {
                 .state
                 .proxy_dialers
                 .retain(|d| kept.contains(d.proxy_id.as_str()));
+            store.save();
         }
         self.update_custom_proxies(move |s| *s = proxies);
         let mut changed = false;

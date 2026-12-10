@@ -774,6 +774,7 @@ impl App {
                 .state
                 .proxy_dialers
                 .retain(|d| !ids.contains(&d.proxy_id));
+            store.save();
         }
         self.update_custom_proxies(move |s| s.retain(|p| !ids.contains(&p.id)));
         if closing {

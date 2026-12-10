@@ -1231,7 +1231,9 @@ impl App {
                 let Ok(hours) = resources::check_interval(value) else {
                     return;
                 };
-                self.store.locked().state.settings.geo_update_interval = hours;
+                let mut store = self.store.locked();
+                store.state.settings.geo_update_interval = hours;
+                store.save_later();
             }
             "url" => {
                 let Ok(url) = resources::check_url(value) else {
@@ -1242,10 +1244,10 @@ impl App {
                     return;
                 }
                 store.state.settings.geox_url.insert(key.to_string(), url);
+                store.save_later();
             }
             _ => return,
         }
-        self.store.locked().save_later();
         // The geo settings ride in `config_patch`, so the kept apply params and the shared
         // state follow too.
         self.patch_settings();
@@ -1514,8 +1516,11 @@ impl App {
         ui.on_res_update_all(move || a.update_all_geo());
         let a = self.clone();
         ui.on_res_set_auto(move |on| {
-            a.store.locked().state.settings.geo_auto_update = on;
-            a.store.locked().save_later();
+            {
+                let mut store = a.store.locked();
+                store.state.settings.geo_auto_update = on;
+                store.save_later();
+            }
             a.patch_settings();
             a.republish_resources();
         });

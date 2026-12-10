@@ -629,6 +629,7 @@ impl App {
                             &p.label,
                             &next.label,
                         );
+                        store.save();
                     }
                 }
                 let unchanged = previous.as_ref() == Some(&next);
