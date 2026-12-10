@@ -223,9 +223,12 @@ pub fn start_core<'local>(
             }
         };
         // The app calls `provider.update` or applies again after every provider file it
-        // writes, so the Core's 2 s polling of those files only wakes the phone. A Core that
-        // does not know the variable keeps polling.
-        unsafe { std::env::set_var("CONCORD_PROVIDER_FILE_WATCH", "0") };
+        // writes, so the Core's 2 s polling of those files only wakes the phone. Switched off
+        // through the Core's own call, not `setenv`, which races `getenv` on the JVM's other
+        // threads. A Core without the call keeps polling.
+        if let Some(set_provider_file_watch) = api.set_provider_file_watch {
+            unsafe { set_provider_file_watch(false) };
+        }
         if unsafe { (api.start)(Some(attach_thread), std::ptr::null_mut()) } != 0 {
             logcat::error("the Concord core did not start");
             return Ok(3);

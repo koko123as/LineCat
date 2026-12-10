@@ -31,6 +31,7 @@ type OpenCallback =
 type SendFrame = unsafe extern "C" fn(session: u64, data: *const u8, len: usize) -> i32;
 type Close = unsafe extern "C" fn(session: u64);
 type AdoptFd = unsafe extern "C" fn(fd: i32) -> u64;
+type SetProviderFileWatch = unsafe extern "C" fn(enabled: bool);
 
 /// Concord's C ABI, resolved from whichever `libconcord.so` [load] opened: the APK's own or
 /// one the in-app kernel update put under the app's files.
@@ -41,6 +42,8 @@ pub struct Api {
     pub send: SendFrame,
     pub close: Close,
     pub adopt_fd: AdoptFd,
+    /// Absent from a Core built before it, which keeps polling its provider files.
+    pub set_provider_file_watch: Option<SetProviderFileWatch>,
 }
 
 const RTLD_NOW: i32 = 2;
@@ -99,6 +102,9 @@ pub fn load(library: &CStr) -> Result<Api, LoadError> {
             send: std::mem::transmute::<*mut c_void, SendFrame>(find(c"concord_send")?),
             close: std::mem::transmute::<*mut c_void, Close>(find(c"concord_close")?),
             adopt_fd: std::mem::transmute::<*mut c_void, AdoptFd>(find(c"concord_adopt_fd")?),
+            set_provider_file_watch: find(c"concord_set_provider_file_watch")
+                .ok()
+                .map(|f| std::mem::transmute::<*mut c_void, SetProviderFileWatch>(f)),
         }
     };
     Ok(api)
