@@ -30,7 +30,7 @@ pub fn widget_description(w: &str) -> &'static str {
     match w {
         "status" => "含启动键，不可移除",
         "stats" => "实时连接、最近请求、DNS查询",
-        "memory" => "界面与内核服务占用的内存",
+        "memory" => "应用与内核占用的内存",
         _ => "",
     }
 }
@@ -897,7 +897,7 @@ pub fn local_ip() -> Option<String> {
     (!ip.is_unspecified()).then(|| ip.to_string())
 }
 
-/// This process's resident memory in bytes, from /proc (the Core's too, when they share it).
+/// This process's resident memory in bytes, from /proc (the Core runs in it too).
 pub fn resident_memory() -> Option<i64> {
     let status = std::fs::read_to_string("/proc/self/status").ok()?;
     let line = status.lines().find(|l| l.starts_with("VmRSS:"))?;
@@ -917,11 +917,6 @@ pub struct ProcessMemory {
     pub file: i64,
     pub shmem: i64,
     pub swap: i64,
-    /// `smaps_rollup`'s proportional parts (Linux 5.x+); zero where the kernel has none.
-    pub pss_anon: i64,
-    pub pss_file: i64,
-    pub pss_shmem: i64,
-    pub swap_pss: i64,
 }
 
 impl ProcessMemory {
@@ -938,10 +933,6 @@ impl ProcessMemory {
             file: field(status, "RssFile:").unwrap_or(0),
             shmem: field(status, "RssShmem:").unwrap_or(0),
             swap: field(status, "VmSwap:").unwrap_or(0),
-            pss_anon: field(rollup, "Pss_Anon:").unwrap_or(0),
-            pss_file: field(rollup, "Pss_File:").unwrap_or(0),
-            pss_shmem: field(rollup, "Pss_Shmem:").unwrap_or(0),
-            swap_pss: field(rollup, "SwapPss:").unwrap_or(0),
         })
     }
 
@@ -949,34 +940,6 @@ impl ProcessMemory {
         let status = std::fs::read_to_string("/proc/self/status").ok()?;
         let rollup = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
         Self::parse(&status, &rollup)
-    }
-
-    /// What the split card counts for the process: its proportional share (PSS), so the
-    /// libraries both processes map are not counted twice; the resident size where the
-    /// kernel gives no PSS.
-    pub fn figure(&self) -> i64 {
-        if self.pss > 0 {
-            self.pss
-        } else {
-            self.rss
-        }
-    }
-
-    /// The process by kind of memory, in the measure [ProcessMemory::figure] counts.
-    pub fn figure_rows(&self) -> Vec<(&'static str, i64)> {
-        let proportional = self.pss > 0 && self.pss_anon + self.pss_file + self.pss_shmem > 0;
-        if !proportional {
-            return self.rows();
-        }
-        [
-            ("匿名内存（堆与栈）", self.pss_anon),
-            ("共享内存（图形缓冲）", self.pss_shmem),
-            ("文件映射（代码与字体）", self.pss_file),
-            ("已交换", self.swap_pss),
-        ]
-        .into_iter()
-        .filter(|(_, b)| *b > 0)
-        .collect()
     }
 
     /// The heap, stacks and shared buffers of the app and the Core together.
@@ -1116,60 +1079,6 @@ impl MemorySnapshot {
         } else {
             "基于进程常驻内存估算，可能与系统显示的数值不同。"
         }
-    }
-}
-
-/// The memory card with the Core in a process of its own (`:core`): the UI's process and the
-/// Core's, each as it reads its own `/proc/self`. `core` is None while `:core` does not answer.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SplitMemory {
-    pub ui: ProcessMemory,
-    pub core: Option<ProcessMemory>,
-}
-
-/// The card's names for the two parts.
-pub const UI_PART: &str = "界面";
-pub const CORE_PART: &str = "内核服务";
-
-impl SplitMemory {
-    pub fn ui_bytes(&self) -> i64 {
-        self.ui.figure()
-    }
-
-    pub fn core_bytes(&self) -> i64 {
-        self.core.map_or(0, |c| c.figure())
-    }
-
-    pub fn total(&self) -> i64 {
-        self.ui_bytes() + self.core_bytes()
-    }
-
-    /// The UI's share of the bar: all of it while the Core's process is not there.
-    pub fn ui_ratio(&self) -> f32 {
-        let total = self.total();
-        if total <= 0 {
-            return 1.0;
-        }
-        (self.ui_bytes() as f64 / total as f64).clamp(0.0, 1.0) as f32
-    }
-
-    pub fn proportional(&self) -> bool {
-        self.ui.pss > 0 && self.core.is_none_or(|c| c.pss > 0)
-    }
-
-    pub fn estimate_text(&self) -> String {
-        let mut text = format!(
-            "「{UI_PART}」是界面进程；「{CORE_PART}」是单独的 :core 进程，包含 VPN 服务、后台 agent 与 concord 内核，三者同在一个进程中，无法再细分。"
-        );
-        if self.core.is_none() {
-            text.push_str("内核服务当前未运行。");
-        }
-        text.push_str(if self.proportional() {
-            "数值按比例计算（PSS），两进程共用的系统库按比例分摊，接近系统设置中显示的数值。"
-        } else {
-            "数值为常驻内存，两进程共用的系统库会重复计入，可能高于系统显示的数值。"
-        });
-        text
     }
 }
 
@@ -1404,42 +1313,6 @@ mod tests {
         assert!(m.estimate_text().contains("PSS"));
         assert!(ProcessMemory::parse("VmRSS: 1 kB\n", "").is_none());
         assert_eq!(ProcessMemory::parse(status, "").unwrap().pss, 0);
-    }
-
-    #[test]
-    fn the_split_card_counts_each_process_once() {
-        let status = "VmRSS:\t  300 kB\nRssAnon:\t  200 kB\nRssFile:\t  100 kB\n";
-        let rollup = "Pss:  120 kB\nPss_Anon:  90 kB\nPss_File:  30 kB\nSwapPss:  0 kB\n";
-        let ui = ProcessMemory::parse(status, rollup).unwrap();
-        assert_eq!(ui.figure(), 120 * 1024);
-        assert_eq!(
-            ui.figure_rows(),
-            vec![
-                ("匿名内存（堆与栈）", 90 * 1024),
-                ("文件映射（代码与字体）", 30 * 1024)
-            ]
-        );
-        let rss_only = ProcessMemory::parse(status, "").unwrap();
-        assert_eq!(rss_only.figure(), 300 * 1024);
-        assert_eq!(rss_only.figure_rows(), rss_only.rows());
-        let alone = SplitMemory { ui, core: None };
-        assert_eq!((alone.total(), alone.ui_ratio()), (120 * 1024, 1.0));
-        assert!(alone.estimate_text().contains("未运行"));
-        let both = SplitMemory {
-            ui,
-            core: Some(ProcessMemory {
-                pss: 360 * 1024,
-                ..ui
-            }),
-        };
-        assert_eq!(both.total(), 480 * 1024);
-        assert_eq!(both.ui_ratio(), 0.25);
-        assert!(both.proportional() && both.estimate_text().contains("concord"));
-        let mixed = SplitMemory {
-            ui,
-            core: Some(rss_only),
-        };
-        assert!(!mixed.proportional() && mixed.estimate_text().contains("常驻内存"));
     }
 
     #[test]

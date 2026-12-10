@@ -57,94 +57,6 @@ use dashboard::service_shown as shown_count;
 static MEMORY_SHOWN: AtomicBool = AtomicBool::new(false);
 static MEMORY_BUSY: AtomicBool = AtomicBool::new(false);
 static MEMORY_POLLED: Mutex<Option<Instant>> = Mutex::new(None);
-/// Whether the dashboard holds the memory card: the Core's process is asked for its
-/// figures only while the card (or its sheet) is there to show them.
-pub(crate) static MEMORY_CARD: AtomicBool = AtomicBool::new(true);
-/// Whether the last `proc.memory` came from this very process (`-Psplit-process=false`).
-static CORE_IN_PROCESS: AtomicBool = AtomicBool::new(false);
-
-/// What `proc.memory` says: the Core's process apart from this one, the same process, or no
-/// answer (no Core's side, or a shell without the op).
-enum CoreProcess {
-    Apart(Option<dashboard::ProcessMemory>),
-    Same,
-}
-
-fn core_process(bridge: Result<crate::bridge::Bridge, String>) -> CoreProcess {
-    let answer = bridge.and_then(|b| b.shell("proc.memory", json!({}), Duration::from_secs(5)));
-    match answer {
-        Ok(a) if a.get("pid").and_then(Value::as_u64) == Some(u64::from(std::process::id())) => {
-            CORE_IN_PROCESS.store(true, Ordering::SeqCst);
-            CoreProcess::Same
-        }
-        Ok(a) => {
-            CORE_IN_PROCESS.store(false, Ordering::SeqCst);
-            let text = |k: &str| a.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-            CoreProcess::Apart(dashboard::ProcessMemory::parse(
-                &text("status"),
-                &text("rollup"),
-            ))
-        }
-        // The last answer tells the build: one process stays on its own card.
-        Err(_) if CORE_IN_PROCESS.load(Ordering::SeqCst) => CoreProcess::Same,
-        Err(_) => CoreProcess::Apart(None),
-    }
-}
-
-fn split_card(m: &dashboard::SplitMemory) -> crate::DashMemory {
-    let total = crate::size(m.total());
-    let (total_value, total_unit) = dashboard::split_unit(&total);
-    crate::DashMemory {
-        total: total.clone().into(),
-        total_value: total_value.into(),
-        total_unit: total_unit.into(),
-        app: crate::size(m.ui_bytes()).into(),
-        shared: false,
-        core: match m.core {
-            Some(_) => crate::size(m.core_bytes()),
-            None => "未运行".to_string(),
-        }
-        .into(),
-        core_shown: true,
-        app_ratio: m.ui_ratio(),
-        app_label: dashboard::UI_PART.into(),
-        core_label: dashboard::CORE_PART.into(),
-    }
-}
-
-fn split_detail(m: &dashboard::SplitMemory) -> MemoryDetail {
-    let core_total = m.core_bytes();
-    let rows: Vec<MemoryRow> = m
-        .core
-        .map(|c| c.figure_rows())
-        .unwrap_or_default()
-        .into_iter()
-        .map(|(label, bytes)| MemoryRow {
-            label: label.into(),
-            value: crate::size(bytes).into(),
-            ratio: if core_total > 0 {
-                (bytes as f64 / core_total as f64).clamp(0.0, 1.0) as f32
-            } else {
-                0.0
-            },
-        })
-        .collect();
-    MemoryDetail {
-        total: crate::size(m.total()).into(),
-        app: crate::size(m.ui_bytes()).into(),
-        shared: false,
-        app_ratio: m.ui_ratio(),
-        estimate: m.estimate_text().into(),
-        app_row: "界面进程".into(),
-        app_label: dashboard::UI_PART.into(),
-        core_label: dashboard::CORE_PART.into(),
-        core_shown: true,
-        core_running: m.core.is_some(),
-        core_total: crate::size(core_total).into(),
-        core_rows: ModelRc::new(VecModel::from(rows)),
-        ready: true,
-    }
-}
 
 /// Whether the card splits the process by kind of memory: the Core shares the process and
 /// reports nothing that is its own.
@@ -532,12 +444,6 @@ impl App {
     /// RSS is the app and shared total.
     /// `MemoryInfo.poll`, and `MemoryDetailSheet.poll` while it shows.
     pub(crate) fn publish_memory(self: &Arc<Self>) {
-        // Asked only while the window is in front with the card or its sheet to show it.
-        if self.in_background.load(Ordering::SeqCst)
-            || !(MEMORY_CARD.load(Ordering::SeqCst) || MEMORY_SHOWN.load(Ordering::SeqCst))
-        {
-            return;
-        }
         {
             let mut last = MEMORY_POLLED.locked();
             if last.is_some_and(|t| t.elapsed() < Duration::from_secs(2))
@@ -548,23 +454,6 @@ impl App {
             *last = Some(Instant::now());
         }
         self.spawn(|app| {
-            // With the Core in `:core`, each process reads its own figures.
-            if let CoreProcess::Apart(core) = core_process(app.bridge()) {
-                MEMORY_BUSY.store(false, Ordering::SeqCst);
-                let Some(ui) = dashboard::ProcessMemory::read() else {
-                    return;
-                };
-                let split = dashboard::SplitMemory { ui, core };
-                let card = split_card(&split);
-                let detail = MEMORY_SHOWN.load(Ordering::SeqCst);
-                app.ui(move |ui| {
-                    ui.set_dash_mem(card);
-                    if detail {
-                        ui.set_mem_detail(split_detail(&split));
-                    }
-                });
-                return;
-            }
             let core = match app.bridge() {
                 Err(_) => Some(None),
                 Ok(b) => b
@@ -626,23 +515,12 @@ impl App {
         let app = self.clone();
         self.ui(|ui| ui.set_mem_releasing(true));
         std::thread::spawn(move || {
-            // What the card shows: both processes when the Core runs apart, and this one's
-            // heap goes back too, as only the Core's is released by the call.
-            let shown = |app: &Arc<App>| match core_process(app.bridge()) {
-                CoreProcess::Apart(core) => dashboard::ProcessMemory::read()
-                    .map(|ui| dashboard::SplitMemory { ui, core }.total())
-                    .unwrap_or(0),
-                CoreProcess::Same => dashboard::resident_memory().unwrap_or(0),
-            };
-            let before = shown(&app);
+            let before = dashboard::resident_memory().unwrap_or(0);
             let result = app
                 .bridge()
                 .and_then(|b| b.call("core.releaseMemory", json!({}), Duration::from_secs(10)));
-            if !CORE_IN_PROCESS.load(Ordering::SeqCst) {
-                crate::heap::purge();
-            }
             std::thread::sleep(Duration::from_millis(500));
-            let after = shown(&app);
+            let after = dashboard::resident_memory().unwrap_or(0);
             MEMORY_POLLED.locked().take();
             app.publish_memory();
             app.ui(|ui| ui.set_mem_releasing(false));
