@@ -1,6 +1,5 @@
 //! 规则集 on `App`'s side. FlClash: lib/views/config/providers.dart (`ClashProvidersAction`).
 
-use crate::engine::compiled;
 use crate::items::ScriptSave;
 use crate::panics::{Busy, LockExt};
 use crate::rule_sets::{self, RuleSet};
@@ -25,6 +24,13 @@ struct Editing {
     /// The title and text the editor opened with, for `_isDirty`.
     opened: (String, String),
     pending_title: String,
+}
+
+/// One write at a time to a set's file, which the resources page, its menu and 外部资源 all start.
+fn file_lock(file: &str) -> Arc<Mutex<()>> {
+    static LOCKS: OnceLock<Mutex<BTreeMap<String, Arc<Mutex<()>>>>> = OnceLock::new();
+    let mut locks = LOCKS.get_or_init(Default::default).locked();
+    locks.entry(file.to_string()).or_default().clone()
 }
 
 fn editing() -> &'static Mutex<Editing> {
@@ -115,6 +121,14 @@ pub fn sections(sets: &[RuleSet], dir: &std::path::Path, page: &str) -> Option<V
 }
 
 impl App {
+    pub(crate) fn rule_sets_dir(&self) -> PathBuf {
+        self.core_home.locked().join("providers").join("rules")
+    }
+
+    fn rule_sets(&self) -> Vec<RuleSet> {
+        self.store.locked().state.settings.rule_sets.clone()
+    }
+
     fn update_rule_sets(self: &Arc<Self>, f: impl FnOnce(&mut Vec<RuleSet>)) {
         {
             let mut store = self.store.locked();
@@ -659,6 +673,179 @@ impl App {
         }
     }
 
+    /// `updateRuleProvider` from the resources page: the remote set downloaded again.
+    pub(crate) fn update_rule_set(self: &Arc<Self>, id: &str) -> Result<(), String> {
+        let Some(s) = self
+            .rule_sets()
+            .into_iter()
+            .find(|x| x.id == id && x.is_remote())
+        else {
+            return Ok(());
+        };
+        let next = self.compile_rule_set(s.clone(), Some(&s), None, true)?;
+        if next == s {
+            self.reload_if_rule_set_named(&s.label);
+            return Ok(());
+        }
+        self.store_synced_rule_set(next);
+        Ok(())
+    }
+
+    /// `syncRemote`: true when the download left the set as it was, so the caller has the
+    /// Core read it again; a changed set is stored and the profile applied instead.
+    pub(crate) fn sync_remote_rule_set(self: &Arc<Self>, id: &str) -> Result<bool, String> {
+        let Some(s) = self
+            .rule_sets()
+            .into_iter()
+            .find(|x| x.id == id && x.is_remote())
+        else {
+            return Ok(true);
+        };
+        let next = self.compile_rule_set(s.clone(), Some(&s), None, true)?;
+        if next == s {
+            return Ok(true);
+        }
+        self.store_synced_rule_set(next);
+        Ok(false)
+    }
+
+    fn store_synced_rule_set(self: &Arc<Self>, next: RuleSet) {
+        let label = next.label.clone();
+        self.update_rule_sets(move |sets| {
+            if let Some(x) = sets.iter_mut().find(|x| x.id == next.id) {
+                *x = next;
+            }
+        });
+        self.apply_if_rule_set_named(&[label], true);
+    }
+
+    fn compile_rule_set(
+        &self,
+        s: RuleSet,
+        previous: Option<&RuleSet>,
+        content: Option<Vec<u8>>,
+        refresh: bool,
+    ) -> Result<RuleSet, String> {
+        let dir = self.rule_sets_dir();
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let file = s.file_name();
+        let lock = file_lock(&file);
+        let _held = lock.locked();
+        let compile = |name: &str| -> Result<RuleSet, String> {
+            let info = self
+                .bridge()?
+                .call("ruleSet.compile", json!({ "name": name }), CALL)?;
+            let field =
+                |k: &str, d: &str| info.get(k).and_then(Value::as_str).unwrap_or(d).to_string();
+            Ok(RuleSet {
+                behavior: field("behavior", "classical"),
+                format: field("format", "yaml"),
+                ..s.clone()
+            })
+        };
+        let mrs = |name: &str| dir.join(format!("{name}.mrs"));
+        if let Some(content) = content {
+            let staged = format!("{file}.new");
+            let result = std::fs::write(dir.join(&staged), &content)
+                .map_err(|e| e.to_string())
+                .and_then(|_| compile(&staged))
+                .and_then(|next| {
+                    if compiled(&next) {
+                        std::fs::rename(mrs(&staged), mrs(&file)).map_err(|e| e.to_string())?;
+                    } else {
+                        let _ = std::fs::remove_file(mrs(&file));
+                    }
+                    std::fs::rename(dir.join(&staged), dir.join(&file))
+                        .map_err(|e| e.to_string())?;
+                    Ok(next)
+                });
+            let _ = std::fs::remove_file(dir.join(&staged));
+            let _ = std::fs::remove_file(mrs(&staged));
+            return result;
+        }
+        let download =
+            s.is_remote() && (refresh || previous.map(RuleSet::file_name) != Some(file.clone()));
+        if !download {
+            return Ok(s);
+        }
+        self.compile_stored(s, true)
+    }
+
+    /// `_compile`: the stored file compiled again, or downloaded first when `download`.
+    fn compile_stored(&self, s: RuleSet, download: bool) -> Result<RuleSet, String> {
+        let dir = self.rule_sets_dir();
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let file = s.file_name();
+        let mut params = json!({ "name": file });
+        if download {
+            params["url"] = json!(s.url);
+        }
+        let info = self.bridge()?.call("ruleSet.compile", params, CALL)?;
+        let field = |k: &str, d: &str| info.get(k).and_then(Value::as_str).unwrap_or(d).to_string();
+        let next = RuleSet {
+            behavior: field("behavior", "classical"),
+            format: field("format", "yaml"),
+            ..s
+        };
+        if !compiled(&next) {
+            let _ = std::fs::remove_file(dir.join(format!("{file}.mrs")));
+        }
+        Ok(next)
+    }
+
+    /// `_resolveInjectedProviders`' rule sets: each one `prepare`d (fetched or compiled again
+    /// when its file is gone) and declared by the file the Core reads.
+    pub(crate) fn rule_providers(&self, sets: Vec<RuleSet>) -> serde_json::Map<String, Value> {
+        let dir = self.rule_sets_dir();
+        let mut out = serde_json::Map::new();
+        for s in sets {
+            let core_path = |s: &RuleSet| {
+                let file = s.file_name();
+                dir.join(if compiled(s) {
+                    format!("{file}.mrs")
+                } else {
+                    file
+                })
+            };
+            let s = if core_path(&s).exists() {
+                s
+            } else {
+                let lock = file_lock(&s.file_name());
+                let _held = lock.locked();
+                let download = prepare_downloads(&s, dir.join(s.file_name()).exists());
+                match self.compile_stored(s.clone(), download) {
+                    Ok(next) => {
+                        if next != s {
+                            let mut store = self.store.locked();
+                            if let Some(x) = store
+                                .state
+                                .settings
+                                .rule_sets
+                                .iter_mut()
+                                .find(|x| x.id == next.id)
+                            {
+                                *x = next.clone();
+                            }
+                            store.save();
+                        }
+                        next
+                    }
+                    Err(_) => s,
+                }
+            };
+            out.insert(
+                s.label.clone(),
+                json!({
+                    "type": "file",
+                    "path": core_path(&s).to_string_lossy(),
+                    "behavior": s.behavior,
+                    "format": if compiled(&s) { "mrs" } else { s.format.as_str() },
+                }),
+            );
+        }
+        out
+    }
+
     /// `remoteProviderOf`: the app's remote rule set the Core reads from `path`.
     pub(crate) fn remote_rule_set_at(&self, path: &str) -> Option<String> {
         let dir = self.rule_sets_dir();
@@ -688,6 +875,45 @@ impl App {
         self.ui(|ui| ui.set_meta_rev(ui.get_meta_rev() + 1));
     }
 
+    /// `applyIfReferenced`: the active custom profile applied again when it names a set;
+    /// `force` when the set's content changed under the same path.
+    fn apply_if_rule_set_named(self: &Arc<Self>, labels: &[String], force: bool) {
+        if !self.active_uses_rule_set(labels) {
+            return;
+        }
+        if force {
+            self.reapply_forced();
+        } else {
+            self.reapply();
+        }
+    }
+
+    /// `_reloadIfReferenced`: the Core reads the set again, or the profile is applied.
+    fn reload_if_rule_set_named(self: &Arc<Self>, label: &str) {
+        if !self.active_uses_rule_set(&[label.to_string()]) {
+            return;
+        }
+        let label = label.to_string();
+        self.spawn(move |app| {
+            let reloaded = app
+                .bridge()
+                .and_then(|b| b.call("provider.update", json!({"name": label}), CALL));
+            if let Err(e) = reloaded {
+                app.app_log("warning", format!("reload {label} failed: {e}"));
+                app.reapply_forced();
+            }
+        });
+    }
+
+    fn active_uses_rule_set(&self, labels: &[String]) -> bool {
+        let store = self.store.locked();
+        crate::custom_profile::active_uses(&store.state, |s, id| {
+            crate::profile_rules::referenced_rule_sets(s, id)
+                .iter()
+                .any(|n| labels.contains(n))
+        })
+    }
+
     /// An imported rule provider: kept under `label`, downloaded or compiled from `content`.
     pub(crate) fn import_rule_set(
         self: &Arc<Self>,
@@ -697,6 +923,17 @@ impl App {
     ) {
         self.put_rule_set(new_set(label, url), None, content, false);
     }
+}
+
+/// `isCompiled`: a text set of domains or addresses also keeps an mrs copy for the Core.
+fn compiled(s: &RuleSet) -> bool {
+    s.is_text() && s.behavior != "classical"
+}
+
+/// `prepare`: only a remote set whose text file is gone is fetched again; otherwise the
+/// stored text is compiled anew.
+fn prepare_downloads(s: &RuleSet, text_exists: bool) -> bool {
+    s.is_remote() && !text_exists
 }
 
 fn clear_files(dir: &std::path::Path, s: &RuleSet) {
@@ -739,5 +976,15 @@ mod tests {
         assert_eq!(on, [false, true]);
         assert!(rows.row_data(0).unwrap().kind == "select");
         selected().locked().clear();
+    }
+
+    #[test]
+    fn prepare_compiles_stored_text_and_downloads_only_missing_remote() {
+        let local = new_set("a", "");
+        let remote = new_set("b", "https://h/b.yaml");
+        assert!(!prepare_downloads(&local, true));
+        assert!(!prepare_downloads(&local, false));
+        assert!(!prepare_downloads(&remote, true));
+        assert!(prepare_downloads(&remote, false));
     }
 }

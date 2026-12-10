@@ -1,6 +1,9 @@
 //! Freed heap pages back to the system, the Core's too: it runs in this process.
 
+use crate::bridge::Bridge;
+use crate::panics::LockExt;
 use crate::App;
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -54,6 +57,32 @@ impl App {
         crate::core_feeds_app::debounce(self, "purge-heap-late", AFTER_OLD_CONNECTIONS, |_| {
             purge()
         });
+    }
+
+    /// Keyed before the call, so a file written meanwhile reads again next time.
+    pub(crate) fn inspect_profile(
+        &self,
+        bridge: &Bridge,
+        path: &Path,
+        timeout: Duration,
+    ) -> Result<Arc<Value>, String> {
+        let key = InspectKey::of(path);
+        if let (Some(key), Some((held, answer))) = (&key, &*self.inspected.locked()) {
+            if key == held {
+                return Ok(answer.clone());
+            }
+        }
+        let answer = Arc::new(bridge.call(
+            "profile.inspect",
+            json!({"profile": crate::profile_ref(path)}),
+            timeout,
+        )?);
+        *self.inspected.locked() = key.map(|k| (k, answer.clone()));
+        Ok(answer)
+    }
+
+    pub(crate) fn forget_inspected(&self) {
+        *self.inspected.locked() = None;
     }
 }
 
