@@ -42,6 +42,15 @@ pub struct Agent {
     guarded: AtomicBool,
 }
 
+/// Clears its flag however the scope ends, a panic included.
+struct Cleared<'a>(&'a AtomicBool);
+
+impl Drop for Cleared<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
 static STARTED: AtomicBool = AtomicBool::new(false);
 /// Each `pause`, so only the newest one's time limit lifts it.
 static PAUSES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -291,9 +300,9 @@ impl Agent {
         if self.round_running.swap(true, Ordering::SeqCst) {
             return;
         }
+        let _running = Cleared(&self.round_running);
         self.engine.auto_update_round();
         heap::purge();
-        self.round_running.store(false, Ordering::SeqCst);
     }
 
     /// `pause`: answered once nothing is downloading or applying. A window that went away
