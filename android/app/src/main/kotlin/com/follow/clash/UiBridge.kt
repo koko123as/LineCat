@@ -58,8 +58,6 @@ object UiBridge {
     private const val MAX_QUEUED = 4096
     private val GEO_ASSETS = listOf("GEOIP.metadb", "GEOSITE.dat")
     private const val BACKGROUND_CONSENT_TIMEOUT_MS = 60_000L
-    private const val ROLE_UI = "ui"
-    private const val ROLE_AGENT = "agent"
 
     private val gson = Gson()
     private val packageResolver by lazy {
@@ -146,10 +144,7 @@ object UiBridge {
         if (started) return
         started = true
         // Off the main thread, as ServicePlugin loads it; a connection loads it again if first.
-        Thread({
-            loadCore()
-            startAgent()
-        }, "core-load").apply { isDaemon = true }.start()
+        Thread({ loadCore() }, "core-load").apply { isDaemon = true }.start()
         context.applicationContext.registerReceiverCompat(
             installStatusReceiver,
             android.content.IntentFilter(installStatusAction()),
@@ -195,7 +190,7 @@ object UiBridge {
     // BatteryPlugin.onListen and AppPlugin's watchNetwork: watched only while a UI is connected.
     @Synchronized
     private fun syncWatchers() {
-        val wanted = connections.any { it.role != ROLE_AGENT }
+        val wanted = connections.isNotEmpty()
         if (wanted == watching) return
         watching = wanted
         if (wanted) {
@@ -216,14 +211,6 @@ object UiBridge {
 
     private fun loadCore() {
         runCatching { Core.load() }.onFailure { GlobalState.log("Unable to load the Core: $it") }
-    }
-
-    // The background agent (libseasoncat_agent.so) updates and applies with no window; it
-    // connects back to this socket as role "agent".
-    private fun startAgent() {
-        runCatching { com.follow.clash.core.mobile.Mobile.startAgent(GlobalState.application.filesDir.path) }
-            .onSuccess { code -> if (code != 0) GlobalState.log("The agent did not start: $code") }
-            .onFailure { GlobalState.log("Unable to start the agent: $it") }
     }
 
     @Volatile
@@ -319,11 +306,6 @@ object UiBridge {
         // Set by `ui.ready` once the UI finished connecting to the Core.
         @Volatile
         var ready = false
-
-        // From the hello: the window's UI, or the background agent, which takes no links,
-        // starts or watchers.
-        @Volatile
-        var role = ROLE_UI
 
         fun start() {
             loadCore()
@@ -423,16 +405,7 @@ object UiBridge {
     }
 
     private suspend fun command(request: JsonObject, from: Connection?): JsonObject = when (request.get("op")?.asString) {
-        "hello" -> if (request.get("role")?.asString == ROLE_AGENT) {
-            from?.role = ROLE_AGENT
-            syncWatchers()
-            withContext(Dispatchers.IO) { extractGeoAssets() }
-            ok {
-                addProperty("home", GlobalState.application.filesDir.path)
-                addProperty("sdkInt", Build.VERSION.SDK_INT)
-                addProperty("state", ServiceState.runState.value.name)
-            }
-        } else {
+        "hello" -> {
             val lastExit = withContext(Dispatchers.IO) {
                 extractGeoAssets()
                 GlobalState.lastExitInfo()

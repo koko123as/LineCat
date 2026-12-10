@@ -125,9 +125,6 @@ pub struct Engine {
     pub(crate) inspected: Mutex<Option<(heap::InspectKey, Arc<Value>)>>,
     service_state: Mutex<String>,
     applier: AtomicBool,
-    /// The agent's: a change it made itself waits until the Core runs a config, rather
-    /// than applying to a Core nobody set up.
-    pub(crate) only_when_configured: AtomicBool,
     host: Mutex<Option<Arc<dyn EngineHost>>>,
     debounces: Mutex<HashMap<&'static str, Debounce>>,
     me: Weak<Engine>,
@@ -165,7 +162,6 @@ impl Engine {
             inspected: Mutex::new(None),
             service_state: Mutex::new("OFFLINE".into()),
             applier: AtomicBool::new(true),
-            only_when_configured: AtomicBool::new(false),
             host: Mutex::new(None),
             debounces: Mutex::new(HashMap::new()),
             me: me.clone(),
@@ -1351,11 +1347,6 @@ impl Engine {
 
     /// A change that needs the config built again: applied here, or asked of the applier.
     pub(crate) fn request_apply(&self, force: bool) {
-        if self.only_when_configured.load(Ordering::SeqCst)
-            && !self.configured.load(Ordering::SeqCst)
-        {
-            return;
-        }
         if !self.is_applier() {
             self.tell(|h| h.apply_wanted(force));
         } else if force {
