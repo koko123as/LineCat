@@ -143,14 +143,19 @@ impl Agent {
         loop {
             match Bridge::connect(name) {
                 Ok(link) => {
-                    if let Err(e) = self.setup(&link) {
+                    let set_up = self.setup(&link);
+                    if let Err(e) = &set_up {
                         self.write_log("warning", &format!("Core link: {e}"));
+                        link.close();
                     }
                     while !link.wait_closed(Duration::from_secs(30)) {}
                     link.close();
                     *self.engine.bridge.locked() = None;
                     self.engine.configured.store(false, Ordering::SeqCst);
                     self.engine.set_service_state("OFFLINE");
+                    if set_up.is_err() {
+                        std::thread::sleep(Duration::from_secs(1));
+                    }
                 }
                 Err(_) => std::thread::sleep(Duration::from_millis(500)),
             }
