@@ -26,6 +26,8 @@ class ParkService : Service() {
         if (intent?.action == ACTION_STOP) {
             // The notification's 停止: the agent lets the park go and calls park.leave.
             UiBridge.parkStopRequested()
+            // Started by the button alone (no park shown in this process): nothing to hold.
+            if (synchronized(lock) { !wanted && starting == 0 }) stopSelf(startId)
             return START_NOT_STICKY
         }
         // Owed for every start from show(), hide() or not: stopping first ends the process.
@@ -39,7 +41,8 @@ class ParkService : Service() {
             if (starting > 0) starting--
             !wanted && starting == 0
         }
-        if (stop) stopSelf()
+        // By this start's id: a show() that queued another start after the check keeps it.
+        if (stop) stopSelf(startId)
         return START_NOT_STICKY
     }
 
