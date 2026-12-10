@@ -3249,7 +3249,7 @@ impl App {
                 }
                 let _ = std::fs::remove_file(&draft);
             }
-            let (active, renamed) = {
+            let (active, renamed, referenced) = {
                 let mut store = app.store.locked();
                 next.name = store.state.unique_profile_name(&id, &next.name, &next.url);
                 let renamed =
@@ -3263,7 +3263,11 @@ impl App {
                 store.save();
                 let active = store.state.active.as_deref() == Some(id.as_str())
                     || (users && active_custom(&store.state));
-                (active, renamed)
+                // The Core does not watch a referenced profile's file: its new content is
+                // read only by an apply, which the unchanged paths would skip.
+                let referenced =
+                    form.file_changed && !active && providers::active_uses(&store.state, &new);
+                (active, renamed, referenced)
             };
             if renamed {
                 app.sync_shared_state_soon();
@@ -3286,6 +3290,8 @@ impl App {
                 if let Err(e) = app.apply_active() {
                     app.toast(e);
                 }
+            } else if referenced {
+                app.reapply_forced();
             }
         });
     }
