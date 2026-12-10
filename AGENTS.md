@@ -14,6 +14,8 @@ reuse is kept: `services/helper`, the packaging metadata in `linux/packaging`, `
 
 Read these files before making changes:
 
+- [CODEMAP.md](CODEMAP.md): one line per source file (responsibility, related files, API, constraints).
+  Read it first and open only the files the task needs.
 - [.agents/project.md](.agents/project.md): project overview, toolchain versions and build dependencies.
 - [.agents/commands.md](.agents/commands.md): build, test, CI and release commands.
 - [.agents/rules.md](.agents/rules.md): comment, lifecycle, testing and commit rules.
@@ -52,6 +54,10 @@ Read these only when the task touches their area:
   rendering; CI has no CJK font); Android changes are built by `.github/workflows/slint-android.yaml`
   (`gradle :app:assembleRelease -Ptarget-platform=android-arm64` in `android/`). Say which check was skipped when a
   toolchain is missing.
+
+- Keep `CODEMAP.md` true in the same commit: edit the line of a file whose responsibility, relations or API
+  changed, add a line for a new `.rs`/`.slint`/`.kt`/`.java` file and remove the line of a deleted one.
+  `python3 tool/codemap.py` lists what is missing; the `codemap` workflow warns on a stale map.
 
 ## Repo Skills
 
