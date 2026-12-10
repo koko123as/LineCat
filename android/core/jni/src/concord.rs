@@ -108,3 +108,30 @@ pub fn load(library: &CStr) -> Result<Api, LoadError> {
 pub fn keep(api: Api) {
     let _ = API.set(api);
 }
+
+type AgentStart = unsafe extern "C" fn(home: *const c_char) -> i32;
+
+/// `start_agent`'s codes: 0 runs, 1 no library, 2 no entry, 3 its start failed.
+pub fn start_agent(home: &str) -> i32 {
+    let Ok(home) = std::ffi::CString::new(home) else {
+        return 3;
+    };
+    let handle = unsafe { dlopen(c"libseasoncat_agent.so".as_ptr(), RTLD_NOW) };
+    if handle.is_null() {
+        crate::logcat::error(&format!("dlopen libseasoncat_agent.so: {}", last_error()));
+        return 1;
+    }
+    let entry = unsafe { dlsym(handle, c"seasoncat_agent_start".as_ptr()) };
+    if entry.is_null() {
+        crate::logcat::error("libseasoncat_agent.so has no seasoncat_agent_start");
+        return 2;
+    }
+    let start = unsafe { std::mem::transmute::<*mut c_void, AgentStart>(entry) };
+    match unsafe { start(home.as_ptr()) } {
+        0 => 0,
+        code => {
+            crate::logcat::error(&format!("the agent did not start: {code}"));
+            3
+        }
+    }
+}

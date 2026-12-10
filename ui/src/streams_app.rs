@@ -473,6 +473,8 @@ impl App {
         self.spawn(|app| {
             app.catch_up();
             let Ok(bridge) = app.bridge() else { return };
+            // Icon sets only show here, so they catch up when the window comes back.
+            app.auto_update_icons();
             app.forget_geo_updates();
             let quiet = QUIET.locked().clone();
             for id in quiet {

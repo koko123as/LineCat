@@ -1,0 +1,218 @@
+//! The window's side of the background agent: the line to it and what its events change.
+
+use crate::agent_link::AgentLink;
+use crate::engine::Applied;
+use crate::panics::LockExt;
+use crate::App;
+use serde_json::{json, Value};
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// `[[label, error], …]` as the agent lists failed updates.
+pub(crate) fn agent_failures(list: &Value) -> Vec<(String, String)> {
+    list.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|pair| {
+            let text = |i: usize| pair.get(i).and_then(Value::as_str).map(str::to_string);
+            Some((text(0)?, text(1)?))
+        })
+        .collect()
+}
+
+impl App {
+    pub(crate) fn agent(&self) -> Option<Arc<AgentLink>> {
+        self.agent.locked().clone().filter(|a| !a.is_closed())
+    }
+
+    /// Keeps a line to the agent, which runs beside the Core and comes back with it.
+    pub(crate) fn agent_loop(self: Arc<Self>) {
+        let name = crate::agent_link::socket_name(&self.home.to_string_lossy());
+        while self.alive.load(Ordering::SeqCst) {
+            let weak = Arc::downgrade(&self);
+            let connected = AgentLink::connect(
+                &name,
+                Box::new(move |event| {
+                    if let Some(app) = weak.upgrade() {
+                        app.on_agent_event(event);
+                    }
+                }),
+            );
+            let Ok(link) = connected else {
+                std::thread::sleep(Duration::from_millis(300));
+                continue;
+            };
+            *self.agent.locked() = Some(link.clone());
+            self.agent_connected(&link);
+            while self.alive.load(Ordering::SeqCst) && !link.is_closed() {
+                std::thread::sleep(Duration::from_millis(500));
+            }
+            link.close();
+            *self.agent.locked() = None;
+            self.agent_disconnected();
+        }
+    }
+
+    fn agent_connected(self: &Arc<Self>, link: &AgentLink) {
+        if let Ok(state) = link.call("state", json!({}), crate::CALL) {
+            self.take_updating(&state["updating"]);
+            self.refresh_profiles();
+        }
+        self.show_agent_log();
+    }
+
+    fn agent_disconnected(self: &Arc<Self>) {
+        self.busy.locked().clear();
+        self.refresh_profiles();
+    }
+
+    /// The agent's log lines this window has not shown, from its ring file.
+    fn show_agent_log(self: &Arc<Self>) {
+        let path = self.home.join("ui").join("agent-log.jsonl");
+        let Ok(text) = std::fs::read_to_string(path) else {
+            return;
+        };
+        let mark = self.agent_log_mark.load(Ordering::SeqCst);
+        let mut newest = mark;
+        for line in text.lines() {
+            let Ok(entry) = serde_json::from_str::<Value>(line) else {
+                continue;
+            };
+            let time = entry.get("time").and_then(Value::as_u64).unwrap_or(0);
+            if time <= mark {
+                continue;
+            }
+            newest = newest.max(time);
+            self.push_log(&agent_line(&entry));
+        }
+        self.agent_log_mark.fetch_max(newest, Ordering::SeqCst);
+    }
+
+    fn take_updating(&self, updating: &Value) {
+        let ids = updating
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(str::to_string));
+        *self.busy.locked() = ids.collect();
+    }
+
+    pub(crate) fn on_agent_event(self: &Arc<Self>, event: Value) {
+        let text = |k: &str| {
+            event
+                .get(k)
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string()
+        };
+        match event.get("ev").and_then(Value::as_str).unwrap_or("") {
+            "toast" => self.toast(text("text")),
+            "log" => {
+                let now = crate::now_secs() * 1000;
+                self.agent_log_mark.fetch_max(now, Ordering::SeqCst);
+                self.push_log(&agent_line(&json!({
+                    "level": text("level"),
+                    "time": now,
+                    "text": text("text"),
+                })));
+            }
+            "failures" => self.show_failures(agent_failures(&event["list"])),
+            "profiles" => {
+                self.take_updating(&event["updating"]);
+                self.refresh_profiles();
+            }
+            "profileUpdated" => {
+                let app = self.clone();
+                self.ui(move |ui| {
+                    if ui.get_profile_sheet_open() {
+                        app.load_profile_detail();
+                    }
+                });
+            }
+            "settings" => self.publish_settings(),
+            "modules" => {
+                self.ui(|ui| ui.set_meta_rev(ui.get_meta_rev() + 1));
+                self.publish_mitm_consent();
+                self.mitm_publish();
+            }
+            "moduleConsent" => {
+                let id = text("id");
+                let module = self
+                    .store
+                    .locked()
+                    .state
+                    .settings
+                    .mitm_modules
+                    .iter()
+                    .find(|m| m.id == id)
+                    .cloned();
+                if let Some(m) = module {
+                    self.offer_module(&m);
+                }
+            }
+            "resourceBusy" => {
+                let busy = event.get("busy").and_then(Value::as_bool) == Some(true);
+                self.mark_resource_busy(&text("key"), busy);
+            }
+            "applyStarted" => self.state_sync.locked().apply_started(),
+            "applyEnded" => {
+                let ok = event.get("ok").and_then(Value::as_str).map(str::to_string);
+                if self.state_sync.locked().apply_ended(ok) {
+                    self.resync_state();
+                }
+            }
+            "applied" => {
+                let Some(outcome) = Applied::from_json(&event["outcome"]) else {
+                    return;
+                };
+                self.took_agent_apply(&outcome, &event["params"]);
+                self.on_applied(&outcome);
+            }
+            "sharedDue" => self.check_vpn_restart(),
+            _ => {}
+        }
+    }
+
+    /// What the Core holds after the agent applied, as this window's own apply would leave it.
+    fn took_agent_apply(&self, outcome: &Applied, params: &Value) {
+        let params = (!params.is_null()).then(|| params.clone());
+        match outcome {
+            Applied::Empty { ok: false } => *self.last_apply.locked() = None,
+            Applied::Rejected => {
+                *self.last_apply.locked() = None;
+                self.configured.store(true, Ordering::SeqCst);
+            }
+            _ => {
+                *self.last_apply.locked() = params;
+                self.configured.store(true, Ordering::SeqCst);
+            }
+        }
+    }
+}
+
+fn agent_line(entry: &Value) -> Value {
+    let text = entry.get("text").and_then(Value::as_str).unwrap_or("");
+    json!({
+        "level": entry.get("level").and_then(Value::as_str).unwrap_or("info"),
+        "time": entry.get("time").cloned().unwrap_or(json!(0)),
+        "text": format!("[AGENT] {text}"),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failures_read_as_pairs() {
+        let list = json!([["a", "timed out"], ["b"], 3, ["c", "404"]]);
+        assert_eq!(
+            agent_failures(&list),
+            vec![
+                ("a".to_string(), "timed out".to_string()),
+                ("c".to_string(), "404".to_string())
+            ]
+        );
+    }
+}

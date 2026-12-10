@@ -3,6 +3,10 @@
 //! socket, see `bridge`.
 
 pub mod access;
+pub mod agent;
+mod agent_app;
+pub mod agent_link;
+use agent_app::agent_failures;
 mod access_app;
 pub use access_app::menu_items as access_menu_items;
 pub mod app_icons;
@@ -159,6 +163,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use store::Store;
 
 const CALL: Duration = Duration::from_secs(180);
+/// A download through the agent: every profile in turn, each with the Core's checks.
+const AGENT_UPDATE: Duration = Duration::from_secs(30 * 60);
 const APPLY: Duration = Duration::from_secs(180);
 /// `Debouncer`'s default, which `changeProxyDebounce` uses.
 const SELECT_DEBOUNCE: Duration = Duration::from_millis(600);
@@ -289,6 +295,10 @@ fn android_main(app: slint::android::AndroidApp) {
 struct App {
     /// What runs without the window, which the agent also runs; `App` derefs to it.
     engine: Arc<engine::Engine>,
+    /// The background agent's line, while it is up.
+    agent: Mutex<Option<Arc<agent_link::AgentLink>>>,
+    /// The time of the newest agent log line shown, so a reconnect adds only what is newer.
+    agent_log_mark: AtomicU64,
     ui: slint::Weak<AppWindow>,
     /// The open connection while it is not set up, so a restart can drop it and retry.
     pending_bridge: Mutex<Option<Bridge>>,
@@ -1297,6 +1307,7 @@ impl App {
         self.on_demand_connected(&hello);
         self.kernel_connected();
         self.recheck_trust();
+        self.spawn(|app| app.auto_update_icons());
         // Tile and shortcut starts come to this UI only from here on; before, they start natively.
         let _ = bridge.shell("ui.ready", json!({}), CALL);
         Ok(())
@@ -2408,7 +2419,13 @@ impl App {
         }
         self.spawn(move |app| {
             let label = app.label_of(&id);
-            if let Err(e) = app.update_one(&id) {
+            let updated = match app.agent() {
+                Some(agent) => agent
+                    .call("update.profile", json!({"id": id}), AGENT_UPDATE)
+                    .map(|_| ()),
+                None => app.update_one(&id),
+            };
+            if let Err(e) = updated {
                 app.show_failures(vec![(label, e)]);
             }
         });
@@ -2436,6 +2453,18 @@ impl App {
         let Some(busy) = panics::Busy::take(&UPDATING) else {
             return;
         };
+        if let Some(agent) = self.agent() {
+            self.ui(|ui| ui.set_profiles_updating(true));
+            return self.spawn(move |app| {
+                let _busy = busy;
+                let answer = agent.call("update.all", json!({}), AGENT_UPDATE);
+                app.ui(|ui| ui.set_profiles_updating(false));
+                match answer {
+                    Ok(r) => app.show_failures(agent_failures(&r["failures"])),
+                    Err(e) => app.toast_error(e),
+                }
+            });
+        }
         let busy = Arc::new(busy);
         self.ui(|ui| ui.set_profiles_updating(true));
         let failures = Arc::new(Mutex::new(Vec::new()));
@@ -2454,33 +2483,6 @@ impl App {
                 }
             });
         }
-    }
-
-    /// `_initApp`'s round, then `_autoUpdateProfilesTask`'s, 20 minutes after the last ends.
-    fn auto_update_loop(self: Arc<Self>) {
-        const ROUND_GAP: Duration = Duration::from_secs(20 * 60);
-        while self.alive.load(Ordering::SeqCst) && self.bridge().is_err() {
-            self.doze(Duration::from_secs(30));
-        }
-        while self.alive.load(Ordering::SeqCst) {
-            if self.bridge().is_ok() {
-                self.auto_update_round();
-                self.auto_update_icons();
-            }
-            let next = std::time::Instant::now() + ROUND_GAP;
-            while self.alive.load(Ordering::SeqCst) {
-                let Some(left) = next.checked_duration_since(std::time::Instant::now()) else {
-                    break;
-                };
-                self.doze(left);
-            }
-        }
-    }
-
-    /// Sleeps up to [limit], or until [Self::nudge].
-    fn doze(&self, limit: Duration) {
-        let (lock, cv) = &self.nudge;
-        drop(cv.wait_timeout(lock.locked(), limit));
     }
 
     fn nudge(&self) {
@@ -3696,12 +3698,9 @@ pub fn run(home: PathBuf) -> Result<(), slint::PlatformError> {
 
     let a = app.clone();
     std::thread::Builder::new()
-        .name("ui-auto-update".into())
+        .name("ui-agent".into())
         .spawn(move || {
-            panics::keep_running(
-                || a.alive.load(Ordering::SeqCst),
-                || a.clone().auto_update_loop(),
-            )
+            panics::keep_running(|| a.alive.load(Ordering::SeqCst), || a.clone().agent_loop())
         })
         .map_err(|e| slint::PlatformError::Other(e.to_string()))?;
 
@@ -3737,6 +3736,8 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     let engine = engine::Engine::new(home, store);
     let app = Arc::new(App {
         engine: engine.clone(),
+        agent: Mutex::new(None),
+        agent_log_mark: AtomicU64::new(0),
         ui: ui.as_weak(),
         pending_bridge: Mutex::new(None),
         alive: AtomicBool::new(true),

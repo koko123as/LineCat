@@ -6,6 +6,10 @@ license = "GPL-3.0-or-later"
 publish = false
 description = "SeasonCat's Slint UI for Android; talks to the Kotlin shell over a local socket."
 
+[workspace]
+members = [".", "agent"]
+resolver = "2"
+
 [lib]
 crate-type = ["cdylib", "lib"]
 path = "src/lib.rs"
