@@ -336,7 +336,7 @@ struct App {
     /// Profiles asked to update while busy, with the url and age key asked for: they download
     /// once more when it ends if that source differs from the one fetched.
     rerun: Mutex<HashMap<String, (String, String)>>,
-    pending_logs: Mutex<Vec<logs::Record>>,
+    pending_logs: Mutex<Vec<(logs::Record, LogItem)>>,
     logs: Mutex<logs_app::LogsState>,
     services: Mutex<dash_app::Services>,
     /// The dashboard as laid out: wide, its columns, and whether it shows the service card.
