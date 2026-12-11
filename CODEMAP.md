@@ -31,7 +31,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/activity.rs` [M] F: JNI to SlintActivity for system back only | A: set_ui, leave | S: The single allowed JNI exception
 - `ui/src/bridge.rs` [L] F: Local socket to UiBridge.kt: length-prefixed frames, ch0 Core JSON-RPC, ch1 shell ops | A: CH_CORE, CH_SHELL, Handler, Resynced, Dropped, Ended | S: Must match UiBridge.kt framing
 - `ui/src/core_caps.rs` [S] F: Core capabilities and rule table; everything allowed until read | A: Capabilities, RuleTable, set_capabilities, set_rules, supports, standing_rule
-- `ui/src/core_feeds_app.rs` [M] F: Connection-lifetime Core feeds and debounce | R: bridge, proxies, state_sync, streams_app | A: Debounce, debounce, PatchRun
+- `ui/src/core_feeds_app.rs` [M] F: Connection-lifetime Core feeds and debounce | R: bridge, proxies, state_sync, streams_app | A: Debounce, debounce, SEARCH_DEBOUNCE, PatchRun
 - `ui/src/edges.rs` [T] F: Window insets from WindowEdges.kt | A: Insets
 - `ui/src/heap.rs` [S] F: Returns freed heap pages to the system (purge), Core included | R: bridge, core_feeds_app | A: purge, InspectKey
 - `ui/src/leftovers.rs` [T] F: Removes files left by old rs.5/rs.6 crash and disconnect recorders | A: remove, remove_later
@@ -95,7 +95,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/live_app.rs` [M] F: Live status deck wiring | R: live_status, requests_app | A: Live, card_model
 - `ui/src/live_status.rs` [L] F: Live status button/deck ordering of what needs the user | R: tailscale | A: Warning, warnings_of, Core, Status, Tailnet, Sources
 - `ui/src/logs.rs` [L] F: Logs: routing line, search, level filters, export | A: LEVELS, MAX_LOGS, Record, Route, Payload, visible
-- `ui/src/logs_app.rs` [M] F: Logs page wiring | R: logs, settings_app | A: LogsState, log_item
+- `ui/src/logs_app.rs` [L] F: Logs page wiring; each record parsed once, the list patched only while the page shows | R: logs, settings_app | A: LogsState, log_item, logs_page_shown
 - `ui/src/mitm.rs` [L] F: MITM config: CA, hostnames, modules (mitm.readModule), resources | R: http_capture, icon_sets, mitm_network, proxies, rule_sets, store | A: LISTS, CERT_FILE, MODULE_INVALID, list_label, MitmModule, MAX_RESOURCE_SIZE
 - `ui/src/mitm_app.rs` [L] F: MITM pages: options, hostnames, modules, module page | R: ca_trust, custom_profile, http_export, mitm, mitm_network, profile | A: PAGES, LoadingJob, release_editor, Trust, certificate_rows, options_sections
 - `ui/src/mitm_network.rs` [L] F: DNS/TUN/system-proxy changes from enabled MITM modules | A: Key, ListEdit, Network, Change, UserNetwork, change_states
@@ -112,7 +112,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/profile_rules_app.rs` [L] F: Custom profile rules page: list, presets, quick edit, form | R: custom_profile, custom_profile_app, profile_rules, proxy_groups, rules_app, store | A: Draft, rule_rows, form_sections, preset_sections
 - `ui/src/provider_paths.rs` [M] F: Confines provider files under profiles/providers/<id> | A: Move, file_path, confine, migrate, md5_hex
 - `ui/src/providers.rs` [L] F: Custom profile proxy providers and rule sets, options in overrides | R: custom_profile, profile, profile_rules, proxy_groups, store | A: POpt, POPTS, IP_VERSIONS, PKind, set, stored
-- `ui/src/proxies.rs` [L] F: Proxies page model from proxy.groups, delay keys, targets | R: custom_proxies, net_images, store | A: DELAY_RUNNING, DELAY_QUEUED, Group, Groups, delay_key, key_name
+- `ui/src/proxies.rs` [L] F: Proxies page model from proxy.groups, delay keys, targets; patches the shown group/node models in place | R: custom_proxies, net_images, store | A: DELAY_RUNNING, DELAY_QUEUED, Group, Groups, patch, delay_key, key_name
 - `ui/src/proxy_groups.rs` [L] F: Custom profile proxy groups: types, options, config definition, issues, loops | R: custom_profile, dialers, profile_refs, profile_rules, proxies, store | A: RESERVED, DEFAULT_EMPTY_FALLBACK, GLOBAL, TYPES, STRATEGIES, type_value
 - `ui/src/proxy_groups_app.rs` [L] F: Proxy groups section and edit form, icon view, member picker | R: custom_profile, custom_profile_app, custom_proxies_app, icon_picker, icon_sets, net_images | A: Draft, shown_in, group_rows, member_items, form_sections, IconView
 - `ui/src/qr_decode.rs` [L] F: Pure-Rust QR decoder (ISO/IEC 18004) | A: decode
@@ -120,7 +120,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/qr_import_app.rs` [M] F: QR add menu and send-from-phone on TV | R: colors, link_receiver, qr_decode, qr_import, theme, theme_app | A: qr_picture
 - `ui/src/reorder.rs` [T] F: Reorderable list move | A: move_item
 - `ui/src/requests.rs` [L] F: Connections log from connection.watch: search, filters, rows, details | R: dns_queries | A: MAX_CLOSED, terms, matches_terms, Record, Condition, conditions_match | S: Hot path; keep allocation low
-- `ui/src/requests_app.rs` [L] F: Requests/resources pages: Core streams and calls, publish rows | R: app_icons, bridge, core_feeds_app, dash_table, http_export, icon_sets | A: now_ms, utc_offset, set_rows | S: Hot path; update only changed rows
+- `ui/src/requests_app.rs` [L] F: Requests/resources pages: Core streams and calls, publish rows; resource files read off the UI thread | R: app_icons, bridge, core_feeds_app, dash_table, http_export, icon_sets | A: now_ms, utc_offset, set_rows | S: Hot path; update only changed rows
 - `ui/src/requests_view.rs` [L] F: Requests page state: connections/HTTP/DNS segments, filters, selection | R: app_icons, core_caps, dns_queries, http_body, http_capture, http_export | A: CONNECTIONS, HTTP, DNS, OPERATORS, Draft, ReqState | S: Hot path
 - `ui/src/resources.rs` [M] F: Resources page: geo files, auto update, remote sets/scripts/modules | R: icon_sets, items, mitm, profile, rule_sets | A: Remote, remote_icon_sets, remote_rule_sets, is_due, remote_scripts, remote_modules
 - `ui/src/route_app.rs` [M] F: Outbound IP and service probes wiring | R: bridge, route_probe | A: IP, RouteProbes

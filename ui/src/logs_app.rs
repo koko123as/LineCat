@@ -12,27 +12,45 @@ use std::sync::Arc;
 use std::time::Duration;
 
 const PAUSED_MAX_LOGS: usize = 2 * logs::MAX_LOGS;
+/// Above this many rows to add or drop, one `set_vec` costs less than row by row.
+const PATCH_MAX: usize = 64;
 
 #[derive(Default)]
 pub(crate) struct LogsState {
     pub records: Vec<Record>,
+    /// `records` as the list draws them, index for index.
+    pub items: Vec<LogItem>,
     pub query: String,
     pub levels: Vec<String>,
     pub paused: bool,
     /// Records trimmed or cleared so far: an id stays with its record across trims.
     pub dropped: usize,
+    pub shown: bool,
+    /// Changed while the page was not shown.
+    pub stale: bool,
 }
 
 impl LogsState {
+    pub fn extend(&mut self, batch: Vec<(Record, LogItem)>) {
+        for (record, mut item) in batch {
+            item.id = (self.dropped + self.records.len()) as i32;
+            self.records.push(record);
+            self.items.push(item);
+        }
+    }
+
     pub fn trim(&mut self) {
         let before = self.records.len();
         logs::trim(&mut self.records);
-        self.dropped += before - self.records.len();
+        let gone = before - self.records.len();
+        self.items.drain(..gone);
+        self.dropped += gone;
     }
 
     pub fn clear(&mut self) {
         self.dropped += self.records.len();
         self.records.clear();
+        self.items.clear();
         // The list goes away with its records, and nothing else resumes it.
         self.paused = false;
     }
@@ -56,6 +74,30 @@ pub fn log_item(id: usize, r: &Record) -> LogItem {
         rule: route.rule.into(),
         proxy: route.proxy.into(),
         source: source.into(),
+    }
+}
+
+/// Newest first, as `publish_logs` lists them: new rows go on top and trimmed ones leave the
+/// bottom, so a burst moves only those rows while the rest keep theirs.
+fn patch_logs(model: &VecModel<LogItem>, items: Vec<LogItem>) {
+    let old = model.row_count();
+    let top = model.row_data(0).map(|l| l.id);
+    let Some(added) = top.and_then(|id| items.iter().position(|l| l.id == id)) else {
+        model.set_vec(items);
+        return;
+    };
+    let kept = items.len() - added;
+    let same_id = |i: usize| model.row_data(i).map(|l| l.id) == Some(items[added + i].id);
+    let in_place = kept <= old && added + (old - kept) <= PATCH_MAX && (0..kept).all(same_id);
+    if !in_place {
+        model.set_vec(items);
+        return;
+    }
+    for i in (kept..old).rev() {
+        model.remove(i);
+    }
+    for (i, item) in items.into_iter().take(added).enumerate() {
+        model.insert(i, item);
     }
 }
 
@@ -167,10 +209,11 @@ impl App {
                 .unwrap_or("")
                 .into(),
         };
+        let item = log_item(0, &record);
         {
             let mut pending = self.pending_logs.locked();
-            pending.push(record);
-            logs::trim(&mut pending);
+            pending.push((record, item));
+            logs::trim(&mut *pending);
         }
         if self.logs_scheduled.swap(true, Ordering::SeqCst) {
             return;
@@ -180,10 +223,10 @@ impl App {
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(250));
             app.logs_scheduled.store(false, Ordering::SeqCst);
-            let batch: Vec<Record> = std::mem::take(&mut *app.pending_logs.locked());
+            let batch = std::mem::take(&mut *app.pending_logs.locked());
             let paused = {
                 let mut s = app.logs.locked();
-                s.records.extend(batch);
+                s.extend(batch);
                 if !s.paused || s.records.len() > PAUSED_MAX_LOGS {
                     s.trim();
                 }
@@ -200,11 +243,16 @@ impl App {
     pub(crate) fn publish_logs(self: &Arc<Self>) {
         let (items, offered, picked) = {
             let mut s = self.logs.locked();
+            if !s.shown {
+                s.stale = true;
+                return;
+            }
+            s.stale = false;
             let shown = logs::visible(&s.records, &s.query, &s.levels);
             let items: Vec<LogItem> = shown
                 .into_iter()
                 .rev()
-                .map(|i| log_item(s.dropped + i, &s.records[i]))
+                .map(|i| s.items[i].clone())
                 .collect();
             // An empty list has no scroll to resume from; a new one opens at the newest.
             if items.is_empty() {
@@ -218,10 +266,29 @@ impl App {
             (items, offered, picked)
         };
         self.ui(move |ui| {
-            ui.set_logs(ModelRc::new(VecModel::from(items)));
-            ui.set_log_offered(ModelRc::new(VecModel::from(offered)));
-            ui.set_log_filters(ModelRc::new(VecModel::from(picked)));
+            let list = ui.get_logs();
+            match list.as_any().downcast_ref::<VecModel<LogItem>>() {
+                Some(model) => patch_logs(model, items),
+                None => ui.set_logs(ModelRc::new(VecModel::from(items))),
+            }
+            if let Some(m) = crate::requests_app::set_rows(ui.get_log_offered(), offered) {
+                ui.set_log_offered(m);
+            }
+            if let Some(m) = crate::requests_app::set_rows(ui.get_log_filters(), picked) {
+                ui.set_log_filters(m);
+            }
         });
+    }
+
+    pub(crate) fn logs_page_shown(self: &Arc<Self>, page: &str) {
+        let stale = {
+            let mut s = self.logs.locked();
+            s.shown = page == "logs";
+            s.shown && s.stale
+        };
+        if stale {
+            self.publish_logs();
+        }
     }
 
     /// `optionMenuItems`: each offered level with a check, kept open while toggling.
@@ -351,5 +418,48 @@ impl App {
                 Err(e) => app.alert("导出日志", e),
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rows(ids: &[i32]) -> Vec<LogItem> {
+        ids.iter()
+            .map(|&id| LogItem {
+                id,
+                ..Default::default()
+            })
+            .collect()
+    }
+
+    fn ids(model: &VecModel<LogItem>) -> Vec<i32> {
+        model.iter().map(|l| l.id).collect()
+    }
+
+    #[test]
+    fn new_logs_go_on_top_and_trimmed_ones_leave_the_bottom() {
+        let model = VecModel::from(rows(&[3, 2, 1, 0]));
+        patch_logs(&model, rows(&[5, 4, 3, 2]));
+        assert_eq!(ids(&model), [5, 4, 3, 2]);
+        patch_logs(&model, rows(&[4, 2]));
+        assert_eq!(ids(&model), [4, 2]);
+        patch_logs(&model, rows(&[]));
+        assert!(ids(&model).is_empty());
+    }
+
+    #[test]
+    fn an_item_keeps_its_id_across_trims() {
+        let mut s = LogsState::default();
+        let batch =
+            |n: usize| -> Vec<(Record, LogItem)> { (0..n).map(|_| Default::default()).collect() };
+        s.extend(batch(logs::MAX_LOGS + 2));
+        s.trim();
+        assert_eq!(s.items.len(), logs::MAX_LOGS);
+        assert_eq!(s.items[0].id, 2);
+        s.clear();
+        s.extend(batch(1));
+        assert_eq!(s.items[0].id as usize, logs::MAX_LOGS + 2);
     }
 }

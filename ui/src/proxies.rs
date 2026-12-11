@@ -4,7 +4,7 @@
 use crate::store::ProxiesStyle;
 use crate::{NodeItem, ProxyGroup};
 use serde_json::Value;
-use slint::{ModelRc, VecModel};
+use slint::{Model, ModelRc, VecModel};
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
@@ -359,6 +359,50 @@ impl View<'_> {
     }
 }
 
+/// Lays `list` over the page's model. While the groups keep their rows, each keeps its
+/// node model too, and only the cards that differ are written, so a delay result repaints
+/// one card instead of the page.
+pub fn patch(model: &VecModel<ProxyGroup>, list: Vec<ProxyGroup>) {
+    let same_groups = model.row_count() == list.len()
+        && list
+            .iter()
+            .enumerate()
+            .all(|(i, g)| model.row_data(i).is_some_and(|old| old.name == g.name));
+    if !same_groups {
+        model.set_vec(list);
+        return;
+    }
+    for (i, mut group) in list.into_iter().enumerate() {
+        let Some(old) = model.row_data(i) else {
+            continue;
+        };
+        if let Some(nodes) = old.nodes.as_any().downcast_ref::<VecModel<NodeItem>>() {
+            patch_nodes(nodes, group.nodes.iter().collect());
+            group.nodes = old.nodes.clone();
+        }
+        if group != old {
+            model.set_row_data(i, group);
+        }
+    }
+}
+
+fn patch_nodes(model: &VecModel<NodeItem>, nodes: Vec<NodeItem>) {
+    let same_members = model.row_count() == nodes.len()
+        && nodes
+            .iter()
+            .enumerate()
+            .all(|(i, n)| model.row_data(i).is_some_and(|old| old.name == n.name));
+    if !same_members {
+        model.set_vec(nodes);
+        return;
+    }
+    for (i, node) in nodes.into_iter().enumerate() {
+        if model.row_data(i).as_ref() != Some(&node) {
+            model.set_row_data(i, node);
+        }
+    }
+}
+
 /// `_isAddableToLocal`: a custom profile's own nodes already are local proxies.
 pub fn addable_to_local(groups: &Groups, name: &str, custom_profile: bool) -> bool {
     const GROUP_TYPES: &[&str] = &[
@@ -703,6 +747,26 @@ mod tests {
         };
         let v = view(&g, &d, &s, "美国", &t);
         assert_eq!(names(&v[0]), ["美国"]);
+    }
+
+    #[test]
+    fn a_patch_keeps_the_node_models_while_the_groups_stay() {
+        let g = sample();
+        let s = ProxiesStyle::default();
+        let t = HashSet::new();
+        let d = HashMap::new();
+        let model = VecModel::from(view(&g, &d, &s, "", &t));
+        let before = model.row_data(0).unwrap().nodes;
+        let d = HashMap::from([(k(DEF, "香港"), 90)]);
+        patch(&model, view(&g, &d, &s, "", &t));
+        let after = model.row_data(0).unwrap().nodes;
+        assert!(before == after);
+        assert_eq!(after.row_data(1).unwrap().delay, 90);
+        patch(&model, view(&g, &d, &s, "香", &t));
+        assert_eq!(names(&model.row_data(0).unwrap()), ["香港"]);
+        patch(&model, view(&g, &d, &s, "美国", &t));
+        assert_eq!(model.row_count(), 1);
+        assert_eq!(names(&model.row_data(0).unwrap()), ["美国"]);
     }
 
     #[test]
