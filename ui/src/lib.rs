@@ -150,7 +150,7 @@ use crate::streams_app::Stale;
 use bridge::Bridge;
 use serde_json::{json, Value};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -308,6 +308,7 @@ struct App {
     force_apply: AtomicBool,
     run_state: Mutex<String>,
     groups: Mutex<Value>,
+    parsed_groups: Mutex<Option<(BTreeMap<String, String>, Arc<proxies::Groups>)>>,
     /// Per group: the debounced pick's sequence, the selection to roll back to, and the
     /// group's `now`/`fixed` before the taps.
     picks: Mutex<HashMap<String, (u64, Option<String>, Option<(Value, Value)>)>>,
@@ -335,7 +336,7 @@ struct App {
     /// Profiles asked to update while busy, with the url and age key asked for: they download
     /// once more when it ends if that source differs from the one fetched.
     rerun: Mutex<HashMap<String, (String, String)>>,
-    pending_logs: Mutex<Vec<logs::Record>>,
+    pending_logs: Mutex<Vec<(logs::Record, LogItem)>>,
     logs: Mutex<logs_app::LogsState>,
     services: Mutex<dash_app::Services>,
     /// The dashboard as laid out: wide, its columns, and whether it shows the service card.
@@ -3618,6 +3619,7 @@ impl App {
         match answer {
             Ok(groups) => {
                 *self.groups.locked() = groups;
+                *self.parsed_groups.locked() = None;
                 if self.sorted_delays.locked().is_empty() {
                     self.resort_delays();
                 }
@@ -3627,14 +3629,28 @@ impl App {
         }
     }
 
-    fn current_groups(&self) -> proxies::Groups {
+    fn current_groups(&self) -> Arc<proxies::Groups> {
         let selection = self
             .store
             .locked()
             .active()
             .map(|p| p.selection.clone())
             .unwrap_or_default();
-        proxies::Groups::parse(&self.groups.locked()).with_selection(&selection)
+        self.groups_with(&selection)
+    }
+
+    /// Writers of `groups` empty `parsed_groups` after it, and parsing holds the `groups` lock.
+    fn groups_with(&self, selection: &BTreeMap<String, String>) -> Arc<proxies::Groups> {
+        let raw = self.groups.locked();
+        let mut cache = self.parsed_groups.locked();
+        if let Some((parsed_for, groups)) = cache.as_ref() {
+            if parsed_for == selection {
+                return groups.clone();
+            }
+        }
+        let groups = Arc::new(proxies::Groups::parse(&raw).with_selection(selection));
+        *cache = Some((selection.clone(), groups.clone()));
+        groups
     }
 
     fn publish_groups(self: &Arc<Self>) {
@@ -3651,7 +3667,7 @@ impl App {
             )
         };
         let app = self.clone();
-        let groups = self.groups.locked().clone();
+        let groups = self.groups_with(&selection);
         let delays = self.delays.locked().clone();
         let sorted_by = self.sorted_delays.locked().clone();
         let testing = self.testing_groups.locked().clone();
@@ -3662,7 +3678,6 @@ impl App {
             "暂无代理"
         };
         self.ui(move |ui| {
-            let groups = proxies::Groups::parse(&groups).with_selection(&selection);
             let list = proxies::View {
                 groups: &groups,
                 mode,
@@ -3715,7 +3730,9 @@ impl App {
                     nodes: ModelRc::default(),
                 })
                 .collect();
-            ui.set_dash_groups(ModelRc::new(VecModel::from(dash)));
+            if let Some(m) = requests_app::set_rows(ui.get_dash_groups(), dash) {
+                ui.set_dash_groups(m);
+            }
             let timed_out = groups
                 .visible(mode)
                 .iter()
@@ -3726,12 +3743,15 @@ impl App {
                 .count();
             ui.set_dash_groups_timed_out(timed_out as i32);
             ui.set_proxies_hint(hint.into());
-            ui.set_proxy_group_names(ModelRc::new(VecModel::from(
-                list.iter()
-                    .map(|g| g.name.clone())
-                    .collect::<Vec<slint::SharedString>>(),
-            )));
-            ui.set_proxy_groups(ModelRc::new(VecModel::from(list)));
+            let names: Vec<SharedString> = list.iter().map(|g| g.name.clone()).collect();
+            if let Some(m) = requests_app::set_rows(ui.get_proxy_group_names(), names) {
+                ui.set_proxy_group_names(m);
+            }
+            let shown = ui.get_proxy_groups();
+            match shown.as_any().downcast_ref::<VecModel<ProxyGroup>>() {
+                Some(model) => proxies::patch(model, list),
+                None => ui.set_proxy_groups(ModelRc::new(VecModel::from(list))),
+            }
             ui.set_groups_loaded(true);
             ui.set_proxy_style(ProxyStyle {
                 kind: style.kind,
@@ -3840,6 +3860,7 @@ impl App {
             }
             before
         };
+        *self.parsed_groups.locked() = None;
         self.publish_groups();
         Some(before)
     }
@@ -3863,6 +3884,7 @@ impl App {
                 g["fixed"] = fixed;
             }
         }
+        *self.parsed_groups.locked() = None;
         self.publish_groups();
     }
 
@@ -4028,15 +4050,25 @@ impl App {
             .locked()
             .insert(t.key.clone(), proxies::DELAY_RUNNING);
         self.publish_groups();
-        let r = self.bridge().and_then(|b| {
-            b.call(
-                "delay.test",
-                json!({"proxy": t.name, "url": t.url, "timeout": timeout}),
-                DELAY_TEST_GUARD,
-            )
-        });
-        if let Some(v) = r.ok().and_then(|r| r.get("value")?.as_i64()) {
-            self.set_delay(t.key.clone(), v, epoch);
+        let bridge = match self.bridge() {
+            Ok(b) => b,
+            Err(_) => return self.toast_error("测速失败：未连接到内核"),
+        };
+        let r = bridge.call(
+            "delay.test",
+            json!({"proxy": t.name, "url": t.url, "timeout": timeout}),
+            DELAY_TEST_GUARD,
+        );
+        match r {
+            Ok(r) => {
+                if let Some(v) = r.get("value").and_then(Value::as_i64) {
+                    self.set_delay(t.key.clone(), v, epoch);
+                }
+            }
+            Err(_) if self.delay_epoch.load(Ordering::SeqCst) != epoch => {}
+            Err(_) if bridge.is_closed() => self.toast_error("测速中内核断开"),
+            Err(e) if e.ends_with("超时") => self.toast_error("测速超时"),
+            Err(e) => self.toast_error(format!("测速失败：{e}")),
         }
     }
 
@@ -4116,16 +4148,23 @@ impl App {
             }
         }
         bridge.unwatch(watch);
+        let current = self.delay_epoch.load(Ordering::SeqCst) == epoch;
         if bridge.is_closed() {
-            self.app_log("warning", format!("Delay run on {url} lost the Core"));
+            self.app_log("warning", format!("测速 {url} 时内核断开"));
+            if current {
+                self.toast_error("测速中内核断开");
+            }
             return false;
         }
-        let why = match outcome {
+        let (why, toast) = match outcome {
             Some(true) => return true,
-            Some(false) => "failed",
-            None => "ran past its guard",
+            Some(false) => ("失败", "测速失败"),
+            None => ("超出时限", "测速超时"),
         };
-        self.app_log("warning", format!("Delay run on {url} {why}"));
+        self.app_log("warning", format!("测速 {url} {why}"));
+        if current {
+            self.toast_error(toast);
+        }
         outcome.is_some()
     }
 
@@ -4184,8 +4223,14 @@ impl App {
     }
 
     fn search_proxies(self: &Arc<Self>, query: String) {
+        let cleared = query.trim().is_empty();
         *self.proxy_query.locked() = query;
-        self.publish_groups();
+        if cleared {
+            self.publish_groups();
+        } else {
+            let wait = core_feeds_app::SEARCH_DEBOUNCE;
+            core_feeds_app::debounce(self, "proxy-search", wait, |app| app.publish_groups());
+        }
     }
 }
 
@@ -4286,6 +4331,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         force_apply: AtomicBool::new(false),
         run_state: Mutex::new("OFFLINE".into()),
         groups: Mutex::new(Value::Null),
+        parsed_groups: Mutex::new(None),
         picks: Mutex::new(HashMap::new()),
         delays: Mutex::new(HashMap::new()),
         sorted_delays: Mutex::new(HashMap::new()),

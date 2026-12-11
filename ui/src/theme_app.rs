@@ -64,6 +64,7 @@ fn scheme(p: &Palette) -> Scheme {
         on_surface_variant: rgb(p.on_surface_variant),
         outline_variant: rgb(p.outline_variant),
         error: rgb(p.error),
+        on_error: rgb(p.on_error),
     }
 }
 

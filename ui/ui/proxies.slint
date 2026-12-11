@@ -1,6 +1,6 @@
 import { NodeItem, ProxyGroup, ProxyStyle } from "types.slint";
 import { Type, Theme, Dock, Icons, NetImages, UnfoldMotion, ProxyCardMetrics } from "theme.slint";
-import { Icon, FilledIcon, Card, IconButton, AppBar, Empty } from "widgets.slint";
+import { Icon, FilledIcon, Card, IconButton, AppBar, NullStatus, SearchBar } from "widgets.slint";
 
 // ---------------------------------------------------------------- Proxies
 
@@ -9,6 +9,8 @@ import { Icon, FilledIcon, Card, IconButton, AppBar, Empty } from "widgets.slint
 component DelayBadge inherits Rectangle {
     in property <int> delay;
     in property <color> idle: Theme.s.on-surface-variant;
+    // Sits at the card's bottom right rather than its bottom left.
+    in property <bool> at-end: true;
     callback test();
     property <bool> busy: delay == -3 || delay == -4;
     width: delay > 0 || delay == -1 || delay == -2 ? label.preferred-width + 4px : 18px;
@@ -25,7 +27,12 @@ component DelayBadge inherits Rectangle {
         vertical-alignment: center;
         color: root.delay > 0 && root.delay < 800 ? Theme.success : root.delay > 0 && root.delay < 1500 ? Theme.warning : Theme.s.error;
     }
+    // A 48px target that stays inside NodeCard: its padding is 12 left, 10 right, 8 below.
     TouchArea {
+        width: max(root.width, 48px);
+        height: 48px;
+        x: root.at-end ? min(0px, root.width + 10px - self.width) : max(-12px, root.width - self.width);
+        y: root.height + 8px - self.height;
         enabled: !root.busy;
         clicked => { root.test(); }
     }
@@ -101,7 +108,7 @@ component NodeCard inherits Card {
         if root.size == 2: Rectangle { height: 6px; }
         if root.size == 2: HorizontalLayout {
             height: ProxyCardMetrics.caption-line;
-            DelayBadge { delay: root.item.delay; idle: root.fg2; test => { root.test(); } }
+            DelayBadge { delay: root.item.delay; idle: root.fg2; at-end: false; test => { root.test(); } }
             Rectangle { }
         }
         if root.size != 2: HorizontalLayout {
@@ -355,50 +362,10 @@ export component Proxies inherits Rectangle {
             }
             if !root.picker: VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { root.open-options(); } } }
         }
-        if root.searching: HorizontalLayout {
-            height: 56px;
-            padding-left: 4px;
+        if root.searching: SearchBar {
             padding-right: 12px;
-            spacing: 4px;
-            VerticalLayout {
-                alignment: center;
-                IconButton { glyph: Icons.back; tint: Theme.s.on-surface; clicked => { root.query = ""; root.searching = false; } }
-            }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                Rectangle {
-                    clip: true;
-                    height: 44px;
-                    border-radius: 22px;
-                    background: Theme.s.block;
-                    Text {
-                        x: 16px;
-                        visible: search-input.text == "";
-                        text: "搜索";
-                        color: Theme.s.on-surface-variant;
-                        font-size: 15px * Type.scale;
-                        vertical-alignment: center;
-                        height: parent.height;
-                    }
-                    search-input := TextInput {
-                        property <length> computed-x;
-                        property <length> room: parent.width - 32px;
-                        x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
-                        width: max(self.room - self.text-cursor-width, self.preferred-width);
-                        cursor-position-changed(pos) => {
-                            if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
-                        }
-                        height: parent.height;
-                        vertical-alignment: center;
-                        single-line: true;
-                        font-size: 15px * Type.scale;
-                        color: Theme.s.on-surface;
-                        text <=> root.query;
-                        init => { self.focus(); }
-                    }
-                }
-            }
+            query <=> root.query;
+            close => { root.query = ""; root.searching = false; }
             if root.style.kind == 0 && root.groups.length > 0: VerticalLayout {
                 alignment: center;
                 IconButton { glyph: Icons.bolt; loading: root.testing; tint: Theme.s.on-surface; clicked => { root.test-group(root.current-group); } }
@@ -548,7 +515,7 @@ export component Proxies inherits Rectangle {
                     }
                 }
             }
-            if root.groups.length == 0: Empty { text: root.searching && root.query != "" ? "没有匹配的代理" : root.hint; }
+            if root.groups.length == 0: NullStatus { label: root.searching && root.query != "" ? "没有匹配的代理" : root.hint; }
         }
     }
 

@@ -77,7 +77,14 @@ impl App {
                 p.query = q.to_string();
                 p.pinned = p.draft.current().clone();
             }
-            a.publish_access();
+            if q.trim().is_empty() {
+                a.publish_access();
+            } else {
+                let wait = crate::core_feeds_app::SEARCH_DEBOUNCE;
+                crate::core_feeds_app::debounce(&a, "access-search", wait, |app| {
+                    app.publish_access()
+                });
+            }
         });
     }
 
@@ -219,7 +226,9 @@ impl App {
         let can_all = !names.is_empty();
         drop(p);
         self.ui(move |ui| {
-            ui.set_acc_rows(ModelRc::new(VecModel::from(rows)));
+            if let Some(m) = crate::requests_app::set_rows(ui.get_acc_rows(), rows) {
+                ui.set_acc_rows(m);
+            }
             ui.set_acc_enabled(enabled);
             ui.set_acc_changed(changed);
             ui.set_acc_all_selected(all);

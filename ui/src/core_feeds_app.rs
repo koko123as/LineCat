@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 const DEBOUNCE: Duration = Duration::from_millis(600);
 const RENDER_THROTTLE: Duration = Duration::from_millis(300);
+pub(crate) const SEARCH_DEBOUNCE: Duration = Duration::from_millis(150);
 
 /// One key's pending run: Dart's restarted `Timer`, kept by a single worker per key.
 pub(crate) struct Debounce {

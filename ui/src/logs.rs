@@ -271,7 +271,7 @@ pub fn file_name(app: &str, date_time: &str) -> String {
 }
 
 /// Keeps the newest `MAX_LOGS`.
-pub fn trim(records: &mut Vec<Record>) {
+pub fn trim<T>(records: &mut Vec<T>) {
     if records.len() > MAX_LOGS {
         let extra = records.len() - MAX_LOGS;
         records.drain(..extra);

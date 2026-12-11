@@ -150,23 +150,12 @@ export component Profiles inherits Rectangle {
                 }
             }
         }
-        if root.profiles.length == 0: Rectangle {
-            VerticalLayout {
-                alignment: center;
-                spacing: 8px;
-                Text { text: "暂无配置"; font-size: 18px * Type.scale; color: Theme.s.on-surface; horizontal-alignment: center; }
-                Text { text: "添加一个配置文件后即可开始使用"; font-size: 14px * Type.scale; color: Theme.s.on-surface-variant; horizontal-alignment: center; }
-                HorizontalLayout {
-                    alignment: center;
-                    padding-top: 8px;
-                    TextButton {
-                        text: root.adding ? "加载中…" : "添加配置";
-                        filled: true;
-                        enabled: !root.adding;
-                        clicked => { root.add(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
-                    }
-                }
-            }
+        if root.profiles.length == 0: NullStatus {
+            label: "暂无配置";
+            description: "添加一个配置文件后即可开始使用";
+            action: root.adding ? "加载中…" : "添加配置";
+            action-enabled: !root.adding;
+            act-at(x, y, w, h) => { root.add(x, y, w, h); }
         }
         if root.profiles.length > 0: pf-flick := Flickable {
             content-height: grid.height + 16px + Dock.pad;
@@ -758,7 +747,7 @@ component MemberList inherits VerticalLayout {
                         height: 20px;
                         border-radius: 10px;
                         background: Theme.s.error;
-                        Rectangle { width: 10px; height: 2px; border-radius: 1px; background: #ffffff; }
+                        Rectangle { width: 10px; height: 2px; border-radius: 1px; background: Theme.s.on-error; }
                     }
                     mr-ta := TouchArea { enabled: root.drag-from < 0; clicked => { root.clicked("remove:" + i); } }
                 }
@@ -782,8 +771,8 @@ component MemberList inherits VerticalLayout {
                 height: 20px;
                 border-radius: 10px;
                 background: Theme.s.primary;
-                Rectangle { width: 10px; height: 2px; border-radius: 1px; background: #ffffff; }
-                Rectangle { width: 2px; height: 10px; border-radius: 1px; background: #ffffff; }
+                Rectangle { width: 10px; height: 2px; border-radius: 1px; background: Theme.s.on-primary; }
+                Rectangle { width: 2px; height: 10px; border-radius: 1px; background: Theme.s.on-primary; }
             }
             Text { x: 52px; width: parent.width - 68px; height: parent.height; text: root.add-label; font-size: 16px * Type.scale; color: Theme.s.primary; vertical-alignment: center; overflow: elide; }
             ma-ta := TouchArea { enabled: root.drag-from < 0; clicked => { root.clicked("add"); } }
@@ -1102,7 +1091,7 @@ export component IconPickerPage inherits Rectangle {
                                         height: 20px;
                                         border-radius: 10px;
                                         background: Theme.s.error;
-                                        Rectangle { width: 10px; height: 2px; border-radius: 1px; background: #ffffff; }
+                                        Rectangle { width: 10px; height: 2px; border-radius: 1px; background: Theme.s.on-error; }
                                     }
                                     cr-ta := TouchArea { clicked => { root.pick("remove"); } }
                                 }

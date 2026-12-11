@@ -1241,50 +1241,10 @@ export component FontPage inherits Rectangle {
             back => { root.back(); }
             if root.searchable: VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
         }
-        if root.searching: HorizontalLayout {
-            height: 56px;
-            padding-left: 4px;
+        if root.searching: SearchBar {
             padding-right: 8px;
-            spacing: 4px;
-            VerticalLayout {
-                alignment: center;
-                IconButton { glyph: Icons.back; tint: Theme.s.on-surface; clicked => { root.query = ""; root.searching = false; } }
-            }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                Rectangle {
-                    clip: true;
-                    height: 44px;
-                    border-radius: 22px;
-                    background: Theme.s.block;
-                    Text {
-                        x: 16px;
-                        visible: ff-input.text == "";
-                        text: "搜索";
-                        color: Theme.s.on-surface-variant;
-                        font-size: 15px * Type.scale;
-                        vertical-alignment: center;
-                        height: parent.height;
-                    }
-                    ff-input := TextInput {
-                        property <length> computed-x;
-                        property <length> room: parent.width - 32px;
-                        x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
-                        width: max(self.room - self.text-cursor-width, self.preferred-width);
-                        cursor-position-changed(pos) => {
-                            if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
-                        }
-                        height: parent.height;
-                        vertical-alignment: center;
-                        single-line: true;
-                        font-size: 15px * Type.scale;
-                        color: Theme.s.on-surface;
-                        text <=> root.query;
-                        init => { self.focus(); }
-                    }
-                }
-            }
+            query <=> root.query;
+            close => { root.query = ""; root.searching = false; }
         }
         if hold.shown: Rectangle {
             vertical-stretch: 1;
