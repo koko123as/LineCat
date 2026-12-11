@@ -145,9 +145,10 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/update_app.rs` [L] F: Self-update download/install flow | R: live_status, mitm, settings_app, store, update | A: Download, agent, get
 ## Slint markup
 
-- `ui/ui/app.slint` [L] F: AppWindow (properties, callbacks, page routing, back handling) and components and all pages | R: theme, types | A: AppWindow, re-exports the Rust-facing structs and globals | S: Entry file build.rs compiles; property/callback names must match lib.rs bindings; UI text Chinese only
+- `ui/ui/app.slint` [L] F: AppWindow (properties, callbacks, page routing, back handling) and the dashboard, proxies, profiles, settings, requests and editor pages | R: widgets, theme, types | A: AppWindow, re-exports the Rust-facing structs and globals | S: Entry file build.rs compiles; property/callback names must match lib.rs bindings; UI text Chinese only
 - `ui/ui/theme.slint` [L] F: Every Slint global: type scale, theme colours, icon paths, sheet/menu/anchor state, editor and image hooks | R: types | A: Type, Theme, Icons, Glyphs, Dock, Anchor, MenuAnchor, MenuPlace, EditorKit, Suspend | S: Each global is declared only here; Rust-facing ones are re-exported from app.slint
 - `ui/ui/types.slint` [L] F: Every Slint struct: rows, dashboard cards, requests, settings, editor and picker models | A: Scheme, ProfileItem, NodeItem, ProxyGroup, DashStatus, RecordRow, SetRow, SetSection, PageMeta, ActionItem | S: Imports nothing; Rust-facing structs are re-exported from app.slint, field names must match the Rust code
+- `ui/ui/widgets.slint` [L] F: Shared building blocks: icons, buttons, AppBar, Switch, Chip, settings rows, search and segment bars, reorder list, dialogs, sheet grab, nav items | R: theme, types | A: Icon, TextButton, IconButton, AppBar, Switch, Chip, NullStatus, Sections, SearchBar, SegmentBar, ReorderList, Dialog, NavSidebar | S: Imports only theme and types
 ## UI build, examples and tests
 
 - `ui/build.rs` [T] F: Compiles app.slint; embeds concord submodule commit/time as bundled kernel id
