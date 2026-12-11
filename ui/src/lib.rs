@@ -150,7 +150,7 @@ use crate::streams_app::Stale;
 use bridge::Bridge;
 use serde_json::{json, Value};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -308,6 +308,7 @@ struct App {
     force_apply: AtomicBool,
     run_state: Mutex<String>,
     groups: Mutex<Value>,
+    parsed_groups: Mutex<Option<(BTreeMap<String, String>, Arc<proxies::Groups>)>>,
     /// Per group: the debounced pick's sequence, the selection to roll back to, and the
     /// group's `now`/`fixed` before the taps.
     picks: Mutex<HashMap<String, (u64, Option<String>, Option<(Value, Value)>)>>,
@@ -3618,6 +3619,7 @@ impl App {
         match answer {
             Ok(groups) => {
                 *self.groups.locked() = groups;
+                *self.parsed_groups.locked() = None;
                 if self.sorted_delays.locked().is_empty() {
                     self.resort_delays();
                 }
@@ -3627,14 +3629,28 @@ impl App {
         }
     }
 
-    fn current_groups(&self) -> proxies::Groups {
+    fn current_groups(&self) -> Arc<proxies::Groups> {
         let selection = self
             .store
             .locked()
             .active()
             .map(|p| p.selection.clone())
             .unwrap_or_default();
-        proxies::Groups::parse(&self.groups.locked()).with_selection(&selection)
+        self.groups_with(&selection)
+    }
+
+    /// Writers of `groups` empty `parsed_groups` after it, and parsing holds the `groups` lock.
+    fn groups_with(&self, selection: &BTreeMap<String, String>) -> Arc<proxies::Groups> {
+        let raw = self.groups.locked();
+        let mut cache = self.parsed_groups.locked();
+        if let Some((parsed_for, groups)) = cache.as_ref() {
+            if parsed_for == selection {
+                return groups.clone();
+            }
+        }
+        let groups = Arc::new(proxies::Groups::parse(&raw).with_selection(selection));
+        *cache = Some((selection.clone(), groups.clone()));
+        groups
     }
 
     fn publish_groups(self: &Arc<Self>) {
@@ -3651,7 +3667,7 @@ impl App {
             )
         };
         let app = self.clone();
-        let groups = self.groups.locked().clone();
+        let groups = self.groups_with(&selection);
         let delays = self.delays.locked().clone();
         let sorted_by = self.sorted_delays.locked().clone();
         let testing = self.testing_groups.locked().clone();
@@ -3662,7 +3678,6 @@ impl App {
             "暂无代理"
         };
         self.ui(move |ui| {
-            let groups = proxies::Groups::parse(&groups).with_selection(&selection);
             let list = proxies::View {
                 groups: &groups,
                 mode,
@@ -3715,7 +3730,9 @@ impl App {
                     nodes: ModelRc::default(),
                 })
                 .collect();
-            ui.set_dash_groups(ModelRc::new(VecModel::from(dash)));
+            if let Some(m) = requests_app::set_rows(ui.get_dash_groups(), dash) {
+                ui.set_dash_groups(m);
+            }
             let timed_out = groups
                 .visible(mode)
                 .iter()
@@ -3726,12 +3743,15 @@ impl App {
                 .count();
             ui.set_dash_groups_timed_out(timed_out as i32);
             ui.set_proxies_hint(hint.into());
-            ui.set_proxy_group_names(ModelRc::new(VecModel::from(
-                list.iter()
-                    .map(|g| g.name.clone())
-                    .collect::<Vec<slint::SharedString>>(),
-            )));
-            ui.set_proxy_groups(ModelRc::new(VecModel::from(list)));
+            let names: Vec<SharedString> = list.iter().map(|g| g.name.clone()).collect();
+            if let Some(m) = requests_app::set_rows(ui.get_proxy_group_names(), names) {
+                ui.set_proxy_group_names(m);
+            }
+            let shown = ui.get_proxy_groups();
+            match shown.as_any().downcast_ref::<VecModel<ProxyGroup>>() {
+                Some(model) => proxies::patch(model, list),
+                None => ui.set_proxy_groups(ModelRc::new(VecModel::from(list))),
+            }
             ui.set_groups_loaded(true);
             ui.set_proxy_style(ProxyStyle {
                 kind: style.kind,
@@ -3840,6 +3860,7 @@ impl App {
             }
             before
         };
+        *self.parsed_groups.locked() = None;
         self.publish_groups();
         Some(before)
     }
@@ -3863,6 +3884,7 @@ impl App {
                 g["fixed"] = fixed;
             }
         }
+        *self.parsed_groups.locked() = None;
         self.publish_groups();
     }
 
@@ -4286,6 +4308,7 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         force_apply: AtomicBool::new(false),
         run_state: Mutex::new("OFFLINE".into()),
         groups: Mutex::new(Value::Null),
+        parsed_groups: Mutex::new(None),
         picks: Mutex::new(HashMap::new()),
         delays: Mutex::new(HashMap::new()),
         sorted_delays: Mutex::new(HashMap::new()),

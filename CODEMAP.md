@@ -112,7 +112,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/profile_rules_app.rs` [L] F: Custom profile rules page: list, presets, quick edit, form | R: custom_profile, custom_profile_app, profile_rules, proxy_groups, rules_app, store | A: Draft, rule_rows, form_sections, preset_sections
 - `ui/src/provider_paths.rs` [M] F: Confines provider files under profiles/providers/<id> | A: Move, file_path, confine, migrate, md5_hex
 - `ui/src/providers.rs` [L] F: Custom profile proxy providers and rule sets, options in overrides | R: custom_profile, profile, profile_rules, proxy_groups, store | A: POpt, POPTS, IP_VERSIONS, PKind, set, stored
-- `ui/src/proxies.rs` [L] F: Proxies page model from proxy.groups, delay keys, targets | R: custom_proxies, net_images, store | A: DELAY_RUNNING, DELAY_QUEUED, Group, Groups, delay_key, key_name
+- `ui/src/proxies.rs` [L] F: Proxies page model from proxy.groups, delay keys, targets; patches the shown group/node models in place | R: custom_proxies, net_images, store | A: DELAY_RUNNING, DELAY_QUEUED, Group, Groups, patch, delay_key, key_name
 - `ui/src/proxy_groups.rs` [L] F: Custom profile proxy groups: types, options, config definition, issues, loops | R: custom_profile, dialers, profile_refs, profile_rules, proxies, store | A: RESERVED, DEFAULT_EMPTY_FALLBACK, GLOBAL, TYPES, STRATEGIES, type_value
 - `ui/src/proxy_groups_app.rs` [L] F: Proxy groups section and edit form, icon view, member picker | R: custom_profile, custom_profile_app, custom_proxies_app, icon_picker, icon_sets, net_images | A: Draft, shown_in, group_rows, member_items, form_sections, IconView
 - `ui/src/qr_decode.rs` [L] F: Pure-Rust QR decoder (ISO/IEC 18004) | A: decode
