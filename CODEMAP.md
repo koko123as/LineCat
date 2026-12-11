@@ -120,7 +120,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/qr_import_app.rs` [M] F: QR add menu and send-from-phone on TV | R: colors, link_receiver, qr_decode, qr_import, theme, theme_app | A: qr_picture
 - `ui/src/reorder.rs` [T] F: Reorderable list move | A: move_item
 - `ui/src/requests.rs` [L] F: Connections log from connection.watch: search, filters, rows, details | R: dns_queries | A: MAX_CLOSED, terms, matches_terms, Record, Condition, conditions_match | S: Hot path; keep allocation low
-- `ui/src/requests_app.rs` [L] F: Requests/resources pages: Core streams and calls, publish rows | R: app_icons, bridge, core_feeds_app, dash_table, http_export, icon_sets | A: now_ms, utc_offset, set_rows | S: Hot path; update only changed rows
+- `ui/src/requests_app.rs` [L] F: Requests/resources pages: Core streams and calls, publish rows; resource files read off the UI thread | R: app_icons, bridge, core_feeds_app, dash_table, http_export, icon_sets | A: now_ms, utc_offset, set_rows | S: Hot path; update only changed rows
 - `ui/src/requests_view.rs` [L] F: Requests page state: connections/HTTP/DNS segments, filters, selection | R: app_icons, core_caps, dns_queries, http_body, http_capture, http_export | A: CONNECTIONS, HTTP, DNS, OPERATORS, Draft, ReqState | S: Hot path
 - `ui/src/resources.rs` [M] F: Resources page: geo files, auto update, remote sets/scripts/modules | R: icon_sets, items, mitm, profile, rule_sets | A: Remote, remote_icon_sets, remote_rule_sets, is_due, remote_scripts, remote_modules
 - `ui/src/route_app.rs` [M] F: Outbound IP and service probes wiring | R: bridge, route_probe | A: IP, RouteProbes

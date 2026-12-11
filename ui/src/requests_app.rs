@@ -10,7 +10,8 @@ use crate::{
 };
 use serde_json::{json, Value};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
-use std::sync::atomic::Ordering;
+use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -86,6 +87,22 @@ fn res_syncing() -> &'static std::sync::Mutex<std::collections::BTreeSet<String>
     S.get_or_init(Default::default)
 }
 
+type ResKey = (u64, BTreeSet<String>, BTreeSet<String>);
+
+static RES_KEY: std::sync::Mutex<Option<ResKey>> = std::sync::Mutex::new(None);
+static RES_SEQ: AtomicU64 = AtomicU64::new(0);
+static RES_SHOWN: AtomicU64 = AtomicU64::new(0);
+
+struct Resources {
+    items: Vec<ResourceItem>,
+    icon_sets: Vec<ResourceItem>,
+    rule_sets: Vec<ResourceItem>,
+    scripts: Vec<ResourceItem>,
+    modules: Vec<ResourceItem>,
+    auto: bool,
+    interval: SharedString,
+}
+
 fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(v))
 }
@@ -110,6 +127,35 @@ pub(crate) fn set_rows<T: Clone + PartialEq + 'static>(
         }
         None => Some(model(rows)),
     }
+}
+
+fn show_resources(ui: &AppWindow, r: Resources) {
+    ui.set_res_updating(
+        r.items
+            .iter()
+            .chain(&r.icon_sets)
+            .chain(&r.rule_sets)
+            .chain(&r.scripts)
+            .chain(&r.modules)
+            .any(|i| i.busy),
+    );
+    if let Some(m) = set_rows(ui.get_res_items(), r.items) {
+        ui.set_res_items(m);
+    }
+    if let Some(m) = set_rows(ui.get_res_icon_sets(), r.icon_sets) {
+        ui.set_res_icon_sets(m);
+    }
+    if let Some(m) = set_rows(ui.get_res_rule_sets(), r.rule_sets) {
+        ui.set_res_rule_sets(m);
+    }
+    if let Some(m) = set_rows(ui.get_res_scripts(), r.scripts) {
+        ui.set_res_scripts(m);
+    }
+    if let Some(m) = set_rows(ui.get_res_modules(), r.modules) {
+        ui.set_res_modules(m);
+    }
+    ui.set_res_auto(r.auto);
+    ui.set_res_interval(r.interval);
 }
 
 impl App {
@@ -310,9 +356,28 @@ impl App {
                 req.dns.hold(false);
             }
         }
-        if ui.get_tab() == 3 && ui.get_tools_page() == "resources" {
-            self.publish_resources(ui);
+        self.tick_resources(ui.get_tab() == 3 && ui.get_tools_page() == "resources");
+    }
+
+    /// The page reads its files again as it opens, when a download starts or ends, and
+    /// once a minute for the ages.
+    fn tick_resources(self: &Arc<Self>, shown: bool) {
+        let mut last = RES_KEY.locked();
+        if !shown {
+            *last = None;
+            return;
         }
+        let key: ResKey = (
+            crate::now_secs() / 60,
+            self.geo_busy.locked().iter().cloned().collect(),
+            res_syncing().locked().clone(),
+        );
+        if last.as_ref() == Some(&key) {
+            return;
+        }
+        *last = Some(key);
+        drop(last);
+        self.republish_resources();
     }
 
     /// A request still in flight or not read yet, or the requests of a live connection, read
@@ -952,7 +1017,7 @@ impl App {
 
     // ------------------------------------------------------------ resources
 
-    pub(crate) fn publish_resources(self: &Arc<Self>, ui: &AppWindow) {
+    fn resources(&self) -> Resources {
         let settings = self.store.locked().state.settings.clone();
         let busy = self.geo_busy.locked().clone();
         let home = self.core_home.locked().clone();
@@ -1044,37 +1109,28 @@ impl App {
                 remote(r, String::new(), busy)
             })
             .collect();
-        ui.set_res_updating(
-            items
-                .iter()
-                .chain(&icon_sets)
-                .chain(&rule_sets)
-                .chain(&scripts)
-                .chain(&modules)
-                .any(|i| i.busy),
-        );
-        if let Some(m) = set_rows(ui.get_res_items(), items) {
-            ui.set_res_items(m);
+        Resources {
+            items,
+            icon_sets,
+            rule_sets,
+            scripts,
+            modules,
+            auto: settings.geo_auto_update,
+            interval: format!("{} 小时", settings.geo_update_interval).into(),
         }
-        if let Some(m) = set_rows(ui.get_res_icon_sets(), icon_sets) {
-            ui.set_res_icon_sets(m);
-        }
-        if let Some(m) = set_rows(ui.get_res_rule_sets(), rule_sets) {
-            ui.set_res_rule_sets(m);
-        }
-        if let Some(m) = set_rows(ui.get_res_scripts(), scripts) {
-            ui.set_res_scripts(m);
-        }
-        if let Some(m) = set_rows(ui.get_res_modules(), modules) {
-            ui.set_res_modules(m);
-        }
-        ui.set_res_auto(settings.geo_auto_update);
-        ui.set_res_interval(format!("{} 小时", settings.geo_update_interval).into());
     }
 
+    /// A read that finishes after a later one is dropped.
     pub(crate) fn republish_resources(self: &Arc<Self>) {
-        let app = self.clone();
-        self.ui(move |ui| app.publish_resources(&ui));
+        let seq = RES_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
+        self.spawn(move |app| {
+            let r = app.resources();
+            app.ui(move |ui| {
+                if RES_SHOWN.fetch_max(seq, Ordering::SeqCst) < seq {
+                    show_resources(&ui, r);
+                }
+            });
+        });
     }
 
     /// `updateGeoResource`: done once the Core accepts it; `events.watch` tells the end.
