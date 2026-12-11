@@ -145,7 +145,8 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/update_app.rs` [L] F: Self-update download/install flow | R: live_status, mitm, settings_app, store, update | A: Download, agent, get
 ## Slint markup
 
-- `ui/ui/app.slint` [L] F: Entire Slint UI: theme, components, all pages and their properties/callbacks | A: Scheme, Type, Theme, ProfileItem, CustomRow, GroupRow | S: 14k lines; property/callback names must match lib.rs bindings; UI text Chinese only
+- `ui/ui/app.slint` [L] F: AppWindow (properties, callbacks, page routing, back handling) and globals, components and all pages | R: types | A: AppWindow, re-exports the Rust-facing structs and globals | S: Entry file build.rs compiles; property/callback names must match lib.rs bindings; UI text Chinese only
+- `ui/ui/types.slint` [L] F: Every Slint struct: rows, dashboard cards, requests, settings, editor and picker models | A: Scheme, ProfileItem, NodeItem, ProxyGroup, DashStatus, RecordRow, SetRow, SetSection, PageMeta, ActionItem | S: Imports nothing; Rust-facing structs are re-exported from app.slint, field names must match the Rust code
 ## UI build, examples and tests
 
 - `ui/build.rs` [T] F: Compiles app.slint; embeds concord submodule commit/time as bundled kernel id
