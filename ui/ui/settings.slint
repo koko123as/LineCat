@@ -1,0 +1,1794 @@
+import { Spinner } from "std-widgets.slint";
+import { Scheme, Swatch, SetSection, IconTile } from "types.slint";
+import { Type, Theme, Dock, Icons, NetImages, Anchor, Reveal } from "theme.slint";
+import {
+    Icon, IconButton, AppBar, ReorderList, NullStatus, LoadingHold, Sections, SearchBar, SegmentBar
+} from "widgets.slint";
+
+// `_buildAuthorizeButton`: filled once authorized, error-toned until then, as wide as the
+// longer of its two labels.
+component AuthorizeButton inherits Rectangle {
+    in property <bool> authorized;
+    callback clicked();
+    height: 40px;
+    width: max(80px, ab-sizer.preferred-width * 1.1 + 24px);
+    border-radius: 20px;
+    background: root.authorized ? (ab-ta.pressed ? Theme.s.primary.darker(0.1) : Theme.s.primary) : (ab-ta.pressed ? Theme.s.error.with-alpha(0.22) : Theme.s.error.with-alpha(0.14));
+    ab-sizer := Text { text: "点击授权"; font-size: 14px * Type.scale; opacity: 0; }
+    Text {
+        text: root.authorized ? "已授权" : "点击授权";
+        font-size: 14px * Type.scale;
+        font-weight: 600;
+        color: root.authorized ? Theme.s.on-primary : Theme.s.error;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ab-ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+// `OnDemandView` below the bar: the prerequisites, then the excluded SSIDs with their
+// header actions, each row with its circle checkbox; a long press lifts a row to drag it.
+export component OnDemandBody inherits VerticalLayout {
+    // 0 while asking, 1 not exempt, 2 exempt.
+    in property <int> battery;
+    in property <bool> location;
+    in property <[string]> ssids;
+    in property <[bool]> selected;
+    out property <bool> dragging: root.drag-from >= 0;
+    callback clicked(string);
+    in property <bool> selecting;
+    property <length> row-h: 52px;
+    property <int> drag-from: -1;
+    property <length> press-y;
+    property <length> shift;
+    property <bool> fired;
+    property <int> drag-to: root.drag-from < 0 ? -1 : max(0, min(root.ssids.length - 1, root.drag-from + round(root.shift / root.row-h)));
+    padding-left: 16px;
+    padding-right: 16px;
+    spacing: 0px;
+    HorizontalLayout {
+        padding-left: 14px;
+        Text { text: "前置条件"; height: 36px; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+    }
+    Rectangle {
+        background: Theme.s.card;
+        border-radius: 16px;
+        VerticalLayout {
+            for p[i] in [{ id: "battery", title: "忽略电池优化" }, { id: "location", title: "位置权限" }]: Rectangle {
+                height: 56px;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 12px;
+                    spacing: 12px;
+                    Text { text: p.title; font-size: 16px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    VerticalLayout {
+                        alignment: center;
+                        if p.id == "battery" && root.battery == 0: HorizontalLayout { alignment: end; width: 80px; Spinner { width: 24px; height: 24px; indeterminate: true; } }
+                        if p.id != "battery" || root.battery != 0: AuthorizeButton {
+                            authorized: p.id == "battery" ? root.battery == 2 : root.location;
+                            clicked => { root.clicked(p.id); }
+                        }
+                    }
+                }
+                if i == 0: Rectangle {
+                    x: 16px;
+                    y: parent.height - 1px;
+                    width: parent.width - 16px;
+                    height: 1px;
+                    background: Theme.s.outline-variant.with-alpha(0.6);
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 6px;
+        Text { text: "根据系统要求，获取Wi-Fi名称需要您授予位置权限。Android 上请选择“始终允许”，否则应用在后台时无法获取 Wi-Fi 名称。"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
+    }
+    Rectangle { height: 12px; }
+    HorizontalLayout {
+        padding-left: 14px;
+        height: 40px;
+        Text { text: "排除SSIDs"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; horizontal-stretch: 1; }
+        if root.selecting: IconButton { glyph: Icons.delete; tint: Theme.s.on-surface; clicked => { root.clicked("delete"); } }
+        if root.selecting: IconButton { glyph: Icons.select-all; tint: Theme.s.on-surface; clicked => { root.clicked("select-all"); } }
+        if !root.selecting: IconButton { glyph: Icons.add-circle; tint: Theme.s.on-surface; clicked => { root.clicked("add"); } }
+    }
+    if root.ssids.length == 0: VerticalLayout {
+        padding-top: 48px;
+        padding-bottom: 48px;
+        spacing: 12px;
+        HorizontalLayout { alignment: center; Icon { glyph: Icons.wifi; size: 48px; tint: Theme.s.on-surface-variant.with-alpha(0.6); } }
+        Text { text: "SSIDs为空"; font-size: 16px * Type.scale; font-weight: 600; color: Theme.s.on-surface; horizontal-alignment: center; }
+    }
+    if root.ssids.length > 0: Rectangle {
+        height: root.ssids.length * root.row-h;
+        z: root.dragging ? 1 : 0;
+        Rectangle { background: Theme.s.card; border-radius: 16px; }
+        for t[i] in root.ssids: Rectangle {
+            property <bool> lifted: i == root.drag-from;
+            y: root.drag-from < 0 || self.lifted ? i * root.row-h
+                : i > root.drag-from && i <= root.drag-to ? (i - 1) * root.row-h
+                : i < root.drag-from && i >= root.drag-to ? (i + 1) * root.row-h
+                : i * root.row-h;
+            z: self.lifted ? 1 : 0;
+            height: root.row-h;
+            animate y { duration: 150ms; easing: ease-out; }
+            Rectangle {
+                y: parent.lifted ? root.shift : 0px;
+                background: parent.lifted ? Theme.s.card : od-ta.pressed ? Theme.s.inset : transparent;
+                border-radius: parent.lifted || i == 0 || i == root.ssids.length - 1 ? 16px : 0px;
+                drop-shadow-offset-y: parent.lifted ? 6px : 0px;
+                drop-shadow-blur: parent.lifted ? 16px : 0px;
+                drop-shadow-color: parent.lifted ? #00000033 : transparent;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 10px;
+                    spacing: 8px;
+                    Text { text: t; font-size: 16px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    Rectangle { width: 36px; }
+                }
+                if !parent.lifted && i < root.ssids.length - 1: Rectangle {
+                    x: 16px;
+                    y: parent.height - 1px;
+                    width: parent.width - 16px;
+                    height: 1px;
+                    background: Theme.s.outline-variant.with-alpha(0.6);
+                }
+            }
+            od-ta := TouchArea {
+                width: parent.width - 52px;
+                x: 0;
+                changed pressed => {
+                    if (self.pressed) {
+                        root.fired = false;
+                    } else if (root.drag-from == i) {
+                        let from = root.drag-from;
+                        let to = root.drag-to;
+                        root.drag-from = -1;
+                        root.shift = 0px;
+                        if (from != to) { root.clicked("move:" + from + ":" + to); }
+                    }
+                }
+                clicked => {
+                    if (root.fired) { return; }
+                    root.clicked((root.selecting ? "select:" : "edit:") + i);
+                }
+                moved => {
+                    if (root.drag-from == i) { root.shift = self.mouse-y - root.press-y; }
+                }
+            }
+            Timer {
+                interval: 400ms;
+                running: od-ta.pressed && root.drag-from < 0 && !root.fired;
+                triggered => {
+                    root.fired = true;
+                    root.press-y = od-ta.mouse-y;
+                    root.shift = 0px;
+                    root.drag-from = i;
+                }
+            }
+            // `Checkbox(isCircle: true)` at the row's end.
+            Rectangle {
+                x: parent.width - 52px;
+                width: 52px;
+                y: parent.lifted ? root.shift : 0px;
+                Rectangle {
+                    width: 22px;
+                    height: 22px;
+                    border-radius: 11px;
+                    border-width: (i < root.selected.length && root.selected[i]) ? 0px : 2px;
+                    border-color: Theme.s.on-surface-variant;
+                    background: (i < root.selected.length && root.selected[i]) ? Theme.s.primary : transparent;
+                    if (i < root.selected.length && root.selected[i]): Icon { glyph: Icons.check; size: 16px; tint: Theme.s.on-primary; }
+                }
+                TouchArea { clicked => { root.clicked("select:" + i); } }
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 6px;
+        Text { text: "连接到被排除 SSID 的 Wi-Fi 时，将会自动切换应用运行状态。"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
+    }
+}
+
+// A settings page: the bar, anything given as children, then the sections.
+export component SettingsPage inherits Rectangle {
+    in property <string> title;
+    in property <bool> can-back: true;
+    in property <[SetSection]> sections;
+    in property <length> bottom-gap: 24px;
+    in property <string> action-glyph;
+    in property <string> action2-glyph;
+    in property <bool> long-press;
+    // `NullStatus` in place of the list while there are no sections, when given.
+    in property <string> empty;
+    in property <string> empty-desc;
+    in property <string> empty-action;
+    in property <bool> action-empty;
+    in property <bool> selecting;
+    property <bool> is-empty: root.empty != "" && root.sections.length == 0;
+    // The Scaffold's sort mode: the rows below as a reorderable list, ✓ to leave.
+    in property <bool> sorting;
+    in property <[string]> sort-titles;
+    // A child dragging a row holds the page still.
+    in property <bool> locked;
+    in property <bool> searchable;
+    in-out property <bool> searching;
+    in-out property <string> query;
+    callback search(string);
+    changed query => { root.search(root.query); }
+    callback sort-moved(int, int);
+    callback sort-done();
+    callback back();
+    callback action();
+    callback action2();
+    callback clicked(string);
+    callback toggled(string, bool);
+    VerticalLayout {
+        if root.searchable && root.searching && !root.sorting: SearchBar {
+            query <=> root.query;
+            close => { root.query = ""; root.searching = false; }
+        }
+        if !(root.searchable && root.searching && !root.sorting): AppBar {
+            title: root.title;
+            can-back: root.can-back;
+            back => { root.back(); }
+            if !root.sorting && root.searchable && !root.is-empty: VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
+            if root.sorting: VerticalLayout { alignment: center; IconButton { glyph: Icons.check; tint: Theme.s.on-surface; clicked => { root.sort-done(); } } }
+            if root.selecting: VerticalLayout { alignment: center; IconButton { glyph: Icons.delete; tint: Theme.s.on-surface; clicked => { root.clicked("sel-delete"); } } }
+            if root.selecting: VerticalLayout { alignment: center; IconButton { glyph: Icons.select-all; tint: Theme.s.on-surface; clicked => { root.clicked("sel-all"); } } }
+            if !root.sorting && !root.selecting && root.action2-glyph != "": VerticalLayout { alignment: center; IconButton { glyph: root.action2-glyph; tint: Theme.s.on-surface; clicked => { root.action2(); } } }
+            if !root.sorting && !root.selecting && root.action-glyph != "" && (!root.is-empty || root.action-empty): VerticalLayout {
+                alignment: center;
+                IconButton {
+                    glyph: root.action-glyph;
+                    tint: Theme.s.on-surface;
+                    clicked => {
+                        Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
+                        root.action();
+                    }
+                }
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            Flickable {
+                visible: !root.is-empty && !root.sorting;
+                interactive: !root.locked;
+                content-height: page-col.preferred-height + Dock.pad;
+                page-col := VerticalLayout {
+                    alignment: start;
+                    padding-bottom: root.bottom-gap;
+                    @children
+                    Sections {
+                        sections: root.sections;
+                        long-press: root.long-press;
+                        clicked(id) => { root.clicked(id); }
+                        toggled(id, on) => { root.toggled(id, on); }
+                    }
+                }
+            }
+            if root.sorting: Flickable {
+                interactive: !sort-list.dragging;
+                content-height: sort-col.preferred-height + Dock.pad;
+                sort-col := VerticalLayout {
+                    alignment: start;
+                    padding: 16px;
+                    padding-bottom: root.bottom-gap;
+                    sort-list := ReorderList {
+                        titles: root.sort-titles;
+                        moved(f, t) => { root.sort-moved(f, t); }
+                    }
+                }
+            }
+        }
+    }
+    if root.is-empty: NullStatus {
+        y: 56px;
+        height: parent.height - 56px;
+        label: root.empty;
+        description: root.empty-desc;
+        action: root.empty-action;
+        act => {
+            if (root.action-empty) {
+                root.clicked("empty-action");
+            } else {
+                root.action();
+            }
+        }
+    }
+}
+
+// `_IconSetPreviewView`: the set's icons as `SliverIconGrid` (88 wide at most, 8 apart, a
+// 56px plate holding the 40px icon over its label), searchable by label. Only the rows near
+// the view ask for their pictures.
+export component IconSetPage inherits Rectangle {
+    in property <string> title;
+    in property <[IconTile]> tiles;
+    in property <string> empty;
+    in-out property <bool> searching;
+    in-out property <string> query;
+    callback back();
+    callback search(string);
+    changed query => { root.search(root.query); }
+    property <length> gap: 8px;
+    property <int> columns: max(1, ceil((root.width - 32px + root.gap) / (88px + root.gap)));
+    property <length> cell-w: (root.width - 32px - (root.columns - 1) * root.gap) / root.columns;
+    property <length> label-h: 16px * Type.scale;
+    property <length> cell-h: 56px + 6px + root.label-h;
+    property <int> rows: ceil(root.tiles.length / root.columns);
+    VerticalLayout {
+        if !root.searching: AppBar {
+            title: root.title;
+            can-back: true;
+            back => { root.back(); }
+            VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
+        }
+        if root.searching: SearchBar {
+            query <=> root.query;
+            close => { root.query = ""; root.searching = false; }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            if root.tiles.length == 0: NullStatus { label: root.empty; }
+            grid := Flickable {
+                visible: root.tiles.length > 0;
+                content-height: 8px + max(0px, root.rows * (root.cell-h + root.gap) - root.gap) + 20px + Dock.pad;
+                for t[i] in root.tiles: tile := Rectangle {
+                    property <int> line: floor(i / root.columns);
+                    x: 16px + mod(i, root.columns) * (root.cell-w + root.gap);
+                    y: 8px + self.line * (root.cell-h + root.gap);
+                    width: root.cell-w;
+                    height: root.cell-h;
+                    property <bool> near: self.y + self.height >= -grid.content-y - grid.height && self.y <= -grid.content-y + 2 * grid.height;
+                    Rectangle {
+                        x: (parent.width - self.width) / 2;
+                        y: 0;
+                        width: 56px;
+                        height: 56px;
+                        border-radius: 12px;
+                        background: tile-ta.pressed ? Theme.s.inset : Theme.s.card;
+                        clip: true;
+                        if tile.near && NetImages.has(t.url, NetImages.rev): Image {
+                            width: 40px;
+                            height: 40px;
+                            image-fit: contain;
+                            source: NetImages.image(t.url, NetImages.rev);
+                        }
+                        tile-ta := TouchArea { }
+                    }
+                    Text {
+                        y: 62px;
+                        width: parent.width;
+                        height: root.label-h;
+                        text: t.label;
+                        font-size: 12px * Type.scale;
+                        color: Theme.s.on-surface-variant;
+                        horizontal-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The logo (five taps turn on developer mode), name, version, the description and the
+// update check, then the sections. FlClash: lib/views/about.dart.
+export component AboutPage inherits Rectangle {
+    in property <image> icon;
+    in property <string> version;
+    in property <bool> checking;
+    in property <[SetSection]> sections;
+    callback back();
+    callback clicked(string);
+    callback toggled(string, bool);
+    callback check-update();
+    callback logo-tapped();
+    SettingsPage {
+        title: "关于";
+        sections: root.sections;
+        back => { root.back(); }
+        clicked(id) => { root.clicked(id); }
+        toggled(id, on) => { root.toggled(id, on); }
+        VerticalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 24px;
+            padding-bottom: 8px;
+            spacing: 0px;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 96px;
+                    height: 96px;
+                    border-radius: 24px;
+                    background: Theme.s.primary-container;
+                    Image { source: root.icon; width: 96px; height: 96px; }
+                    TouchArea { clicked => { root.logo-tapped(); } }
+                }
+            }
+            Rectangle { height: 20px; }
+            Text { text: "SeasonCat"; font-size: 22px * Type.scale; font-weight: 700; color: Theme.s.on-surface; horizontal-alignment: center; }
+            Rectangle { height: 10px; }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+                Rectangle {
+                    height: 24px;
+                    width: vpill.preferred-width * 1.1 + 24px;
+                    border-radius: 12px;
+                    background: Theme.s.primary;
+                    vpill := Text { text: root.version; font-size: 12px * Type.scale; font-weight: 600; color: Theme.s.on-primary; horizontal-alignment: center; vertical-alignment: center; }
+                }
+                Rectangle {
+                    height: 24px;
+                    width: lpill.preferred-width * 1.1 + 24px;
+                    border-radius: 12px;
+                    background: Theme.s.block;
+                    lpill := Text { text: "GPL-3.0"; font-size: 12px * Type.scale; font-weight: 600; color: Theme.s.on-surface-variant; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+            Rectangle { height: 16px; }
+            Text {
+                text: "基于 Concord 内核的多平台代理客户端，简单易用，开源无广告。";
+                font-size: 15px * Type.scale;
+                color: Theme.s.on-surface-variant;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            Rectangle { height: 20px; }
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 44px;
+                    width: ubtn.preferred-width + 40px;
+                    border-radius: 22px;
+                    background: uta.pressed ? Theme.s.primary-container.darker(0.08) : Theme.s.primary-container;
+                    opacity: root.checking ? 0.5 : 1;
+                    ubtn := HorizontalLayout {
+                        alignment: center;
+                        spacing: 8px;
+                        VerticalLayout { alignment: center; Icon { glyph: Icons.sync; size: 20px; tint: Theme.s.on-primary-container; } }
+                        Text { text: "检查更新"; font-size: 15px * Type.scale; color: Theme.s.on-primary-container; vertical-alignment: center; }
+                    }
+                    uta := TouchArea { enabled: !root.checking; clicked => { root.check-update(); } }
+                }
+            }
+        }
+    }
+}
+
+export component Tools inherits Rectangle {
+    in property <[SetSection]> sections;
+    callback open(string);
+    SettingsPage {
+        title: "工具";
+        can-back: false;
+        sections: root.sections;
+        clicked(id) => { root.open(id); }
+    }
+}
+
+// The shapes of `_PageSketch`, placed in units of a twentieth of the sketched screen's
+// width. FlClash: lib/views/theme_preview.dart.
+component MPill inherits Rectangle {
+    in property <length> u;
+    in property <float> px;
+    in property <float> py;
+    in property <float> pw;
+    in property <float> ph;
+    in property <color> c;
+    x: root.px * root.u;
+    y: root.py * root.u;
+    width: root.pw * root.u;
+    height: root.ph * root.u;
+    border-radius: self.height / 2;
+    background: root.c;
+}
+
+component MDot inherits Rectangle {
+    in property <length> u;
+    in property <float> cx;
+    in property <float> cy;
+    in property <float> r;
+    in property <color> c;
+    x: (root.cx - root.r) * root.u;
+    y: (root.cy - root.r) * root.u;
+    width: root.r * 2 * root.u;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: root.c;
+}
+
+// `_block`: `AppCorner.fit` of five units on the 96-wide sketch is `sm`, of 2.9 `xs`.
+component MBlock inherits Rectangle {
+    in property <length> u;
+    in property <float> px;
+    in property <float> py;
+    in property <float> pw;
+    in property <float> ph;
+    in property <float> corner: 8 / 4.8;
+    in property <color> c;
+    x: root.px * root.u;
+    y: root.py * root.u;
+    width: root.pw * root.u;
+    height: root.ph * root.u;
+    border-radius: root.corner * root.u;
+    background: root.c;
+}
+
+// One page of a `MiniScreen`: 0 dashboard, 1 proxies, 2 profiles, 3 tools.
+component MiniPage inherits Rectangle {
+    in property <Scheme> s;
+    in property <int> page;
+    in property <length> u;
+    property <float> w: 17;
+    property <color> text: root.s.on-surface.with-alpha(0.72);
+    property <color> line: root.s.on-surface-variant.with-alpha(0.4);
+    property <color> faint: root.s.on-surface-variant.with-alpha(0.16);
+    property <int> actions: root.page == 0 ? 1 : root.page == 3 ? 0 : 2;
+    MPill { u: root.u; px: 0; py: 0.45; pw: 7; ph: 1.1; c: root.text; }
+    for i in root.actions: Rectangle {
+        MDot { u: root.u; cx: root.w - 1 - i * 2.4; cy: 1; r: 1; c: root.s.card; }
+        MDot { u: root.u; cx: root.w - 1 - i * 2.4; cy: 1; r: 0.3; c: root.line; }
+    }
+    if root.page == 0: Rectangle {
+        MBlock {
+            u: root.u; px: 0; py: 2.8; pw: root.w; ph: 6.2; c: root.s.card;
+            clip: true;
+            MDot { u: root.u; cx: root.w - 3; cy: 3.1; r: 4.6; c: root.s.primary.with-alpha(0.1); }
+        }
+        MDot { u: root.u; cx: root.w - 3; cy: 5.9; r: 1.8; c: root.s.primary; }
+        MPill { u: root.u; px: root.w - 3.675; py: 5.3; pw: 0.35; ph: 1.2; c: root.s.on-primary; }
+        MPill { u: root.u; px: root.w - 2.675; py: 5.3; pw: 0.35; ph: 1.2; c: root.s.on-primary; }
+        MPill { u: root.u; px: 1; py: 3.7; pw: 3; ph: 0.7; c: root.line; }
+        MDot { u: root.u; cx: 1.9; cy: 5.8; r: 0.9; c: root.s.inset; }
+        MPill { u: root.u; px: 3.5; py: 5.1; pw: 5; ph: 0.9; c: root.text; }
+        MPill { u: root.u; px: 3.5; py: 6.3; pw: 2.4; ph: 0.7; c: root.s.inset; }
+        MPill { u: root.u; px: 1; py: 7.6; pw: 2.4; ph: 0.7; c: root.line; }
+        MPill { u: root.u; px: 4.6; py: 7.6; pw: 3.6; ph: 0.7; c: root.line; }
+        MBlock { u: root.u; px: 0; py: 9.6; pw: root.w; ph: 5.8; c: root.s.card; }
+        MPill { u: root.u; px: 1; py: 10.5; pw: 4.5; ph: 0.7; c: root.line; }
+        for i in 2: MBlock {
+            u: root.u; px: 1 + i * 7.8; py: 11.7; pw: 7.2; ph: 2.9; corner: 4 / 4.8; c: root.s.inset;
+            clip: true;
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 7.2;
+                viewbox-height: 2.9;
+                commands: i == 0
+                    ? "M 0.00 1.97 L 0.45 2.25 L 0.90 2.31 L 1.35 2.12 L 1.80 1.82 L 2.25 1.63 L 2.70 1.70 L 3.15 1.98 L 3.60 2.25 L 4.05 2.31 L 4.50 2.12 L 4.95 1.81 L 5.40 1.63 L 5.85 1.71 L 6.30 1.98 L 6.75 2.25 L 7.20 2.31 L 7.20 2.90 L 0 2.90 Z"
+                    : "M 0.00 2.32 L 0.45 2.15 L 0.90 1.85 L 1.35 1.64 L 1.80 1.68 L 2.25 1.94 L 2.70 2.23 L 3.15 2.32 L 3.60 2.15 L 4.05 1.84 L 4.50 1.64 L 4.95 1.68 L 5.40 1.95 L 5.85 2.23 L 6.30 2.32 L 6.75 2.14 L 7.20 1.84 L 7.20 2.90 L 0 2.90 Z";
+                fill: root.s.primary.with-alpha(i == 0 ? 0.1 : 0.2);
+            }
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 7.2;
+                viewbox-height: 2.9;
+                commands: i == 0
+                    ? "M 0.00 1.97 L 0.45 2.25 L 0.90 2.31 L 1.35 2.12 L 1.80 1.82 L 2.25 1.63 L 2.70 1.70 L 3.15 1.98 L 3.60 2.25 L 4.05 2.31 L 4.50 2.12 L 4.95 1.81 L 5.40 1.63 L 5.85 1.71 L 6.30 1.98 L 6.75 2.25 L 7.20 2.31"
+                    : "M 0.00 2.32 L 0.45 2.15 L 0.90 1.85 L 1.35 1.64 L 1.80 1.68 L 2.25 1.94 L 2.70 2.23 L 3.15 2.32 L 3.60 2.15 L 4.05 1.84 L 4.50 1.64 L 4.95 1.68 L 5.40 1.95 L 5.85 2.23 L 6.30 2.32 L 6.75 2.14 L 7.20 1.84";
+                stroke: root.s.primary.with-alpha(i == 0 ? 0.5 : 1);
+                stroke-width: root.u * 0.15;
+            }
+            MPill { u: root.u; px: 0.6; py: 0.55; pw: 2.4; ph: 0.7; c: root.line; }
+        }
+        MBlock { u: root.u; px: 0; py: 16; pw: root.w; ph: 4.4; c: root.s.card; }
+        MPill { u: root.u; px: 1; py: 16.9; pw: 4; ph: 0.7; c: root.line; }
+        for i in 3: Rectangle {
+            MPill { u: root.u; px: 1 + i * 5.1; py: 18.1; pw: 4.8; ph: 1.6; c: i == 0 ? root.s.primary : root.s.inset; }
+            MDot { u: root.u; cx: 3.4 + i * 5.1; cy: 18.9; r: 0.3; c: i == 0 ? root.s.on-primary : root.line; }
+        }
+        MBlock { u: root.u; px: 0; py: 21; pw: root.w; ph: 3; c: root.s.card; }
+        MDot { u: root.u; cx: 1.9; cy: 22.5; r: 0.9; c: root.s.primary; }
+        MPill { u: root.u; px: 3.4; py: 22.1; pw: 2.4; ph: 0.8; c: root.line; }
+        MPill { u: root.u; px: root.w - 3.6; py: 21.8; pw: 2.6; ph: 1.4; c: root.s.primary; }
+        MDot { u: root.u; cx: root.w - 1.7; cy: 22.5; r: 0.55; c: root.s.on-primary; }
+        for i in 3: Rectangle {
+            MBlock { u: root.u; px: 0; py: 24.6 + i * 5.1; pw: root.w; ph: 4.5; c: root.s.card; }
+            MPill { u: root.u; px: 1; py: 25.5 + i * 5.1; pw: 3.5 + mod(i, 2); ph: 0.7; c: root.line; }
+        }
+    }
+    if root.page == 1: Rectangle {
+        for i in 9: Rectangle {
+            MBlock { u: root.u; px: 0; py: 2.8 + i * 3.2; pw: root.w; ph: 2.6; c: root.s.card; }
+            MDot { u: root.u; cx: 1.5; cy: 4.1 + i * 3.2; r: 0.8; c: root.s.inset; }
+            MPill { u: root.u; px: 3; py: 3.4 + i * 3.2; pw: 3 + mod(i, 3); ph: 0.7; c: root.line; }
+            MPill { u: root.u; px: 3; py: 4.35 + i * 3.2; pw: 4; ph: 0.5; c: root.faint; }
+            MPill { u: root.u; px: root.w - 4.4; py: 3.85 + i * 3.2; pw: 1.8; ph: 0.5; c: root.faint; }
+            MDot { u: root.u; cx: root.w - 1.3; cy: 4.1 + i * 3.2; r: 0.55; c: root.s.inset; }
+        }
+    }
+    if root.page == 2: Rectangle {
+        for i in 3: Rectangle {
+            MBlock { u: root.u; px: 0; py: 2.8 + i * 3.4; pw: root.w; ph: 2.8; c: root.s.card; }
+            MPill { u: root.u; px: 1; py: 3.5 + i * 3.4; pw: 3.4 - i * 0.6; ph: 0.75; c: root.line; }
+            MPill { u: root.u; px: 4.8 - i * 0.6; py: 3.52 + i * 3.4; pw: 2.6; ph: 0.7; c: root.s.primary.with-alpha(0.16); }
+            MPill { u: root.u; px: 1; py: 4.5 + i * 3.4; pw: 3; ph: 0.5; c: root.faint; }
+            MPill { u: root.u; px: root.w - 4.1; py: 3.95 + i * 3.4; pw: 1.6; ph: 0.5; c: root.faint; }
+            if i == 0: MDot { u: root.u; cx: root.w - 1.4; cy: 4.2; r: 0.6; c: root.s.primary; }
+        }
+    }
+    if root.page == 3: Rectangle {
+        // Two groups of 4 and 7 rows, 2.4 units each, after `_tools`.
+        for g in 2: grp := Rectangle {
+            property <int> rows: g == 0 ? 4 : 7;
+            property <float> top: g == 0 ? 2.8 : 2.8 + 1.3 + 4 * 2.4 + 1.2;
+            MPill { u: root.u; px: 0.8; py: grp.top + 0.2; pw: 1.6 + grp.rows * 0.15; ph: 0.5; c: root.faint; }
+            MBlock { u: root.u; px: 0; py: grp.top + 1.3; pw: root.w; ph: grp.rows * 2.4; c: root.s.card; }
+            for i in grp.rows: row := Rectangle {
+                property <float> top: grp.top + 1.3 + i * 2.4;
+                MDot { u: root.u; cx: 1.3; cy: row.top + 1.2; r: 0.45; c: root.line; }
+                MPill { u: root.u; px: 2.6; py: row.top + 0.85; pw: 4 + mod(i * 3 + grp.rows, 4); ph: 0.7; c: root.line; }
+                if i < grp.rows - 1: MBlock { u: root.u; px: 2.6; py: row.top + 2.37; pw: root.w - 3.4; ph: 0.06; corner: 0; c: root.faint; }
+            }
+        }
+    }
+}
+
+// `MiniScreen` (FlClash: lib/views/theme_preview.dart): the home page sketched in a scheme. With
+// `previous` set, the page is caught `progress` of the way through a switch from it.
+component MiniScreen inherits Rectangle {
+    in property <Scheme> s;
+    in property <bool> dark;
+    in property <bool> floating: true;
+    in property <int> selected;
+    in property <int> previous: -1;
+    in property <float> progress: 1;
+    in property <bool> fade;
+    callback select(int);
+    property <length> u: self.width / 20;
+    property <length> margin: self.u * 1.5;
+    property <length> bar-h: root.floating ? self.u * 3.2 : self.u * 3.6;
+    property <length> page-bottom: root.floating ? 0 : root.bar-h;
+    property <color> dock: root.dark ? root.s.block : root.s.card;
+    property <color> indicator: root.dark ? root.s.inset : root.s.block;
+    property <float> dir: root.previous > root.selected ? -1 : 1;
+    background: root.s.page;
+    clip: true;
+    Rectangle {
+        x: root.margin;
+        y: root.margin;
+        width: root.width - root.margin * 2;
+        height: root.height - root.margin - root.page-bottom;
+        clip: true;
+        if root.previous >= 0: MiniPage {
+            x: root.fade ? 0 : -root.dir * root.width * root.progress;
+            opacity: root.fade ? 1 - root.progress : 1;
+            s: root.s;
+            page: root.previous;
+            u: root.u;
+        }
+        MiniPage {
+            x: root.previous >= 0 && !root.fade ? root.dir * root.width * (1 - root.progress) : 0;
+            opacity: root.previous >= 0 && root.fade ? root.progress : 1;
+            s: root.s;
+            page: root.selected;
+            u: root.u;
+        }
+    }
+    bar := Rectangle {
+        x: root.floating ? root.margin : 0;
+        y: root.floating ? root.height - root.margin - root.bar-h : root.height - root.bar-h;
+        width: root.floating ? root.width - root.margin * 2 : root.width;
+        height: root.bar-h;
+        border-radius: root.floating ? self.height / 2 : 0;
+        background: root.dock;
+        drop-shadow-color: root.floating ? #0000001f : transparent;
+        drop-shadow-blur: root.u;
+        drop-shadow-offset-y: root.u * 0.3;
+        property <length> cell: self.width / 4;
+        for i in 4: dest := Rectangle {
+            x: i * bar.cell;
+            width: bar.cell;
+            property <bool> on: i == root.selected;
+            property <color> ink: self.on ? root.s.primary : root.s.on-surface-variant;
+            if dest.on: Rectangle {
+                x: root.floating ? root.u * 0.25 : (bar.cell - root.u * 2.8) / 2;
+                y: root.floating ? root.u * 0.25 : bar.height / 2 - root.u * 0.4 - root.u * 0.75;
+                width: root.floating ? bar.cell - root.u * 0.5 : root.u * 2.8;
+                height: root.floating ? bar.height - root.u * 0.5 : root.u * 1.5;
+                border-radius: self.height / 2;
+                background: root.indicator;
+            }
+            Rectangle {
+                x: (bar.cell - self.width) / 2;
+                y: bar.height / 2 - root.u * 0.4 - self.height / 2;
+                width: root.u * 0.9;
+                height: self.width;
+                border-radius: self.width / 2;
+                background: dest.ink;
+            }
+            Rectangle {
+                x: (bar.cell - self.width) / 2;
+                y: bar.height / 2 + root.u * 0.8 - self.height / 2;
+                width: root.u * 1.7;
+                height: root.u * 0.35;
+                border-radius: self.height / 2;
+                background: dest.on ? dest.ink : dest.ink.with-alpha(0.6);
+            }
+            TouchArea { clicked => { root.select(i); } }
+        }
+    }
+}
+
+// `MiniScreenThumb`: the foot of a 96 by 128 sketch, 66 of it tall, shown 30 high.
+component MiniThumb inherits Rectangle {
+    in property <Scheme> s;
+    in property <bool> dark;
+    // A second scheme drawn over the right half, for "follow system".
+    in property <Scheme> s2;
+    in property <bool> split;
+    in property <bool> floating: true;
+    in property <int> selected;
+    in property <int> previous: -1;
+    in property <float> progress: 1;
+    in property <bool> fade;
+    property <length> sw: self.height * 96 / 66;
+    width: self.height * 96 / 66;
+    height: 30px;
+    border-radius: 8px;
+    clip: true;
+    MiniScreen {
+        y: root.height - self.height;
+        width: root.sw;
+        height: root.sw * 128 / 96;
+        s: root.s;
+        dark: root.dark;
+        floating: root.floating;
+        selected: root.selected;
+        previous: root.previous;
+        progress: root.progress;
+        fade: root.fade;
+    }
+    if root.split: Rectangle {
+        x: root.sw / 2;
+        width: root.sw / 2;
+        clip: true;
+        MiniScreen {
+            x: -root.sw / 2;
+            y: root.height - self.height;
+            width: root.sw;
+            height: root.sw * 128 / 96;
+            s: root.s2;
+            dark: true;
+            floating: root.floating;
+        }
+    }
+}
+
+// `InfoHeader`: a section's glyph and label above its group, with actions on the right.
+component InfoHeader inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> glyph;
+    height: 40px;
+    padding-left: 16px;
+    padding-right: 8px;
+    spacing: 8px;
+    VerticalLayout { alignment: center; Icon { glyph: root.glyph; size: 20px; tint: Theme.s.primary; } }
+    Text { text: root.title; font-size: 15px * Type.scale; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+    @children
+}
+
+// `PreviewChoiceGroup`'s row: the pictogram, the label, and a check on the chosen one.
+component PreviewRow inherits Rectangle {
+    in property <string> text;
+    in property <bool> checked;
+    in property <bool> divider;
+    callback clicked();
+    height: 56px;
+    background: ta.pressed ? Theme.s.inset : transparent;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 14px;
+        VerticalLayout { alignment: center; @children }
+        Text { text: root.text; font-size: 16px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        VerticalLayout {
+            alignment: center;
+            width: 22px;
+            if root.checked: Icon { glyph: Icons.check; size: 22px; tint: Theme.s.primary; }
+        }
+    }
+    if root.divider: Rectangle {
+        x: 16px + 44px + 14px;
+        y: parent.height - 1px;
+        width: parent.width - self.x;
+        height: 1px;
+        background: Theme.s.outline-variant.with-alpha(0.6);
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+component Group inherits Rectangle {
+    background: Theme.s.card;
+    border-radius: 16px;
+    clip: true;
+    VerticalLayout { @children }
+}
+
+// `_ColorSwatch`: the colour's dot, a ring round it and a check when chosen; the system's
+// colour carries an eyedropper badge. A long press asks for its menu.
+component SwatchView inherits Rectangle {
+    in property <Swatch> item;
+    callback clicked();
+    callback long-pressed();
+    property <bool> long-fired;
+    property <color> fill: Theme.is-dark ? root.item.fill-dark : root.item.fill;
+    property <bool> light-ink: Theme.is-dark ? root.item.light-ink-dark : root.item.light-ink;
+    width: 44px;
+    height: 44px;
+    if root.item.selected: Rectangle {
+        border-radius: self.width / 2;
+        border-width: 2.5px;
+        border-color: root.fill;
+    }
+    Rectangle {
+        width: 32px;
+        height: 32px;
+        border-radius: 16px;
+        background: root.fill;
+    }
+    if root.item.selected: Icon { glyph: Icons.check; size: 18px; tint: root.light-ink ? #ffffff : #000000; }
+    if root.item.system: Rectangle {
+        x: parent.width - self.width;
+        y: parent.height - self.height;
+        width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        background: Theme.s.card;
+        Rectangle {
+            width: 16px;
+            height: 16px;
+            border-radius: 8px;
+            background: Theme.s.block;
+            Icon { glyph: Icons.eyedropper; size: 12px; tint: Theme.s.on-surface; }
+        }
+    }
+    sw-ta := TouchArea {
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { root.long-fired = false; }
+        }
+        clicked => {
+            if (!root.long-fired) { root.clicked(); }
+        }
+    }
+    Timer {
+        interval: 500ms;
+        running: sw-ta.pressed && !root.long-fired && !root.item.system;
+        triggered => {
+            root.long-fired = true;
+            root.long-pressed();
+        }
+    }
+}
+
+// `_ColorSwatches`: the colours in a wrap whose gaps share out the spare width.
+component SwatchGrid inherits Rectangle {
+    in property <[Swatch]> items;
+    callback picked(int);
+    callback menu(int);
+    callback add();
+    property <length> inset: 10px;
+    property <int> count: root.items.length + 1;
+    property <int> cols: max(1, floor((root.width - root.inset * 2 + 6px) / 50px));
+    property <length> gap: root.cols > 1 ? floor((root.width - root.inset * 2 - root.cols * 44px) / (root.cols - 1) / 1px) * 1px : 0;
+    property <int> rows: ceil(root.count / root.cols);
+    background: Theme.s.card;
+    border-radius: 24px;
+    height: root.inset * 2 + root.rows * 44px + (root.rows - 1) * root.gap;
+    for sw[i] in root.items: SwatchView {
+        x: root.inset + mod(i, root.cols) * (44px + root.gap);
+        y: root.inset + floor(i / root.cols) * (44px + root.gap);
+        item: sw;
+        clicked => { root.picked(i); }
+        long-pressed => {
+            Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
+            root.menu(i);
+        }
+    }
+    Rectangle {
+        x: root.inset + mod(root.items.length, root.cols) * (44px + root.gap);
+        y: root.inset + floor(root.items.length / root.cols) * (44px + root.gap);
+        width: 44px;
+        height: 44px;
+        Rectangle {
+            width: 32px;
+            height: 32px;
+            border-radius: 16px;
+            background: add-ta.pressed ? Theme.s.inset : Theme.s.block;
+            Icon { glyph: Icons.plus; size: 20px; tint: Theme.s.on-surface-variant; }
+        }
+        add-ta := TouchArea { clicked => { root.add(); } }
+    }
+}
+
+// `ListItem.options`: the title, the chosen option and the up-down chevron.
+component OptionsRow inherits Rectangle {
+    in property <string> title;
+    in property <string> value;
+    callback clicked();
+    height: 52px;
+    background: ta.pressed ? Theme.s.inset : transparent;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 12px;
+        spacing: 6px;
+        Text { text: root.title; font-size: 16px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        Text { text: root.value; font-size: 16px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+        VerticalLayout { alignment: center; Icon { glyph: Icons.updown; size: 18px; tint: Theme.s.on-surface-variant; } }
+    }
+    ta := TouchArea {
+        clicked => {
+            Anchor.at(root.absolute-position.x, root.absolute-position.y, root.width, root.height);
+            root.clicked();
+        }
+    }
+}
+
+// The round reset button beside a section's title (`_ResetButton`).
+component ResetButton inherits Rectangle {
+    callback clicked();
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    background: rb-ta.pressed ? Theme.s.inset : Theme.s.card;
+    Icon { glyph: Icons.reset; size: 18px; tint: Theme.s.on-surface-variant; }
+    rb-ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+// `ThemeLivePreview`: the home page as the settings draw it, in a phone 168 wide at 9:17;
+// its destinations can be tapped to try the tab animation.
+component ThemeLivePreview inherits Rectangle {
+    in property <bool> floating;
+    in property <bool> fade;
+    property <int> selected;
+    property <int> previous: -1;
+    property <duration> started;
+    property <duration> span: root.fade ? 220ms : 300ms;
+    property <float> t: root.previous >= 0 ? clamp((animation-tick() - root.started) / root.span, 0, 1) : 1;
+    // Curves.easeInOut for a fade, Curves.easeOut for a slide.
+    property <float> eased: root.fade ? root.t * root.t * (3 - 2 * root.t) : 1 - (1 - root.t) * (1 - root.t);
+    changed fade => { root.select(mod(root.selected + 1, 4)); }
+    function select(i: int) {
+        if (i == root.selected) { return; }
+        root.previous = root.selected;
+        root.selected = i;
+        root.started = animation-tick();
+        done.restart();
+    }
+    height: phone.height + 48px;
+    background: Theme.s.card;
+    border-radius: 28px;
+    done := Timer {
+        interval: root.span;
+        running: false;
+        triggered => {
+            root.previous = -1;
+            self.stop();
+        }
+    }
+    phone := Rectangle {
+        width: 168px;
+        height: self.width * 17 / 9;
+        border-radius: 28px;
+        clip: true;
+        MiniScreen {
+            s: Theme.s;
+            dark: Theme.is-dark;
+            floating: root.floating;
+            selected: root.selected;
+            previous: root.previous;
+            progress: root.eased;
+            fade: root.fade;
+            select(i) => { root.select(i); }
+        }
+    }
+}
+
+// prism_ui's gapped `Slider`: a 16-high track split round a 4 by 44 bar, with a tick at
+// every division and the value in a bubble above the bar while it moves.
+component StepSlider inherits Rectangle {
+    in property <float> value;
+    in property <int> divisions;
+    in property <bool> enabled: true;
+    in property <string> label;
+    callback moved(float);
+    callback released(float);
+    property <bool> active: st-ta.pressed;
+    property <length> bar: root.active ? 2px : 4px;
+    property <length> travel: self.width - 4px;
+    property <length> at: 2px + root.travel * clamp(root.value, 0, 1);
+    property <color> on: root.enabled ? Theme.s.primary : Theme.s.on-surface.with-alpha(0.38);
+    property <color> off: root.enabled ? Theme.s.primary-container : Theme.s.on-surface.with-alpha(0.12);
+    height: 44px;
+    Rectangle {
+        y: 14px;
+        width: max(0px, root.at - root.bar / 2 - 6px);
+        height: 16px;
+        x: 0;
+        border-top-left-radius: 8px;
+        border-bottom-left-radius: 8px;
+        border-top-right-radius: 2px;
+        border-bottom-right-radius: 2px;
+        background: root.on;
+    }
+    Rectangle {
+        x: min(root.width, root.at + root.bar / 2 + 6px);
+        y: 14px;
+        width: root.width - self.x;
+        height: 16px;
+        border-top-left-radius: 2px;
+        border-bottom-left-radius: 2px;
+        border-top-right-radius: 8px;
+        border-bottom-right-radius: 8px;
+        background: root.off;
+    }
+    for i in root.divisions + 1: Rectangle {
+        property <length> tx: 2px + root.travel * i / root.divisions;
+        visible: self.tx < root.at - root.bar / 2 - 8px || self.tx > root.at + root.bar / 2 + 8px;
+        x: self.tx - 2px;
+        y: 20px;
+        width: 4px;
+        height: 4px;
+        border-radius: 2px;
+        background: self.tx < root.at
+            ? (root.enabled ? Theme.s.on-primary : Theme.s.page)
+            : (root.enabled ? Theme.s.on-primary-container : Theme.s.on-surface);
+    }
+    Rectangle {
+        x: root.at - root.bar / 2;
+        width: root.bar;
+        height: 44px;
+        border-radius: self.width / 2;
+        background: root.on;
+    }
+    if root.active && root.label != "": Rectangle {
+        x: root.at - self.width / 2;
+        y: -42px;
+        width: st-label.preferred-width + 16px;
+        height: 32px;
+        border-radius: 16px;
+        background: Theme.s.on-surface;
+        st-label := Text { text: root.label; font-size: 14px; font-weight: 600; color: Theme.s.page; }
+    }
+    st-ta := TouchArea {
+        enabled: root.enabled;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                root.moved(clamp((self.mouse-x - 2px) / root.travel, 0, 1));
+            } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                root.released(clamp((self.mouse-x - 2px) / root.travel, 0, 1));
+            }
+        }
+        moved => {
+            if (self.pressed) { root.moved(clamp((self.mouse-x - 2px) / root.travel, 0, 1)); }
+        }
+    }
+}
+
+// `_TextScaleFactorItem`: follow the system or a custom scale, its sample drawn at the
+// scale being chosen, the slider from 80% to 140% in steps of 5%.
+component TextScaleSection inherits VerticalLayout {
+    in property <bool> enable;
+    in property <float> value: 1;
+    callback set-enable(bool);
+    callback set-scale(float);
+    property <bool> dragging;
+    property <float> draft: 1;
+    property <float> shown: root.dragging ? root.draft : root.value;
+    property <string> percent: round(root.shown * 100) + "%";
+    function snap(t: float) -> float {
+        return round((0.8 + t * 0.6) * 20) / 20;
+    }
+    InfoHeader {
+        title: "文本缩放";
+        glyph: Icons.text-size;
+        if root.enable && root.value != 1: VerticalLayout { alignment: center; ResetButton { clicked => { root.set-scale(1); } } }
+    }
+    VerticalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 8px;
+        spacing: 8px;
+        SegmentBar {
+            items: ["跟随系统", "自定义"];
+            value: root.enable ? 1 : 0;
+            picked(i) => { root.set-enable(i == 1); }
+        }
+        Rectangle {
+            background: Theme.s.card;
+            border-radius: 20px;
+            VerticalLayout {
+                padding: 16px;
+                padding-bottom: 8px;
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        Text { text: "Aa"; font-size: 20px * root.shown; color: Theme.s.on-surface; }
+                        Text { text: "应用内的文字将以这个大小显示"; font-size: 15px * root.shown; color: Theme.s.on-surface-variant; wrap: word-wrap; }
+                    }
+                    VerticalLayout {
+                        alignment: start;
+                        Rectangle {
+                            width: ts-pct.preferred-width + 20px;
+                            height: ts-pct.preferred-height + 8px;
+                            border-radius: self.height / 2;
+                            background: Theme.s.block;
+                            ts-pct := Text { text: root.percent; font-size: 15px * Type.scale; font-weight: 600; color: Theme.s.on-surface-variant; }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: "A"; font-size: 13px; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+                    StepSlider {
+                        horizontal-stretch: 1;
+                        value: (root.shown - 0.8) / 0.6;
+                        divisions: 12;
+                        enabled: root.enable;
+                        label: root.percent;
+                        moved(t) => {
+                            root.draft = root.snap(t);
+                            root.dragging = true;
+                        }
+                        released(t) => {
+                            root.dragging = false;
+                            root.set-scale(root.snap(t));
+                        }
+                    }
+                    Text { text: "A"; font-size: 22px; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+                }
+            }
+        }
+    }
+}
+
+// `_FontFamilyItem`: "Aa" and the family's name in that family, opening the font page.
+component FontSection inherits VerticalLayout {
+    in property <string> family;
+    callback open();
+    InfoHeader { title: "字体"; glyph: Icons.font; }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 8px;
+        Rectangle {
+            background: fs-ta.pressed ? Theme.s.block : Theme.s.card;
+            border-radius: 20px;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 12px;
+                padding-top: 11px;
+                padding-bottom: 11px;
+                spacing: 12px;
+                Text { text: "Aa"; font-size: 17px * Type.scale; font-weight: 600; font-family: root.family; color: Theme.s.on-surface; vertical-alignment: center; }
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.family == "" ? "默认" : root.family;
+                    font-size: 15px * Type.scale;
+                    font-family: root.family;
+                    color: Theme.s.on-surface-variant;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                VerticalLayout { alignment: center; Icon { glyph: Icons.chevron; size: 20px; tint: Theme.s.on-surface-variant; } }
+            }
+            fs-ta := TouchArea { clicked => { root.open(); } }
+        }
+    }
+}
+
+// `DecorationListItem` with a `SelectionCheck`, the title in `family` when given.
+component PickRow inherits Rectangle {
+    in property <string> text;
+    in property <string> family;
+    in property <bool> checked;
+    in property <bool> divider;
+    callback clicked();
+    height: max(52px, pr-text.preferred-height + 24px);
+    background: pr-ta.pressed ? Theme.s.inset : transparent;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        pr-text := Text { text: root.text; font-family: root.family; font-size: 16px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        VerticalLayout {
+            alignment: center;
+            width: 22px;
+            if root.checked: Icon { glyph: Icons.check; size: 22px; tint: Theme.s.primary; }
+        }
+    }
+    if root.divider: Rectangle {
+        x: 16px;
+        y: parent.height - 1px;
+        width: parent.width - self.x;
+        height: 1px;
+        background: Theme.s.outline-variant.with-alpha(0.6);
+    }
+    pr-ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+// `SelectionSheet` (FlClash: lib/views/font_family.dart): 默认, then 已安装字体 with each name in
+// its own family; a search once there are ten or more.
+export component FontPage inherits Rectangle {
+    in property <[string]> families;
+    in property <bool> loading;
+    in property <bool> searchable;
+    in property <string> selected;
+    in-out property <bool> searching;
+    in-out property <string> query;
+    in property <length> bottom-gap: 32px;
+    callback pick(string);
+    callback search(string);
+    callback back();
+    changed query => { root.search(root.query); }
+    hold := LoadingHold { loading: root.loading; }
+    VerticalLayout {
+        if !root.searching: AppBar {
+            title: "字体";
+            can-back: true;
+            back => { root.back(); }
+            if root.searchable: VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
+        }
+        if root.searching: HorizontalLayout {
+            height: 56px;
+            padding-left: 4px;
+            padding-right: 8px;
+            spacing: 4px;
+            VerticalLayout {
+                alignment: center;
+                IconButton { glyph: Icons.back; tint: Theme.s.on-surface; clicked => { root.query = ""; root.searching = false; } }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Rectangle {
+                    clip: true;
+                    height: 44px;
+                    border-radius: 22px;
+                    background: Theme.s.block;
+                    Text {
+                        x: 16px;
+                        visible: ff-input.text == "";
+                        text: "搜索";
+                        color: Theme.s.on-surface-variant;
+                        font-size: 15px * Type.scale;
+                        vertical-alignment: center;
+                        height: parent.height;
+                    }
+                    ff-input := TextInput {
+                        property <length> computed-x;
+                        property <length> room: parent.width - 32px;
+                        x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
+                        width: max(self.room - self.text-cursor-width, self.preferred-width);
+                        cursor-position-changed(pos) => {
+                            if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
+                        }
+                        height: parent.height;
+                        vertical-alignment: center;
+                        single-line: true;
+                        font-size: 15px * Type.scale;
+                        color: Theme.s.on-surface;
+                        text <=> root.query;
+                        init => { self.focus(); }
+                    }
+                }
+            }
+        }
+        if hold.shown: Rectangle {
+            vertical-stretch: 1;
+            Spinner { width: 32px; height: 32px; indeterminate: true; }
+        }
+        if !hold.shown && root.searching && root.query != "" && root.families.length == 0: Rectangle { vertical-stretch: 1; }
+        if !hold.shown && !(root.searching && root.query != "" && root.families.length == 0): ff-flick := Flickable {
+            // `_revealSelected`: once the list is in, the picked font is brought to the middle
+            // unless it already shows.
+            property <bool> revealed;
+            vertical-stretch: 1;
+            content-height: ff-col.preferred-height + Dock.pad;
+            ff-col := VerticalLayout {
+                alignment: start;
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 8px;
+                padding-bottom: root.bottom-gap;
+                if !root.searching || root.query == "": VerticalLayout {
+                    padding-bottom: 16px;
+                    Group {
+                        PickRow {
+                            text: "默认";
+                            checked: root.selected == "";
+                            clicked => { root.pick(""); }
+                        }
+                    }
+                }
+                if root.families.length > 0: VerticalLayout {
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-top: 4px;
+                        padding-bottom: 8px;
+                        Text { text: "已安装字体"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; }
+                    }
+                    Group {
+                        for f[i] in root.families: PickRow {
+                            text: f;
+                            family: f;
+                            checked: root.selected == f;
+                            divider: i < root.families.length - 1;
+                            clicked => { root.pick(f); }
+                            init => {
+                                if (self.checked && !ff-flick.revealed) {
+                                    ff-flick.revealed = true;
+                                    ff-flick.content-y = Reveal.offset(self.absolute-position.y - ff-col.absolute-position.y, self.height, -ff-flick.content-y, ff-flick.height, ff-flick.content-height);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Theme mode and pure black with sketches of the app, then the colours.
+// FlClash: lib/views/theme.dart.
+export component ThemePage inherits Rectangle {
+    in property <int> theme-mode;
+    in property <bool> pure-black;
+    in property <[Swatch]> swatches;
+    in property <bool> can-reset;
+    in property <string> style-label;
+    // The schemes the sketches are drawn in: light, dark, and dark standard / pure black.
+    in property <Scheme> light;
+    in property <Scheme> dark;
+    in property <Scheme> dark-standard;
+    in property <Scheme> dark-black;
+    in property <bool> floating;
+    in property <bool> tab-fade;
+    in property <string> font-family;
+    in property <bool> text-scale-enable;
+    in property <float> text-scale: 1;
+    in property <length> bottom-gap: 32px;
+    callback open-font();
+    callback set-text-scale-enable(bool);
+    callback set-text-scale(float);
+    callback set-floating(bool);
+    callback set-tab-animation(int);
+    callback set-theme-mode(int);
+    callback set-pure-black(bool);
+    callback swatch-picked(int);
+    callback swatch-menu(int);
+    callback add-color();
+    callback reset-colors();
+    callback pick-style();
+    callback back();
+    VerticalLayout {
+        AppBar { title: "主题"; can-back: true; back => { root.back(); } }
+        Flickable {
+            content-height: theme-col.preferred-height + Dock.pad;
+            theme-col := VerticalLayout {
+                alignment: start;
+                padding-bottom: root.bottom-gap;
+                spacing: 16px;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-top: 8px;
+                    ThemeLivePreview { floating: root.floating; fade: root.tab-fade; }
+                }
+                VerticalLayout {
+                    InfoHeader { title: "主题模式"; glyph: Icons.sun; }
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        padding-top: 8px;
+                        Group {
+                            PreviewRow {
+                                text: "自动";
+                                checked: root.theme-mode == 0;
+                                divider: true;
+                                clicked => { root.set-theme-mode(0); }
+                                MiniThumb { s: root.light; s2: root.dark; split: true; floating: root.floating; }
+                            }
+                            PreviewRow {
+                                text: "浅色";
+                                checked: root.theme-mode == 1;
+                                divider: true;
+                                clicked => { root.set-theme-mode(1); }
+                                MiniThumb { s: root.light; floating: root.floating; }
+                            }
+                            PreviewRow {
+                                text: "深色";
+                                checked: root.theme-mode == 2;
+                                clicked => { root.set-theme-mode(2); }
+                                MiniThumb { s: root.dark; dark: true; floating: root.floating; }
+                            }
+                        }
+                    }
+                }
+                VerticalLayout {
+                    InfoHeader { title: "纯黑模式"; glyph: Icons.moon; }
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        padding-top: 8px;
+                        Group {
+                            PreviewRow {
+                                text: "标准";
+                                checked: !root.pure-black;
+                                divider: true;
+                                clicked => { root.set-pure-black(false); }
+                                MiniThumb { s: root.dark-standard; dark: true; floating: root.floating; }
+                            }
+                            PreviewRow {
+                                text: "纯黑";
+                                checked: root.pure-black;
+                                clicked => { root.set-pure-black(true); }
+                                MiniThumb { s: root.dark-black; dark: true; floating: root.floating; }
+                            }
+                        }
+                    }
+                }
+                VerticalLayout {
+                    InfoHeader {
+                        title: "主题色彩";
+                        glyph: Icons.palette;
+                        if root.can-reset: VerticalLayout { alignment: center; ResetButton { clicked => { root.reset-colors(); } } }
+                    }
+                    VerticalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        padding-top: 8px;
+                        spacing: 8px;
+                        SwatchGrid {
+                            items: root.swatches;
+                            picked(i) => { root.swatch-picked(i); }
+                            menu(i) => { root.swatch-menu(i); }
+                            add => { root.add-color(); }
+                        }
+                        Group {
+                            OptionsRow { title: "配色风格"; value: root.style-label; clicked => { root.pick-style(); } }
+                        }
+                    }
+                }
+                VerticalLayout {
+                    InfoHeader { title: "底栏"; glyph: Icons.layers; }
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        padding-top: 8px;
+                        Group {
+                            PreviewRow {
+                                text: "悬浮";
+                                checked: root.floating;
+                                divider: true;
+                                clicked => { root.set-floating(true); }
+                                MiniThumb { s: Theme.s; dark: Theme.is-dark; floating: true; }
+                            }
+                            PreviewRow {
+                                text: "固定";
+                                checked: !root.floating;
+                                clicked => { root.set-floating(false); }
+                                MiniThumb { s: Theme.s; dark: Theme.is-dark; floating: false; }
+                            }
+                        }
+                    }
+                }
+                VerticalLayout {
+                    InfoHeader { title: "选项卡动画"; glyph: Icons.motion; }
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        padding-top: 8px;
+                        Group {
+                            PreviewRow {
+                                text: "滑动";
+                                checked: !root.tab-fade;
+                                divider: true;
+                                clicked => { root.set-tab-animation(0); }
+                                MiniThumb { s: Theme.s; dark: Theme.is-dark; floating: root.floating; selected: 1; previous: 0; progress: 0.55; }
+                            }
+                            PreviewRow {
+                                text: "淡入";
+                                checked: root.tab-fade;
+                                clicked => { root.set-tab-animation(1); }
+                                MiniThumb { s: Theme.s; dark: Theme.is-dark; floating: root.floating; selected: 1; previous: 0; progress: 0.55; fade: true; }
+                            }
+                        }
+                    }
+                }
+                FontSection { family: root.font-family; open => { root.open-font(); } }
+                TextScaleSection {
+                    enable: root.text-scale-enable;
+                    value: root.text-scale;
+                    set-enable(on) => { root.set-text-scale-enable(on); }
+                    set-scale(v) => { root.set-text-scale(v); }
+                }
+            }
+        }
+    }
+}
+
+// `_GradientSlider`: a pill of the gradient, ringed faintly, with a thumb of the colour.
+component GradientSlider inherits Rectangle {
+    in property <float> value;
+    in property <brush> track;
+    in property <color> thumb;
+    callback changed(float);
+    height: 28px;
+    property <length> travel: self.width - 28px;
+    Rectangle {
+        y: 4px;
+        height: 20px;
+        border-radius: 10px;
+        background: root.track;
+        border-width: 1px;
+        border-color: Theme.s.outline-variant.with-alpha(0.6);
+    }
+    Rectangle {
+        x: root.travel * clamp(root.value, 0, 1);
+        width: 28px;
+        height: 28px;
+        border-radius: 14px;
+        background: #ffffff;
+        drop-shadow-color: #00000047;
+        drop-shadow-blur: 2.5px;
+        drop-shadow-offset-y: 1px;
+        Rectangle { width: 22px; height: 22px; border-radius: 11px; background: root.thumb; }
+    }
+    gs-ta := TouchArea {
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                root.changed(clamp((self.mouse-x - 14px) / root.travel, 0, 1));
+            }
+        }
+        moved => {
+            if (self.pressed) { root.changed(clamp((self.mouse-x - 14px) / root.travel, 0, 1)); }
+        }
+    }
+}
+
+component LabeledSlider inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    spacing: 10px;
+    HorizontalLayout {
+        Text { text: root.label; font-size: 15px * Type.scale; font-weight: 600; color: Theme.s.on-surface-variant; horizontal-stretch: 1; }
+        Text { text: root.value; font-size: 15px * Type.scale; color: Theme.s.on-surface-variant; }
+    }
+    @children
+}
+
+// The custom colour sheet (`_CustomColorSheet`): the colour sketched light and dark beside
+// its hex digits, then the grid, spectrum and sliders. FlClash: lib/widgets/palette.dart.
+export component ColorPage inherits Rectangle {
+    in property <color> draft;
+    in property <Scheme> light;
+    in property <Scheme> dark;
+    in-out property <string> hex;
+    in-out property <int> mode;
+    in property <[color]> grid;
+    in property <int> grid-cols: 12;
+    in property <int> grid-selected: -1;
+    in property <bool> grid-light-ink;
+    in property <float> spec-x;
+    in property <float> spec-y;
+    in property <float> hue;
+    in property <float> sat;
+    in property <float> val;
+    in property <color> hue-color;
+    in property <color> sat-from;
+    in property <color> sat-to;
+    in property <color> val-to;
+    in property <length> bottom-gap: 20px;
+    pure callback hex-filter(string) -> string;
+    callback hex-edited(string);
+    callback grid-pick(int);
+    callback spectrum-pick(float, float);
+    callback hsv(float, float, float);
+    callback confirm();
+    callback back();
+    property <int> grid-rows: ceil(root.grid.length / root.grid-cols);
+    VerticalLayout {
+        AppBar {
+            title: "自定义颜色";
+            can-back: true;
+            back => { root.back(); }
+            VerticalLayout { alignment: center; IconButton { glyph: Icons.check; tint: Theme.s.on-surface; clicked => { root.confirm(); } } }
+        }
+        Flickable {
+            content-height: color-col.preferred-height + Dock.pad;
+            color-col := VerticalLayout {
+                alignment: start;
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 8px;
+                padding-bottom: root.bottom-gap;
+                spacing: 16px;
+                Rectangle {
+                    background: Theme.s.card;
+                    border-radius: 24px;
+                    HorizontalLayout {
+                        padding: 16px;
+                        spacing: 12px;
+                        Rectangle {
+                            width: 72px;
+                            height: 96px;
+                            border-radius: 16px;
+                            clip: true;
+                            MiniScreen { s: root.light; }
+                        }
+                        Rectangle {
+                            width: 72px;
+                            height: 96px;
+                            border-radius: 16px;
+                            clip: true;
+                            MiniScreen { s: root.dark; dark: true; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            min-width: 96px;
+                            Rectangle {
+                                height: 48px;
+                                border-radius: 14px;
+                                background: Theme.s.block;
+                                HorizontalLayout {
+                                    padding-left: 16px;
+                                    padding-right: 12px;
+                                    spacing: 2px;
+                                    Text { text: "#"; font-size: 16px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; horizontal-stretch: 0; }
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        clip: true;
+                                        hex-input := TextInput {
+                                            property <length> computed-x;
+                                            x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.computed-x));
+                                            width: max(parent.width - self.text-cursor-width, self.preferred-width);
+                                            height: parent.height;
+                                            cursor-position-changed(pos) => {
+                                                if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > parent.width - self.text-cursor-width) { self.computed-x = parent.width - pos.x - self.text-cursor-width; }
+                                            }
+                                            text <=> root.hex;
+                                            font-size: 16px * Type.scale;
+                                            color: Theme.s.on-surface;
+                                            vertical-alignment: center;
+                                            single-line: true;
+                                            input-type: text;
+                                            edited => {
+                                                let clean = root.hex-filter(self.text);
+                                                if (clean != self.text) { self.text = clean; }
+                                                root.hex-edited(clean);
+                                            }
+                                        }
+                                    }
+                                }
+                                if root.hex == "": Text { x: 30px; text: "十六进制"; font-size: 16px * Type.scale; color: Theme.s.on-surface-variant.with-alpha(0.6); vertical-alignment: center; }
+                            }
+                        }
+                    }
+                }
+                SegmentBar {
+                    items: ["网格", "光谱", "滑块"];
+                    value: root.mode;
+                    picked(i) => { root.mode = i; }
+                }
+                if root.mode == 0: Rectangle {
+                    height: self.width * root.grid-rows / root.grid-cols;
+                    border-radius: 8px;
+                    clip: true;
+                    property <length> cw: self.width / root.grid-cols;
+                    property <length> ch: self.height / root.grid-rows;
+                    for c[i] in root.grid: Rectangle {
+                        x: floor(mod(i, root.grid-cols) * parent.cw / 1px) * 1px;
+                        y: floor(floor(i / root.grid-cols) * parent.ch / 1px) * 1px;
+                        width: floor((mod(i, root.grid-cols) + 1) * parent.cw / 1px) * 1px - self.x;
+                        height: floor((floor(i / root.grid-cols) + 1) * parent.ch / 1px) * 1px - self.y;
+                        background: c;
+                        if i == root.grid-selected: Rectangle {
+                            x: 1.5px;
+                            y: 1.5px;
+                            width: parent.width - 3px;
+                            height: parent.height - 3px;
+                            border-radius: 4px;
+                            border-width: 3px;
+                            border-color: root.grid-light-ink ? #ffffff : #000000;
+                        }
+                    }
+                    TouchArea {
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.down) { root.pick-cell(self.mouse-x, self.mouse-y, self.width, self.height); }
+                        }
+                        moved => {
+                            if (self.pressed) { root.pick-cell(self.mouse-x, self.mouse-y, self.width, self.height); }
+                        }
+                    }
+                }
+                if root.mode == 1: Rectangle {
+                    height: self.width * 5 / 6;
+                    border-radius: 8px;
+                    clip: true;
+                    background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.67%, #00ff00 33.33%, #00ffff 50%, #0000ff 66.67%, #ff00ff 83.33%, #ff0000 100%);
+                    Rectangle {
+                        background: @linear-gradient(180deg, #ffffff 0%, #ffffff00 50%, #00000000 50%, #000000 100%);
+                    }
+                    Rectangle {
+                        x: root.spec-x * parent.width - 14px;
+                        y: root.spec-y * parent.height - 14px;
+                        width: 28px;
+                        height: 28px;
+                        border-radius: 14px;
+                        background: #ffffff;
+                        drop-shadow-color: #00000047;
+                        drop-shadow-blur: 2.5px;
+                        drop-shadow-offset-y: 1px;
+                        Rectangle { width: 22px; height: 22px; border-radius: 11px; background: root.draft; }
+                    }
+                    TouchArea {
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.down) { root.spectrum-pick(clamp(self.mouse-x / self.width, 0, 1), clamp(self.mouse-y / self.height, 0, 1)); }
+                        }
+                        moved => {
+                            if (self.pressed) { root.spectrum-pick(clamp(self.mouse-x / self.width, 0, 1), clamp(self.mouse-y / self.height, 0, 1)); }
+                        }
+                    }
+                }
+                if root.mode == 2: Rectangle {
+                    background: Theme.s.card;
+                    border-radius: 24px;
+                    VerticalLayout {
+                        padding: 16px;
+                        padding-bottom: 20px;
+                        spacing: 20px;
+                        LabeledSlider {
+                            label: "色相";
+                            value: round(root.hue) + "°";
+                            GradientSlider {
+                                value: root.hue / 360;
+                                thumb: root.hue-color;
+                                track: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.67%, #00ff00 33.33%, #00ffff 50%, #0000ff 66.67%, #ff00ff 83.33%, #ff0000 100%);
+                                changed(v) => { root.hsv(v * 360, root.sat, root.val); }
+                            }
+                        }
+                        LabeledSlider {
+                            label: "饱和度";
+                            value: round(root.sat * 100) + "%";
+                            GradientSlider {
+                                value: root.sat;
+                                thumb: root.draft;
+                                track: @linear-gradient(90deg, root.sat-from 0%, root.sat-to 100%);
+                                changed(v) => { root.hsv(root.hue, v, root.val); }
+                            }
+                        }
+                        LabeledSlider {
+                            label: "亮度";
+                            value: round(root.val * 100) + "%";
+                            GradientSlider {
+                                value: root.val;
+                                thumb: root.draft;
+                                track: @linear-gradient(90deg, #000000 0%, root.val-to 100%);
+                                changed(v) => { root.hsv(root.hue, root.sat, v); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    function pick-cell(px: length, py: length, w: length, h: length) {
+        let col = clamp(floor(px / w * root.grid-cols), 0, root.grid-cols - 1);
+        let row = clamp(floor(py / h * root.grid-rows), 0, root.grid-rows - 1);
+        root.grid-pick(row * root.grid-cols + col);
+    }
+}
