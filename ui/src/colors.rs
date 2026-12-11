@@ -96,6 +96,7 @@ pub fn palette(seed: u32, style: i32, dark: bool) -> Palette {
         on_surface_variant: role(Role::OnSurfaceVariant),
         outline_variant: neutral(Role::OutlineVariant, 4.0, None),
         error: role(Role::Error),
+        on_error: scheme.error.get(if dark { 20.0 } else { 100.0 }) & 0xff_ffff,
     }
 }
 
@@ -104,7 +105,7 @@ const DEFAULT_PRIMARY_COLORS: [u32; 8] = [
     0x007AFF, 0xCB30E0, 0xFF2D55, 0xFF383C, 0xFF8D28, 0xFFCC00, 0x34C759, 0x8E8E93,
 ];
 
-fn fields(p: &Palette) -> [(&'static str, u32); 13] {
+fn fields(p: &Palette) -> [(&'static str, u32); 14] {
     [
         ("primary", p.primary),
         ("on_primary", p.on_primary),
@@ -119,6 +120,7 @@ fn fields(p: &Palette) -> [(&'static str, u32); 13] {
         ("on_surface_variant", p.on_surface_variant),
         ("outline_variant", p.outline_variant),
         ("error", p.error),
+        ("on_error", p.on_error),
     ]
 }
 

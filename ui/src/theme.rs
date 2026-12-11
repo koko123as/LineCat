@@ -23,6 +23,7 @@ pub struct Palette {
     pub on_surface_variant: u32,
     pub outline_variant: u32,
     pub error: u32,
+    pub on_error: u32,
 }
 
 /// `[accent][0 light, 1 dark]`.
@@ -42,6 +43,7 @@ pub const SCHEMES: [[Palette; 2]; 8] = [
             on_surface_variant: 0x414755,
             outline_variant: 0xc7c6ca,
             error: 0xba1a1a,
+            on_error: 0xffffff,
         },
         Palette {
             primary: 0x2f83ff,
@@ -57,6 +59,7 @@ pub const SCHEMES: [[Palette; 2]; 8] = [
             on_surface_variant: 0xc1c6d7,
             outline_variant: 0x46464a,
             error: 0xffb4ab,
+            on_error: 0x690005,
         },
     ],
     [
@@ -74,6 +77,7 @@ pub const SCHEMES: [[Palette; 2]; 8] = [
             on_surface_variant: 0x524151,
             outline_variant: 0xccc4c8,
             error: 0xba1a1a,
+            on_error: 0xffffff,
         },
         Palette {
             primary: 0xd43be9,
@@ -89,6 +93,7 @@ pub const SCHEMES: [[Palette; 2]; 8] = [
             on_surface_variant: 0xd7c0d3,
             outline_variant: 0x4a4549,
             error: 0xffb4ab,
+            on_error: 0x690005,
         },
     ],
     [
@@ -106,6 +111,7 @@ pub const SCHEMES: [[Palette; 2]; 8] = [
             on_surface_variant: 0x5d3f40,
             outline_variant: 0xd0c4c3,
             error: 0xba1a1a,
+            on_error: 0xffffff,
         },
         Palette {
             primary: 0xff4962,
@@ -121,6 +127,7 @@ pub const SCHEMES: [[Palette; 2]; 8] = [
             on_surface_variant: 0xe6bcbd,
             outline_variant: 0x4d4545,
             error: 0xffb4ab,
+            on_error: 0x690005,
         },
     ],
     [
@@ -138,6 +145,7 @@ pub const SCHEMES: [[Palette; 2]; 8] = [
             on_surface_variant: 0x5d3f3d,
             outline_variant: 0xd0c4c2,
             error: 0xba1a1a,
+            on_error: 0xffffff,
         },
         Palette {
             primary: 0xff504d,
@@ -153,6 +161,7 @@ pub const SCHEMES: [[Palette; 2]; 8] = [
             on_surface_variant: 0xe6bdb9,
             outline_variant: 0x4d4544,
             error: 0xffb4ab,
+            on_error: 0x690005,
         },
     ],
     [
@@ -170,6 +179,7 @@ pub const SCHEMES: [[Palette; 2]; 8] = [
             on_surface_variant: 0x564336,
             outline_variant: 0xcfc4be,
             error: 0xba1a1a,
+            on_error: 0xffffff,
         },
         Palette {
             primary: 0xff9a49,
@@ -185,6 +195,7 @@ pub const SCHEMES: [[Palette; 2]; 8] = [
             on_surface_variant: 0xddc1b0,
             outline_variant: 0x4d4541,
             error: 0xffb4ab,
+            on_error: 0x690005,
         },
     ],
     [
@@ -202,6 +213,7 @@ pub const SCHEMES: [[Palette; 2]; 8] = [
             on_surface_variant: 0x4e4632,
             outline_variant: 0xccc6bd,
             error: 0xba1a1a,
+            on_error: 0xffffff,
         },
         Palette {
             primary: 0xe0b300,
@@ -217,6 +229,7 @@ pub const SCHEMES: [[Palette; 2]; 8] = [
             on_surface_variant: 0xd2c5ab,
             outline_variant: 0x4a4640,
             error: 0xffb4ab,
+            on_error: 0x690005,
         },
     ],
     [
@@ -234,6 +247,7 @@ pub const SCHEMES: [[Palette; 2]; 8] = [
             on_surface_variant: 0x3d4a3c,
             outline_variant: 0xc6c7c1,
             error: 0xba1a1a,
+            on_error: 0xffffff,
         },
         Palette {
             primary: 0x3fd060,
@@ -249,6 +263,7 @@ pub const SCHEMES: [[Palette; 2]; 8] = [
             on_surface_variant: 0xbccbb8,
             outline_variant: 0x454743,
             error: 0xffb4ab,
+            on_error: 0x690005,
         },
     ],
     [
@@ -266,6 +281,7 @@ pub const SCHEMES: [[Palette; 2]; 8] = [
             on_surface_variant: 0x46464b,
             outline_variant: 0xc7c6ca,
             error: 0xba1a1a,
+            on_error: 0xffffff,
         },
         Palette {
             primary: 0x96969b,
@@ -281,6 +297,7 @@ pub const SCHEMES: [[Palette; 2]; 8] = [
             on_surface_variant: 0xc7c6cb,
             outline_variant: 0x46464a,
             error: 0xffb4ab,
+            on_error: 0x690005,
         },
     ],
 ];
