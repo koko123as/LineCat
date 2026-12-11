@@ -4028,15 +4028,25 @@ impl App {
             .locked()
             .insert(t.key.clone(), proxies::DELAY_RUNNING);
         self.publish_groups();
-        let r = self.bridge().and_then(|b| {
-            b.call(
-                "delay.test",
-                json!({"proxy": t.name, "url": t.url, "timeout": timeout}),
-                DELAY_TEST_GUARD,
-            )
-        });
-        if let Some(v) = r.ok().and_then(|r| r.get("value")?.as_i64()) {
-            self.set_delay(t.key.clone(), v, epoch);
+        let bridge = match self.bridge() {
+            Ok(b) => b,
+            Err(_) => return self.toast_error("测速失败：未连接到内核"),
+        };
+        let r = bridge.call(
+            "delay.test",
+            json!({"proxy": t.name, "url": t.url, "timeout": timeout}),
+            DELAY_TEST_GUARD,
+        );
+        match r {
+            Ok(r) => {
+                if let Some(v) = r.get("value").and_then(Value::as_i64) {
+                    self.set_delay(t.key.clone(), v, epoch);
+                }
+            }
+            Err(_) if self.delay_epoch.load(Ordering::SeqCst) != epoch => {}
+            Err(_) if bridge.is_closed() => self.toast_error("测速中内核断开"),
+            Err(e) if e.ends_with("超时") => self.toast_error("测速超时"),
+            Err(e) => self.toast_error(format!("测速失败：{e}")),
         }
     }
 
@@ -4116,16 +4126,23 @@ impl App {
             }
         }
         bridge.unwatch(watch);
+        let current = self.delay_epoch.load(Ordering::SeqCst) == epoch;
         if bridge.is_closed() {
-            self.app_log("warning", format!("Delay run on {url} lost the Core"));
+            self.app_log("warning", format!("测速 {url} 时内核断开"));
+            if current {
+                self.toast_error("测速中内核断开");
+            }
             return false;
         }
-        let why = match outcome {
+        let (why, toast) = match outcome {
             Some(true) => return true,
-            Some(false) => "failed",
-            None => "ran past its guard",
+            Some(false) => ("失败", "测速失败"),
+            None => ("超出时限", "测速超时"),
         };
-        self.app_log("warning", format!("Delay run on {url} {why}"));
+        self.app_log("warning", format!("测速 {url} {why}"));
+        if current {
+            self.toast_error(toast);
+        }
         outcome.is_some()
     }
 
