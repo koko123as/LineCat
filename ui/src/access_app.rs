@@ -77,7 +77,14 @@ impl App {
                 p.query = q.to_string();
                 p.pinned = p.draft.current().clone();
             }
-            a.publish_access();
+            if q.trim().is_empty() {
+                a.publish_access();
+            } else {
+                let wait = crate::core_feeds_app::SEARCH_DEBOUNCE;
+                crate::core_feeds_app::debounce(&a, "access-search", wait, |app| {
+                    app.publish_access()
+                });
+            }
         });
     }
 

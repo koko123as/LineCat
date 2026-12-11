@@ -31,7 +31,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/activity.rs` [M] F: JNI to SlintActivity for system back only | A: set_ui, leave | S: The single allowed JNI exception
 - `ui/src/bridge.rs` [L] F: Local socket to UiBridge.kt: length-prefixed frames, ch0 Core JSON-RPC, ch1 shell ops | A: CH_CORE, CH_SHELL, Handler, Resynced, Dropped, Ended | S: Must match UiBridge.kt framing
 - `ui/src/core_caps.rs` [S] F: Core capabilities and rule table; everything allowed until read | A: Capabilities, RuleTable, set_capabilities, set_rules, supports, standing_rule
-- `ui/src/core_feeds_app.rs` [M] F: Connection-lifetime Core feeds and debounce | R: bridge, proxies, state_sync, streams_app | A: Debounce, debounce, PatchRun
+- `ui/src/core_feeds_app.rs` [M] F: Connection-lifetime Core feeds and debounce | R: bridge, proxies, state_sync, streams_app | A: Debounce, debounce, SEARCH_DEBOUNCE, PatchRun
 - `ui/src/edges.rs` [T] F: Window insets from WindowEdges.kt | A: Insets
 - `ui/src/heap.rs` [S] F: Returns freed heap pages to the system (purge), Core included | R: bridge, core_feeds_app | A: purge, InspectKey
 - `ui/src/leftovers.rs` [T] F: Removes files left by old rs.5/rs.6 crash and disconnect recorders | A: remove, remove_later

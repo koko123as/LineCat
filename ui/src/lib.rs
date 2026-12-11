@@ -4206,8 +4206,14 @@ impl App {
     }
 
     fn search_proxies(self: &Arc<Self>, query: String) {
+        let cleared = query.trim().is_empty();
         *self.proxy_query.locked() = query;
-        self.publish_groups();
+        if cleared {
+            self.publish_groups();
+        } else {
+            let wait = core_feeds_app::SEARCH_DEBOUNCE;
+            core_feeds_app::debounce(self, "proxy-search", wait, |app| app.publish_groups());
+        }
     }
 }
 
