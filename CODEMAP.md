@@ -15,7 +15,8 @@ Keeping it current (required in every commit that touches mapped files):
 
 ## Architecture in brief
 
-- `ui/` is the Slint UI crate, built into `libseasoncat_ui.so`. `ui/ui/app.slint` is the whole UI markup;
+- `ui/` is the Slint UI crate, built into `libseasoncat_ui.so`. `ui/ui/app.slint` holds AppWindow and imports
+  the rest of the markup (`theme`, `types`, `widgets` and one file per page);
   `ui/src/lib.rs` owns `App` and wires each `*_app.rs` module (page behaviour) to the window. A plain `x.rs` holds the
   model or logic and `x_app.rs` its page wiring.
 - The UI makes no JNI calls (except `activity.rs` for back). It talks to the Kotlin shell over one local socket
@@ -145,8 +146,9 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/update_app.rs` [L] F: Self-update download/install flow | R: live_status, mitm, settings_app, store, update | A: Download, agent, get
 ## Slint markup
 
-- `ui/ui/app.slint` [L] F: AppWindow (properties, callbacks, page routing, back handling) and the editor page | R: requests, settings, profiles, proxies, dashboard, widgets, theme, types | A: AppWindow, re-exports the Rust-facing structs and globals | S: Entry file build.rs compiles; property/callback names must match lib.rs bindings; UI text Chinese only
+- `ui/ui/app.slint` [L] F: AppWindow only: window properties and callbacks, page routing, back handling | R: editor, requests, settings, profiles, proxies, dashboard, widgets, theme, types | A: AppWindow, re-exports the Rust-facing structs and globals | S: Entry file build.rs compiles; property/callback names must match lib.rs bindings; UI text Chinese only
 - `ui/ui/dashboard.slint` [L] F: Dashboard page, its cards and edit frame, live deck, dash/snap sheets, IP quality sheet, service list | R: widgets, theme, types | A: Dashboard, LiveDeck, DashSheet, SnapSheet, IpQualitySheet, ServiceManageList, ServiceBadge
+- `ui/ui/editor.slint` [L] F: Text editor page with find bar, anchored menu and action sheet | R: widgets, theme, types | A: EditorPage, AnchorMenu, ActionSheet
 - `ui/ui/profiles.slint` [L] F: Profiles page, custom profile and proxy-group editors, member/icon pickers, extend and rule pages | R: widgets, theme, types | A: Profiles, CustomProfilePage, EditProfilePage, EditProxyGroupPage, MemberPickerPage, IconPickerPage, ExtendPage, ProfileRulesPage, ProfileFormPage, Field
 - `ui/ui/proxies.slint` [L] F: Proxies page: group headers, node grid, node cards and delay badges | R: widgets, theme, types | A: Proxies
 - `ui/ui/requests.slint` [L] F: Requests page with header, list, detail and hex views; access, resources and logs pages | R: widgets, theme, types | A: RequestsPage, DetailView, HexPage, AccessPage, ResourcesPage, Logs
