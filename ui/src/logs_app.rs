@@ -452,9 +452,8 @@ mod tests {
     #[test]
     fn an_item_keeps_its_id_across_trims() {
         let mut s = LogsState::default();
-        let batch = |n: usize| -> Vec<(Record, LogItem)> {
-            (0..n).map(|_| Default::default()).collect()
-        };
+        let batch =
+            |n: usize| -> Vec<(Record, LogItem)> { (0..n).map(|_| Default::default()).collect() };
         s.extend(batch(logs::MAX_LOGS + 2));
         s.trim();
         assert_eq!(s.items.len(), logs::MAX_LOGS);
