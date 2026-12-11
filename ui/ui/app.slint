@@ -931,7 +931,10 @@ component TextButton inherits Rectangle {
             horizontal-alignment: center;
         }
     }
+    // At least 48px tall to the finger without growing the drawn pill.
     ta := TouchArea {
+        y: min(0px, (root.height - 48px) / 2);
+        height: max(root.height, 48px);
         enabled: root.enabled;
         clicked => { root.clicked(); }
     }
@@ -951,7 +954,13 @@ component IconButton inherits Rectangle {
     opacity: enabled || loading ? 1 : 0.4;
     if !root.loading: Icon { glyph: root.glyph; tint: root.tint; }
     if root.loading: Spinner { width: 20px; height: 20px; indeterminate: true; }
+    // At least 48px square to the finger, past the drawn circle; an ancestor with clip
+    // cuts the extra, and a later sibling wins where two overlap.
     ta := TouchArea {
+        x: min(0px, (root.width - 48px) / 2);
+        y: min(0px, (root.height - 48px) / 2);
+        width: max(root.width, 48px);
+        height: max(root.height, 48px);
         enabled: root.enabled && !root.loading;
         clicked => { root.clicked(); }
     }
@@ -3455,6 +3464,8 @@ component Dashboard inherits Rectangle {
 component DelayBadge inherits Rectangle {
     in property <int> delay;
     in property <color> idle: Theme.s.on-surface-variant;
+    // Sits at the card's bottom right rather than its bottom left.
+    in property <bool> at-end: true;
     callback test();
     property <bool> busy: delay == -3 || delay == -4;
     width: delay > 0 || delay == -1 || delay == -2 ? label.preferred-width + 4px : 18px;
@@ -3471,7 +3482,12 @@ component DelayBadge inherits Rectangle {
         vertical-alignment: center;
         color: root.delay > 0 && root.delay < 800 ? Theme.success : root.delay > 0 && root.delay < 1500 ? Theme.warning : Theme.s.error;
     }
+    // A 48px target that stays inside NodeCard: its padding is 12 left, 10 right, 8 below.
     TouchArea {
+        width: max(root.width, 48px);
+        height: 48px;
+        x: root.at-end ? min(0px, root.width + 10px - self.width) : max(-12px, root.width - self.width);
+        y: root.height + 8px - self.height;
         enabled: !root.busy;
         clicked => { root.test(); }
     }
@@ -3564,7 +3580,7 @@ component NodeCard inherits Card {
         if root.size == 2: Rectangle { height: 6px; }
         if root.size == 2: HorizontalLayout {
             height: ProxyCardMetrics.caption-line;
-            DelayBadge { delay: root.item.delay; idle: root.fg2; test => { root.test(); } }
+            DelayBadge { delay: root.item.delay; idle: root.fg2; at-end: false; test => { root.test(); } }
             Rectangle { }
         }
         if root.size != 2: HorizontalLayout {
