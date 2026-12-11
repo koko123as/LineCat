@@ -19,7 +19,9 @@ only through a JSON-RPC session the shell opens for the UI's connection.
 
 `ui/` is the crate `seasoncat_ui`, built as a `cdylib` for Android and as a `lib` for its tests and examples.
 
-- `build.rs` compiles `ui/app.slint`, the whole UI in one Slint file, with Slint's `material` style.
+- `build.rs` compiles `ui/app.slint` with Slint's `material` style. It holds `AppWindow` and imports the rest of the
+  markup: `types.slint` (structs), `theme.slint` (globals), `widgets.slint` and one file per page, each importing only
+  the layers below it. Rust-facing structs and globals are re-exported from `app.slint`.
   `slint::include_modules!()` brings in `AppWindow`.
 - `src/lib.rs` holds `android_main`, the entry `android-activity` calls in the shell's `NativeActivity`, and `App`,
   which owns the window, the bridge and the state, and wires every callback.
