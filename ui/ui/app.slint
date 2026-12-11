@@ -957,6 +957,76 @@ component IconButton inherits Rectangle {
     }
 }
 
+// `AppBarSearchState`'s field in place of the bar, back clearing and closing it; children
+// follow the field as the bar's trailing actions.
+component SearchBar inherits HorizontalLayout {
+    in-out property <string> query;
+    callback close();
+    property <bool> filled: root.query != "";
+    height: 56px;
+    padding-left: 4px;
+    padding-right: 16px;
+    spacing: 4px;
+    VerticalLayout {
+        alignment: center;
+        IconButton { glyph: Icons.back; tint: Theme.s.on-surface; clicked => { root.close(); } }
+    }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        Rectangle {
+            clip: true;
+            height: 44px;
+            border-radius: 22px;
+            background: Theme.s.block;
+            Text {
+                x: 16px;
+                visible: is-input.text == "";
+                text: "搜索";
+                color: Theme.s.on-surface-variant;
+                font-size: 15px * Type.scale;
+                vertical-alignment: center;
+                height: parent.height;
+            }
+            is-input := TextInput {
+                property <length> computed-x;
+                property <length> room: parent.width - 32px - (root.filled ? 32px : 0px);
+                x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
+                width: max(self.room - self.text-cursor-width, self.preferred-width);
+                cursor-position-changed(pos) => {
+                    if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
+                }
+                height: parent.height;
+                vertical-alignment: center;
+                single-line: true;
+                font-size: 15px * Type.scale;
+                color: Theme.s.on-surface;
+                text <=> root.query;
+                init => { self.focus(); }
+            }
+            if root.filled: Rectangle {
+                x: parent.width - self.width;
+                width: 48px;
+                height: parent.height;
+                Rectangle {
+                    width: 32px;
+                    height: 32px;
+                    border-radius: 16px;
+                    background: clear-ta.pressed ? Theme.s.inset : transparent;
+                    Icon { glyph: Icons.close; size: 18px; tint: Theme.s.on-surface-variant; }
+                }
+                clear-ta := TouchArea {
+                    clicked => {
+                        root.query = "";
+                        is-input.focus();
+                    }
+                }
+            }
+        }
+    }
+    @children
+}
+
 // FlClash's floating action button: a rounded square in the primary container color,
 // bottom right of the page. With a label it widens into the extended form.
 component Fab inherits Rectangle {
@@ -1019,19 +1089,49 @@ component AppBar inherits HorizontalLayout {
     @children
 }
 
-component Empty inherits Rectangle {
-    in property <string> text;
-    Text {
-        text: root.text;
-        color: Theme.s.on-surface-variant;
-        font-size: 14px * Type.scale;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        wrap: word-wrap;
-        width: parent.width - 48px;
+component NullStatus inherits Rectangle {
+    in property <string> label;
+    in property <string> description;
+    // `TonalButton` under the text, when given.
+    in property <string> action;
+    in property <string> action-glyph: Icons.add-circle;
+    in property <bool> action-enabled: true;
+    callback act();
+    // The button's place on screen, for an action that opens a menu anchored to it.
+    callback act-at(length, length, length, length);
+    VerticalLayout {
+        alignment: center;
+        spacing: 6px;
+        padding-left: 32px;
+        padding-right: 32px;
+        Text { text: root.label; font-size: 16px * Type.scale; font-weight: 600; color: Theme.s.on-surface; horizontal-alignment: center; wrap: word-wrap; }
+        if root.description != "": Text { text: root.description; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; horizontal-alignment: center; wrap: word-wrap; }
+        if root.action != "": HorizontalLayout {
+            alignment: center;
+            padding-top: 12px;
+            nsa-box := Rectangle {
+                height: 44px;
+                min-width: nsa-row.preferred-width * 1.1 + 40px;
+                border-radius: 22px;
+                opacity: root.action-enabled ? 1 : 0.6;
+                background: nsa.pressed ? Theme.s.primary-container.darker(0.1) : Theme.s.primary-container;
+                nsa-row := HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    if root.action-glyph != "": VerticalLayout { alignment: center; Icon { glyph: root.action-glyph; size: 20px; tint: Theme.s.on-primary-container; } }
+                    Text { text: root.action; font-size: 15px * Type.scale; font-weight: 600; color: Theme.s.on-primary-container; vertical-alignment: center; }
+                }
+                nsa := TouchArea {
+                    enabled: root.action-enabled;
+                    clicked => {
+                        root.act();
+                        root.act-at(nsa-box.absolute-position.x, nsa-box.absolute-position.y, nsa-box.width, nsa-box.height);
+                    }
+                }
+            }
+        }
     }
 }
-
 
 // ---------------------------------------------------------------- Dashboard
 
@@ -3718,50 +3818,10 @@ component Proxies inherits Rectangle {
             }
             if !root.picker: VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { root.open-options(); } } }
         }
-        if root.searching: HorizontalLayout {
-            height: 56px;
-            padding-left: 4px;
+        if root.searching: SearchBar {
             padding-right: 12px;
-            spacing: 4px;
-            VerticalLayout {
-                alignment: center;
-                IconButton { glyph: Icons.back; tint: Theme.s.on-surface; clicked => { root.query = ""; root.searching = false; } }
-            }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                Rectangle {
-                    clip: true;
-                    height: 44px;
-                    border-radius: 22px;
-                    background: Theme.s.block;
-                    Text {
-                        x: 16px;
-                        visible: search-input.text == "";
-                        text: "搜索";
-                        color: Theme.s.on-surface-variant;
-                        font-size: 15px * Type.scale;
-                        vertical-alignment: center;
-                        height: parent.height;
-                    }
-                    search-input := TextInput {
-                        property <length> computed-x;
-                        property <length> room: parent.width - 32px;
-                        x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
-                        width: max(self.room - self.text-cursor-width, self.preferred-width);
-                        cursor-position-changed(pos) => {
-                            if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
-                        }
-                        height: parent.height;
-                        vertical-alignment: center;
-                        single-line: true;
-                        font-size: 15px * Type.scale;
-                        color: Theme.s.on-surface;
-                        text <=> root.query;
-                        init => { self.focus(); }
-                    }
-                }
-            }
+            query <=> root.query;
+            close => { root.query = ""; root.searching = false; }
             if root.style.kind == 0 && root.groups.length > 0: VerticalLayout {
                 alignment: center;
                 IconButton { glyph: Icons.bolt; loading: root.testing; tint: Theme.s.on-surface; clicked => { root.test-group(root.current-group); } }
@@ -3911,7 +3971,7 @@ component Proxies inherits Rectangle {
                     }
                 }
             }
-            if root.groups.length == 0: Empty { text: root.searching && root.query != "" ? "没有匹配的代理" : root.hint; }
+            if root.groups.length == 0: NullStatus { label: root.searching && root.query != "" ? "没有匹配的代理" : root.hint; }
         }
     }
 
@@ -4060,23 +4120,12 @@ component Profiles inherits Rectangle {
                 }
             }
         }
-        if root.profiles.length == 0: Rectangle {
-            VerticalLayout {
-                alignment: center;
-                spacing: 8px;
-                Text { text: "暂无配置"; font-size: 18px * Type.scale; color: Theme.s.on-surface; horizontal-alignment: center; }
-                Text { text: "添加一个配置文件后即可开始使用"; font-size: 14px * Type.scale; color: Theme.s.on-surface-variant; horizontal-alignment: center; }
-                HorizontalLayout {
-                    alignment: center;
-                    padding-top: 8px;
-                    TextButton {
-                        text: root.adding ? "加载中…" : "添加配置";
-                        filled: true;
-                        enabled: !root.adding;
-                        clicked => { root.add(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
-                    }
-                }
-            }
+        if root.profiles.length == 0: NullStatus {
+            label: "暂无配置";
+            description: "添加一个配置文件后即可开始使用";
+            action: root.adding ? "加载中…" : "添加配置";
+            action-enabled: !root.adding;
+            act-at(x, y, w, h) => { root.add(x, y, w, h); }
         }
         if root.profiles.length > 0: pf-flick := Flickable {
             content-height: grid.height + 16px + Dock.pad;
@@ -4636,40 +4685,6 @@ component EditProfilePage inherits Rectangle {
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-component NullStatus inherits Rectangle {
-    in property <string> label;
-    in property <string> description;
-    // `TonalButton` under the text, when given.
-    in property <string> action;
-    in property <string> action-glyph: Icons.add-circle;
-    callback act();
-    VerticalLayout {
-        alignment: center;
-        spacing: 6px;
-        padding-left: 32px;
-        padding-right: 32px;
-        Text { text: root.label; font-size: 16px * Type.scale; font-weight: 600; color: Theme.s.on-surface; horizontal-alignment: center; wrap: word-wrap; }
-        if root.description != "": Text { text: root.description; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; horizontal-alignment: center; wrap: word-wrap; }
-        if root.action != "": HorizontalLayout {
-            alignment: center;
-            padding-top: 12px;
-            Rectangle {
-                height: 44px;
-                min-width: nsa-row.preferred-width * 1.1 + 40px;
-                border-radius: 22px;
-                background: nsa.pressed ? Theme.s.primary-container.darker(0.1) : Theme.s.primary-container;
-                nsa-row := HorizontalLayout {
-                    alignment: center;
-                    spacing: 8px;
-                    if root.action-glyph != "": VerticalLayout { alignment: center; Icon { glyph: root.action-glyph; size: 20px; tint: Theme.s.on-primary-container; } }
-                    Text { text: root.action; font-size: 15px * Type.scale; font-weight: 600; color: Theme.s.on-primary-container; vertical-alignment: center; }
-                }
-                nsa := TouchArea { clicked => { root.act(); } }
             }
         }
     }
@@ -5611,55 +5626,6 @@ component OnDemandBody inherits VerticalLayout {
         padding-right: 14px;
         padding-top: 6px;
         Text { text: "连接到被排除 SSID 的 Wi-Fi 时，将会自动切换应用运行状态。"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
-    }
-}
-
-// `AppBarSearchState`'s field in place of the bar, back clearing and closing it.
-component SearchBar inherits HorizontalLayout {
-    in-out property <string> query;
-    callback close();
-    height: 56px;
-    padding-left: 4px;
-    padding-right: 16px;
-    spacing: 4px;
-    VerticalLayout {
-        alignment: center;
-        IconButton { glyph: Icons.back; tint: Theme.s.on-surface; clicked => { root.close(); } }
-    }
-    VerticalLayout {
-        alignment: center;
-        horizontal-stretch: 1;
-        Rectangle {
-            clip: true;
-            height: 44px;
-            border-radius: 22px;
-            background: Theme.s.block;
-            Text {
-                x: 16px;
-                visible: is-input.text == "";
-                text: "搜索";
-                color: Theme.s.on-surface-variant;
-                font-size: 15px * Type.scale;
-                vertical-alignment: center;
-                height: parent.height;
-            }
-            is-input := TextInput {
-                property <length> computed-x;
-                property <length> room: parent.width - 32px;
-                x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
-                width: max(self.room - self.text-cursor-width, self.preferred-width);
-                cursor-position-changed(pos) => {
-                    if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
-                }
-                height: parent.height;
-                vertical-alignment: center;
-                single-line: true;
-                font-size: 15px * Type.scale;
-                color: Theme.s.on-surface;
-                text <=> root.query;
-                init => { self.focus(); }
-            }
-        }
     }
 }
 
@@ -7019,50 +6985,10 @@ component Logs inherits Rectangle {
             if root.offered.length > 0: VerticalLayout { alignment: center; IconButton { glyph: Icons.filter; tint: Theme.s.on-surface; clicked => { Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-filters(); } } }
             VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-menu(); } } }
         }
-        if root.searching: HorizontalLayout {
-            height: 56px;
-            padding-left: 4px;
+        if root.searching: SearchBar {
             padding-right: 8px;
-            spacing: 4px;
-            VerticalLayout {
-                alignment: center;
-                IconButton { glyph: Icons.back; tint: Theme.s.on-surface; clicked => { root.query = ""; root.searching = false; } }
-            }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                Rectangle {
-                    clip: true;
-                    height: 44px;
-                    border-radius: 22px;
-                    background: Theme.s.block;
-                    Text {
-                        x: 16px;
-                        visible: log-input.text == "";
-                        text: "搜索";
-                        color: Theme.s.on-surface-variant;
-                        font-size: 15px * Type.scale;
-                        vertical-alignment: center;
-                        height: parent.height;
-                    }
-                    log-input := TextInput {
-                        property <length> computed-x;
-                        property <length> room: parent.width - 32px;
-                        x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
-                        width: max(self.room - self.text-cursor-width, self.preferred-width);
-                        cursor-position-changed(pos) => {
-                            if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
-                        }
-                        height: parent.height;
-                        vertical-alignment: center;
-                        single-line: true;
-                        font-size: 15px * Type.scale;
-                        color: Theme.s.on-surface;
-                        text <=> root.query;
-                        init => { self.focus(); }
-                    }
-                }
-            }
+            query <=> root.query;
+            close => { root.query = ""; root.searching = false; }
             if root.offered.length > 0: VerticalLayout { alignment: center; IconButton { glyph: Icons.filter; tint: Theme.s.on-surface; clicked => { Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-filters(); } } }
             VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-menu(); } } }
         }
@@ -7924,50 +7850,10 @@ component FontPage inherits Rectangle {
             back => { root.back(); }
             if root.searchable: VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
         }
-        if root.searching: HorizontalLayout {
-            height: 56px;
-            padding-left: 4px;
+        if root.searching: SearchBar {
             padding-right: 8px;
-            spacing: 4px;
-            VerticalLayout {
-                alignment: center;
-                IconButton { glyph: Icons.back; tint: Theme.s.on-surface; clicked => { root.query = ""; root.searching = false; } }
-            }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                Rectangle {
-                    clip: true;
-                    height: 44px;
-                    border-radius: 22px;
-                    background: Theme.s.block;
-                    Text {
-                        x: 16px;
-                        visible: ff-input.text == "";
-                        text: "搜索";
-                        color: Theme.s.on-surface-variant;
-                        font-size: 15px * Type.scale;
-                        vertical-alignment: center;
-                        height: parent.height;
-                    }
-                    ff-input := TextInput {
-                        property <length> computed-x;
-                        property <length> room: parent.width - 32px;
-                        x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
-                        width: max(self.room - self.text-cursor-width, self.preferred-width);
-                        cursor-position-changed(pos) => {
-                            if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
-                        }
-                        height: parent.height;
-                        vertical-alignment: center;
-                        single-line: true;
-                        font-size: 15px * Type.scale;
-                        color: Theme.s.on-surface;
-                        text <=> root.query;
-                        init => { self.focus(); }
-                    }
-                }
-            }
+            query <=> root.query;
+            close => { root.query = ""; root.searching = false; }
         }
         if hold.shown: Rectangle {
             vertical-stretch: 1;
@@ -9279,50 +9165,10 @@ component AccessPage inherits Rectangle {
             if root.changed: VerticalLayout { alignment: center; IconButton { glyph: Icons.check; tint: Theme.s.primary; clicked => { root.save(); } } }
             VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { MenuAnchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.menu(); } } }
         }
-        if root.searching: HorizontalLayout {
-            height: 56px;
-            padding-left: 4px;
+        if root.searching: SearchBar {
             padding-right: 8px;
-            spacing: 4px;
-            VerticalLayout {
-                alignment: center;
-                IconButton { glyph: Icons.back; tint: Theme.s.on-surface; clicked => { root.query = ""; root.searching = false; } }
-            }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                Rectangle {
-                    clip: true;
-                    height: 44px;
-                    border-radius: 22px;
-                    background: Theme.s.block;
-                    Text {
-                        x: 16px;
-                        visible: acc-input.text == "";
-                        text: "搜索";
-                        color: Theme.s.on-surface-variant;
-                        font-size: 15px * Type.scale;
-                        vertical-alignment: center;
-                        height: parent.height;
-                    }
-                    acc-input := TextInput {
-                        property <length> computed-x;
-                        property <length> room: parent.width - 32px;
-                        x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
-                        width: max(self.room - self.text-cursor-width, self.preferred-width);
-                        cursor-position-changed(pos) => {
-                            if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
-                        }
-                        height: parent.height;
-                        vertical-alignment: center;
-                        single-line: true;
-                        font-size: 15px * Type.scale;
-                        color: Theme.s.on-surface;
-                        text <=> root.query;
-                        init => { self.focus(); }
-                    }
-                }
-            }
+            query <=> root.query;
+            close => { root.query = ""; root.searching = false; }
             if root.enabled && !root.needs-permission: VerticalLayout {
                 alignment: center;
                 IconButton { glyph: root.all-selected ? Icons.deselect : Icons.select-all; enabled: root.can-select-all; tint: Theme.s.on-surface; clicked => { root.select-all(); } }
@@ -9490,50 +9336,10 @@ component RequestsPage inherits Rectangle {
             VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
             if root.has-menu: VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { MenuAnchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-menu(); } } }
         }
-        if root.searching: HorizontalLayout {
-            height: 56px;
-            padding-left: 4px;
+        if root.searching: SearchBar {
             padding-right: 12px;
-            spacing: 4px;
-            VerticalLayout {
-                alignment: center;
-                IconButton { glyph: Icons.back; tint: Theme.s.on-surface; clicked => { root.query = ""; root.searching = false; } }
-            }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                Rectangle {
-                    clip: true;
-                    height: 44px;
-                    border-radius: 22px;
-                    background: Theme.s.block;
-                    Text {
-                        x: 16px;
-                        visible: req-input.text == "";
-                        text: "搜索";
-                        color: Theme.s.on-surface-variant;
-                        font-size: 15px * Type.scale;
-                        vertical-alignment: center;
-                        height: parent.height;
-                    }
-                    req-input := TextInput {
-                        property <length> computed-x;
-                        property <length> room: parent.width - 32px;
-                        x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
-                        width: max(self.room - self.text-cursor-width, self.preferred-width);
-                        cursor-position-changed(pos) => {
-                            if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
-                        }
-                        height: parent.height;
-                        vertical-alignment: center;
-                        single-line: true;
-                        font-size: 15px * Type.scale;
-                        color: Theme.s.on-surface;
-                        text <=> root.query;
-                        init => { self.focus(); }
-                    }
-                }
-            }
+            query <=> root.query;
+            close => { root.query = ""; root.searching = false; }
             if root.has-menu: VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { MenuAnchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-menu(); } } }
         }
         if !root.split: ReqHeader {
