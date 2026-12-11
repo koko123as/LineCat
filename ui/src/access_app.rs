@@ -219,7 +219,9 @@ impl App {
         let can_all = !names.is_empty();
         drop(p);
         self.ui(move |ui| {
-            ui.set_acc_rows(ModelRc::new(VecModel::from(rows)));
+            if let Some(m) = crate::requests_app::set_rows(ui.get_acc_rows(), rows) {
+                ui.set_acc_rows(m);
+            }
             ui.set_acc_enabled(enabled);
             ui.set_acc_changed(changed);
             ui.set_acc_all_selected(all);
