@@ -19,6 +19,7 @@ export struct Scheme {
     on-surface-variant: color,
     outline-variant: color,
     error: color,
+    on-error: color,
 }
 
 // `ThemeProps.fontFamily` and the text scale every font size is multiplied by.
@@ -5357,7 +5358,7 @@ component SetRowView inherits Rectangle {
             height: 20px;
             border-radius: 10px;
             background: Theme.s.error;
-            Rectangle { width: 10px; height: 2px; border-radius: 1px; background: #ffffff; }
+            Rectangle { width: 10px; height: 2px; border-radius: 1px; background: Theme.s.on-error; }
         }
         rta := TouchArea { clicked => { root.clicked("remove:" + root.item.id); } }
     }
@@ -5368,8 +5369,8 @@ component SetRowView inherits Rectangle {
         height: 20px;
         border-radius: 10px;
         background: Theme.s.primary;
-        Rectangle { width: 10px; height: 2px; border-radius: 1px; background: #ffffff; }
-        Rectangle { width: 2px; height: 10px; border-radius: 1px; background: #ffffff; }
+        Rectangle { width: 10px; height: 2px; border-radius: 1px; background: Theme.s.on-primary; }
+        Rectangle { width: 2px; height: 10px; border-radius: 1px; background: Theme.s.on-primary; }
     }
 }
 
@@ -5941,7 +5942,7 @@ component MemberList inherits VerticalLayout {
                         height: 20px;
                         border-radius: 10px;
                         background: Theme.s.error;
-                        Rectangle { width: 10px; height: 2px; border-radius: 1px; background: #ffffff; }
+                        Rectangle { width: 10px; height: 2px; border-radius: 1px; background: Theme.s.on-error; }
                     }
                     mr-ta := TouchArea { enabled: root.drag-from < 0; clicked => { root.clicked("remove:" + i); } }
                 }
@@ -5965,8 +5966,8 @@ component MemberList inherits VerticalLayout {
                 height: 20px;
                 border-radius: 10px;
                 background: Theme.s.primary;
-                Rectangle { width: 10px; height: 2px; border-radius: 1px; background: #ffffff; }
-                Rectangle { width: 2px; height: 10px; border-radius: 1px; background: #ffffff; }
+                Rectangle { width: 10px; height: 2px; border-radius: 1px; background: Theme.s.on-primary; }
+                Rectangle { width: 2px; height: 10px; border-radius: 1px; background: Theme.s.on-primary; }
             }
             Text { x: 52px; width: parent.width - 68px; height: parent.height; text: root.add-label; font-size: 16px * Type.scale; color: Theme.s.primary; vertical-alignment: center; overflow: elide; }
             ma-ta := TouchArea { enabled: root.drag-from < 0; clicked => { root.clicked("add"); } }
@@ -6285,7 +6286,7 @@ component IconPickerPage inherits Rectangle {
                                         height: 20px;
                                         border-radius: 10px;
                                         background: Theme.s.error;
-                                        Rectangle { width: 10px; height: 2px; border-radius: 1px; background: #ffffff; }
+                                        Rectangle { width: 10px; height: 2px; border-radius: 1px; background: Theme.s.on-error; }
                                     }
                                     cr-ta := TouchArea { clicked => { root.pick("remove"); } }
                                 }
