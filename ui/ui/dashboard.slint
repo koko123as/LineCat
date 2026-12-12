@@ -2090,6 +2090,23 @@ export component Dashboard inherits Rectangle {
             root.entering-id = "";
         }
     }
+    // The `_AddRow` being added closes in place over 250 ms while the section takes no taps,
+    // and only then is the card added, so the row below never slides under the finger.
+    property <string> adding-id;
+    adding-timer := Timer {
+        interval: Away.away ? 1ms : 250ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            let id = root.adding-id;
+            root.adding-id = "";
+            if (id != "") {
+                root.entering-id = id;
+                entering-clear.restart();
+                root.edit("add", id);
+            }
+        }
+    }
     property <length> drag-y0;
     property <length> drag-y;
     property <length> drag-vy0;
@@ -2307,7 +2324,12 @@ export component Dashboard inherits Rectangle {
                         Text { text: "可添加"; font-size: Type.body-small; font-weight: 600; color: Theme.s.on-surface-variant; }
                     }
                     for h in root.addable: Rectangle {
-                        height: 60px;
+                        property <bool> closing: h.id == root.adding-id;
+                        height: self.closing ? 0px : 60px;
+                        animate height { duration: Away.away ? 0ms : 250ms; easing: ease-in-out; }
+                        opacity: self.closing ? 0 : 1;
+                        animate opacity { duration: Away.away ? 0ms : 250ms; easing: ease-in-out; }
+                        clip: true;
                         border-radius: Radius.xl;
                         background: Theme.s.card.with-alpha(0.55);
                         HorizontalLayout {
@@ -2323,11 +2345,11 @@ export component Dashboard inherits Rectangle {
                                     background: add-ta.pressed ? Theme.s.primary.darker(0.15) : Theme.s.primary;
                                     Icon { glyph: Icons.plus; size: 16px; tint: Theme.s.on-primary; }
                                     add-ta := TouchArea {
+                                        enabled: root.adding-id == "";
                                         clicked => {
                                             DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
-                                            root.entering-id = h.id;
-                                            entering-clear.restart();
-                                            root.edit("add", h.id);
+                                            root.adding-id = h.id;
+                                            adding-timer.restart();
                                         }
                                     }
                                 }
