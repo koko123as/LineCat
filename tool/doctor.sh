@@ -26,6 +26,7 @@ required git 'submodules and versioning'
 required cargo 'the Slint UI (ui/) and the Core the Gradle build compiles'
 required rustup 'the toolchains pinned in ui/ and concord/rust-toolchain.toml'
 required gradle 'the APK (android/), the version in android/gradle/wrapper/gradle-wrapper.properties'
+required go 'the Tailscale library in the Android Core (android/core/build.gradle.kts)'
 optional cargo-ndk 'builds libseasoncat_ui.so for the APK'
 
 if [ -n "$(ls -A "$root/concord" 2>/dev/null)" ]; then
