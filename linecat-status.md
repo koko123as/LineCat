@@ -424,8 +424,10 @@ Handoff items 2–7:
   page-coloured scrim behind the floating dock (2d3b0ad) is gone; the `Dock.pad` strip is clear, so rows scrolled
   under the dock show beside and below it, and an empty `TouchArea` over the strip takes taps in the gaps so they
   never reach the row behind. A drag starting in the strip no longer scrolls the page. Pages built on `ListView`
-  (应用访问控制, 请求, 日志, raw text) still end above the dock: `ListView` has no bottom padding, so they would need
-  a spacer row in their models to scroll under it.
+  (规则, 应用访问控制, 请求, 日志, hex) run under the dock too (owner: "要"): `ListView` has no bottom padding, so the
+  last row's delegate carries `Dock.pad` as its bottom padding (no spacer in the models); their scrubbers
+  (`FeedBar`) stop above the dock. 应用访问控制's list also runs under its floating bar, whose 80 band takes the taps
+  beside and under it as the dock's strip does.
 - Ink ripple (2026-12-12, owner: "能不能模仿flclash给点击之类的加一点动画" → "这个也一起做"): `Ink` in widgets.slint
   approximates Flutter's `InkRipple` (Android's `InkSparkle` needs a shader): a circle from the touch point grows
   toward the farthest corner over 1 s while held, finishes in 225 ms on release and fades over 300 ms with an 8%

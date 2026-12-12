@@ -1455,12 +1455,16 @@ export component ProfileRulesPage inherits Rectangle {
             if !root.sorting && root.rows.length > 0: ListView {
                 y: 8px;
                 height: parent.height - 8px;
-                for r[i] in root.rows: RuleRowView {
-                    item: r;
-                    first: i == 0;
-                    last: i == root.rows.length - 1;
-                    selecting: root.selecting;
-                    clicked(a) => { root.act(a); }
+                // The last row carries the dock's room, so the list runs on under the dock.
+                for r[i] in root.rows: VerticalLayout {
+                    padding-bottom: i == root.rows.length - 1 ? Dock.pad : 0px;
+                    RuleRowView {
+                        item: r;
+                        first: i == 0;
+                        last: i == root.rows.length - 1;
+                        selecting: root.selecting;
+                        clicked(a) => { root.act(a); }
+                    }
                 }
             }
             if root.sorting: Flickable {
@@ -1470,6 +1474,7 @@ export component ProfileRulesPage inherits Rectangle {
                     alignment: start;
                     padding: 16px;
                     padding-top: 8px;
+                    padding-bottom: 16px + Dock.pad;
                     pr-sort := ReorderList {
                         titles: root.sort-titles;
                         subtitles: root.sort-subtitles;
@@ -1481,7 +1486,6 @@ export component ProfileRulesPage inherits Rectangle {
                 label: root.total == 0 ? "规则为空" : "没有匹配的结果";
             }
         }
-        Rectangle { height: Dock.pad; }
     }
 }
 

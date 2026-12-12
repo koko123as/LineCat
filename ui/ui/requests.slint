@@ -261,9 +261,10 @@ export component Logs inherits Rectangle {
                     root.set-following(self.content-y >= -0.5px);
                     log-bar.poke();
                 }
-                for l in root.logs: HorizontalLayout {
+                for l[i] in root.logs: HorizontalLayout {
                     padding-left: 16px;
                     padding-right: 16px;
+                    padding-bottom: i == root.logs.length - 1 ? Dock.pad : 0px;
                     LogRow {
                         log: l;
                         open(id) => { root.open(id); }
@@ -271,14 +272,16 @@ export component Logs inherits Rectangle {
                     }
                 }
             }
+            // The scrubber stops above the dock while the list runs on under it.
             log-bar := FeedBar {
-                content-height: log-lv.content-height;
+                y: 0;
+                height: parent.height - Dock.pad;
+                content-height: log-lv.content-height - Dock.pad;
                 content-y <=> log-lv.content-y;
                 hint: root.logs[clamp(round(self.fraction * (root.logs.length - 1)), 0, root.logs.length - 1)].time;
                 dragged => { root.set-following(log-lv.content-y >= -0.5px); }
             }
         }
-        Rectangle { height: Dock.pad; }
         Rectangle { height: root.bottom-gap; }
     }
 }
@@ -822,14 +825,14 @@ export component HexPage inherits Rectangle {
         }
         ListView {
             vertical-stretch: 1;
-            for line in root.lines: HorizontalLayout {
-                height: probe.preferred-height + 4px;
+            for line[i] in root.lines: HorizontalLayout {
+                height: probe.preferred-height + 4px + self.padding-bottom;
                 padding-left: root.margin;
                 padding-right: root.margin;
+                padding-bottom: i == root.lines.length - 1 ? Dock.pad : 0px;
                 Text { text: line; font-family: Type.mono; font-size: Type.caption; color: Theme.s.on-surface; vertical-alignment: center; overflow: clip; }
             }
         }
-        Rectangle { height: Dock.pad; }
     }
 }
 
@@ -1015,25 +1018,29 @@ component ReqList inherits Rectangle {
     lv := ListView {
         visible: root.rows.length > 0;
         y: 0;
-        height: parent.height - root.bottom-gap;
+        height: parent.height;
         vertical-scrollbar-policy: always-off;
         scrolled => {
             root.following = self.content-y >= -0.5px;
             bar.poke();
         }
-        for r in root.rows: RecordRowView {
-            rec: r;
-            marks: root.marks;
-            select(id) => { root.select(id); }
-            menu(id) => { root.menu(id); }
+        // The last row carries the dock's room, so the list runs on under the dock.
+        for r[i] in root.rows: VerticalLayout {
+            padding-bottom: i == root.rows.length - 1 ? root.bottom-gap : 0px;
+            RecordRowView {
+                rec: r;
+                marks: root.marks;
+                select(id) => { root.select(id); }
+                menu(id) => { root.menu(id); }
+            }
         }
     }
     bar := FeedBar {
         visible: root.rows.length > 0;
-        content-height: lv.content-height;
+        content-height: lv.content-height - root.bottom-gap;
         content-y <=> lv.content-y;
         y: 0;
-        height: lv.height;
+        height: lv.height - root.bottom-gap;
         hint: root.rows.length > 0 ? root.rows[clamp(round(self.fraction * (root.rows.length - 1)), 0, root.rows.length - 1)].time : "";
         dragged => { root.following = lv.content-y >= -0.5px; }
     }
@@ -1107,52 +1114,63 @@ export component AccessPage inherits Rectangle {
                 opacity: root.enabled ? 1 : 0.45;
                 ListView {
                     y: 0;
-                    height: parent.height - 80px - root.bottom-gap;
-                    for r in root.rows: Rectangle {
-                        height: 72px;
-                        background: row-ta.pressed ? Theme.s.inset : transparent;
-                        HorizontalLayout {
-                            padding-left: 16px;
-                            padding-right: 16px;
-                            spacing: 16px;
-                            VerticalLayout {
-                                alignment: center;
-                                acc-icon := Rectangle {
-                                    property <bool> iconed: AppIcons.has(r.name, AppIcons.rev);
-                                    width: 44px;
-                                    height: 44px;
-                                    border-radius: Radius.md;
-                                    background: self.iconed ? transparent : Theme.s.primary-container;
-                                    if acc-icon.iconed: Image { width: 44px; height: 44px; source: AppIcons.icon(r.name, AppIcons.rev); }
-                                    if !acc-icon.iconed: Text { text: r.monogram; font-size: Type.title; font-weight: 600; color: Theme.s.on-primary-container; }
+                    height: parent.height;
+                    // The last row carries the room for the bar and the dock, so the list runs
+                    // on under both.
+                    for r[i] in root.rows: VerticalLayout {
+                        padding-bottom: i == root.rows.length - 1 ? 80px + root.bottom-gap : 0px;
+                        Rectangle {
+                            height: 72px;
+                            background: row-ta.pressed ? Theme.s.inset : transparent;
+                            HorizontalLayout {
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                spacing: 16px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    acc-icon := Rectangle {
+                                        property <bool> iconed: AppIcons.has(r.name, AppIcons.rev);
+                                        width: 44px;
+                                        height: 44px;
+                                        border-radius: Radius.md;
+                                        background: self.iconed ? transparent : Theme.s.primary-container;
+                                        if acc-icon.iconed: Image { width: 44px; height: 44px; source: AppIcons.icon(r.name, AppIcons.rev); }
+                                        if !acc-icon.iconed: Text { text: r.monogram; font-size: Type.title; font-weight: 600; color: Theme.s.on-primary-container; }
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 2px;
+                                    horizontal-stretch: 1;
+                                    Text { text: r.label; font-size: Type.title; color: Theme.s.on-surface; overflow: elide; }
+                                    Text { text: r.name; font-size: Type.body-small; color: Theme.s.on-surface-variant; overflow: elide; }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 20px;
+                                        height: 20px;
+                                        border-radius: Radius.xs;
+                                        border-width: r.checked ? 0px : 2px;
+                                        border-color: Theme.s.on-surface-variant;
+                                        background: r.checked ? Theme.s.primary : transparent;
+                                        if r.checked: Icon { glyph: Icons.check; size: 16px; tint: Theme.s.on-primary; }
+                                    }
                                 }
                             }
-                            VerticalLayout {
-                                alignment: center;
-                                spacing: 2px;
-                                horizontal-stretch: 1;
-                                Text { text: r.label; font-size: Type.title; color: Theme.s.on-surface; overflow: elide; }
-                                Text { text: r.name; font-size: Type.body-small; color: Theme.s.on-surface-variant; overflow: elide; }
+                            row-ta := TouchArea {
+                                enabled: root.enabled;
+                                clicked => { root.toggle(r.name); }
                             }
-                            VerticalLayout {
-                                alignment: center;
-                                Rectangle {
-                                    width: 20px;
-                                    height: 20px;
-                                    border-radius: Radius.xs;
-                                    border-width: r.checked ? 0px : 2px;
-                                    border-color: Theme.s.on-surface-variant;
-                                    background: r.checked ? Theme.s.primary : transparent;
-                                    if r.checked: Icon { glyph: Icons.check; size: 16px; tint: Theme.s.on-primary; }
-                                }
-                            }
-                        }
-                        row-ta := TouchArea {
-                            enabled: root.enabled;
-                            clicked => { root.toggle(r.name); }
                         }
                     }
                 }
+            }
+            // The band the bar floats in takes the taps beside and under it, as the dock's strip.
+            if !root.needs-permission && !root.loading && root.rows.length > 0: Rectangle {
+                y: parent.height - 80px - root.bottom-gap;
+                height: 80px;
+                TouchArea { }
             }
             if !root.needs-permission: Rectangle {
                 x: 16px;
