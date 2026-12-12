@@ -829,7 +829,8 @@ export component AppWindow inherits Window {
         let back = depth < last-depth || (depth == last-depth && now - Motion.back-at < 600ms);
         // Scroll memory, kept by page key whether or not the page moves: a push files the
         // page left under its key and opens the new one at its top; a step back hands the
-        // page returned to its own offset. A tab switch restores nothing.
+        // page returned to its own offset. A tab switch restores nothing: the home pages are
+        // kept alive and keep their own offsets, as FlClash's are.
         if (root.tab != root.pg-tab) {
             ScrollMemo.target = "";
             ScrollMemo.pending = 0px;
@@ -1614,7 +1615,11 @@ export component AppWindow inherits Window {
                         root.ctx-h = h;
                     }
                 }
-                if (root.tab == 2 && (root.profiles-page == "" || root.profiles-page == "sort" || root.pg-hold == 2 || (root.db-active && root.pg-depth == 1))) || root.tab-leaving == 2: Profiles {
+                // Kept alive as the dashboard is (FlClash `KeepScope`): a tab switch back finds the
+                // list where it was left, and a step back from a pushed page still hands it the
+                // offset filed under its key through `ScrollMemo.pass`.
+                profiles-root := Profiles {
+                    visible: (root.tab == 2 && (root.profiles-page == "" || root.profiles-page == "sort" || root.pg-hold == 2 || (root.db-active && root.pg-depth == 1))) || root.tab-leaving == 2;
                     memo-at: root.tab == 2 && (root.profiles-page == "" || root.profiles-page == "sort") ? root.pg-key : "";
                     cache-rendering-hint: root.pg-snapshot;
                     x: root.tab-x(2);
