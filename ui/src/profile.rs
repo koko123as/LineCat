@@ -324,7 +324,11 @@ pub fn download_target(url: &str) -> (String, Option<String>) {
     let Some((info, host)) = authority.rsplit_once('@').filter(|(i, _)| !i.is_empty()) else {
         return (url.into(), None);
     };
-    let credentials: Vec<String> = info.split(':').map(percent_decode).collect();
+    // `_decodeUserInfo`: a part that does not decode is sent as written.
+    let credentials: Vec<String> = info
+        .split(':')
+        .map(|p| try_percent_decode(p).unwrap_or_else(|| p.to_string()))
+        .collect();
     let basic = crate::backup::base64(credentials.join(":").as_bytes());
     (
         format!("{scheme}://{host}{tail}"),
@@ -455,13 +459,39 @@ pub(crate) fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// `_tryDecodeComponent`: `Uri.decodeComponent`, or None for a stray `%` or an escape of
+/// bytes that are not UTF-8.
+pub(crate) fn try_percent_decode(s: &str) -> Option<String> {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            let h = b
+                .get(i + 1..i + 3)
+                .filter(|h| h.iter().all(u8::is_ascii_hexdigit))?;
+            let v = u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok()?;
+            out.push(v);
+            i += 3;
+            continue;
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8(out).ok()
+}
+
 pub fn disposition_name(header: &str) -> Option<String> {
     let mut plain = None;
     for part in header.split(';').map(str::trim) {
         if let Some(v) = part.strip_prefix("filename*=") {
             let v = v.trim_matches('"');
             let v = v.splitn(3, '\'').last().unwrap_or(v);
-            return clean_name(&percent_decode(v));
+            // RFC 6266 §3: a field that does not decode is ignored for `filename`.
+            if let Some(name) = try_percent_decode(v).as_deref().and_then(clean_name) {
+                return Some(name);
+            }
+            continue;
         }
         if let Some(v) = part.strip_prefix("filename=") {
             plain = clean_name(&percent_decode(v.trim_matches('"')));
@@ -1053,6 +1083,11 @@ mod tests {
             super::download_target("https://a.test/s?mail=a@b"),
             ("https://a.test/s?mail=a@b".to_string(), None)
         );
+        // Credentials that do not decode go as written.
+        assert_eq!(
+            super::download_target("https://u%FF:p%@a.test/s").1,
+            Some(format!("Basic {}", crate::backup::base64(b"u%FF:p%")))
+        );
     }
 
     use super::*;
@@ -1317,6 +1352,15 @@ mod tests {
             Some("机场")
         );
         assert_eq!(disposition_name("inline"), None);
+        // A filename* that does not decode gives way to filename.
+        assert_eq!(
+            disposition_name("attachment; filename=sub.yaml; filename*=UTF-8''%FF%E6").as_deref(),
+            Some("sub")
+        );
+        assert_eq!(
+            disposition_name("attachment; filename*=UTF-8''100%; filename=b.yml").as_deref(),
+            Some("b")
+        );
     }
 
     #[test]
