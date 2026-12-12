@@ -164,6 +164,54 @@ impl<T: Default> ErrorPolicy<T, Error> for Logcat {
     }
 }
 
+/// `start_core`'s policy: an error or panic in the call reads as its own failure (4), so
+/// `KernelLoader` falls back to the APK's Core instead of taking 0, "it runs".
+struct StartFailed;
+
+impl ErrorPolicy<jint, Error> for StartFailed {
+    type Captures<'unowned_env_local: 'native_method, 'native_method> = ();
+
+    fn on_error<'unowned_env_local: 'native_method, 'native_method>(
+        env: &mut Env<'unowned_env_local>,
+        _captures: &mut Self::Captures<'unowned_env_local, 'native_method>,
+        err: Error,
+    ) -> jni::errors::Result<jint> {
+        if env.exception_check() {
+            env.exception_clear();
+        }
+        logcat::error(&format!("startCore failed: {err}"));
+        Ok(START_FAILED)
+    }
+
+    fn on_panic<'unowned_env_local: 'native_method, 'native_method>(
+        env: &mut Env<'unowned_env_local>,
+        _captures: &mut Self::Captures<'unowned_env_local, 'native_method>,
+        _payload: Box<dyn std::any::Any + Send + 'static>,
+    ) -> jni::errors::Result<jint> {
+        if env.exception_check() {
+            env.exception_clear();
+        }
+        logcat::error("startCore panicked");
+        Ok(START_FAILED)
+    }
+
+    fn on_internal_jni_error<'unowned_env_local: 'native_method, 'native_method>(
+        _captures: &mut Self::Captures<'unowned_env_local, 'native_method>,
+        _err: Error,
+    ) -> jint {
+        START_FAILED
+    }
+
+    fn on_internal_panic<'unowned_env_local: 'native_method, 'native_method>(
+        _captures: &mut Self::Captures<'unowned_env_local, 'native_method>,
+        _payload: Box<dyn std::any::Any + Send + 'static>,
+    ) -> jint {
+        START_FAILED
+    }
+}
+
+const START_FAILED: jint = 4;
+
 #[unsafe(no_mangle)]
 #[allow(
     clippy::not_unsafe_ptr_arg_deref,
@@ -187,7 +235,7 @@ pub extern "system" fn JNI_OnLoad(vm: *mut jni::sys::JavaVM, _reserved: *mut c_v
 
 /// Loads the Core from `path`, or the APK's `libconcord.so` when it is null, and starts it:
 /// 0 once it runs, 1 when the library does not open, 2 when it lacks a function of the ABI,
-/// 3 when its start fails. Only a library that started is kept, so a failed download leaves
+/// 3 when its start fails, 4 when the call itself errors or panics. Only a library that started is kept, so a failed download leaves
 /// the next call free to start another; once one runs, later calls return 0.
 #[jni_mangle("com.follow.clash.core.mobile.Mobile")]
 pub fn start_core<'local>(
@@ -235,7 +283,7 @@ pub fn start_core<'local>(
         concord::keep(api);
         Ok(0)
     })
-    .resolve::<Logcat>()
+    .resolve::<StartFailed>()
 }
 
 #[jni_mangle("com.follow.clash.core.mobile.Mobile")]

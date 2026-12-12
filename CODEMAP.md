@@ -209,7 +209,7 @@ Keeping it current (required in every commit that touches mapped files):
 
 - `android/core/jni/build.rs` [T] F: Build script for the JNI crate
 - `android/core/jni/src/concord.rs` [S] F: Concord C ABI resolved from the loaded libconcord.so (bundled or updated) | A: Callback, PlatformHost, Deliver, Api, api, LoadError
-- `android/core/jni/src/lib.rs` [M] F: JNI natives of core.mobile.Mobile over Concord's C ABI | A: start_core, open_session, send_frame, close_session, set_platform_host, adopt_fd | S: Each callback context is a leaked Box released only by Concord's release
+- `android/core/jni/src/lib.rs` [M] F: JNI natives of core.mobile.Mobile over Concord's C ABI | A: start_core, open_session, send_frame, close_session, set_platform_host, adopt_fd | S: Each callback context is a leaked Box released only by Concord's release; start_core maps an error/panic to 4 (StartFailed), never 0
 - `android/core/jni/src/logcat.rs` [T] F: logcat warn/error helpers | A: warn, error
 - `android/core/src/main/java/com/follow/clash/core/Core.kt` [S] F: Kotlin Core facade: TUN, listener, DNS, GC, MITM pressure, traffic watch, quick setup | A: TunOptions, params, Core, load, forceGC, setMitmPressure | S: startTun closes a tun descriptor the Core never adopted
 - `android/core/src/main/java/com/follow/clash/core/CoreClient.kt` [M] F: JSON-RPC client over a Core session: calls, watches, errors (CoreCallException kind); each session settles only its own calls, a timed-out call is withdrawn with $/cancel | A: CoreCallException, Pending, Call, Watch, Session, CoreClient, callAsync, callIfRunning
