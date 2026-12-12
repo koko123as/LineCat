@@ -11,7 +11,7 @@ import {
     Swatch, ResourceItem, PageMeta, AccessRow, SetSection, IconTile, IconSection, RuleRow, MemberItem,
     MemberPickSection, SideDest
 } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor, Away, Motion } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor, Away, Motion, Haptics } from "theme.slint";
 import {
     Icon, TextButton, IconButton, Fab, Chip, SheetGrab, ReorderList, PopupRow, Dialog, DialogBody, InitErrorPage,
     ChoiceGrid, NavItem, BarItem, NavSidebar, PageMotion, PopupPlatter
@@ -40,7 +40,7 @@ export {
 } from "types.slint";
 export {
     Type, Theme, Suspend, Away, NetImages, EditorKit, AppIcons, Anchor, SheetDrag, Reveal, UnfoldMotion, ProxyCardMetrics,
-    RecordLine, MenuAnchor, MenuPlace
+    RecordLine, MenuAnchor, MenuPlace, Haptics
 } from "theme.slint";
 
 export component AppWindow inherits Window {
@@ -1076,6 +1076,26 @@ export component AppWindow inherits Window {
     // 请求捕获: off, the requests page and every way to it are gone.
     in property <bool> requests-on: true;
     property <bool> phone-requests: root.captures-http && root.requests-on;
+    // The floating dock's destinations in order, and the slot of each tab.
+    property <int> dk-n: 3 + (root.has-proxies ? 1 : 0) + (root.phone-requests ? 1 : 0);
+    pure function dk-slot(t: int) -> int {
+        if (t == 0) { return 0; }
+        let p = root.has-proxies ? 1 : 0;
+        if (t == 1) { return 1; }
+        if (t == 4) { return 1 + p; }
+        let r = root.phone-requests ? 1 : 0;
+        if (t == 2) { return 1 + p + r; }
+        return 2 + p + r;
+    }
+    pure function dk-tab(i: int) -> int {
+        let p = root.has-proxies ? 1 : 0;
+        let r = root.phone-requests ? 1 : 0;
+        if (i <= 0) { return 0; }
+        if (p == 1 && i == 1) { return 1; }
+        if (r == 1 && i == 1 + p) { return 4; }
+        if (i == 1 + p + r) { return 2; }
+        return 3;
+    }
     changed requests-on => {
         if (!root.requests-on) {
             root.narrowed-from-requests = false;
@@ -2217,17 +2237,60 @@ export component AppWindow inherits Window {
                     background: Theme.s.card;
                     border-width: 1px;
                     border-color: Theme.s.outline-variant.with-alpha(0.5);
-                    TouchArea { }
+                    // prism's `NavigationDock`: one lens under the chosen destination travels to
+                    // the next on a critically damped 0.4 s spring. A press lifts it 8 wider and
+                    // a shade darker; held, it follows the finger across the bar, ticking as it
+                    // passes each destination, and let go it settles on the one under it.
+                    property <length> slot-w: (self.width - 8px) / root.dk-n;
+                    property <bool> held: dk-ta.pressed;
+                    property <length> finger: dk-ta.mouse-x;
+                    property <int> hover: clamp(floor((self.finger - 4px) / self.slot-w), 0, root.dk-n - 1);
+                    property <bool> dragged;
+                    changed hover => {
+                        if (self.held && self.dragged) { Haptics.tick(); }
+                    }
+                    Rectangle {
+                        property <length> lift: parent.held ? 8px : 0px;
+                        animate lift { duration: 250ms; easing: cubic-bezier(0.3, 1.4, 0.5, 1); }
+                        property <length> rest: 4px + parent.slot-w * root.dk-slot(root.tab);
+                        property <length> follow: clamp(parent.finger - parent.slot-w / 2, 4px, parent.width - 4px - parent.slot-w);
+                        x: (parent.held && parent.dragged ? self.follow : parent.held ? 4px + parent.slot-w * parent.hover : self.rest) - self.lift / 2;
+                        animate x { duration: parent.held && parent.dragged ? 60ms : 400ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1); }
+                        y: 4px - self.lift / 4;
+                        width: parent.slot-w + self.lift;
+                        height: parent.height - 8px + self.lift / 2;
+                        border-radius: self.height / 2;
+                        background: Theme.is-dark ? Theme.s.block : Theme.s.inset;
+                        Rectangle {
+                            border-radius: parent.border-radius;
+                            background: Theme.s.on-surface.with-alpha(parent.parent.held ? 0.08 : 0);
+                            animate background { duration: 150ms; easing: ease-out; }
+                        }
+                    }
                     HorizontalLayout {
-                    padding-left: 4px;
-                    padding-right: 4px;
-                    height: 64px;
-                    NavItem { label: "仪表盘"; glyph: Icons.dashboard; active: root.tab == 0; clicked => { root.nav(0); } }
-                    if root.has-proxies: NavItem { label: "代理"; glyph: Icons.proxies; active: root.tab == 1; clicked => { root.nav(1); } }
-                    if root.phone-requests: NavItem { label: "请求"; glyph: Icons.requests; active: root.tab == 4; clicked => { root.nav(4); } }
-                    NavItem { label: "配置"; glyph: Icons.profiles; active: root.tab == 2; clicked => { root.nav(2); } }
-                    NavItem { label: "工具"; glyph: Icons.tools; active: root.tab == 3; clicked => { root.nav(3); } }
-                }
+                        padding-left: 4px;
+                        padding-right: 4px;
+                        height: 64px;
+                        NavItem { label: "仪表盘"; glyph: Icons.dashboard; active: root.tab == 0; }
+                        if root.has-proxies: NavItem { label: "代理"; glyph: Icons.proxies; active: root.tab == 1; }
+                        if root.phone-requests: NavItem { label: "请求"; glyph: Icons.requests; active: root.tab == 4; }
+                        NavItem { label: "配置"; glyph: Icons.profiles; active: root.tab == 2; }
+                        NavItem { label: "工具"; glyph: Icons.tools; active: root.tab == 3; }
+                    }
+                    dk-ta := TouchArea {
+                        moved => {
+                            if (Math.abs(self.mouse-x - self.pressed-x) > 10px) { parent.dragged = true; }
+                        }
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.down) { parent.dragged = false; }
+                            if (e.kind == PointerEventKind.up) {
+                                let t = root.dk-tab(parent.hover);
+                                parent.dragged = false;
+                                if (t != root.tab) { root.nav(t); }
+                            }
+                            if (e.kind == PointerEventKind.cancel) { parent.dragged = false; }
+                        }
+                    }
                 }
             }
             // prism_ui's `NavigationBar`, where the dock is turned off: a bar of the floating

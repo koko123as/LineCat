@@ -1149,7 +1149,8 @@ export component ChoiceGrid inherits VerticalLayout {
 
 // ---------------------------------------------------------------- Shell
 
-// Material 3 navigation bar destination: a pill behind the active icon, label below.
+// A destination of prism's `NavigationDock`: the glyph over its label, primary when chosen.
+// The dock draws the lens behind it and takes the touches.
 export component NavItem inherits Rectangle {
     in property <string> label;
     in property <bool> active;
@@ -1157,38 +1158,24 @@ export component NavItem inherits Rectangle {
     callback clicked();
     VerticalLayout {
         alignment: center;
-        spacing: 4px;
+        spacing: 2px;
         HorizontalLayout {
             alignment: center;
-            Rectangle {
-                width: 60px;
-                height: 32px;
-                // M3's indicator opens out from the icon's centre as it is chosen.
-                Rectangle {
-                    width: root.active ? parent.width : parent.width / 2;
-                    x: (parent.width - self.width) / 2;
-                    border-radius: parent.height / 2;
-                    background: Theme.s.primary-container;
-                    opacity: root.active ? 1 : 0;
-                    animate width, x { duration: 250ms; easing: cubic-bezier(0.2, 0, 0, 1); }
-                    animate opacity { duration: 150ms; easing: ease-out; }
-                }
-                Ink { border-radius: self.height / 2; pressed: nav-ta.pressed; }
-                Icon {
-                    glyph: root.glyph;
-                    tint: root.active ? Theme.s.on-primary-container : Theme.s.on-surface-variant;
-                }
+            Icon {
+                glyph: root.glyph;
+                size: 26px;
+                tint: root.active ? Theme.s.primary : Theme.s.on-surface-variant;
+                animate tint { duration: 200ms; easing: ease-out; }
             }
         }
         Text {
             text: root.label;
             font-size: Type.caption;
             horizontal-alignment: center;
-            color: root.active ? Theme.s.on-surface : Theme.s.on-surface-variant;
+            color: root.active ? Theme.s.primary : Theme.s.on-surface-variant;
             animate color { duration: 200ms; easing: ease-out; }
         }
     }
-    nav-ta := TouchArea { clicked => { root.clicked(); } }
 }
 
 // `NavigationBar`'s `_Destination`: a 64 by 32 pill one level up behind the chosen icon.

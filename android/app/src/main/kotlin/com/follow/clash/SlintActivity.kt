@@ -9,6 +9,7 @@ import android.graphics.PixelFormat
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.view.HapticFeedbackConstants
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.ViewGroup
@@ -137,6 +138,11 @@ class SlintActivity : NativeActivity() {
         super.surfaceDestroyed(holder)
         super.surfaceCreated(holder)
         super.surfaceChanged(holder, surfaceFormat, frame.width(), frame.height())
+    }
+
+    /** Flutter's `HapticFeedback.selectionClick`, which Android plays as a clock tick. */
+    fun haptic() {
+        runOnUiThread { window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
     }
 
     /** `SystemUiOverlayStyle`'s icon brightness: dark icons over a light page. */

@@ -33,6 +33,12 @@ pub(crate) fn leave(minimize: bool) {
     let _ = slint::quit_event_loop();
 }
 
+/// `HapticFeedback.selectionClick`: a light tick as a selection moves under the finger.
+pub(crate) fn haptic() {
+    #[cfg(target_os = "android")]
+    jni::haptic();
+}
+
 #[cfg(target_os = "android")]
 pub(crate) use jni::{attach, detach, resurface};
 
@@ -109,6 +115,16 @@ mod jni {
             }
         });
         done.unwrap_or(false)
+    }
+
+    pub(super) fn haptic() {
+        let Some(host) = *HOST.locked() else {
+            return;
+        };
+        let activity = host.activity as Object;
+        let _ = with_env(host, |env| unsafe {
+            call_void(env, activity, c"haptic", c"()V", &[])
+        });
     }
 
     /// Slint builds its renderer on InitWindow, which a UI that waited for its turn dropped.

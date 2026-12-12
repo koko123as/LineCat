@@ -358,6 +358,11 @@ export global UnfoldMotion {
     }
 }
 
+// `HapticFeedback.selectionClick`, played by the activity.
+export global Haptics {
+    callback tick();
+}
+
 // prism's popup platter: it opens on a spring of stiffness 400 at a damping ratio of 0.754
 // (`_open`, about 0.45 s with a little overshoot) and leaves shrinking toward its control as it
 // fades over 200 ms (`_shrinkDuration`). `t` is in seconds.

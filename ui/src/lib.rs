@@ -4304,6 +4304,7 @@ pub fn run(home: PathBuf) -> Result<(), slint::PlatformError> {
         .map_err(|e| slint::PlatformError::Other(e.to_string()))?;
 
     activity::set_ui(&ui);
+    ui.global::<Haptics>().on_tick(activity::haptic);
     let _closing = Closing(app);
     ui.run()
 }
