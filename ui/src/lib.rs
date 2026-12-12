@@ -492,7 +492,8 @@ fn dash_profile(p: &store::Profile, busy: bool) -> DashProfile {
     let expire = sub.filter(|s| s.expire > 0).map(|s| s.expire);
     let (end, warn) = match expire {
         Some(e) => {
-            let days = ((e - now_secs() as i64).max(0) + 86_399) / 86_400;
+            // `inDays`: whole days, so 7.5 days left reads 7 and is already near.
+            let days = (e - now_secs() as i64).max(0) / 86_400;
             (format!("剩余 {days} 天"), days <= 7)
         }
         None => (
