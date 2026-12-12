@@ -11,7 +11,7 @@ pub const PROFILE_DESC: &str = "仅作用于当前配置，未添加的项使用
 const PROTOCOLS: &str = "协议";
 
 /// `TunOverrideKey`, in its order.
-pub static TUN_KEYS: [Key; 15] = [
+pub static TUN_KEYS: [Key; 14] = [
     key(
         "mtu",
         "MTU",
@@ -56,7 +56,7 @@ pub static TUN_KEYS: [Key; 15] = [
         )
     },
     Key {
-        desc: "UDP 超时以秒为单位，仅在 gvisor、system 和 mixed 栈生效。",
+        desc: "UDP 超时以秒为单位。",
         ..key(
             "udp-timeout",
             "UDP 超时",
@@ -76,7 +76,6 @@ pub static TUN_KEYS: [Key; 15] = [
             Kind::Toggle,
         )
     },
-    key("gso", "GSO", OPTIONS, Kind::Toggle),
     Key {
         desc: "只有从包含网卡进入的流量经过虚拟网卡，设置后排除网卡不再生效。",
         ..key(
@@ -129,7 +128,6 @@ fn tun_defaults() -> Value {
         "dns-hijack": ["any:53"],
         "udp-timeout": 300,
         "disable-icmp-forwarding": false,
-        "gso": false,
         "include-interface": [],
         "exclude-interface": [],
         "include-uid": [],
