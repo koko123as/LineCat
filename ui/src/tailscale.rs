@@ -403,7 +403,7 @@ pub struct View<'a> {
     pub signing_in: bool,
 }
 
-const SIGN_IN_PENDING: &str = "正在获取登录链接…";
+pub(crate) const SIGN_IN_PENDING: &str = "正在获取登录链接…";
 const TUN_OFF_NOTE: &str = "未开启 TUN 时，只有支持代理的应用能访问此网络。";
 const EXIT_NODE_NOTE: &str = "出口节点只用于规则或代理组中指向 TAILSCALE 的流量。";
 const SUBNET_BYPASS_NOTE: &str =

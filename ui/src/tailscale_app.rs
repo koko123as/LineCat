@@ -355,7 +355,7 @@ impl App {
         let phase = self.tailnet_phase();
         let shown = {
             let st = state().locked();
-            live_status::Tailnet::shown(phase, st.status.as_ref())
+            live_status::Tailnet::shown(phase, st.status.as_ref(), st.signing_in)
         };
         if self.live.locked().tailnet == shown {
             return;
@@ -363,18 +363,16 @@ impl App {
         self.with_live(|l| l.tailnet = shown);
     }
 
-    /// The card's button: sign in, or open the page.
+    /// The card's button: sign in, or open the page. A sign-in keeps the card in front, so
+    /// its wait and the reason it failed show there; the card closes once the link opens.
     pub(crate) fn tailnet_card_action(self: &Arc<Self>, t: &live_status::Tailnet) {
         match t.phase {
-            Phase::NeedsLogin | Phase::Connected | Phase::Failed => {
-                self.with_live(|l| l.open = false)
+            Phase::NeedsLogin => self.tailnet_sign_in(),
+            Phase::Connected | Phase::Failed => {
+                self.with_live(|l| l.open = false);
+                self.ui(|ui| ui.invoke_open_tools("tailscale".into()));
             }
-            _ => return,
-        }
-        if t.phase == Phase::NeedsLogin {
-            self.tailnet_sign_in();
-        } else {
-            self.ui(|ui| ui.invoke_open_tools("tailscale".into()));
+            _ => {}
         }
     }
 
@@ -389,7 +387,7 @@ impl App {
             }
             st.signing_in = true;
         }
-        self.publish_tailnet_page();
+        self.tailnet_changed();
         self.spawn(|app| {
             // The node fetches a link by itself once it needs a login, so the cached status
             // can still hold that older link when `mesh.login` answers.
@@ -420,6 +418,15 @@ impl App {
                             }
                         }
                         if std::time::Instant::now() >= until {
+                            // The wait gave up: say why, as the sign-in row's subtitle does.
+                            let status = app.tailnet_status();
+                            if status.as_ref().is_some_and(|s| s.state == "needsLogin") {
+                                let error = status.as_ref().map(Status::login_error);
+                                app.toast_error(match error.filter(|e| !e.is_empty()) {
+                                    Some(e) => format!("Tailscale 登录失败：{e}"),
+                                    None => "未能获取 Tailscale 登录链接，请重试".to_string(),
+                                });
+                            }
                             break String::new();
                         }
                         std::thread::sleep(Duration::from_millis(200));
@@ -438,7 +445,10 @@ impl App {
                 }
             };
             state().locked().signing_in = false;
-            app.publish_tailnet_page();
+            app.tailnet_changed();
+            if !url.is_empty() && app.live.locked().open {
+                app.with_live(|l| l.open = false);
+            }
             // The control server chooses the link, so only a web page opens unasked.
             if url.starts_with("https://") || url.starts_with("http://") {
                 app.open_tailnet_url(url);

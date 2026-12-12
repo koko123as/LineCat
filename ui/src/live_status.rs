@@ -56,7 +56,10 @@ pub struct Tailnet {
     pub name: String,
     pub exit: String,
     pub error: String,
-    pub login_url: String,
+    /// Why the last sign-in request failed, while a login is still needed.
+    pub login_error: String,
+    /// `tailnetSignInProvider`: a sign-in was asked for and its link has not arrived.
+    pub signing_in: bool,
     /// This device's first address in the tailnet.
     pub address: String,
     pub online: usize,
@@ -68,6 +71,7 @@ impl Tailnet {
     pub fn shown(
         phase: crate::tailscale::Phase,
         status: Option<&crate::tailscale::Status>,
+        signing_in: bool,
     ) -> Option<Tailnet> {
         use crate::tailscale::Phase;
         if matches!(phase, Phase::Off | Phase::Idle) {
@@ -85,7 +89,8 @@ impl Tailnet {
                 .to_string(),
             online: s.online_count(),
             total: s.peers.len(),
-            login_url: s.login_url().to_string(),
+            login_error: s.login_error().to_string(),
+            signing_in: signing_in && phase == Phase::NeedsLogin,
             name: s.name,
             error: s.error,
         })
@@ -361,6 +366,9 @@ fn phase_tag(phase: crate::tailscale::Phase) -> &'static str {
 fn tailnet_card(t: &Tailnet, base: Card) -> Card {
     use crate::tailscale::Phase;
     let body = match t.phase {
+        // `TailscaleView`'s sign-in row: the request's error first, then the wait for its link.
+        Phase::NeedsLogin if !t.login_error.is_empty() => t.login_error.clone(),
+        Phase::NeedsLogin if t.signing_in => crate::tailscale::SIGN_IN_PENDING.to_string(),
         Phase::NeedsLogin => "在浏览器中完成登录后自动连接。".to_string(),
         Phase::NeedsApproval => "已登录，管理员批准此设备后自动连接。".to_string(),
         Phase::Connected => {
@@ -379,6 +387,7 @@ fn tailnet_card(t: &Tailnet, base: Card) -> Card {
         }
     };
     let (action, action_tone) = match t.phase {
+        Phase::NeedsLogin if t.signing_in => ("正在登录…", NEUTRAL),
         Phase::NeedsLogin => ("登录", WARNING),
         Phase::Connected => ("管理", NEUTRAL),
         Phase::Failed => ("查看", ERROR),
@@ -470,7 +479,8 @@ fn tailnet_previews() -> Vec<Tailnet> {
         name: "example.ts.net".into(),
         exit: "router".into(),
         error: "control server unreachable".into(),
-        login_url: String::new(),
+        login_error: String::new(),
+        signing_in: false,
         address: "100.101.2.3".into(),
         online: 2,
         total: 3,
@@ -480,7 +490,8 @@ fn tailnet_previews() -> Vec<Tailnet> {
         name: String::new(),
         exit: String::new(),
         error: String::new(),
-        login_url: String::new(),
+        login_error: String::new(),
+        signing_in: false,
         address: String::new(),
         online: 0,
         total: 0,
@@ -589,7 +600,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(kind(statuses(&s).last().unwrap()), "running");
-        let tailnet = Tailnet::shown(crate::tailscale::Phase::NeedsLogin, None);
+        let tailnet = Tailnet::shown(crate::tailscale::Phase::NeedsLogin, None, false);
         let s = Sources {
             core: Some(Core::Running),
             tailnet: tailnet.clone(),
@@ -602,7 +613,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(statuses(&s).len(), 1);
-        assert!(Tailnet::shown(crate::tailscale::Phase::Idle, None).is_none());
+        assert!(Tailnet::shown(crate::tailscale::Phase::Idle, None, false).is_none());
     }
 
     #[test]
@@ -630,6 +641,37 @@ mod tests {
         assert_eq!((p.text.as_str(), p.progress), ("25%", 0.25));
         let p = pill(&[Status::Core(Core::Stopped)]).unwrap();
         assert_eq!(p.text, "");
+    }
+
+    #[test]
+    fn tailnet_card_shows_the_sign_in_wait_then_why_it_failed() {
+        use crate::tailscale::Phase;
+        let bare = Tailnet::shown(Phase::NeedsLogin, None, false).unwrap();
+        let idle = card(&Status::Tailnet(bare.clone()), None, "");
+        assert_eq!(idle.action, "登录");
+        let waiting = Tailnet {
+            signing_in: true,
+            ..bare
+        };
+        let busy = card(&Status::Tailnet(waiting.clone()), None, "");
+        assert_eq!(
+            (busy.body.as_str(), busy.action.as_str()),
+            (crate::tailscale::SIGN_IN_PENDING, "正在登录…")
+        );
+        let refused = Tailnet {
+            login_error: "invalid key".into(),
+            ..waiting
+        };
+        assert_eq!(
+            card(&Status::Tailnet(refused), None, "").body,
+            "invalid key"
+        );
+        // Only a login still needed waits on a link.
+        assert!(
+            !Tailnet::shown(Phase::Connected, None, true)
+                .unwrap()
+                .signing_in
+        );
     }
 
     #[test]
