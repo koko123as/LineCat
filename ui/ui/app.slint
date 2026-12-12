@@ -10,7 +10,7 @@ import {
     Swatch, ResourceItem, PageMeta, AccessRow, SetSection, IconTile, IconSection, RuleRow, MemberItem,
     MemberPickSection, SideDest
 } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor, Away, Motion, Haptics, Lift, Tip, MenuMotion, ScrollMemo } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor, Away, Motion, Haptics, Lift, Tip, MenuMotion, PushMotion, ScrollMemo } from "theme.slint";
 import {
     Icon, TextButton, IconButton, Fab, Chip, SheetGrab, ReorderList, PopupRow, Dialog, DialogGate, DialogBody, InitErrorPage,
     ChoiceGrid, NavItem, BarItem, NavSidebar, PageMotion, PopupPlatter, ActivityIndicator, WavyProgress
@@ -1094,7 +1094,59 @@ export component AppWindow inherits Window {
         root.feed-open = true;
         root.req-feed(true, feed);
     }
+    // `showNestedSheet` from a page of a sheet: the request's detail is pushed as the feed
+    // sheet's next page (`PagedSheetRoute`), sliding in from the trailing edge on
+    // `PushMotion` as the list slides a third of the way out under a 10% dim; Back or the
+    // back button pushes it out the same way before the selection drops.
+    property <bool> fd-shown;
+    property <length> fd-scroll-y;
+    property <length> fd-room;
+    property <bool> fd-back;
+    property <bool> fd-moving;
+    property <duration> fd-at;
+    property <float> fd-from;
+    property <float> fd-p: root.fd-moving && !Away.away
+        ? (root.fd-back ? root.fd-from * (1 - PushMotion.at((animation-tick() - root.fd-at) / 1s)) : PushMotion.at((animation-tick() - root.fd-at) / 1s))
+        : root.fd-shown && !root.fd-back ? 1 : 0;
+    changed req-sheet-open => {
+        if (root.req-sheet-open && root.feed-open && root.tab == 0) {
+            root.fd-shown = true;
+            root.fd-scroll-y = 0px;
+            root.fd-back = false;
+            root.fd-at = animation-tick();
+            root.fd-moving = true;
+            fd-timer.restart();
+        } else if (!root.req-sheet-open && root.fd-shown && !root.fd-back) {
+            root.feed-detail-pop();
+        }
+    }
+    function feed-detail-pop() {
+        if (!root.fd-shown || root.fd-back) { return; }
+        root.fd-from = root.fd-p;
+        root.fd-back = true;
+        root.fd-at = animation-tick();
+        root.fd-moving = true;
+        fd-timer.restart();
+    }
+    fd-timer := Timer {
+        interval: Away.away ? 1ms : 400ms;
+        running: root.fd-moving;
+        triggered => {
+            root.fd-moving = false;
+            if (root.fd-back) {
+                root.fd-back = false;
+                root.fd-shown = false;
+                if (root.req-sheet-open) {
+                    root.req-sheet-open = false;
+                    root.req-sheet-closed();
+                }
+            }
+        }
+    }
     public function close-feed() {
+        root.fd-shown = false;
+        root.fd-back = false;
+        root.fd-moving = false;
         root.req-sheet-open = false;
         root.feed-open = false;
         root.req-feed(false, 0);
@@ -1375,6 +1427,7 @@ export component AppWindow inherits Window {
         if (root.picker-open) { root.picker-open = false; return; }
         if (root.profile-sheet-open) { root.profile-sheet-open = false; return; }
         if (root.tools-shown && root.tools-page == "logs" && root.log-searching) { root.log-searching = false; root.log-query = ""; return; }
+        if (root.fd-shown) { root.feed-detail-pop(); return; }
         if (root.req-sheet-open) { root.req-sheet-open = false; root.req-sheet-closed(); return; }
         if (root.feed-open && root.feed-searching) { root.feed-searching = false; root.feed-query = ""; return; }
         if (root.feed-open) { root.close-feed(); return; }
@@ -2565,10 +2618,22 @@ export component AppWindow inherits Window {
             side: root.wide;
             top-inset: root.top-inset;
             tall <=> root.feed-tall;
-            content-at-top: root.feed-at-top;
+            content-at-top: root.fd-shown ? root.fd-scroll-y >= -0.5px : root.feed-at-top;
             close => { root.close-feed(); }
-            overflow(d) => { root.feed-pull += d; }
+            overflow(d) => {
+                if (root.fd-shown) {
+                    root.fd-scroll-y = clamp(root.fd-scroll-y - d, -root.fd-room, 0px);
+                } else {
+                    root.feed-pull += d;
+                }
+            }
+            Rectangle {
+            vertical-stretch: 1;
+            clip: true;
             RequestsPage {
+                x: -0.3 * parent.width * root.fd-p;
+                width: parent.width;
+                height: parent.height;
                 mobile: true;
                 pull: root.feed-pull;
                 can-back: false;
@@ -2609,6 +2674,45 @@ export component AppWindow inherits Window {
                 detail-close => { root.req-detail-close(); }
                 detail-menu => { root.req-detail-menu(); }
                 detail-row(a) => { root.req-detail-row(a); }
+            }
+            if root.fd-shown: Rectangle {
+                background: #000000.with-alpha(0.1 * root.fd-p);
+                TouchArea { }
+            }
+            if root.fd-shown: Rectangle {
+                x: parent.width * (1 - root.fd-p);
+                width: parent.width;
+                height: parent.height;
+                background: Theme.s.card;
+                drop-shadow-blur: 16px * root.fd-p;
+                drop-shadow-color: #0000001f;
+                TouchArea { }
+                VerticalLayout {
+                    HorizontalLayout {
+                        height: 44px;
+                        padding-left: 4px;
+                        padding-right: 8px;
+                        spacing: 4px;
+                        VerticalLayout { alignment: center; IconButton { glyph: Icons.back; tint: Theme.s.on-surface; clicked => { root.feed-detail-pop(); } } }
+                        Text { text: root.req-detail.sheet-title; font-size: Type.title; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                        if root.req-detail.menu: VerticalLayout { alignment: center; IconButton { glyph: Icons.more; clicked => { MenuAnchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.req-detail-menu(); } } }
+                    }
+                    DetailView {
+                        vertical-stretch: 1;
+                        scroll-y <=> root.fd-scroll-y;
+                        init => { root.fd-room = self.scroll-room; }
+                        changed scroll-room => { root.fd-room = self.scroll-room; }
+                        detail: root.req-detail;
+                        stretch-tabs: !root.wide;
+                        top-gap: 8px;
+                        bottom-gap: root.bottom-inset;
+                        tab(i) => { root.req-detail-tab(i); }
+                        close => { root.req-detail-close(); }
+                        menu => { root.req-detail-menu(); }
+                        open-row(a) => { root.req-detail-row(a); }
+                    }
+                }
+            }
             }
         }
 
@@ -3472,7 +3576,7 @@ export component AppWindow inherits Window {
 
         // The detail of the selection in a sheet, where no pane fits beside the list:
         // `showNestedSheet`, prism's snap sheet on a phone and a side sheet past it.
-        if root.req-sheet-open && root.req-visible: SnapSheet {
+        if root.req-sheet-open && root.req-visible && !root.fd-shown: SnapSheet {
             side: root.wide;
             top-inset: root.top-inset;
             panel: Theme.s.card;
