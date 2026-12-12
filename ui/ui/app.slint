@@ -3688,6 +3688,22 @@ export component AppWindow inherits Window {
             }
         }
 
+        // `ThemeCrossFade`: a switch between light and dark lands in one frame and the frame
+        // before fades out on top over 200 ms (`kThemeAnimationDuration`); drawn here as the
+        // page colour left behind, which takes no touches.
+        property <bool> tf-dark: Theme.is-dark;
+        property <color> tf-from;
+        property <duration> tf-at: -10s;
+        changed tf-dark => {
+            root.tf-from = root.tf-dark ? Theme.light.page : Theme.dark.page;
+            root.tf-at = animation-tick();
+        }
+        property <bool> tf-live: root.page-motion && !Away.away && animation-tick() - root.tf-at < 220ms;
+        if root.tf-live: Rectangle {
+            background: root.tf-from;
+            opacity: 1 - clamp((animation-tick() - root.tf-at) / 200ms, 0, 1);
+        }
+
         // `BannerHost` over every page, sheet and dialog, clear of the status bar and the app
         // bar (`bannerBarClearance`). A banner drops in from above the screen on a spring
         // (stiffness 256, damping 27.2: about 0.45 s, a touch of overshoot), leaves by fading

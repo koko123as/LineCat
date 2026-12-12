@@ -437,6 +437,9 @@ Handoff items 2–7:
   (its own highlight stays), CustomRowView, GroupRowView, ResourceRow, PreviewRow, OptionsRow and PickRow, whose
   instant pressed colours are gone. The dock's and the bar's indicator pills open out from the icon's centre
   (width 50% → 100% over 250 ms, M3 standard easing) and carry a ripple; the dock's labels ease their colour.
+- Theme cross-fade (2026-12-12, owner: "都按flclash改"): as prism_ui's `ThemeCrossFade`, a light/dark switch lands at
+  once and the page colour it left fades out on top over 200 ms. Departure: Slint takes no snapshot of the frame
+  before, so only its page colour fades, not its content.
 - Section fold (2026-12-12, owner: "都按flclash改"): the member picker's categories as prism_ui's
   `SliverCollapsibleSection`: the section tapped unfolds or folds over 240 ms (cubic ease out), its chevron turning
   from right to down, the rows nearest the middle fading in first (up to 40% ahead). Others stand still as the
