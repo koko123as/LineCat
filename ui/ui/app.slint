@@ -13,7 +13,7 @@ import {
 import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor, Away, Motion, Haptics, Lift, Tip, MenuMotion, ScrollMemo } from "theme.slint";
 import {
     Icon, TextButton, IconButton, Fab, Chip, SheetGrab, ReorderList, PopupRow, Dialog, DialogGate, DialogBody, InitErrorPage,
-    ChoiceGrid, NavItem, BarItem, NavSidebar, PageMotion, PopupPlatter, ActivityIndicator
+    ChoiceGrid, NavItem, BarItem, NavSidebar, PageMotion, PopupPlatter, ActivityIndicator, WavyProgress
 } from "widgets.slint";
 import {
     ServiceBadge, DashSheet, SnapSheet, SheetRow, StatTile, LiveDeck, Dashboard, ServiceManageList, IpQualitySheet
@@ -3193,11 +3193,9 @@ export component AppWindow inherits Window {
                             Text { text: root.dash-profile.used; font-size: Type.body; color: Theme.s.on-surface; horizontal-stretch: 1; overflow: elide; }
                             Text { text: root.dash-profile.end; font-size: Type.body-small; color: root.dash-profile.warn ? Theme.warning : Theme.s.on-surface-variant; }
                         }
-                        Rectangle {
-                            height: 6px;
-                            border-radius: 3px;
-                            background: Theme.s.block;
-                            Rectangle { x: 0; width: parent.width * root.dash-profile.ratio; border-radius: 3px; background: root.dash-profile.ratio >= 0.9 ? Theme.warning : Theme.s.primary; animate width { duration: 300ms; easing: ease-out; } }
+                        WavyProgress {
+                            value: root.dash-profile.ratio;
+                            active: root.dash-profile.ratio >= 0.9 ? Theme.warning : Theme.s.primary;
                         }
                     }
                 }

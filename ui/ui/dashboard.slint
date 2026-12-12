@@ -6,7 +6,7 @@ import {
     Type, Radius, Theme, Dock, Icons, Suspend, Away, NetImages, ServiceGlyphs, SheetDrag, SideSheet, LiveTone,
     SheetMotion
 } from "theme.slint";
-import { Icon, FilledIcon, IconButton, AppBar, Switch, Chip, SheetGrab, ProgressRing, ActivityIndicator, FeedBar, TipHold, ElasticPress } from "widgets.slint";
+import { Icon, FilledIcon, IconButton, AppBar, Switch, Chip, SheetGrab, ProgressRing, ActivityIndicator, FeedBar, TipHold, ElasticPress, WavyProgress } from "widgets.slint";
 
 // `DashboardCard`: the card a widget sits on; `DashHeader` draws its header row.
 component DashCard inherits Rectangle {
@@ -485,17 +485,9 @@ component ProfileDashCard inherits DashCard {
                 Rectangle { horizontal-stretch: 1; }
                 VerticalLayout { alignment: end; padding-bottom: 3px; Text { text: root.profile.used; font-size: Type.caption; color: Theme.s.on-surface-variant; } }
             }
-            Rectangle {
-                height: 6px;
-                border-radius: 3px;
-                background: Theme.s.block;
-                Rectangle {
-                    x: 0;
-                    width: parent.width * root.profile.ratio;
-                    animate width { duration: 300ms; easing: ease-out; }
-                    border-radius: 3px;
-                    background: root.profile.ratio >= 0.9 ? Theme.warning : Theme.s.primary;
-                }
+            WavyProgress {
+                value: root.profile.ratio;
+                active: root.profile.ratio >= 0.9 ? Theme.warning : Theme.s.primary;
             }
         }
     }
