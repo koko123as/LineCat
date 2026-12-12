@@ -1977,7 +1977,6 @@ export component NavItem inherits Rectangle {
     in property <string> glyph;
     // A glyph of open strokes only, which a fill would close into stray shapes.
     in property <bool> open-glyph;
-    callback clicked();
     // prism's `AnimatedGlyph`: chosen, the glyph fills over 350 ms (cubic in out) and pops by
     // 0.1 on a half sine. The fill is tonal, as LineCat's glyphs draw their inner lines in the
     // same ink and a solid fill would hide them.

@@ -157,7 +157,6 @@ export component AnchorMenu inherits Rectangle {
     callback picked(string);
     callback dismiss();
     property <length> row-h: 44px;
-    property <int> count: root.names.length > 0 ? root.names.length : root.items.length;
     property <length> menu-height: min(col.preferred-height, root.max-rows * root.row-h + 12px, root.height - 16px);
     property <length> menu-w: min(root.menu-width, root.width - 16px);
     // A tap outside or on an item shrinks the menu away first, then dismisses or picks.
@@ -382,7 +381,6 @@ component FindField inherits Rectangle {
     callback edited();
     callback accepted();
     callback case-changed();
-    public function focus-input() { input.focus(); }
     height: 40px;
     border-radius: self.height / 2;
     background: Theme.s.block;

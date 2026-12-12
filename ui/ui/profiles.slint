@@ -576,15 +576,6 @@ export component Field inherits VerticalLayout {
     in property <InputType> input-type: InputType.text;
     in-out property <string> text <=> input.text;
     callback accepted();
-    // Flutter's autofocus finds no selection yet and puts the cursor at the end of the text,
-    // scrolled into view; a cursor placed before is kept.
-    public function focus-input() {
-        input.focus();
-        if (input.cursor-position-byte-offset == 0 && input.anchor-position-byte-offset == 0) {
-            input.set-selection-offsets(2147483647, 2147483647);
-            input.computed-x = input.room - input.width - input.text-cursor-width;
-        }
-    }
     spacing: 6px;
     if root.label != "": Text {
         text: root.label;
