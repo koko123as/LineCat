@@ -2,7 +2,7 @@
 //! `mesh.watch` while it runs, and the `mesh.*` calls its rows make. FlClash:
 //! lib/views/config/tailscale.dart, tailscale_devices.dart, lib/providers/tailnet.dart.
 
-use crate::bridge::{Bridge, WatchId};
+use crate::bridge::{Bridge, CoreError, WatchId};
 use crate::live_status;
 use crate::panics::LockExt;
 use crate::settings_app::Effect;
@@ -391,19 +391,33 @@ impl App {
         }
         self.publish_tailnet_page();
         self.spawn(|app| {
+            // The node fetches a link by itself once it needs a login, so the cached status
+            // can still hold that older link when `mesh.login` answers.
+            let before = app
+                .tailnet_status()
+                .map(|s| s.login_url().to_string())
+                .unwrap_or_default();
             let asked = app
                 .bridge()
-                .and_then(|b| b.call("mesh.login", tailscale::params(), CALL));
+                .map_err(CoreError::local)
+                .and_then(|b| b.call_coded("mesh.login", tailscale::params(), CALL));
             let url = match asked {
                 Ok(_) => {
                     let until = std::time::Instant::now() + SIGN_IN_WAIT;
+                    let mut moved = before.is_empty();
                     loop {
                         let status = app.tailnet_status();
-                        let settled = status
-                            .as_ref()
-                            .filter(|s| s.state != "needsLogin" || !s.login_url().is_empty());
-                        if let Some(s) = settled {
-                            break s.login_url().to_string();
+                        if let Some(s) = status.as_ref() {
+                            if matches!(s.login.state.as_str(), "fetching" | "failed") {
+                                moved = true;
+                            }
+                            let url = s.login_url();
+                            if s.state != "needsLogin" {
+                                break url.to_string();
+                            }
+                            if !url.is_empty() && (moved || url != before) {
+                                break url.to_string();
+                            }
                         }
                         if std::time::Instant::now() >= until {
                             break String::new();
@@ -417,8 +431,8 @@ impl App {
                     let idle = app
                         .tailnet_status()
                         .is_some_and(|s| s.login.state.is_empty() || s.login.state == "idle");
-                    if !(idle && e.contains("unavailable")) {
-                        app.toast_error(e);
+                    if !(idle && e.kind == "unavailable") {
+                        app.toast_error(format!("Tailscale 登录失败：{}", e.message));
                     }
                     String::new()
                 }
