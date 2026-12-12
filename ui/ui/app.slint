@@ -407,6 +407,24 @@ export component AppWindow inherits Window {
         root.sub-moving = true;
         sub-timer.restart();
     }
+    // A tap past the ⋯ menu, a pick or Back shrinks it away as `AnchorMenu` does, then
+    // drops it.
+    property <bool> proxy-options-closing;
+    function close-proxy-options() {
+        if (!root.proxy-options-open || root.proxy-options-closing) { return; }
+        root.proxy-options-closing = true;
+    }
+    Timer {
+        interval: Away.away ? 1ms : 200ms;
+        running: root.proxy-options-closing;
+        triggered => {
+            root.proxy-options-closing = false;
+            root.proxy-options-open = false;
+            root.proxy-sub = "";
+            root.sub-moving = false;
+            root.sub-folding = false;
+        }
+    }
     function fold-sub() {
         if (root.proxy-sub == "" || root.sub-folding) { return; }
         root.sub-from = root.sub-u;
@@ -1364,7 +1382,7 @@ export component AppWindow inherits Window {
         if (root.tools-shown && root.set-sorting) { root.set-sorting = false; return; }
         if (root.tools-shown && root.meta.known && root.meta.selecting) { root.set-clicked(root.tools-page, "sel-clear"); return; }
         if (root.proxy-sub != "") { root.fold-sub(); return; }
-        if (root.proxy-options-open) { root.proxy-options-open = false; return; }
+        if (root.proxy-options-open) { root.close-proxy-options(); return; }
         if (root.group-sheet-open && root.group-sheet-searching) { root.group-sheet-query = ""; root.group-sheet-searching = false; root.search-proxies(""); return; }
         if (root.group-sheet-open) { root.close-group-sheet(); return; }
         if (root.tab == 1 && root.proxy-searching) { proxies-page.query = ""; root.proxy-searching = false; root.search-proxies(""); return; }
@@ -2724,9 +2742,10 @@ export component AppWindow inherits Window {
         // toggles. Layout and size list 宽松/标准/紧凑 (FlClash's enum order) over the stored
         // 0 紧凑 / 1 标准 / 2 宽松.
         if root.proxy-options-open: Rectangle {
-            TouchArea { clicked => { root.proxy-options-open = false; root.proxy-sub = ""; } }
+            TouchArea { clicked => { root.close-proxy-options(); } }
             // Grows out of the ⋯ button at the app bar's end.
             PopupPlatter {
+                closing: root.proxy-options-closing;
                 to-x: parent.width - 240px - 8px;
                 to-y: root.top-inset + 52px;
                 to-w: 240px;
@@ -2768,7 +2787,7 @@ export component AppWindow inherits Window {
             // The open level: a card over the menu, unfolding from the row that opened it, its
             // header that row with the chevron turned down; tapping the header or past the card
             // folds it back.
-            if root.proxy-sub != "": TouchArea { clicked => { root.fold-sub(); } }
+            if root.proxy-sub != "": TouchArea { clicked => { if (!root.proxy-options-closing) { root.fold-sub(); } } }
             if root.proxy-sub != "": sub-card := Rectangle {
                 property <length> base-x: parent.width - 240px - 8px;
                 property <length> base-y: root.top-inset + 52px;
@@ -2788,6 +2807,12 @@ export component AppWindow inherits Window {
                 drop-shadow-blur: 24px * clamp(self.u, 0, 1);
                 drop-shadow-color: #00000033;
                 clip: true;
+                // Fades and shrinks toward the ⋯ button with the menu under it.
+                opacity: root.proxy-options-closing ? 0 : 1;
+                animate opacity { duration: Away.away ? 0ms : 200ms; easing: ease-out; }
+                transform-origin: { x: self.width, y: 0px };
+                transform-scale: root.proxy-options-closing ? 0.75 : 1;
+                animate transform-scale { duration: Away.away ? 0ms : 200ms; easing: ease-out; }
                 TouchArea { }
                 sub-body := VerticalLayout {
                     y: 0;
@@ -2821,8 +2846,7 @@ export component AppWindow inherits Window {
                             checked: o.v == (root.proxy-sub == "kind" ? root.proxy-style.kind : root.proxy-sub == "sort" ? root.proxy-style.sort : root.proxy-sub == "layout" ? root.proxy-style.layout : root.proxy-sub == "card" ? root.proxy-style.card : root.proxy-style.icon);
                             clicked => {
                                 root.proxy-style-changed(root.proxy-sub, o.v);
-                                root.proxy-sub = "";
-                                root.proxy-options-open = false;
+                                root.close-proxy-options();
                             }
                         }
                     }
