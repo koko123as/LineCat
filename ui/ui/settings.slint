@@ -2,7 +2,7 @@ import { Spinner } from "std-widgets.slint";
 import { Scheme, Swatch, SetSection, IconTile } from "types.slint";
 import { Type, Radius, Theme, Dock, Icons, NetImages, Anchor, Reveal, Away } from "theme.slint";
 import {
-    Icon, Ink, IconButton, AppBar, ReorderList, NullStatus, LoadingHold, Sections, SearchBar, SegmentBar
+    Icon, Ink, IconButton, AppBar, ReorderList, NullStatus, LoadingHold, Sections, SearchBar, SegmentBar, CheckDraw
 } from "widgets.slint";
 
 // `_buildAuthorizeButton`: filled once authorized, error-toned until then, as wide as the
@@ -181,7 +181,7 @@ export component OnDemandBody inherits VerticalLayout {
                     border-width: (i < root.selected.length && root.selected[i]) ? 0px : 2px;
                     border-color: Theme.s.on-surface-variant;
                     background: (i < root.selected.length && root.selected[i]) ? Theme.s.primary : transparent;
-                    if (i < root.selected.length && root.selected[i]): Icon { glyph: Icons.check; size: 16px; tint: Theme.s.on-primary; }
+                    CheckDraw { on: (i < root.selected.length && root.selected[i]); size: 16px; }
                 }
                 TouchArea { clicked => { root.clicked("select:" + i); } }
             }

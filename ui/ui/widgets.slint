@@ -647,6 +647,28 @@ export component DialogBody inherits Flickable {
     }
 }
 
+// prism's `Checkbox` mark: the check drawn in from its start over 150 ms as it turns on, and
+// wiped away the same way as it turns off. Its circle is the caller's.
+export component CheckDraw inherits Rectangle {
+    in property <bool> on;
+    in property <length> size: 16px;
+    width: root.size;
+    height: root.size;
+    property <float> drawn: root.on ? 1 : 0;
+    animate drawn { duration: Away.away ? 0ms : 150ms; easing: ease-out; }
+    Rectangle {
+        x: 0;
+        width: root.width * root.drawn;
+        clip: true;
+        Icon {
+            x: 0;
+            glyph: Icons.check;
+            size: root.size;
+            tint: Theme.s.on-primary;
+        }
+    }
+}
+
 // `InitErrorScreen`: the first connection failed before the Core answered.
 export component InitErrorPage inherits Rectangle {
     in property <string> error;
@@ -915,7 +937,8 @@ component SetRowView inherits Rectangle {
                 border-width: root.item.on ? 0px : 2px;
                 border-color: Theme.s.on-surface-variant;
                 background: root.item.on ? Theme.s.primary : transparent;
-                if root.item.on: Icon { glyph: Icons.check; size: 16px; tint: Theme.s.on-primary; }
+                animate background { duration: 150ms; easing: ease-out; }
+                CheckDraw { on: root.item.on; }
             }
         }
     }

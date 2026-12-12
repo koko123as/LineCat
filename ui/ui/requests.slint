@@ -4,7 +4,7 @@ import {
 } from "types.slint";
 import { Type, Radius, Theme, Dock, Icons, AppIcons, ServiceGlyphs, Anchor, RecordLine, MenuAnchor, Away } from "theme.slint";
 import {
-    Icon, Ink, TextButton, IconButton, AppBar, Switch, NullStatus, SearchBar, SegmentBar
+    Icon, Ink, TextButton, IconButton, AppBar, Switch, NullStatus, SearchBar, SegmentBar, CheckDraw
 } from "widgets.slint";
 
 // `RecordLabel`: the level as a tonal chip; a tap filters by it.
@@ -1185,7 +1185,7 @@ export component AccessPage inherits Rectangle {
                                         border-width: r.checked ? 0px : 2px;
                                         border-color: Theme.s.on-surface-variant;
                                         background: r.checked ? Theme.s.primary : transparent;
-                                        if r.checked: Icon { glyph: Icons.check; size: 16px; tint: Theme.s.on-primary; }
+                                        CheckDraw { on: r.checked; size: 16px; }
                                     }
                                 }
                             }

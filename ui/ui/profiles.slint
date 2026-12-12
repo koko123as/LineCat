@@ -5,7 +5,7 @@ import {
 import { Type, Radius, Theme, Dock, Icons, Glyphs, NetImages, Anchor, Away } from "theme.slint";
 import {
     Icon, Ink, Card, TextButton, IconButton, AppBar, Switch, ReorderList, NullStatus, Sections,
-    SearchBar
+    SearchBar, CheckDraw
 } from "widgets.slint";
 
 // ---------------------------------------------------------------- Profiles
@@ -95,7 +95,7 @@ component ProfileCard inherits Card {
                 height: 24px;
                 border-radius: self.width / 2;
                 background: Theme.s.primary;
-                Icon { glyph: Icons.check; size: 16px; tint: Theme.s.on-primary; }
+                CheckDraw { on: true; }
             }
         }
     }
@@ -320,7 +320,7 @@ component GroupRowView inherits Rectangle {
             border-width: root.item.selected ? 0px : 2px;
             border-color: Theme.s.on-surface-variant;
             background: root.item.selected ? Theme.s.primary : transparent;
-            if root.item.selected: Icon { glyph: Icons.check; size: 16px; tint: Theme.s.on-primary; }
+            CheckDraw { on: root.item.selected; size: 16px; }
         }
         TouchArea { clicked => { root.clicked("select:" + root.item.id); } }
     }
@@ -1033,7 +1033,7 @@ component IconGrid inherits Rectangle {
             height: 20px;
             border-radius: self.width / 2;
             background: Theme.s.primary;
-            Icon { glyph: Icons.check; size: 14px; tint: Theme.s.on-primary; }
+            CheckDraw { on: true; size: 14px; }
         }
         Text {
             y: 62px;
@@ -1294,7 +1294,7 @@ component RuleRowView inherits Rectangle {
                 border-width: root.item.selected ? 0px : 2px;
                 border-color: Theme.s.on-surface-variant;
                 background: root.item.selected ? Theme.s.primary : transparent;
-                if root.item.selected: Icon { glyph: Icons.check; size: 16px; tint: Theme.s.on-primary; }
+                CheckDraw { on: root.item.selected; size: 16px; }
             }
             TouchArea { clicked => { root.clicked("select:" + root.item.id); } }
         }
