@@ -529,3 +529,7 @@ Handoff items 2–7:
   (stiffness 1000 over mass 3, about 0.5 s) while the scrim fades in, and ✕, the scrim or a drag past the close
   line drops it back from where it stands before it goes. Left out: the floating inset at the medium detent and
   the sheet behind shrinking back; the back key still closes at once.
+  Proxies list (owner's screenshots): folding a group while scrolled into it left the view past the shorter
+  list's end, blank until the next scroll; the list now pulls its scroll back within the new extent as it shrinks,
+  as Flutter's `applyContentDimensions` does. A list shorter than the view no longer scrolls by the dock's room
+  (it ran the only group off the top); the dock's room is added to the groups before the view's height is taken.

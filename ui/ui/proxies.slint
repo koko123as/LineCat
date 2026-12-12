@@ -431,6 +431,13 @@ export component Proxies inherits Rectangle {
 
     changed query => { root.search(root.query); }
 
+    // As Flutter's `applyContentDimensions`: a list that shrinks under the view, as a group folds,
+    // keeps its scroll within the new extent instead of leaving the view past its end.
+    property <length> list-extent: flick.content-height - flick.height;
+    changed list-extent => {
+        if (-flick.content-y > max(0px, root.list-extent)) { flick.content-y = -max(0px, root.list-extent); }
+    }
+
     function go-to(group: string) {
         let at = root.locate(group);
         if (at < 0px) { return; }
@@ -572,7 +579,7 @@ export component Proxies inherits Rectangle {
                 y: 0;
                 width: parent.width;
                 height: parent.height;
-                content-height: max(content.preferred-height, self.height) + Dock.pad;
+                content-height: max(content.preferred-height + Dock.pad, self.height);
                 content := VerticalLayout {
                     alignment: start;
                     padding-left: 16px;
