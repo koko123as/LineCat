@@ -1,5 +1,5 @@
 import { SetRow, SetSection, SideDest } from "types.slint";
-import { Type, Radius, Theme, Icons, Glyphs, NetImages, Anchor, SheetDrag, Away, Motion, PopupMotion, Lift, Tip, Haptics} from "theme.slint";
+import { Type, Radius, Theme, Icons, Glyphs, NetImages, Anchor, SheetDrag, Away, Motion, PopupMotion, Lift, Tip, Haptics, SearchFrom } from "theme.slint";
 
 export component Icon inherits Path {
     in property <string> glyph;
@@ -289,7 +289,14 @@ export component IconButton inherits Rectangle {
         width: max(root.width, 48px);
         height: max(root.height, 48px);
         enabled: root.enabled && !root.loading;
-        clicked => { root.clicked(); }
+        clicked => {
+            if (root.glyph == Icons.search) {
+                SearchFrom.cx = root.absolute-position.x + root.width / 2;
+                SearchFrom.cy = root.absolute-position.y + root.height / 2;
+                SearchFrom.at = animation-tick();
+            }
+            root.clicked();
+        }
     }
 }
 
@@ -1448,72 +1455,163 @@ export component Sections inherits VerticalLayout {
 
 // `AppBarSearchState`'s field in place of the bar, back clearing and closing it; children
 // follow the field as the bar's trailing actions.
+// FlClash's bar search (`_BarSearch`, iOS 27): the field grows out of the search button
+// across the bar on a spring (stiffness 390, damping 0.75, about 3% over at its peak), its
+// glass lifting as under a press; the cancel button grows out of the field's end, the actions
+// that still apply lead it, and the field's contents fade in from a blur. Cancel shrinks the
+// field back into the button (stiffness 600) before the bar comes back.
 export component SearchBar inherits HorizontalLayout {
     in-out property <string> query;
     callback close();
     property <bool> filled: root.query != "";
+    property <duration> born;
+    property <bool> closing;
+    property <float> shut-from: 1;
+    property <bool> settled;
     height: 56px;
-    padding-left: 4px;
+    padding-left: 16px;
     padding-right: 16px;
-    spacing: 4px;
-    VerticalLayout {
-        alignment: center;
-        IconButton { glyph: Icons.back; tint: Theme.s.on-surface; clicked => { root.close(); } }
+    init => { self.born = animation-tick(); }
+    // Seconds since the field set off.
+    property <float> t: root.settled && !root.closing ? 1 : max(0, (animation-tick() - root.born) / 1s);
+    // A damped spring from 0 to 1 (`SpringSimulation`), started after `delay`.
+    pure function spring(t: float, k: float, z: float) -> float {
+        if (t <= 0) { return 0; }
+        let w = Math.sqrt(k);
+        let wd = w * Math.sqrt(1 - z * z);
+        return 1 - Math.exp(-z * w * t) * (Math.cos(wd * t * 1rad) + z * w / wd * Math.sin(wd * t * 1rad));
     }
-    VerticalLayout {
-        alignment: center;
+    pure function ramp(t: float, a: float, b: float) -> float {
+        return clamp((t - a) / (b - a), 0, 1);
+    }
+    property <float> growth: root.settled && !root.closing ? 1
+        : root.closing ? root.shut-from * (1 - root.spring(root.t - 0.04, 600, 0.75))
+        : root.spring(root.t - 0.05, 390, 0.75);
+    property <float> grown: max(0, root.growth);
+    // `glassLift`: up over 0.02 to 0.12 s, back over 0.16 to 0.29 s (closing 0.06 to 0.32).
+    property <float> lift: root.closing
+        ? Math.min(root.ramp(root.t, 0.06, 0.16), 1 - root.ramp(root.t, 0.21, 0.32))
+        : Math.min(root.ramp(root.t, 0.02, 0.12), 1 - root.ramp(root.t, 0.16, 0.29));
+    property <float> content-opacity: root.closing ? 1 - root.ramp(root.t, 0, 0.04) : root.ramp(root.t, 0.07, 0.22);
+    property <float> field-opacity: root.closing ? 1 - root.ramp(root.t, 0.19, 0.29) : root.ramp(root.t, 0, 0.05);
+    property <float> flank-opacity: root.closing ? 1 - root.ramp(root.t, 0.11, 0.2) : root.ramp(root.t, 0.08, 0.2);
+    function shut() {
+        if (root.closing) { return; }
+        root.shut-from = root.growth;
+        root.closing = true;
+        root.born = animation-tick();
+    }
+    acts := HorizontalLayout {
+        spacing: 4px;
+        opacity: root.flank-opacity;
+        @children
+    }
+    if acts.preferred-width > 0px: Rectangle { width: 12px; }
+    slot := Rectangle {
         horizontal-stretch: 1;
-        Rectangle {
+        // The button the field grows out of, in this slot's coordinates: where the search
+        // button was let go, else the bar's end.
+        property <bool> known: animation-tick() - SearchFrom.at < 2s || root.closing || root.settled;
+        property <length> from-cx: SearchFrom.cx - self.absolute-position.x;
+        property <length> origin-cx: self.known && SearchFrom.at > -10s ? self.from-cx : self.width + 12px + 22px;
+        property <length> fx: (self.origin-cx - 20px) * (1 - root.growth);
+        property <length> fw: 40px + (self.width - 40px) * root.growth;
+        property <length> fh: 40px + 4px * root.growth;
+        property <float> sc: 1 + 0.03 * root.lift;
+        field := Rectangle {
+            x: slot.fx - (slot.fw * (slot.sc - 1)) / 2;
+            y: (slot.height - slot.fh * slot.sc) / 2;
+            width: slot.fw * slot.sc;
+            height: slot.fh * slot.sc;
             clip: true;
-            height: 44px;
             border-radius: self.height / 2;
             background: Theme.s.block;
-            Text {
-                x: 16px;
-                visible: is-input.text == "";
-                text: "搜索";
-                color: Theme.s.on-surface-variant;
-                font-size: Type.body;
-                vertical-alignment: center;
-                height: parent.height;
-            }
-            is-input := TextInput {
-                property <length> computed-x;
-                property <length> room: parent.width - 32px - (root.filled ? 32px : 0px);
-                x: 16px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
-                width: max(self.room - self.text-cursor-width, self.preferred-width);
-                cursor-position-changed(pos) => {
-                    if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
+            opacity: root.field-opacity;
+            Rectangle {
+                width: slot.width;
+                x: 0px;
+                opacity: root.content-opacity;
+                Icon { x: 14px; glyph: Icons.search; size: 18px; tint: Theme.s.on-surface-variant; }
+                Text {
+                    x: 40px;
+                    visible: is-input.text == "";
+                    text: "搜索";
+                    color: Theme.s.on-surface-variant;
+                    font-size: Type.body;
+                    vertical-alignment: center;
+                    height: parent.height;
                 }
-                height: parent.height;
-                vertical-alignment: center;
-                single-line: true;
-                font-size: Type.body;
-                color: Theme.s.on-surface;
-                text <=> root.query;
-                init => { self.focus(); }
-            }
-            if root.filled: Rectangle {
-                x: parent.width - self.width;
-                width: 48px;
-                height: parent.height;
-                Rectangle {
-                    width: 32px;
-                    height: 32px;
-                    border-radius: self.width / 2;
-                    background: clear-ta.pressed ? Theme.s.inset : transparent;
-                    Icon { glyph: Icons.close; size: 18px; tint: Theme.s.on-surface-variant; }
+                is-input := TextInput {
+                    property <length> computed-x;
+                    property <length> room: slot.width - 56px - (root.filled ? 32px : 0px);
+                    x: 40px + min(0px, max(self.room - self.width - self.text-cursor-width, self.computed-x));
+                    width: max(self.room - self.text-cursor-width, self.preferred-width);
+                    cursor-position-changed(pos) => {
+                        if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > self.room - self.text-cursor-width) { self.computed-x = self.room - pos.x - self.text-cursor-width; }
+                    }
+                    height: parent.height;
+                    vertical-alignment: center;
+                    single-line: true;
+                    font-size: Type.body;
+                    color: Theme.s.on-surface;
+                    text <=> root.query;
+                    enabled: !root.closing;
+                    init => { self.focus(); }
                 }
-                clear-ta := TouchArea {
-                    clicked => {
-                        root.query = "";
-                        is-input.focus();
+                if root.filled: Rectangle {
+                    x: slot.width - self.width;
+                    width: 44px;
+                    height: parent.height;
+                    Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        border-radius: self.width / 2;
+                        background: clear-ta.pressed ? Theme.s.inset : Theme.s.on-surface-variant.with-alpha(0.12);
+                        Icon { glyph: Icons.close; size: 16px; tint: Theme.s.on-surface-variant; }
+                    }
+                    clear-ta := TouchArea {
+                        clicked => {
+                            root.query = "";
+                            is-input.focus();
+                        }
                     }
                 }
             }
         }
     }
-    @children
+    Rectangle { width: 12px; }
+    // Cancel: grows out of the field's end as the field reaches it.
+    cancel := Rectangle {
+        width: 44px;
+        property <float> s: root.grown * (1 + 0.03 * root.lift);
+        Rectangle {
+            x: (parent.width - self.width) / 2 - (1 - root.grown) * 34px;
+            y: (parent.height - self.height) / 2;
+            width: 44px * cancel.s;
+            height: 44px * cancel.s;
+            border-radius: self.width / 2;
+            background: Theme.s.block;
+            opacity: root.flank-opacity;
+            Rectangle {
+                background: cancel-ta.pressed ? Theme.s.on-surface.with-alpha(0.08) : transparent;
+                border-radius: parent.border-radius;
+            }
+            Icon { glyph: Icons.close; size: 22px * cancel.s; tint: Theme.s.on-surface; }
+        }
+        cancel-ta := TouchArea {
+            clicked => { root.shut(); }
+        }
+        Timer {
+            interval: 450ms;
+            running: !root.settled && !root.closing;
+            triggered => { root.settled = true; }
+        }
+        Timer {
+            interval: 330ms;
+            running: root.closing;
+            triggered => { root.close(); }
+        }
+    }
 }
 
 // prism's `SegmentedControl`: a raised tray 4 in from its pill, the chosen segment a primary

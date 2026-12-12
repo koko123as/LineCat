@@ -489,6 +489,13 @@ export global RecordLine {
 // Where a page's list stood, so a step back lands where the page was left. A tab's own page
 // keeps its own slot; a sub page reports `live` while shown, the push from it files that
 // under `sub`, and the step back to it hands it over as `pending` with a new `pass`.
+// Where the search button let go stood, in window coordinates, for the field to grow from.
+export global SearchFrom {
+    in-out property <length> cx;
+    in-out property <length> cy;
+    in-out property <duration> at: -10s;
+}
+
 export global ScrollMemo {
     in-out property <length> tools;
     in-out property <length> live;
