@@ -2,7 +2,7 @@ import { ListView, Spinner } from "std-widgets.slint";
 import {
     ProfileItem, CustomRow, GroupRow, SetSection, IconTile, IconSection, RuleRow, MemberItem, MemberPickSection
 } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, Glyphs, NetImages, Anchor } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, Glyphs, NetImages, Anchor, Away } from "theme.slint";
 import {
     Icon, Card, TextButton, IconButton, AppBar, Switch, ReorderList, NullStatus, Sections, SearchBar
 } from "widgets.slint";
@@ -382,7 +382,7 @@ export component CustomProfilePage inherits Rectangle {
                 if root.importing: HorizontalLayout {
                     width: 64px;
                     alignment: center;
-                    Spinner { width: 22px; height: 22px; indeterminate: true; }
+                    Spinner { width: 22px; height: 22px; indeterminate: !Away.away; }
                 }
                 if !root.importing: TextButton {
                     text: "导入";
@@ -1340,7 +1340,7 @@ export component ExtendPage inherits Rectangle {
             back => { root.back(); }
             if root.applying: VerticalLayout {
                 alignment: center;
-                Spinner { width: 22px; height: 22px; indeterminate: true; }
+                Spinner { width: 22px; height: 22px; indeterminate: !Away.away; }
             }
             if root.apply || root.applying: VerticalLayout {
                 alignment: center;

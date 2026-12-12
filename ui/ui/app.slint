@@ -11,7 +11,7 @@ import {
     Swatch, ResourceItem, PageMeta, AccessRow, SetSection, IconTile, IconSection, RuleRow, MemberItem,
     MemberPickSection, SideDest
 } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor, Away } from "theme.slint";
 import {
     Icon, TextButton, IconButton, Fab, Chip, SheetGrab, ReorderList, PopupRow, Dialog, DialogBody, InitErrorPage,
     ChoiceGrid, NavItem, BarItem, NavSidebar
@@ -39,7 +39,7 @@ export {
     MemberPick, MemberPickSection, SideDest
 } from "types.slint";
 export {
-    Type, Theme, Suspend, NetImages, EditorKit, AppIcons, Anchor, SheetDrag, Reveal, UnfoldMotion, ProxyCardMetrics,
+    Type, Theme, Suspend, Away, NetImages, EditorKit, AppIcons, Anchor, SheetDrag, Reveal, UnfoldMotion, ProxyCardMetrics,
     RecordLine, MenuAnchor, MenuPlace
 } from "theme.slint";
 
@@ -1710,7 +1710,7 @@ export component AppWindow inherits Window {
                             HorizontalLayout {
                                 padding: 14px;
                                 spacing: 12px;
-                                Spinner { width: 20px; height: 20px; indeterminate: true; }
+                                Spinner { width: 20px; height: 20px; indeterminate: !Away.away; }
                                 Text { text: root.mitm-loading; font-size: Type.body; color: Theme.s.on-surface-variant; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
                             }
                         }
@@ -2186,7 +2186,7 @@ export component AppWindow inherits Window {
                                 Text { text: pp.name; font-size: Type.body; font-weight: pp.active ? 600 : 400; color: Theme.s.on-surface; overflow: elide; }
                                 Text { text: pp.busy ? "更新中…" : pp.subtitle; font-size: Type.caption; color: Theme.s.on-surface-variant; overflow: elide; }
                             }
-                            if pp.busy: VerticalLayout { alignment: center; Spinner { width: 20px; height: 20px; indeterminate: true; } }
+                            if pp.busy: VerticalLayout { alignment: center; Spinner { width: 20px; height: 20px; indeterminate: !Away.away; } }
                             if pp.active && !pp.busy: VerticalLayout { alignment: center; Icon { glyph: Icons.check; size: 20px; tint: Theme.s.primary; } }
                         }
                         pk-ta := TouchArea {
@@ -2730,7 +2730,7 @@ export component AppWindow inherits Window {
                     Text { text: "外部资源"; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: center; horizontal-stretch: 1; }
                     if root.providers-updating: VerticalLayout {
                         alignment: center;
-                        Rectangle { width: 40px; height: 40px; Spinner { width: 20px; height: 20px; indeterminate: true; } }
+                        Rectangle { width: 40px; height: 40px; Spinner { width: 20px; height: 20px; indeterminate: !Away.away; } }
                     }
                     if !root.providers-updating: IconButton { glyph: Icons.sync; tint: Theme.s.on-surface-variant; clicked => { root.provider-act("update-all", ""); } }
                 }
@@ -2772,7 +2772,7 @@ export component AppWindow inherits Window {
                                         }
                                     }
                                 }
-                                if pr.busy: VerticalLayout { alignment: center; Spinner { width: 24px; height: 24px; indeterminate: true; } }
+                                if pr.busy: VerticalLayout { alignment: center; Spinner { width: 24px; height: 24px; indeterminate: !Away.away; } }
                                 if !pr.busy && pr.updated != "": VerticalLayout {
                                     alignment: center;
                                     Text { text: pr.updated; font-size: Type.caption; color: Theme.s.on-surface-variant; }

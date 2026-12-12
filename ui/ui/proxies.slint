@@ -1,5 +1,5 @@
 import { NodeItem, ProxyGroup, ProxyStyle } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, NetImages, UnfoldMotion, ProxyCardMetrics } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, NetImages, UnfoldMotion, ProxyCardMetrics, Away } from "theme.slint";
 import { Icon, FilledIcon, Card, IconButton, AppBar, NullStatus, SearchBar } from "widgets.slint";
 
 // ---------------------------------------------------------------- Proxies
@@ -33,7 +33,7 @@ component DelayBadge inherits Rectangle {
                 height: 4px;
                 border-radius: self.height / 2;
                 background: Theme.s.primary;
-                opacity: 0.25 + 0.75 * max(0, Math.sin((animation-tick() / 1ms - d * 160) * 0.36deg));
+                opacity: Away.away ? 1 : 0.25 + 0.75 * max(0, Math.sin((animation-tick() / 1ms - d * 160) * 0.36deg));
             }
         }
     }
