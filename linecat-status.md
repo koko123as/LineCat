@@ -437,6 +437,10 @@ Handoff items 2–7:
   (its own highlight stays), CustomRowView, GroupRowView, ResourceRow, PreviewRow, OptionsRow and PickRow, whose
   instant pressed colours are gone. The dock's and the bar's indicator pills open out from the icon's centre
   (width 50% → 100% over 250 ms, M3 standard easing) and carry a ripple; the dock's labels ease their colour.
+- Record list entries (2026-12-12, owner: "都按flclash改"): as prism_ui's `KeyedAnimatedList` under FlClash's
+  connections list, records that come in while the list follows the newest grow in from nothing and fade up over
+  300 ms (cubic ease out), pushing the rows under them down. A record newer than the newest shown before is new
+  (ids count up). Departures: rows that go are not collapsed out, and nothing moves while the list is scrolled away.
 - Theme cross-fade (2026-12-12, owner: "都按flclash改"): as prism_ui's `ThemeCrossFade`, a light/dark switch lands at
   once and the page colour it left fades out on top over 200 ms. Departure: Slint takes no snapshot of the frame
   before, so only its page colour fades, not its content.
