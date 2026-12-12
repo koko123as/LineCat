@@ -1475,7 +1475,11 @@ export component AppWindow inherits Window {
             pg-area := Rectangle {
                 vertical-stretch: 1;
                 clip: root.tab-prev >= 0 || Motion.mode != 0;
-                if root.tab == 0 || root.tab-leaving == 0: Dashboard {
+                // FlClash keeps every home page alive (home.dart `KeepScope`) and only stops its
+                // tickers off screen: a switch back shows the page rather than building it again.
+                // Hidden, Slint neither draws it nor evaluates the bindings that read the clock.
+                dashboard-page := Dashboard {
+                    visible: root.tab == 0 || root.tab-leaving == 0;
                     cache-rendering-hint: root.pg-snapshot;
                     x: root.tab-x(0);
                     opacity: root.tab-opacity(0);
@@ -1973,7 +1977,9 @@ export component AppWindow inherits Window {
                         pick(a) => { root.icon-pick(a); }
                     }
                 }
-                if (root.tab == 3 && (root.tools-page == "" || root.pg-hold == 3 || (root.db-active && root.pg-depth == 1))) || root.tab-leaving == 3: Tools {
+                // Kept alive as the dashboard is; shown on the same terms it was built on before.
+                tools-root := Tools {
+                    visible: (root.tab == 3 && (root.tools-page == "" || root.pg-hold == 3 || (root.db-active && root.pg-depth == 1))) || root.tab-leaving == 3;
                     cache-rendering-hint: root.pg-snapshot;
                     x: root.tab-x(3);
                     opacity: root.tab-opacity(3);
