@@ -1,6 +1,7 @@
 //! 图标集 on `App`'s side. FlClash: lib/views/config/icon_sets.dart (`IconSetsAction`).
 
 use crate::icon_sets::{self, IconSet, IconSetIcon};
+use crate::now_secs;
 use crate::panics::LockExt;
 use crate::{
     net_images, ActionItem, Anchor, App, IconTile, NetImages, PageMeta, SetRow, SetSection,
@@ -82,20 +83,6 @@ pub fn tiles(set: Option<&IconSet>, query: &str) -> Vec<IconTile> {
             .collect()
     })
     .unwrap_or_default()
-}
-
-fn now_secs() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
-}
-
-fn new_id() -> String {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_micros().to_string())
-        .unwrap_or_default()
 }
 
 /// `_download`: the gallery behind the url, parsed.
@@ -426,7 +413,7 @@ impl App {
         drop(loading);
         match downloaded {
             Ok((parsed, icons)) => self.put_icon_set(IconSet {
-                id: new_id(),
+                id: crate::new_id().to_string(),
                 name: icon_sets::name_of(&name, &parsed, &icon_sets::url_fallback(&url)),
                 url,
                 icons,
@@ -499,7 +486,7 @@ impl App {
         let _ = std::fs::remove_file(&tmp);
         match icon_sets::parse(&String::from_utf8_lossy(&bytes)) {
             Ok((parsed, icons)) => self.put_icon_set(IconSet {
-                id: new_id(),
+                id: crate::new_id().to_string(),
                 name: icon_sets::name_of("", &parsed, &crate::rule_sets::file_stem(&name)),
                 url: String::new(),
                 icons,

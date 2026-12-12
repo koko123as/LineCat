@@ -20,7 +20,7 @@ impl App {
     pub(crate) fn begin_boot(self: &Arc<Self>) {
         let path = self.boot_path();
         let record = boot_guard::read(&path);
-        let now = crate::requests_app::now_ms();
+        let now = crate::now_ms();
         if record.as_ref().and_then(|r| r.stage) != Some(Stage::Starting) {
             let active = self.store.locked().state.active.clone();
             let decision = boot_guard::Decision::default();

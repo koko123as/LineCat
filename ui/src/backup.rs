@@ -62,29 +62,6 @@ fn base64_url(input: &[u8]) -> String {
     base64(input).replace('+', "-").replace('/', "_")
 }
 
-fn unbase64_url(text: &str) -> Option<Vec<u8>> {
-    let mut bits = 0u32;
-    let mut held = 0;
-    let mut out = Vec::new();
-    for c in text.trim_end_matches('=').bytes() {
-        let v = match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'-' | b'+' => 62,
-            b'_' | b'/' => 63,
-            _ => return None,
-        };
-        bits = bits << 6 | v as u32;
-        held += 6;
-        if held >= 8 {
-            held -= 8;
-            out.push((bits >> held) as u8);
-        }
-    }
-    Some(out)
-}
-
 /// `_encodeDavPassword`: kept out of plain sight in the state file and the archive, not
 /// secured against anyone who can read this code.
 pub fn encode_password(password: &str) -> String {
@@ -106,7 +83,7 @@ pub fn decode_password(value: &str) -> String {
     let [PASSWORD_FORMAT, nonce, hidden] = parts[..] else {
         return value.to_string();
     };
-    match (unbase64_url(nonce), unbase64_url(hidden)) {
+    match (unbase64(nonce), unbase64(hidden)) {
         (Some(nonce), Some(hidden)) if nonce.len() == PASSWORD_MASK.len() => {
             String::from_utf8(mask(&hidden, &nonce)).unwrap_or_default()
         }
@@ -851,6 +828,33 @@ pub fn base64(input: &[u8]) -> String {
     out
 }
 
+/// Standard or url-safe alphabet, padding and whitespace ignored; None for any other byte or
+/// for no bytes at all.
+pub fn unbase64(text: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(text.len() * 3 / 4);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for c in text.bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            b'=' => break,
+            b' ' | b'\n' | b'\r' | b'\t' => continue,
+            _ => return None,
+        } as u32;
+        acc = (acc << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}
+
 /// `addressTip`: an http(s) address.
 pub fn valid_uri(uri: &str) -> bool {
     let rest = uri
@@ -1130,7 +1134,7 @@ mod tests {
             ..Default::default()
         }
         .file_name();
-        let theirs = crate::update::hex(&flclash_db::md5(b"60@"));
+        let theirs = crate::dav_auth::md5_hex(b"60@");
         let bytes = zip(&[
             ("config.json".into(), config.to_string().into_bytes()),
             ("database.sqlite".into(), flclash_db::tests::fixture()),

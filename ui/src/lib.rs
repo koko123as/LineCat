@@ -592,6 +592,31 @@ fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
+pub(crate) fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+/// The clock reading, or one past the last id when the clock did not move on or went back,
+/// so no two ids repeat.
+fn next_id(last: &mut u64, now: u64) -> u64 {
+    *last = (*last + 1).max(now);
+    *last
+}
+
+/// A new id for a list entry (rule, group, proxy, icon set, module): microseconds, unique
+/// across the process.
+pub(crate) fn new_id() -> u64 {
+    static LAST: Mutex<u64> = Mutex::new(0);
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_micros() as u64)
+        .unwrap_or(0);
+    next_id(&mut LAST.locked(), now)
+}
+
 /// Local wall-clock time of a unix millisecond stamp, through libc so the device's zone applies.
 /// `DateTime.showFull`: "2026-11-25 17:30:00" in local time.
 fn full_time(ms: i64) -> String {
@@ -1039,10 +1064,7 @@ impl App {
                     bridge.close();
                     self.pending_bridge.locked().take();
                     *self.bridge.locked() = None;
-                    self.req
-                        .locked()
-                        .conns
-                        .close_all(crate::requests_app::now_ms());
+                    self.req.locked().conns.close_all(now_ms());
                     self.configured.store(false, Ordering::SeqCst);
                     self.set_run_state("OFFLINE");
                     self.set_core(live_status::Core::Stopped, None);
@@ -1068,7 +1090,7 @@ impl App {
         }
         match state {
             "STARTED" => {
-                *self.started_at.locked() = Some(crate::requests_app::now_ms());
+                *self.started_at.locked() = Some(now_ms());
                 // A VPN started without this UI (tile, shortcut, an earlier UI) runs these.
                 let options = self.effective_vpn();
                 let mut running = self.running_vpn.locked();
@@ -2492,14 +2514,9 @@ impl App {
         ))
     }
 
+    /// A profile id: milliseconds, as FlClash names them.
     fn new_id(&self) -> String {
-        let mut last = self.last_id.locked();
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(0);
-        *last = (*last + 1).max(now);
-        last.to_string()
+        next_id(&mut self.last_id.locked(), now_ms().max(0) as u64).to_string()
     }
 
     /// `putProfile`: added at the end; the first profile becomes the current one.

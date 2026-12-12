@@ -36,7 +36,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/edges.rs` [T] F: Window insets from WindowEdges.kt | A: Insets
 - `ui/src/heap.rs` [S] F: Returns freed heap pages to the system (purge), Core included | R: bridge, core_feeds_app | A: purge, InspectKey
 - `ui/src/leftovers.rs` [T] F: Removes files left by old rs.5/rs.6 crash and disconnect recorders | A: remove, remove_later
-- `ui/src/lib.rs` [L] F: App root: module list, App struct, window bindings wiring every *_app module, bridge setup | R: requests_app, streams_app | S: No JNI/Android calls; everything via bridge
+- `ui/src/lib.rs` [L] F: App root: module list, App struct, window bindings wiring every *_app module, bridge setup; shared now_secs/now_ms and the monotonic new_id | R: requests_app, streams_app | A: now_ms, new_id | S: No JNI/Android calls; everything via bridge
 - `ui/src/panics.rs` [S] F: Panic catching and crash file | A: LockExt, set_crash_file, catch, Busy, keep_running, message | S: Core and VPN share the process; a panic drops the tunnel
 - `ui/src/state_sync.rs` [L] F: Orders Core stateChanged vs config.general baseline and local writes by seq; adopts nothing while the Core runs its fallback | R: logs, store | A: Write, ApplyOutcome, StateEvent, StateSync, Adopted, adopt_general
 - `ui/src/store.rs` [L] F: Settings and profiles persisted as one JSON file; profile YAML under ui/profiles | R: access, backup, colors, custom_profile, custom_proxies, icon_picker | A: Settings, TextScale, Network, TUN_MTU, CONGESTION_CONTROLLERS, General | S: config.apply only reads files inside Core home; UI-thread callers save_later, workers holding the lock save_outside
@@ -46,7 +46,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/access.rs` [M] F: Per-app proxy (access control) model | A: Mode, Sort, AccessControl, Package, matches, parse_package_names
 - `ui/src/access_app.rs` [L] F: Access control page: installed apps, draft selection, save to vpnOptions | R: access, app_icons, core_feeds_app, streams_app | A: menu_items
 - `ui/src/app_icons.rs` [S] F: Installed app icon PNG cache | A: Pixels, MAX_BYTES, Cache, cache, is_package, decode_png_within | S: Must be cleared when leaving the page (memory)
-- `ui/src/backup.rs` [L] F: Backup/restore zip locally or WebDAV | R: custom_profile, dav_auth, flclash_config, flclash_db, icon_picker, items | A: DAV_ROOT, DAV_FILE_NAME, SCRIPTS_DIR, RULE_SETS_DIR, Dav, encode_password
+- `ui/src/backup.rs` [L] F: Backup/restore zip locally or WebDAV | R: custom_profile, dav_auth, flclash_config, flclash_db, icon_picker, items | A: DAV_ROOT, DAV_FILE_NAME, SCRIPTS_DIR, RULE_SETS_DIR, Dav, encode_password, base64, unbase64 | S: base64/unbase64 are the crate's one Base64 pair
 - `ui/src/backup_app.rs` [L] F: Backup page and WebDAV form | R: backup, editor_app, store | A: sections, check_dav
 - `ui/src/boot_guard.rs` [L] F: Launch guard: skips auto setup after failed launches | A: CLEAR_THRESHOLD, ExitReason, ExitInfo, Stage, Record, Recovery
 - `ui/src/boot_guard_app.rs` [S] F: Launch guard and start failure page wiring | R: activity, boot_guard, bridge, requests_app
@@ -63,7 +63,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/dash_app.rs` [L] F: Dashboard cards: service status, stats, LAN IP, IP quality, card editor | R: bridge, dash_table, dashboard, drag, on_demand_app, reorder | A: ServiceState, Services, DashTable
 - `ui/src/dash_table.rs` [L] F: Wide dashboard tables of connections/requests/DNS with column widths and sort | R: dns_queries, requests, requests_view | A: MID_WIDTH, WIDE_WIDTH, MAX_ROWS, Feed, Col, columns
 - `ui/src/dashboard.rs` [L] F: Dashboard widgets, order, services and figures | R: items, profile | A: WIDGETS, widget_label, widget_description, removable, normalize, REQUESTS_WIDGET
-- `ui/src/dav_auth.rs` [M] F: WebDAV Digest auth (MD5) | A: md5, Challenge, random_bytes, cnonce, covers_whole
+- `ui/src/dav_auth.rs` [M] F: WebDAV Digest auth (MD5); the crate's one MD5 | R: update | A: md5, md5_hex, Challenge, random_bytes, cnonce, covers_whole
 - `ui/src/dialers.rs` [L] F: Dialer-proxy chains for custom proxies and loop detection | R: custom_profile, custom_proxies, proxy_groups, store | A: dialer_loop, DialLoops, dial_loops, issues, by_name, rows
 - `ui/src/dns_queries.rs` [M] F: DNS queries from dns.watch | R: requests | A: MAX_QUERIES, HELD_MAX_QUERIES, FIELDS, Query, initiator_label, Log
 - `ui/src/drag.rs` [S] F: Drop target among cards of unequal heights | A: tops, target, offset
@@ -78,10 +78,10 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/extend_app.rs` [L] F: Extend page: global rules, added rules, exit picker, apply, MITM module exits | R: bridge, custom_profile, extend, mitm, mitm_network, profile_rules | A: exit_section, global_view, added_rule_row, added_rule_issue, main_view
 - `ui/src/flags.rs` [M] F: Country flag SVG rendering off UI thread | R: app_icons, net_images | A: SIDE, svg, flag
 - `ui/src/flclash_config.rs` [L] F: Imports FlClash config.json onto settings | R: access, dashboard, flclash_db, overrides, profile, resources | A: Patch, MIXED_PORT, settings_patch, apply
-- `ui/src/flclash_db.rs` [L] F: Reads FlClash backup database.sqlite (rusqlite) | R: rule_sets, rules, store, update | A: SCHEMA_VERSION, Tables, read, md5, tests
+- `ui/src/flclash_db.rs` [L] F: Reads FlClash backup database.sqlite (rusqlite) | R: dav_auth, rule_sets, rules, store, update | A: SCHEMA_VERSION, Tables, read, tests
 - `ui/src/fonts.rs` [M] F: Font families and text scale | A: MIN_SCALE, MAX_SCALE, STEP, system_families, resolve, mono
 - `ui/src/hct.rs` [L] F: HCT colour space and dynamic scheme roles (Apache-2.0 port) | A: sanitize_degrees, y_from_lstar, lstar_from_argb, Hct, TonalPalette, Variant
-- `ui/src/http_body.rs` [L] F: Captured body rendering: JSON, protobuf, images, binary | R: backup, net_images | A: Kind, Language, Raw, Content, BINARY, TRUNCATED
+- `ui/src/http_body.rs` [L] F: Captured body rendering: JSON, protobuf, images, binary | R: backup | A: Kind, Language, Raw, Content, BINARY, TRUNCATED
 - `ui/src/http_capture.rs` [L] F: HTTP capture via mitm.query/exchange/body | R: http_body, requests, store | A: PAGE_LIMIT, CAPTURE_OPTIONS, DEFAULT_CAPTURE_ENTRIES, capturing, limit, options
 - `ui/src/http_export.rs` [L] F: Export capture as cURL, raw HTTP, HAR, or module rule | R: http_body | A: URL_REWRITE, MAP_LOCAL, CLEARED, PRIVATE_TITLE, PRIVATE, STASH_COPIED
 - `ui/src/http_export_app.rs` [M] F: Captured request menu wiring | R: bridge, http_body, http_capture, http_export
@@ -100,7 +100,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/mitm.rs` [L] F: MITM config: CA, hostnames, modules (mitm.readModule), resources | R: http_capture, icon_sets, mitm_network, proxies, rule_sets, store | A: LISTS, CERT_FILE, MODULE_INVALID, list_label, MitmModule, MAX_RESOURCE_SIZE
 - `ui/src/mitm_app.rs` [L] F: MITM pages: options, hostnames, modules, module page | R: ca_trust, custom_profile, http_export, mitm, mitm_network, profile | A: PAGES, LoadingJob, release_editor, Trust, certificate_rows, options_sections
 - `ui/src/mitm_network.rs` [L] F: DNS/TUN/system-proxy changes from enabled MITM modules | A: Key, ListEdit, Network, Change, UserNetwork, change_states
-- `ui/src/net_images.rs` [L] F: Remote image disk cache and decode (PNG/JPEG/SVG) | R: app_icons, icon_sets, profile | A: MAX_SIDE, Cache, cache, is_data_url, is_image_src, Format
+- `ui/src/net_images.rs` [L] F: Remote image disk cache and decode (PNG/JPEG/SVG) | R: app_icons, backup, icon_sets, profile | A: MAX_SIDE, Cache, cache, is_data_url, is_image_src, Format
 - `ui/src/on_demand.rs` [S] F: On-demand rules and suspend logic | A: SSID_MAX, Permission, suspended, reads_ssid, shown_state, ssid_issue
 - `ui/src/on_demand_app.rs` [L] F: On-demand page: SSID, permissions, battery, parked runs | R: on_demand, reorder, streams_app | A: page_meta, parked
 - `ui/src/override_yaml.rs` [L] F: Override quick edit as YAML, read back via Core config.read | R: custom_profile, overrides, proxy_groups, tun_sniffer_ntp | A: section_of, document_key, override_json, emit, document, apply_document
@@ -111,7 +111,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/profile_refs.rs` [L] F: References from custom profile DNS/NTP/sniffer to proxies and rule sets; renames | R: custom_profile, overrides, profile_rules, tun_sniffer_ntp | A: dns_server_proxies, renamed_dns_server, dns_proxies, ntp_proxy, rename_proxies, rename_rule_sets
 - `ui/src/profile_rules.rs` [L] F: Custom profile rules: parse, checks, rule-set refs, quick edit encode/decode | R: custom_profile, custom_proxies, profile_refs, proxy_groups, rule_sets, rules | A: ACTIONS, TARGETS, name, is_action, has_params, new_rule
 - `ui/src/profile_rules_app.rs` [L] F: Custom profile rules page: list, presets, quick edit, form | R: custom_profile, custom_profile_app, profile_rules, proxy_groups, rules_app, store | A: Draft, rule_rows, form_sections, preset_sections
-- `ui/src/provider_paths.rs` [M] F: Confines provider files under profiles/providers/<id> | A: Move, file_path, confine, migrate, md5_hex
+- `ui/src/provider_paths.rs` [M] F: Confines provider files under profiles/providers/<id> | R: dav_auth | A: Move, file_path, confine, migrate
 - `ui/src/providers.rs` [L] F: Custom profile proxy providers and rule sets, options in overrides | R: custom_profile, profile, profile_rules, proxy_groups, store | A: POpt, POPTS, IP_VERSIONS, PKind, set, stored
 - `ui/src/proxies.rs` [L] F: Proxies page model from proxy.groups, delay keys, targets; patches the shown group/node models in place | R: custom_proxies, net_images, store | A: DELAY_RUNNING, DELAY_QUEUED, Group, Groups, patch, delay_key, key_name
 - `ui/src/proxy_groups.rs` [L] F: Custom profile proxy groups: types, options, config definition, issues, loops | R: custom_profile, dialers, profile_refs, profile_rules, proxies, store | A: RESERVED, DEFAULT_EMPTY_FALLBACK, GLOBAL, TYPES, STRATEGIES, type_value
@@ -121,7 +121,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/qr_import_app.rs` [M] F: QR add menu and send-from-phone on TV | R: colors, link_receiver, qr_decode, qr_import, theme, theme_app | A: qr_picture
 - `ui/src/reorder.rs` [T] F: Reorderable list move | A: move_item
 - `ui/src/requests.rs` [L] F: Connections log from connection.watch: search, filters, rows, details, the service mark of a host | R: dns_queries | A: MAX_CLOSED, terms, matches_terms, Record, Condition, conditions_match, service_of | S: Hot path; keep allocation low
-- `ui/src/requests_app.rs` [L] F: Requests/resources pages: Core streams and calls, publish rows; resource files read off the UI thread | R: app_icons, bridge, core_feeds_app, dash_table, http_export, icon_sets | A: now_ms, utc_offset, set_rows | S: Hot path; update only changed rows
+- `ui/src/requests_app.rs` [L] F: Requests/resources pages: Core streams and calls, publish rows; resource files read off the UI thread | R: app_icons, bridge, core_feeds_app, dash_table, http_export, icon_sets | A: utc_offset, set_rows | S: Hot path; update only changed rows
 - `ui/src/requests_view.rs` [L] F: Requests page state: connections/HTTP/DNS segments, filters, selection | R: app_icons, core_caps, dns_queries, http_body, http_capture, http_export | A: CONNECTIONS, HTTP, DNS, OPERATORS, Draft, ReqState | S: Hot path
 - `ui/src/resources.rs` [M] F: Resources page: geo files, auto update, remote sets/scripts/modules | R: icon_sets, items, mitm, profile, rule_sets | A: Remote, remote_icon_sets, remote_rule_sets, is_due, remote_scripts, remote_modules
 - `ui/src/route_app.rs` [M] F: Outbound IP and service probes wiring | R: bridge, route_probe | A: IP, RouteProbes

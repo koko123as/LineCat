@@ -495,7 +495,7 @@ impl App {
             else {
                 return;
             };
-            let now = crate::requests_app::now_ms();
+            let now = crate::now_ms();
             let Some(at) = answer
                 .get("startedAt")
                 .and_then(Value::as_i64)
@@ -1128,7 +1128,7 @@ impl App {
             (t.feed, t.sort.clone(), t.width, t.live.clone())
         };
         let overrides = live.unwrap_or_else(|| self.table_overrides());
-        let now = crate::requests_app::now_ms();
+        let now = crate::now_ms();
         let offset = crate::requests_app::utc_offset(now);
         let cols = dash_table::columns(feed, width);
         let widths = dash_table::widths(&cols, width, &overrides);

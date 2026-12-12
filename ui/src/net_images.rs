@@ -3,13 +3,14 @@
 //! kept here by url, `None` once a url turned out to hold none. A `data:` url is decoded in place.
 
 use crate::app_icons::{decode_png, Pixels};
+use crate::now_secs;
 use crate::panics::LockExt;
 use serde::{Deserialize, Serialize};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime};
 
 /// Large enough for a 56px plate at 3x density.
 pub const MAX_SIDE: u32 = 144;
@@ -171,33 +172,13 @@ pub fn parse_data_url(url: &str) -> Option<DataUrl> {
         .trim()
         .to_ascii_lowercase();
     let encoded = params.any(|p| p.trim().eq_ignore_ascii_case("base64"));
-    let raw = percent_decode(payload);
+    let raw = crate::profile::percent_decode_bytes(payload);
     let bytes = if encoded {
-        base64(std::str::from_utf8(&raw).ok()?)?
+        crate::backup::unbase64(std::str::from_utf8(&raw).ok()?)?
     } else {
         raw
     };
     (!bytes.is_empty()).then_some(DataUrl { mime, bytes })
-}
-
-pub fn percent_decode(text: &str) -> Vec<u8> {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let hex = |b: u8| (b as char).to_digit(16);
-        match (bytes[i], bytes.get(i + 1), bytes.get(i + 2)) {
-            (b'%', Some(&h), Some(&l)) if hex(h).is_some() && hex(l).is_some() => {
-                out.push((hex(h).unwrap() * 16 + hex(l).unwrap()) as u8);
-                i += 3;
-            }
-            (b, _, _) => {
-                out.push(b);
-                i += 1;
-            }
-        }
-    }
-    out
 }
 
 pub fn decode_data_url(url: &str) -> Option<Pixels> {
@@ -267,32 +248,6 @@ pub fn render_svg(bytes: &[u8], side: u32) -> Option<Pixels> {
     Some(out)
 }
 
-/// Standard or url-safe alphabet, padding and whitespace ignored.
-pub fn base64(text: &str) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(text.len() * 3 / 4);
-    let (mut acc, mut bits) = (0u32, 0u32);
-    for c in text.bytes() {
-        let v = match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'+' | b'-' => 62,
-            b'/' | b'_' => 63,
-            b'=' => break,
-            b' ' | b'\n' | b'\r' | b'\t' => continue,
-            _ => return None,
-        } as u32;
-        acc = (acc << 6) | v;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push((acc >> bits) as u8);
-            acc &= (1 << bits) - 1;
-        }
-    }
-    (!out.is_empty()).then_some(out)
-}
-
 pub fn file_name(url: &str) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for b in url.bytes() {
@@ -350,12 +305,6 @@ fn with_index<T>(dir: &Path, save: bool, f: impl FnOnce(&mut HashMap<String, Ent
         }
     }
     out
-}
-
-fn now_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
 }
 
 /// `touched` is the file's modified time.
@@ -643,10 +592,10 @@ mod tests {
 
     #[test]
     fn data_urls_decode_without_waiting() {
-        assert_eq!(base64("aGk=").unwrap(), b"hi");
-        assert_eq!(base64("aGVs bG8").unwrap(), b"hello");
-        assert_eq!(base64("_-8").unwrap(), [0xff, 0xef]);
-        assert!(base64("a*b").is_none());
+        assert_eq!(crate::backup::unbase64("aGk=").unwrap(), b"hi");
+        assert_eq!(crate::backup::unbase64("aGVs bG8").unwrap(), b"hello");
+        assert_eq!(crate::backup::unbase64("_-8").unwrap(), [0xff, 0xef]);
+        assert!(crate::backup::unbase64("a*b").is_none());
         let mut png = Vec::new();
         {
             let mut e = ::png::Encoder::new(&mut png, 2, 1);
@@ -655,7 +604,7 @@ mod tests {
             let mut w = e.write_header().unwrap();
             w.write_image_data(&[1, 2, 3, 255, 4, 5, 6, 255]).unwrap();
         }
-        let url = format!("data:image/png;base64,{}", encode(&png));
+        let url = format!("data:image/png;base64,{}", crate::backup::base64(&png));
         let mut c = Cache::default();
         let p = c.lookup(&url).unwrap();
         assert_eq!((p.width(), p.height()), (2, 1));
@@ -663,18 +612,6 @@ mod tests {
         assert!(c.lookup("data:image/svg+xml;base64,PGh0bWw+").is_none());
         assert!(is_image_src(&url) && is_image_src("https://h.example/a.png"));
         assert!(!is_image_src("a.png"));
-    }
-
-    fn encode(bytes: &[u8]) -> String {
-        const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        let mut out = String::new();
-        for chunk in bytes.chunks(3) {
-            let n = chunk.iter().fold(0u32, |a, b| (a << 8) | *b as u32) << (8 * (3 - chunk.len()));
-            for i in 0..=chunk.len() {
-                out.push(A[(n >> (18 - 6 * i) & 63) as usize] as char);
-            }
-        }
-        out
     }
 
     const SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="5"><rect width="10" height="5" fill="#ff0000"/></svg>"##;
@@ -716,7 +653,7 @@ mod tests {
         let big = decode(&jpeg(300, 150, [9, 9, 9])).unwrap();
         assert_eq!((big.width(), big.height()), (MAX_SIDE, MAX_SIDE / 2));
         for mime in ["image/jpeg", "image/jpg", "application/octet-stream"] {
-            let url = format!("data:{mime};base64,{}", encode(&bytes));
+            let url = format!("data:{mime};base64,{}", crate::backup::base64(&bytes));
             let p = decode_data_url(&url).unwrap_or_else(|| panic!("{mime}"));
             assert_eq!(p.width(), 16);
         }
@@ -733,8 +670,8 @@ mod tests {
         let b64 = parse_data_url("data:Image/SVG+XML;charset=utf-8;BASE64,PHN2Zy8+").unwrap();
         assert_eq!(b64.mime, "image/svg+xml");
         assert_eq!(b64.bytes, b"<svg/>");
-        assert_eq!(percent_decode("a%2"), b"a%2");
-        assert_eq!(percent_decode("%zz%41"), b"%zzA");
+        assert_eq!(crate::profile::percent_decode_bytes("a%2"), b"a%2");
+        assert_eq!(crate::profile::percent_decode_bytes("%zz%41"), b"%zzA");
         assert!(parse_data_url("data:image/png;base64,").is_none());
         assert!(parse_data_url("data:image/png;base64,a*b").is_none());
         assert!(parse_data_url("image/png;base64,aGk=").is_none());
@@ -764,12 +701,15 @@ mod tests {
             })
             .collect();
         let urls = [
-            format!("data:image/svg+xml;base64,{}", encode(SVG.as_bytes())),
+            format!(
+                "data:image/svg+xml;base64,{}",
+                crate::backup::base64(SVG.as_bytes())
+            ),
             format!("data:image/svg+xml;charset=utf-8,{encoded}"),
             format!("data:image/svg+xml;utf8,{SVG}"),
             format!(
                 "data:application/octet-stream;base64,{}",
-                encode(SVG.as_bytes())
+                crate::backup::base64(SVG.as_bytes())
             ),
         ];
         let mut c = Cache::default();

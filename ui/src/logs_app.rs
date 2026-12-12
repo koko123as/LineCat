@@ -2,6 +2,7 @@
 //! record's details. FlClash: lib/views/logs.dart.
 
 use crate::logs::{self, Payload, Record};
+use crate::now_ms;
 use crate::panics::LockExt;
 use crate::settings_app::Effect;
 use crate::{ActionItem, App, AppWindow, LogItem};
@@ -121,13 +122,6 @@ fn patch_logs(model: &VecModel<LogItem>, items: Vec<LogItem>) {
             model.set_row_data(added, row);
         }
     }
-}
-
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
 }
 
 impl App {

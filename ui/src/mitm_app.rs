@@ -6,6 +6,7 @@ use crate::mitm::{
     self, Certificate, HostRow, MitmModule, ModuleRead, ResourceState, ResourceStatus,
 };
 use crate::mitm_network::{self, Change, Network, UserNetwork};
+use crate::now_secs;
 use crate::panics::LockExt;
 use crate::settings_app::Effect;
 use crate::store::Settings;
@@ -591,17 +592,6 @@ pub fn page_meta(s: &Settings, page: &str) -> Option<PageMeta> {
             }
         }
     })
-}
-
-fn now_secs() -> u64 {
-    crate::now_secs()
-}
-
-fn new_id() -> String {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_micros().to_string())
-        .unwrap_or_default()
 }
 
 /// The menu kinds `open_menu` opens here, which the settings shell hands to `mitm_menu_picked`.
@@ -1969,7 +1959,7 @@ impl App {
         for url in urls {
             self.mitm_loading("通过URL导入");
             let module = MitmModule {
-                id: new_id(),
+                id: crate::new_id().to_string(),
                 name: mitm::url_name(&url),
                 url: url.clone(),
                 updated: now_secs(),
@@ -2010,7 +2000,7 @@ impl App {
         let text = String::from_utf8_lossy(&std::fs::read(&tmp).unwrap_or_default()).into_owned();
         let _ = std::fs::remove_file(&tmp);
         let module = MitmModule {
-            id: new_id(),
+            id: crate::new_id().to_string(),
             name: crate::rule_sets::file_stem(&name),
             updated: now_secs(),
             ..Default::default()
@@ -2223,7 +2213,7 @@ impl App {
                 self.spawn(move |app| {
                     let _busy = busy;
                     let module = MitmModule {
-                        id: new_id(),
+                        id: crate::new_id().to_string(),
                         name: "模块".into(),
                         updated: now_secs(),
                         ..Default::default()

@@ -5,6 +5,7 @@
 use crate::custom_profile as cp;
 use crate::icon_picker::{self as ip, Source};
 use crate::net_images::is_image_src;
+use crate::new_id;
 use crate::panics::LockExt;
 use crate::providers::{self as pv, PKind, POpt, POPTS};
 use crate::proxy_groups::{self as pg, Data, Issue, Member, MemberKind, Opt, OPTS};
@@ -609,23 +610,9 @@ pub fn member_picker_sections(
     picker_sections(&p, pg::picker_categories(id, origin, data, presets))
 }
 
-fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or_default()
-}
-
 fn section_state() -> &'static Mutex<Section> {
     static S: OnceLock<Mutex<Section>> = OnceLock::new();
     S.get_or_init(Default::default)
-}
-
-fn new_id() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_micros() as u64)
-        .unwrap_or_default()
 }
 
 fn check_item(id: String, label: &str, checked: bool) -> ActionItem {
@@ -811,13 +798,7 @@ impl App {
             return;
         };
         match action {
-            "copy" => self.edit_groups(|s| {
-                let mut next = new_id();
-                pg::duplicate(s, &pid, &[id].into(), || {
-                    next += 1;
-                    next
-                })
-            }),
+            "copy" => self.edit_groups(|s| pg::duplicate(s, &pid, &[id].into(), new_id)),
             "delete" => self.ask_delete_groups(&pid, [id].into(), "确定要删除当前策略组吗？"),
             _ => {}
         }
@@ -1352,7 +1333,7 @@ impl App {
             let ok = pg::put(&mut store.state, &pid, id, def);
             if ok {
                 if !icon.is_empty() {
-                    ip::put_record(&mut store.state.icon_records, &icon, now_ms());
+                    ip::put_record(&mut store.state.icon_records, &icon, crate::now_ms() as u64);
                 }
                 store.save();
             }

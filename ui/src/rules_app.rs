@@ -2,6 +2,7 @@
 //! the presets. FlClash: lib/views/config/rules.dart, lib/features/form/rule.dart,
 //! lib/features/form/rule_preset.dart.
 
+use crate::new_id;
 use crate::panics::LockExt;
 use crate::rules::{self, Rule, ACTIONS, TARGETS};
 use crate::{store, ActionItem, App, PageMeta, SetRow, SetSection};
@@ -102,13 +103,6 @@ fn section(title: &str, footer: &str, rows: Vec<SetRow>) -> SetSection {
         footer: footer.into(),
         rows: ModelRc::new(VecModel::from(rows)),
     }
-}
-
-fn new_id() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_micros() as u64)
-        .unwrap_or(1)
 }
 
 /// What the page shell shows for the rules pages.
@@ -498,14 +492,10 @@ impl App {
             }
             ("rule-presets", "action") => {
                 let picked: Vec<usize> = state().locked().presets.iter().copied().collect();
-                let mut id = new_id();
                 let added: Vec<Rule> = picked
                     .iter()
                     .flat_map(|i| PRESETS[*i].1.iter())
-                    .map(|line| {
-                        id += 1;
-                        rules::parse(line, id)
-                    })
+                    .map(|line| rules::parse(line, new_id()))
                     .collect();
                 let front = scope().is_some();
                 self.update_rules(move |list| {

@@ -190,12 +190,8 @@ impl App {
                 _ => None,
             })
             .collect();
-        let mut next: u128 = crate::custom_proxies_app::new_id()
-            .parse()
-            .unwrap_or_default();
         Ok(edit.apply(&decoded, &self.group_names(), &linked, || {
-            next += 1;
-            next.to_string()
+            crate::new_id().to_string()
         }))
     }
 

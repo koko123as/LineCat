@@ -74,13 +74,6 @@ fn row(id: &str, title: &str, subtitle: &str) -> SetRow {
     }
 }
 
-fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
-}
-
 pub fn page_meta(settings: &store::Settings, page: &str) -> Option<PageMeta> {
     let meta = PageMeta {
         known: true,
@@ -775,7 +768,7 @@ impl App {
             move |s| {
                 if let Some(x) = s.scripts.iter_mut().find(|x| x.id == id) {
                     x.label = label;
-                    x.updated = now_ms();
+                    x.updated = crate::now_ms() as u64;
                 }
             }
         });
@@ -784,7 +777,7 @@ impl App {
     }
 
     fn add_script(self: &Arc<Self>, label: &str, url: Option<String>, content: &[u8]) {
-        let id = now_ms().to_string();
+        let id = crate::now_ms().to_string();
         let path = self.script_path(&id);
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
@@ -796,7 +789,7 @@ impl App {
             id,
             label: label.to_string(),
             url,
-            updated: now_ms(),
+            updated: crate::now_ms() as u64,
         };
         self.update_items(move |s| s.scripts.push(script));
     }
@@ -829,7 +822,7 @@ impl App {
             move |s| {
                 if let Some(x) = s.scripts.iter_mut().find(|x| x.id == id) {
                     x.url = Some(url);
-                    x.updated = now_ms();
+                    x.updated = crate::now_ms() as u64;
                 }
             }
         });

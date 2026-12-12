@@ -23,17 +23,6 @@ fn still_open(profile_id: &str) -> bool {
     crate::custom_profile_app::page_id().as_deref() == Some(profile_id)
 }
 
-fn new_ids() -> impl FnMut() -> u64 {
-    let mut next = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_micros() as u64)
-        .unwrap_or_default();
-    move || {
-        next += 1;
-        next
-    }
-}
-
 /// `importCustomProfile` past the providers: the nodes join the custom proxies, and the
 /// groups, rules, dialers and settings replace what the profile holds.
 fn place_import(
@@ -372,7 +361,7 @@ impl App {
             rule_providers: Vec::new(),
             ..import
         };
-        place_import(&mut store.state, profile_id, rest, &mut new_ids());
+        place_import(&mut store.state, profile_id, rest, &mut crate::new_id);
         store.save();
         drop(store);
         loads
@@ -403,8 +392,7 @@ mod tests {
             {"name": "hk", "type": "ss", "server": "1.1.1.1", "port": 443, "cipher": "aes-128-gcm", "password": "p"},
         ]});
         let import = ci::read(&doc, &AppSide::default()).unwrap();
-        let mut next = new_ids();
-        place_import(&mut state, "9", import, &mut next);
+        place_import(&mut state, "9", import, &mut crate::new_id);
         assert_eq!(state.settings.custom_proxies.len(), 1);
         assert!(state.proxy_groups.is_empty() && state.profile_rules.is_empty());
         assert!(crate::custom_profile::is_untouched(&state, "9", "未命名"));

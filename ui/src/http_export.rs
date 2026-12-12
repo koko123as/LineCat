@@ -124,7 +124,7 @@ pub fn curl(e: &Exchange, body: Option<&Raw>) -> String {
             None => {
                 input = format!(
                     "printf '%s' '{}' | base64 --decode | ",
-                    http_body::base64_encode(&bytes)
+                    crate::backup::base64(&bytes)
                 );
                 arguments.push("--data-binary @-".into());
             }
@@ -176,26 +176,12 @@ pub fn raw_response(e: &Exchange, body: Option<&Raw>) -> String {
 }
 
 fn percent_decoded(text: &str, plus_is_space: bool) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let hex = |b: u8| (b as char).to_digit(16);
-        match bytes[i] {
-            b'%' if i + 2 < bytes.len() => match (hex(bytes[i + 1]), hex(bytes[i + 2])) {
-                (Some(h), Some(l)) => {
-                    out.push((h * 16 + l) as u8);
-                    i += 3;
-                    continue;
-                }
-                _ => out.push(b'%'),
-            },
-            b'+' if plus_is_space => out.push(b' '),
-            b => out.push(b),
-        }
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
+    let text = if plus_is_space {
+        text.replace('+', " ")
+    } else {
+        text.to_string()
+    };
+    String::from_utf8_lossy(&crate::profile::percent_decode_bytes(&text)).into_owned()
 }
 
 /// `Uri.queryParametersAll`: each name once, in the order it first came, with all its values.
@@ -602,7 +588,7 @@ mod tests {
 
     fn body(bytes: &[u8]) -> Raw {
         Raw {
-            data: http_body::base64_encode(bytes),
+            data: crate::backup::base64(bytes),
             ..Default::default()
         }
     }

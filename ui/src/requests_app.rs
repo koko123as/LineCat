@@ -2,6 +2,7 @@
 //! they make (FlClash: lib/core/api/rpc_core_api.dart) and what they publish to the window.
 
 use crate::core_feeds_app::PatchRun;
+use crate::now_ms;
 use crate::panics::LockExt;
 use crate::requests_view::{self, Ctx, ShownBody, CONNECTIONS, DNS, HTTP};
 use crate::{
@@ -13,7 +14,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, UNIX_EPOCH};
 
 /// An image body larger than this shows by its bytes alone.
 const MAX_PREVIEW_PIXELS: u64 = 4 << 20;
@@ -62,13 +63,6 @@ fn hex_lines(bytes: Arc<Vec<u8>>, columns: usize) -> ModelRc<SharedString> {
     let columns = if columns == 0 { usize::MAX } else { columns };
     let per_line = http_body::hex_per_line(bytes.len(), columns);
     ModelRc::new(HexLines { bytes, per_line })
-}
-
-pub(crate) fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
 }
 
 /// The device zone's offset from UTC, in seconds, now.
@@ -941,7 +935,7 @@ impl App {
             "body-base64" => {
                 let bytes = self.req.locked().hex.clone();
                 if let Some(bytes) = bytes {
-                    self.copy(http_body::base64_encode(&bytes));
+                    self.copy(crate::backup::base64(&bytes));
                 }
             }
             "only-app" | "hide-host" | "only-domain" => {

@@ -2,6 +2,7 @@
 //! schema, or the bytes of an image or of anything that does not read as text.
 //! FlClash: lib/common/mitm_body.dart, lib/common/mitm_protobuf.dart.
 
+use crate::backup::{base64, unbase64};
 use serde_json::Value;
 use std::io::Read;
 use std::sync::Arc;
@@ -41,8 +42,9 @@ impl Raw {
         }
     }
 
+    /// The Core's Base64; anything it would not write reads as no bytes.
     pub fn bytes(&self) -> Vec<u8> {
-        base64_decode(&self.data)
+        unbase64(&self.data).unwrap_or_default()
     }
 }
 
@@ -697,15 +699,6 @@ fn gunzip(frame: &[u8], limit: usize) -> (Option<Vec<u8>>, bool) {
     }
 }
 
-pub fn base64_encode(bytes: &[u8]) -> String {
-    crate::backup::base64(bytes)
-}
-
-/// The Core's Base64; anything it would not write reads as no bytes.
-pub fn base64_decode(s: &str) -> Vec<u8> {
-    crate::net_images::base64(s).unwrap_or_default()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -713,7 +706,7 @@ mod tests {
 
     fn raw(bytes: &[u8]) -> Raw {
         Raw {
-            data: base64_encode(bytes),
+            data: base64(bytes),
             ..Default::default()
         }
     }
@@ -722,12 +715,12 @@ mod tests {
     fn base64_round_trips() {
         for text in ["", "a", "ab", "abc", "abcd", "hello world"] {
             assert_eq!(
-                base64_decode(&base64_encode(text.as_bytes())),
+                unbase64(&base64(text.as_bytes())).unwrap_or_default(),
                 text.as_bytes()
             );
         }
-        assert_eq!(base64_encode(b"hello"), "aGVsbG8=");
-        assert_eq!(base64_encode(&[0xff, 0xfe]), "//4=");
+        assert_eq!(base64(b"hello"), "aGVsbG8=");
+        assert_eq!(base64(&[0xff, 0xfe]), "//4=");
     }
 
     #[test]
@@ -785,7 +778,7 @@ mod tests {
         assert_eq!(c.kind, Kind::Binary);
         assert_eq!(c.footer(), undecoded("br"));
         let mut r = raw("中文".as_bytes());
-        r.data = base64_encode(&"中文".as_bytes()[..4]);
+        r.data = base64(&"中文".as_bytes()[..4]);
         r.truncated = true;
         let c = read(&r, "text/plain");
         assert_eq!(c.kind, Kind::Text);

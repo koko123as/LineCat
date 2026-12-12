@@ -306,13 +306,6 @@ pub(crate) fn parse_verdicts(r: &Value, n: usize) -> Vec<Option<String>> {
     out
 }
 
-pub(crate) fn new_id() -> String {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_micros().to_string())
-        .unwrap_or_default()
-}
-
 /// `_handleSelectAll`: every shown row, or none once all of them are selected.
 fn select_all(selected: &BTreeSet<String>, visible: &BTreeSet<String>) -> BTreeSet<String> {
     if visible.is_subset(selected) {
@@ -705,7 +698,9 @@ impl App {
             match crate::custom_import::import_proxy(&definition, &existing, &groups) {
                 (name, None) => app.toast(format!("本地代理中已有 {name}")),
                 (name, Some(added)) => {
-                    app.update_custom_proxies(|s| s.push(CustomProxy::new(new_id(), added)));
+                    app.update_custom_proxies(|s| {
+                        s.push(CustomProxy::new(crate::new_id().to_string(), added))
+                    });
                     app.toast(format!("已将 {name} 添加到本地代理"));
                 }
             }
@@ -1042,7 +1037,7 @@ impl App {
         }
         let mut saved = d.finished();
         if saved.id.is_empty() {
-            saved.id = new_id();
+            saved.id = crate::new_id().to_string();
         }
         verdicts()
             .locked()

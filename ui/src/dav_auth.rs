@@ -1,5 +1,6 @@
 //! WebDAV Digest authentication (RFC 7616, MD5 only). FlClash: lib/common/webdav.dart.
 
+use crate::update::hex;
 use std::io::Read;
 
 const S: [[u32; 4]; 4] = [
@@ -51,12 +52,9 @@ pub fn md5(input: &[u8]) -> [u8; 16] {
     out
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn md5_hex(text: &str) -> String {
-    hex(&md5(text.as_bytes()))
+/// MD5 as lowercase hex; also `toMd5()` for the provider file names.
+pub fn md5_hex(data: &[u8]) -> String {
+    hex(&md5(data))
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -138,12 +136,14 @@ impl Challenge {
         count: u32,
         cnonce: &str,
     ) -> String {
-        let ha1 = md5_hex(&format!("{user}:{}:{password}", self.realm));
-        let ha2 = md5_hex(&format!("{method}:{path}"));
+        let ha1 = md5_hex(format!("{user}:{}:{password}", self.realm).as_bytes());
+        let ha2 = md5_hex(format!("{method}:{path}").as_bytes());
         let nc = format!("{count:08x}");
         let response = match &self.qop {
-            Some(qop) => md5_hex(&format!("{ha1}:{}:{nc}:{cnonce}:{qop}:{ha2}", self.nonce)),
-            None => md5_hex(&format!("{ha1}:{}:{ha2}", self.nonce)),
+            Some(qop) => {
+                md5_hex(format!("{ha1}:{}:{nc}:{cnonce}:{qop}:{ha2}", self.nonce).as_bytes())
+            }
+            None => md5_hex(format!("{ha1}:{}:{ha2}", self.nonce).as_bytes()),
         };
         let mut parts = vec![
             format!("username=\"{user}\""),
@@ -210,9 +210,9 @@ mod tests {
 
     #[test]
     fn md5_matches_the_reference() {
-        assert_eq!(md5_hex(""), "d41d8cd98f00b204e9800998ecf8427e");
+        assert_eq!(md5_hex(b""), "d41d8cd98f00b204e9800998ecf8427e");
         assert_eq!(
-            md5_hex("The quick brown fox jumps over the lazy dog"),
+            md5_hex(b"The quick brown fox jumps over the lazy dog"),
             "9e107d9d372bb6826bd81d3542a419d6"
         );
     }

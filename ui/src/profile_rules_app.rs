@@ -3,6 +3,7 @@
 //! (`RulePresetSheet`), quick edit, and the form (`_AddOrEditRuleView`).
 
 use crate::custom_profile::{self as cp, ProfileRule};
+use crate::new_id;
 use crate::panics::LockExt;
 use crate::profile_rules::{self as pr, Issue, Targets};
 use crate::rules_app::PRESETS;
@@ -43,13 +44,6 @@ struct Page {
 fn page() -> &'static Mutex<Page> {
     static S: OnceLock<Mutex<Page>> = OnceLock::new();
     S.get_or_init(Default::default)
-}
-
-fn new_id() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_micros() as u64)
-        .unwrap_or_default()
 }
 
 fn row(id: &str, kind: &str, title: &str, subtitle: &str) -> SetRow {
@@ -478,13 +472,7 @@ impl App {
         match (kind, action) {
             ("pr", "copy") => {
                 if let Ok(id) = arg.parse::<u64>() {
-                    self.edit_rules(|s| {
-                        let mut next = new_id();
-                        pr::duplicate(s, &pid, &[id].into(), || {
-                            next += 1;
-                            next
-                        })
-                    });
+                    self.edit_rules(|s| pr::duplicate(s, &pid, &[id].into(), new_id));
                 }
             }
             ("pr", "delete") => self.confirm(
@@ -712,14 +700,10 @@ impl App {
                 if picked.is_empty() {
                     return;
                 }
-                let mut next = new_id();
                 let rules: Vec<ProfileRule> = picked
                     .iter()
                     .flat_map(|i| PRESETS[*i].1.iter())
-                    .map(|line| {
-                        next += 1;
-                        pr::parse(line, next, pid)
-                    })
+                    .map(|line| pr::parse(line, new_id(), pid))
                     .collect();
                 let pid = pid.to_string();
                 self.edit_rules(move |s| pr::put_all(s, &pid, rules));
@@ -860,11 +844,7 @@ impl App {
             let rules = {
                 let store = self.store.locked();
                 let previous = cp::rules(&store.state, &pid);
-                let mut next = new_id();
-                pr::quick_edit(text, &previous, &pid, || {
-                    next += 1;
-                    next
-                })
+                pr::quick_edit(text, &previous, &pid, new_id)
             }?;
             self.edit_rules(move |s| pr::set_all(s, &pid, rules));
         }
