@@ -216,7 +216,7 @@ component SpeedTile inherits Rectangle {
         viewbox-width: 100;
         viewbox-height: 20;
         commands: root.upload ? root.traffic.up-fill : root.traffic.down-fill;
-        fill: root.tint.with-alpha(0.14);
+        fill: @linear-gradient(180deg, root.tint.with-alpha(Theme.is-dark ? 0.42 : 0.32) 0%, root.tint.with-alpha(0.04) 100%);
         stroke-width: 0;
     }
     Path {
