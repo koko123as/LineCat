@@ -221,7 +221,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `android/core/src/main/java/com/follow/clash/core/mobile/Mobile.kt` [T] F: JNI declarations for the native Core library | R: FrameReceiver, KernelLoader, PlatformHost | A: Mobile, touch
 ## Android services (android/service)
 
-- `android/service/src/main/java/com/follow/clash/service/FilesProvider.kt` [S] F: DocumentsProvider exposing app files | A: FilesProvider, canonicalMode, includeFile, resolveFile
+- `android/service/src/main/java/com/follow/clash/service/FilesProvider.kt` [S] F: DocumentsProvider exposing app files, hiding the MITM CA, host state and kernel/ | A: FilesProvider, canonicalMode, includeFile, filesRoot, resolveFile, isProtectedFilesProviderPath
 - `android/service/src/main/java/com/follow/clash/service/ManagedService.kt` [T] F: Base for VPN/proxy services: start a RunId with options, holds, stop, revoke broadcast, memory trim to Core | R: BroadcastAction, Core, GlobalState, RunId, VpnOptions | A: ManagedService, start, holds, stop, Service, Service
 - `android/service/src/main/java/com/follow/clash/service/ManagedRuns.kt` [T] F: A service's current run: modules and tunnel taken under a lock, released only by what took them | R: RunId, VpnOptions | A: RunResources, Tunnel, ManagedRuns, start, holds, end | S: end never waits for a start in flight; a tunnel the run lost before handover is discarded
 - `android/service/src/main/java/com/follow/clash/service/MitmPressure.kt` [T] F: Maps Android memory signals to Core mitm.SetPressure levels | R: Core | A: MitmPressure, onTrimMemory, onLowMemory, onMemoryInfo, report
@@ -251,6 +251,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `android/tests/core/CoreClientTest.kt` [M] F: Unit tests for CoreClient
 - `android/tests/core/MitmTrustTest.kt` [T] F: Unit tests for MitmTrust
 - `android/tests/service/CoreMemoryTest.kt` [T] F: Unit tests for CoreMemory
+- `android/tests/service/FilesProviderTest.kt` [T] F: Unit tests for FilesProvider's protected paths | R: isProtectedFilesProviderPath
 - `android/tests/service/ManagedRunsTest.kt` [S] F: Unit tests for ManagedRuns | R: AccessControlMode, AccessControlProps, VpnOptions
 - `android/tests/service/MemoryPressureModuleTest.kt` [T] F: Unit tests for MemoryPressureModule | R: MEMORY_POLL_INTERVAL_MS
 - `android/tests/service/ServiceConfigTest.kt` [T] F: Unit tests for ServiceConfig | R: NotificationParams
