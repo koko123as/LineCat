@@ -1,6 +1,6 @@
 import { NodeItem, ProxyGroup, ProxyStyle } from "types.slint";
 import { Type, Radius, Theme, Dock, Icons, NetImages, UnfoldMotion, ProxyCardMetrics, Away } from "theme.slint";
-import { Icon, FilledIcon, Card, IconButton, AppBar, NullStatus, SearchBar, FeedBar } from "widgets.slint";
+import { Icon, FilledIcon, Card, IconButton, AppBar, NullStatus, SearchBar, FeedBar, ElasticPress } from "widgets.slint";
 
 // ---------------------------------------------------------------- Proxies
 
@@ -440,10 +440,42 @@ export component Proxies inherits Rectangle {
         if (-flick.content-y > max(0px, root.list-extent)) { flick.content-y = -max(0px, root.list-extent); }
     }
 
+    // `animateScrollTo`: locating the current node scrolls there over 300 ms easeOutCubic,
+    // a Timer stepping it only while it runs; a finger or a clamp moving the list cancels it.
+    property <length> sc-from;
+    property <length> sc-to;
+    property <length> sc-last;
+    property <duration> sc-at;
+    property <bool> sc-running;
     function go-to(group: string) {
         let at = root.locate(group);
         if (at < 0px) { return; }
-        flick.content-y = -min(max(0px, at - 8px), max(0px, flick.content-height - flick.height));
+        let to = -min(max(0px, at - 8px), max(0px, flick.content-height - flick.height));
+        if (Away.away || abs(to - flick.content-y) < 1px) {
+            root.sc-running = false;
+            flick.content-y = to;
+            return;
+        }
+        root.sc-from = flick.content-y;
+        root.sc-to = to;
+        root.sc-last = flick.content-y;
+        root.sc-at = animation-tick();
+        root.sc-running = true;
+    }
+    sc-timer := Timer {
+        interval: 16ms;
+        running: root.sc-running;
+        triggered => {
+            if (abs(flick.content-y - root.sc-last) > 0.5px) {
+                root.sc-running = false;
+                return;
+            }
+            let t = clamp((animation-tick() - root.sc-at) / 300ms, 0, 1);
+            let e = 1 - Math.pow(1 - t, 3);
+            flick.content-y = root.sc-from + (root.sc-to - root.sc-from) * e;
+            root.sc-last = flick.content-y;
+            if (t >= 1) { root.sc-running = false; }
+        }
     }
 
     VerticalLayout {
@@ -475,6 +507,40 @@ export component Proxies inherits Rectangle {
         if root.style.kind == 0 && root.groups.length > 0: tabbar := Rectangle {
             height: 44px;
             property <bool> overflow: tabs.preferred-width > self.width;
+            // `group_tabs`: the chosen tab glides to the centre over 300 ms easeOutCubic,
+            // stepped by a Timer only while it runs; a drag of the strip cancels it.
+            property <length> ts-from;
+            property <length> ts-to;
+            property <length> ts-last;
+            property <duration> ts-at;
+            property <bool> ts-running;
+            function tab-scroll(to: length) {
+                if (Away.away || abs(to - tab-flick.content-x) < 1px) {
+                    tabbar.ts-running = false;
+                    tab-flick.content-x = to;
+                    return;
+                }
+                tabbar.ts-from = tab-flick.content-x;
+                tabbar.ts-to = to;
+                tabbar.ts-last = tab-flick.content-x;
+                tabbar.ts-at = animation-tick();
+                tabbar.ts-running = true;
+            }
+            Timer {
+                interval: 16ms;
+                running: tabbar.ts-running;
+                triggered => {
+                    if (abs(tab-flick.content-x - tabbar.ts-last) > 0.5px) {
+                        tabbar.ts-running = false;
+                        return;
+                    }
+                    let t = clamp((animation-tick() - tabbar.ts-at) / 300ms, 0, 1);
+                    let e = 1 - Math.pow(1 - t, 3);
+                    tab-flick.content-x = tabbar.ts-from + (tabbar.ts-to - tabbar.ts-from) * e;
+                    tabbar.ts-last = tab-flick.content-x;
+                    if (t >= 1) { tabbar.ts-running = false; }
+                }
+            }
             tab-flick := Flickable {
                 width: tabbar.overflow ? tabbar.width - 44px : tabbar.width;
                 x: 0;
@@ -482,13 +548,13 @@ export component Proxies inherits Rectangle {
                 tabs := HorizontalLayout {
                     padding-left: 8px;
                     padding-right: 8px;
-                    for g[gi] in root.groups: Rectangle {
+                    for g[gi] in root.groups: tab := Rectangle {
                         property <bool> active: g.name == root.current-group;
                         // `isScrollable`: the chosen tab scrolls into view, and the indicator
                         // slides under it.
                         changed active => {
                             if (self.active) {
-                                tab-flick.content-x = clamp(tab-flick.width / 2 - self.x - self.width / 2, min(0px, tab-flick.width - tab-flick.content-width), 0px);
+                                tabbar.tab-scroll(clamp(tab-flick.width / 2 - self.x - self.width / 2, min(0px, tab-flick.width - tab-flick.content-width), 0px));
                                 root.tab-moved(gi);
                                 root.ind-x = self.x + 12px;
                                 root.ind-w = label.preferred-width;
@@ -507,14 +573,20 @@ export component Proxies inherits Rectangle {
                             }
                         }
                         width: label.preferred-width + 24px;
-                        label := Text {
-                            text: g.name;
-                            font-size: Type.body;
-                            font-weight: parent.active ? 600 : 400;
-                            color: parent.active ? Theme.s.primary : Theme.s.on-surface-variant;
-                            vertical-alignment: center;
+                        // `ElasticPress` around each tab (`group_tabs`).
+                        ElasticPress {
+                            pressed: tab-ta.pressed;
+                            pull-x: tab-ta.mouse-x - tab-ta.pressed-x;
+                            pull-y: tab-ta.mouse-y - tab-ta.pressed-y;
+                            label := Text {
+                                text: g.name;
+                                font-size: Type.body;
+                                font-weight: tab.active ? 600 : 400;
+                                color: tab.active ? Theme.s.primary : Theme.s.on-surface-variant;
+                                vertical-alignment: center;
+                            }
                         }
-                        TouchArea {
+                        tab-ta := TouchArea {
                             clicked => {
                                 root.current-group = g.name;
                                 flick.content-y = 0;
