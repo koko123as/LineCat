@@ -162,6 +162,12 @@ export global Suspend {
     in property <bool> suspended;
 }
 
+// The app is in the background: nothing on screen, so endless animations stand still
+// (the event loop wakes every frame while any animation runs, seen or not).
+export global Away {
+    in property <bool> away;
+}
+
 // Pictures by http url (`net_images.rs`); `rev` bumps as downloads land.
 export global NetImages {
     in-out property <int> rev;

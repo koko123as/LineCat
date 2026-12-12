@@ -1,6 +1,6 @@
 import { Spinner } from "std-widgets.slint";
 import { SetRow, SetSection, SideDest } from "types.slint";
-import { Type, Theme, Icons, Glyphs, NetImages, Anchor, SheetDrag } from "theme.slint";
+import { Type, Theme, Icons, Glyphs, NetImages, Anchor, SheetDrag, Away } from "theme.slint";
 
 export component Icon inherits Path {
     in property <string> glyph;
@@ -86,7 +86,7 @@ export component IconButton inherits Rectangle {
     background: ta.pressed ? Theme.s.inset : transparent;
     opacity: enabled || loading ? 1 : 0.4;
     if !root.loading: Icon { glyph: root.glyph; tint: root.tint; }
-    if root.loading: Spinner { width: 20px; height: 20px; indeterminate: true; }
+    if root.loading: Spinner { width: 20px; height: 20px; indeterminate: !Away.away; }
     // At least 48px square to the finger, past the drawn circle; an ancestor with clip
     // cuts the extra, and a later sibling wins where two overlap.
     ta := TouchArea {
@@ -743,7 +743,7 @@ component SetRowView inherits Rectangle {
         }
         if root.item.kind == "busy": VerticalLayout {
             alignment: center;
-            Spinner { width: 24px; height: 24px; indeterminate: true; }
+            Spinner { width: 24px; height: 24px; indeterminate: !Away.away; }
         }
         if root.item.kind == "link": VerticalLayout {
             alignment: center;

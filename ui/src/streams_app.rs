@@ -5,6 +5,7 @@ use crate::bridge::{Bridge, WatchId};
 use crate::panics::LockExt;
 use crate::{App, AppWindow};
 use serde_json::{json, Value};
+use slint::ComponentHandle;
 use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -42,6 +43,7 @@ thread_local! {
 }
 
 pub(crate) fn start_ticker(app: &Arc<App>, ui: &AppWindow) {
+    ui.global::<crate::Away>().set_away(false);
     let a = app.clone();
     let w = slint::ComponentHandle::as_weak(ui);
     TICKER.with(|t| {
@@ -460,7 +462,12 @@ impl App {
             }
             Err(_) => self.streams.locked().clear(),
         }
-        self.ui(|_| TICKER.with(|t| t.stop()));
+        self.ui(|ui| {
+            TICKER.with(|t| t.stop());
+            // Slint wakes every frame while any animation runs, drawn or not: a spinner left
+            // turning would keep the CPU up all night.
+            ui.global::<crate::Away>().set_away(true);
+        });
         self.purge_heap_soon();
     }
 

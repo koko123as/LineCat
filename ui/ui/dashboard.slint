@@ -4,7 +4,7 @@ import {
     LiveCard, DashAdd, DashMemory, DashProfile
 } from "types.slint";
 import {
-    Type, Theme, Dock, Icons, Suspend, NetImages, ServiceGlyphs, SheetDrag, SideSheet, LiveTone
+    Type, Theme, Dock, Icons, Suspend, Away, NetImages, ServiceGlyphs, SheetDrag, SideSheet, LiveTone
 } from "theme.slint";
 import { Icon, FilledIcon, IconButton, AppBar, Switch, Chip, SheetGrab, ProgressRing } from "widgets.slint";
 
@@ -46,7 +46,7 @@ component CatButton inherits Rectangle {
     if root.busy: Rectangle {
         width: root.size;
         height: root.size;
-        transform-rotation: animation-tick() / 1s * 360deg;
+        transform-rotation: Away.away ? 0deg : animation-tick() / 1s * 360deg;
         ProgressRing { size: root.size; value: 0.25; tint: root.on ? Theme.s.primary : Theme.s.on-surface-variant; }
     }
     Path {
@@ -1318,7 +1318,7 @@ component LiveStatusButton inherits Rectangle {
             if root.pill.kind == "warnings" || root.pill.kind == "consent": Icon { glyph: root.pill.kind == "warnings" ? Icons.warning : Icons.puzzle; size: 16px; tint: root.fg; }
             if root.pill.kind == "ready": Icon { glyph: Icons.check-circle; size: 16px; tint: root.fg; }
             if root.pill.kind == "downloading": ProgressRing { value: root.pill.progress; tint: root.fg; }
-            if root.pill.kind == "starting": Spinner { width: 16px; height: 16px; indeterminate: true; }
+            if root.pill.kind == "starting": Spinner { width: 16px; height: 16px; indeterminate: !Away.away; }
             // `TailnetBadge` over the glyph's end corner, a third of it once connected.
             if root.pill.kind == "tailnet": Rectangle {
                 width: 16px;
@@ -1415,7 +1415,7 @@ component LiveCardView inherits Rectangle {
                             alignment: center;
                             padding-bottom: 22px;
                             width: 32px;
-                            if root.card.kind == "starting": HorizontalLayout { alignment: center; Spinner { width: 16px; height: 16px; indeterminate: true; } }
+                            if root.card.kind == "starting": HorizontalLayout { alignment: center; Spinner { width: 16px; height: 16px; indeterminate: !Away.away; } }
                             if root.card.kind == "running": Rectangle { height: 2px; background: Theme.success; }
                             if root.card.kind == "stopped": HorizontalLayout {
                                 height: 2px;
@@ -1486,7 +1486,7 @@ component LiveCardView inherits Rectangle {
                                 size: 16px;
                                 tint: Theme.s.card;
                             }
-                            if root.card.tag == "connecting": Spinner { x: 4px; y: 4px; width: 18px; height: 18px; indeterminate: true; }
+                            if root.card.tag == "connecting": Spinner { x: 4px; y: 4px; width: 18px; height: 18px; indeterminate: !Away.away; }
                         }
                     }
                 }
