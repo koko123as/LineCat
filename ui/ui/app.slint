@@ -10,7 +10,7 @@ import {
     Swatch, ResourceItem, PageMeta, AccessRow, SetSection, IconTile, IconSection, RuleRow, MemberItem,
     MemberPickSection, SideDest
 } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor, Away, Motion, Haptics, Lift, Tip } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor, Away, Motion, Haptics, Lift, Tip, MenuMotion } from "theme.slint";
 import {
     Icon, TextButton, IconButton, Fab, Chip, SheetGrab, ReorderList, PopupRow, Dialog, DialogBody, InitErrorPage,
     ChoiceGrid, NavItem, BarItem, NavSidebar, PageMotion, PopupPlatter, ActivityIndicator
@@ -393,6 +393,39 @@ export component AppWindow inherits Window {
     // `LoadingTag.mitm` (and `ruleProviders`, `iconSets`): what a tools page is waiting on.
     in property <string> mitm-loading;
     in-out property <string> proxy-sub;
+    // prism's sub menu: `proxy-sub` unfolds a card over the menu from the row that opened it,
+    // and folds back into that row before it goes.
+    property <duration> sub-at;
+    property <bool> sub-moving;
+    property <bool> sub-folding;
+    property <float> sub-from;
+    property <float> sub-u: root.sub-moving && !Away.away ? (root.sub-folding ? MenuMotion.fold(root.sub-from, (animation-tick() - root.sub-at) / 1s) : MenuMotion.unfold((animation-tick() - root.sub-at) / 1s)) : root.sub-folding ? 0 : 1;
+    function open-sub(sub: string) {
+        root.proxy-sub = sub;
+        root.sub-folding = false;
+        root.sub-at = animation-tick();
+        root.sub-moving = true;
+        sub-timer.restart();
+    }
+    function fold-sub() {
+        if (root.proxy-sub == "" || root.sub-folding) { return; }
+        root.sub-from = root.sub-u;
+        root.sub-folding = true;
+        root.sub-at = animation-tick();
+        root.sub-moving = true;
+        sub-timer.restart();
+    }
+    sub-timer := Timer {
+        interval: root.sub-folding ? 500ms : 800ms;
+        running: root.sub-moving;
+        triggered => {
+            root.sub-moving = false;
+            if (root.sub-folding) {
+                root.sub-folding = false;
+                root.proxy-sub = "";
+            }
+        }
+    }
     in-out property <bool> proxy-searching;
     callback test-node(string, string);
     callback toggle-group(string);
@@ -1320,7 +1353,7 @@ export component AppWindow inherits Window {
         if (root.req-visible && root.req-searching) { root.req-searching = false; root.req-query = ""; return; }
         if (root.tools-shown && root.set-sorting) { root.set-sorting = false; return; }
         if (root.tools-shown && root.meta.known && root.meta.selecting) { root.set-clicked(root.tools-page, "sel-clear"); return; }
-        if (root.proxy-sub != "") { root.proxy-sub = ""; return; }
+        if (root.proxy-sub != "") { root.fold-sub(); return; }
         if (root.proxy-options-open) { root.proxy-options-open = false; return; }
         if (root.group-sheet-open && root.group-sheet-searching) { root.group-sheet-query = ""; root.group-sheet-searching = false; root.search-proxies(""); return; }
         if (root.group-sheet-open) { root.close-group-sheet(); return; }
@@ -2642,16 +2675,21 @@ export component AppWindow inherits Window {
                 border-radius: Radius.lg;
                 border-width: 1px;
                 border-color: Theme.s.outline-variant.with-alpha(0.5);
+                // The menu sinks behind an open level, 5% smaller and a fifth fainter.
+                Rectangle {
+                    property <float> sunk: root.proxy-sub == "" ? 0 : clamp(root.sub-u, 0, 1);
+                    opacity: 1 - 0.2 * self.sunk;
+                    transform-scale: 1 - 0.05 * self.sunk;
                 pm := VerticalLayout {
                     padding-top: 6px;
                     padding-bottom: 6px;
-                    if root.proxy-sub == "": VerticalLayout {
-                        PopupRow { glyph: Icons.apps; label: "风格"; value: root.proxy-style.kind == 0 ? "标签页" : "列表"; more: true; clicked => { root.proxy-sub = "kind"; } }
+                    VerticalLayout {
+                        PopupRow { glyph: Icons.apps; label: "风格"; value: root.proxy-style.kind == 0 ? "标签页" : "列表"; more: true; clicked => { root.open-sub("kind"); } }
                         Rectangle { height: 1px; background: Theme.s.outline-variant.with-alpha(0.5); }
-                        PopupRow { glyph: Icons.sort; label: "排序"; value: root.proxy-style.sort == 1 ? "延迟" : root.proxy-style.sort == 2 ? "名称" : "默认"; more: true; clicked => { root.proxy-sub = "sort"; } }
-                        PopupRow { glyph: Icons.dashboard; label: "布局"; value: root.proxy-style.layout == 0 ? "紧凑" : root.proxy-style.layout == 2 ? "宽松" : "标准"; more: true; clicked => { root.proxy-sub = "layout"; } }
-                        PopupRow { glyph: Icons.unfold; label: "尺寸"; value: root.proxy-style.card == 0 ? "紧凑" : root.proxy-style.card == 2 ? "宽松" : "标准"; more: true; clicked => { root.proxy-sub = "card"; } }
-                        if root.proxy-style.kind == 1: PopupRow { glyph: Icons.photos; label: "图标样式"; value: root.proxy-style.icon == 1 ? "纯图标" : root.proxy-style.icon == 2 ? "隐藏" : "色块"; more: true; clicked => { root.proxy-sub = "icon"; } }
+                        PopupRow { glyph: Icons.sort; label: "排序"; value: root.proxy-style.sort == 1 ? "延迟" : root.proxy-style.sort == 2 ? "名称" : "默认"; more: true; clicked => { root.open-sub("sort"); } }
+                        PopupRow { glyph: Icons.dashboard; label: "布局"; value: root.proxy-style.layout == 0 ? "紧凑" : root.proxy-style.layout == 2 ? "宽松" : "标准"; more: true; clicked => { root.open-sub("layout"); } }
+                        PopupRow { glyph: Icons.unfold; label: "尺寸"; value: root.proxy-style.card == 0 ? "紧凑" : root.proxy-style.card == 2 ? "宽松" : "标准"; more: true; clicked => { root.open-sub("card"); } }
+                        if root.proxy-style.kind == 1: PopupRow { glyph: Icons.photos; label: "图标样式"; value: root.proxy-style.icon == 1 ? "纯图标" : root.proxy-style.icon == 2 ? "隐藏" : "色块"; more: true; clicked => { root.open-sub("icon"); } }
                         Rectangle { height: 1px; background: Theme.s.outline-variant.with-alpha(0.5); }
                         PopupRow {
                             glyph: Icons.eye-off;
@@ -2660,13 +2698,57 @@ export component AppWindow inherits Window {
                             clicked => { root.proxy-style-changed("hide", root.proxy-style.hide-timeout ? 0 : 1); }
                         }
                     }
-                    if root.proxy-sub != "": VerticalLayout {
+                }
+                }
+            }
+            // The open level: a card over the menu, unfolding from the row that opened it, its
+            // header that row with the chevron turned down; tapping the header or past the card
+            // folds it back.
+            if root.proxy-sub != "": TouchArea { clicked => { root.fold-sub(); } }
+            if root.proxy-sub != "": sub-card := Rectangle {
+                property <length> base-x: parent.width - 240px - 8px;
+                property <length> base-y: root.top-inset + 52px;
+                property <int> idx: root.proxy-sub == "kind" ? 0 : root.proxy-sub == "sort" ? 1 : root.proxy-sub == "layout" ? 2 : root.proxy-sub == "card" ? 3 : 4;
+                property <length> row-top: 6px + self.idx * 44px + (self.idx > 0 ? 1px : 0px);
+                property <float> u: root.sub-u;
+                property <length> full-w: 240px * 1.12;
+                property <length> full-h: sub-body.preferred-height;
+                width: 240px + (self.full-w - 240px) * self.u;
+                height: max(44px, 44px + (self.full-h - 44px) * self.u);
+                x: self.base-x + 240px - self.width;
+                y: self.base-y + self.row-top - 6px * self.u;
+                background: Theme.s.card;
+                border-radius: Radius.lg;
+                border-width: 1px;
+                border-color: Theme.s.outline-variant.with-alpha(0.5 * clamp(self.u * 3, 0, 1));
+                drop-shadow-blur: 24px * clamp(self.u, 0, 1);
+                drop-shadow-color: #00000033;
+                clip: true;
+                TouchArea { }
+                sub-body := VerticalLayout {
+                    y: 0;
+                    width: parent.width;
+                    height: self.preferred-height;
+                    padding-top: 6px * clamp(sub-card.u, 0, 1);
+                    padding-bottom: 6px;
+                    Rectangle {
+                        height: 44px;
                         PopupRow {
-                            glyph: Icons.back;
-                            label: root.proxy-sub == "kind" ? "风格" : root.proxy-sub == "sort" ? "排序" : root.proxy-sub == "layout" ? "布局" : root.proxy-sub == "card" ? "尺寸" : "图标样式";
-                            clicked => { root.proxy-sub = ""; }
+                            glyph: sub-card.idx == 0 ? Icons.apps : sub-card.idx == 1 ? Icons.sort : sub-card.idx == 2 ? Icons.dashboard : sub-card.idx == 3 ? Icons.unfold : Icons.photos;
+                            label: sub-card.idx == 0 ? "风格" : sub-card.idx == 1 ? "排序" : sub-card.idx == 2 ? "布局" : sub-card.idx == 3 ? "尺寸" : "图标样式";
+                            clicked => { root.fold-sub(); }
                         }
-                        Rectangle { height: 1px; background: Theme.s.outline-variant.with-alpha(0.5); }
+                        Rectangle {
+                            x: parent.width - 12px - 16px;
+                            width: 16px;
+                            height: 16px;
+                            transform-rotation: 90deg * clamp(sub-card.u, 0, 1);
+                            Icon { glyph: Icons.chevron; size: 16px; tint: Theme.s.on-surface-variant; }
+                        }
+                    }
+                    Rectangle { height: 1px; background: Theme.s.outline-variant.with-alpha(0.5); }
+                    VerticalLayout {
+                        opacity: clamp((sub-card.u - 0.05) / 0.35, 0, 1);
                         for o in (root.proxy-sub == "kind" ? [{ l: "标签页", v: 0 }, { l: "列表", v: 1 }]
                             : root.proxy-sub == "sort" ? [{ l: "默认", v: 0 }, { l: "延迟", v: 1 }, { l: "名称", v: 2 }]
                             : root.proxy-sub == "icon" ? [{ l: "色块", v: 0 }, { l: "纯图标", v: 1 }, { l: "隐藏", v: 2 }]

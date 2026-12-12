@@ -538,3 +538,8 @@ Handoff items 2–7:
   down with the content at its top (or on the grabber) lowers it, and a release goes to the nearest of closed / medium /
   large after projecting the finger's speed over 0.099 s (UIKit's fast deceleration). Not covered: the rubber band past
   the large detent, and handing a pull that reaches the top mid-gesture from the content to the sheet.
+  Proxies ⋯ menu: a row with options now opens prism's sub menu instead of swapping the list in place: a card
+  unfolds over the menu from the row that opened it (420 ms spring, bounce 0.15, 1.12 times as wide), its header that
+  row with the chevron turning down, the options fading in; the menu behind sinks 5% and fades a fifth. Tapping the
+  header, past the card or back folds it into its row (340 ms, no bounce). Not covered: the glass, haptics, and
+  press-drag-release selection across levels.

@@ -380,6 +380,20 @@ export global PopupMotion {
 
 // prism's `SnapSheetRoute` presentation: UIKit's spring (mass 3, stiffness 1000) run critically
 // damped, rising a sheet from below its foot and dropping it back in about 0.5 s. `t` is in seconds.
+// prism's `PopupMenu` sub menus: a level unfolds on `SpringDescription.withDurationAndBounce`
+// 420 ms with bounce 0.15 (omega 14.96, damping ratio 0.85) and folds on 340 ms without bounce
+// (critically damped, omega 18.48) from where it stands. `t` is in seconds.
+export global MenuMotion {
+    public pure function unfold(t: float) -> float {
+        if (t >= 0.8) { return 1; }
+        return 1 - Math.exp(-12.716 * t) * (Math.cos(7.881 * t * 1rad) + 1.6135 * Math.sin(7.881 * t * 1rad));
+    }
+    public pure function fold(from: float, t: float) -> float {
+        if (t >= 0.5) { return 0; }
+        return from * (1 + 18.48 * t) * Math.exp(-18.48 * t);
+    }
+}
+
 export global SheetMotion {
     public pure function rise(t: float) -> float {
         if (t >= 0.5) { return 1; }
