@@ -872,7 +872,9 @@ export component AppWindow inherits Window {
         } else {
             let fx = Motion.tap-x - pg-area.absolute-position.x;
             let fy = Motion.tap-y - pg-area.absolute-position.y;
-            let tile = now - Motion.tap-at < 800ms && fx >= -1px && fy >= -1px && Motion.tap-w > 0px && fx + Motion.tap-w <= pg-area.width + 1px && fy + Motion.tap-h <= pg-area.height + 1px;
+            // FlClash pushes every page in from the trailing edge and steps back out the
+            // way it came, so no page grows out of its tile.
+            let tile = false && now - Motion.tap-at < 800ms && fx >= -1px && fy >= -1px && Motion.tap-w > 0px && fx + Motion.tap-w <= pg-area.width + 1px && fy + Motion.tap-h <= pg-area.height + 1px;
             Motion.mode = tile ? 1 : 2;
             Motion.from-x = tile ? fx : 0px;
             Motion.from-y = tile ? fy : 0px;
