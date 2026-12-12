@@ -3236,11 +3236,8 @@ export component AppWindow inherits Window {
                 Rectangle { height: 4px; }
                 HorizontalLayout {
                     Text { text: "外部资源"; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: center; horizontal-stretch: 1; }
-                    if root.providers-updating: VerticalLayout {
-                        alignment: center;
-                        Rectangle { width: 40px; height: 40px; ActivityIndicator { width: 20px; height: 20px; } }
-                    }
-                    if !root.providers-updating: IconButton { glyph: Icons.sync; tint: Theme.s.on-surface-variant; clicked => { root.provider-act("update-all", ""); } }
+                    // The spinner cross-fades with the button (`IconButtonData.isLoading`).
+                    IconButton { glyph: Icons.sync; loading: root.providers-updating; tint: Theme.s.on-surface-variant; clicked => { root.provider-act("update-all", ""); } }
                 }
                 Rectangle {
                     background: Theme.s.card;

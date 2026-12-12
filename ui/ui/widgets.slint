@@ -1,6 +1,21 @@
 import { SetRow, SetSection, SideDest } from "types.slint";
 import { Type, Radius, Theme, Icons, Glyphs, NetImages, Anchor, SheetDrag, Away, Motion, PopupMotion, Lift, Tip, Haptics, SearchFrom } from "theme.slint";
 
+// Keeps something mounted `hold` past `open` so it can fade out: a spinner leaving a
+// cross-fade, a bar item shrinking away. Timer-driven, no clock reads.
+export component FadeHold {
+    in property <bool> open;
+    in property <duration> hold: 300ms;
+    out property <bool> mounted: root.open || root.leaving;
+    property <bool> leaving;
+    changed open => { root.leaving = !root.open; }
+    Timer {
+        interval: root.hold;
+        running: root.leaving;
+        triggered => { root.leaving = false; }
+    }
+}
+
 export component Icon inherits Path {
     in property <string> glyph;
     in property <color> tint: Theme.s.on-surface;
@@ -265,11 +280,62 @@ export component IconButton inherits Rectangle {
     in property <bool> enabled: true;
     // `IconButtonData.isLoading`: a spinner in place of the glyph, not pressable.
     in property <bool> loading;
+    // prism's `BarItemPresence` for one bar item, opt-in: made after its page settled, the
+    // button pops in from 0.2 on the 416 ms spring; `leaving` shrinks it back to 0.2 as it
+    // fades (the caller unmounts it after a `FadeHold`).
+    in property <bool> presence;
+    in property <bool> leaving;
     callback clicked();
     width: 40px;
     height: 40px;
     border-radius: self.width / 2;
     opacity: enabled || loading ? 1 : 0.4;
+    // The glyph drawn: a new `glyph` first shrinks the old one to 0.2 (140 ms), then pops in.
+    property <string> shown-glyph: root.glyph;
+    property <bool> swapping;
+    property <bool> quick;
+    property <float> k: root.presence ? 0.2 : 1;
+    property <duration> k-dur: 416ms;
+    animate k { duration: Away.away || root.quick ? 0ms : root.k-dur; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+    init => {
+        if (root.presence) {
+            root.quick = Motion.mode != 0;
+            root.k-dur = 416ms;
+            root.k = root.leaving ? 0.2 : 1;
+        }
+    }
+    changed leaving => {
+        root.quick = false;
+        root.k-dur = root.leaving ? 200ms : 416ms;
+        root.k = root.leaving ? 0.2 : 1;
+    }
+    changed glyph => {
+        if (Away.away) {
+            root.shown-glyph = root.glyph;
+        } else {
+            root.quick = false;
+            root.k-dur = 140ms;
+            root.swapping = true;
+            root.k = 0.2;
+            swap-timer.restart();
+        }
+    }
+    swap-timer := Timer {
+        interval: 140ms;
+        running: root.swapping;
+        triggered => {
+            root.swapping = false;
+            root.shown-glyph = root.glyph;
+            root.k-dur = 416ms;
+            root.k = root.leaving ? 0.2 : 1;
+        }
+    }
+    property <float> k-op: clamp((root.k - 0.2) / 0.8, 0, 1);
+    // `IconButtonData.isLoading` cross-fades glyph and spinner over 300 ms (`FadeBox`); the
+    // spinner stays mounted only while it shows or fades.
+    property <float> lt: root.loading ? 1 : 0;
+    animate lt { duration: Away.away ? 0ms : 300ms; easing: ease-out; }
+    spin-hold := FadeHold { open: root.loading; hold: 300ms; }
     Ink {
         border-radius: root.border-radius;
         pressed: ta.pressed;
@@ -277,8 +343,16 @@ export component IconButton inherits Rectangle {
         press-y: ta.y + ta.pressed-y;
         tint: root.tint;
     }
-    if !root.loading: Icon { glyph: root.glyph; tint: root.tint; }
-    if root.loading: ActivityIndicator { width: 20px; height: 20px; }
+    Rectangle {
+        opacity: root.k-op * (1 - root.lt);
+        transform-scale: root.k * (1 - 0.8 * root.lt);
+        Icon { glyph: root.shown-glyph; tint: root.tint; }
+    }
+    if spin-hold.mounted: Rectangle {
+        opacity: root.k-op * root.lt;
+        transform-scale: 0.2 + 0.8 * root.lt;
+        ActivityIndicator { width: 20px; height: 20px; }
+    }
     // At least 48px square to the finger, past the drawn circle; an ancestor with clip
     // cuts the extra, and a later sibling wins where two overlap.
     ta := TouchArea {
@@ -286,7 +360,7 @@ export component IconButton inherits Rectangle {
         y: min(0px, (root.height - 48px) / 2);
         width: max(root.width, 48px);
         height: max(root.height, 48px);
-        enabled: root.enabled && !root.loading;
+        enabled: root.enabled && !root.loading && !root.leaving;
         clicked => {
             if (root.glyph == Icons.search) {
                 SearchFrom.cx = root.absolute-position.x + root.width / 2;

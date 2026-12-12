@@ -1428,8 +1428,7 @@ export component ResourcesPage inherits Rectangle {
             back => { root.back(); }
             VerticalLayout {
                 alignment: center;
-                if root.updating: Rectangle { width: 40px; height: 40px; ActivityIndicator { width: 22px; height: 22px; } }
-                if !root.updating: IconButton { glyph: Icons.sync; tint: Theme.s.on-surface; clicked => { root.update-all(); } }
+                IconButton { glyph: Icons.sync; loading: root.updating; tint: Theme.s.on-surface; clicked => { root.update-all(); } }
             }
         }
         Flickable {

@@ -5,7 +5,7 @@ import {
 import { Type, Radius, Theme, Dock, Icons, Glyphs, NetImages, Anchor, Away, Lift, ScrollMemo } from "theme.slint";
 import {
     Icon, Ink, Card, TextButton, IconButton, AppBar, Switch, ReorderList, NullStatus, Sections,
-    SearchBar, CheckDraw, ActivityIndicator, LiftShade
+    SearchBar, CheckDraw, ActivityIndicator, LiftShade, FadeHold
 } from "widgets.slint";
 
 // ---------------------------------------------------------------- Profiles
@@ -397,6 +397,8 @@ export component CustomProfilePage inherits Rectangle {
     callback open-row(CustomRow);
     callback group(string);
     background: Theme.s.page;
+    // Keeps a bar item mounted while it shrinks away (`BarItemPresence`).
+    cpp-add-hold := FadeHold { open: !root.selecting && !root.sorting; hold: 200ms; }
     VerticalLayout {
         HorizontalLayout {
             height: 56px;
@@ -432,17 +434,31 @@ export component CustomProfilePage inherits Rectangle {
                     clicked => { root.title-menu(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
                 }
             }
+            // The button and its spinner cross-fade over 300 ms (`FadeBox`); the spinner is
+            // mounted only while it shows or fades.
             VerticalLayout {
                 alignment: center;
-                if root.importing: HorizontalLayout {
-                    width: 64px;
-                    alignment: center;
-                    ActivityIndicator { width: 22px; height: 22px; }
-                }
-                if !root.importing: TextButton {
-                    text: "导入";
-                    filled: true;
-                    clicked => { root.import-menu(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
+                Rectangle {
+                    width: max(64px, imp-btn.preferred-width);
+                    height: 36px;
+                    property <float> lt: root.importing ? 1 : 0;
+                    animate lt { duration: Away.away ? 0ms : 300ms; easing: ease-out; }
+                    imp-hold := FadeHold { open: root.importing; hold: 300ms; }
+                    Rectangle {
+                        opacity: 1 - parent.lt;
+                        transform-scale: 1 - 0.2 * parent.lt;
+                        imp-btn := TextButton {
+                            text: "导入";
+                            filled: true;
+                            clicked => { root.import-menu(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
+                        }
+                    }
+                    if imp-hold.mounted: Rectangle {
+                        opacity: parent.lt;
+                        transform-scale: 0.2 + 0.8 * parent.lt;
+                        ActivityIndicator { width: 22px; height: 22px; }
+                    }
+                    if root.importing: TouchArea { }
                 }
             }
         }
@@ -492,14 +508,22 @@ export component CustomProfilePage inherits Rectangle {
                     padding-top: 12px;
                     height: 52px;
                     Text { text: "策略组"; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: center; horizontal-stretch: 1; }
-                    if root.selecting: IconButton { glyph: Icons.delete; tint: Theme.s.on-surface; clicked => { root.group("delete"); } }
-                    if root.selecting: IconButton { glyph: Icons.select-all; tint: Theme.s.on-surface; clicked => { root.group("select-all"); } }
+                    if root.selecting: IconButton { presence: true; glyph: Icons.delete; tint: Theme.s.on-surface; clicked => { root.group("delete"); } }
+                    if root.selecting: IconButton { presence: true; glyph: Icons.select-all; tint: Theme.s.on-surface; clicked => { root.group("select-all"); } }
+                    // Sort turns into 完成 by shrinking its glyph to 0.2 and popping the new one in.
                     if !root.selecting && (root.sorting || root.group-count > 1): IconButton {
+                        presence: true;
                         glyph: root.sorting ? Icons.check : Icons.sort;
                         tint: Theme.s.on-surface;
                         clicked => { root.group(root.sorting ? "sort-done" : "sort"); }
                     }
-                    if !root.selecting && !root.sorting: IconButton { glyph: Icons.add-circle; tint: Theme.s.on-surface; clicked => { root.group("add"); } }
+                    if cpp-add-hold.mounted: IconButton {
+                        presence: true;
+                        leaving: root.selecting || root.sorting;
+                        glyph: Icons.add-circle;
+                        tint: Theme.s.on-surface;
+                        clicked => { root.group("add"); }
+                    }
                 }
                 if root.group-count > 0 && !root.sorting: Rectangle {
                     background: Theme.s.card;
@@ -1543,6 +1567,9 @@ export component ProfileRulesPage inherits Rectangle {
     }
     callback act(string);
     changed query => { root.act("search:" + root.query); }
+    // Bar items stay mounted while they shrink away (`BarItemPresence`).
+    rules-search-hold := FadeHold { open: !root.selecting && !root.sorting && root.total > 0; hold: 200ms; }
+    rules-add-hold := FadeHold { open: !root.selecting && !root.sorting; hold: 200ms; }
     background: Theme.s.page;
     VerticalLayout {
         if root.searching && !root.selecting && !root.sorting: SearchBar {
@@ -1553,20 +1580,23 @@ export component ProfileRulesPage inherits Rectangle {
             title: "规则";
             can-back: true;
             back => { root.act("back"); }
-            if root.selecting: VerticalLayout { alignment: center; IconButton { glyph: Icons.delete; tint: Theme.s.on-surface; clicked => { root.act("delete"); } } }
-            if root.selecting: VerticalLayout { alignment: center; IconButton { glyph: Icons.select-all; tint: Theme.s.on-surface; clicked => { root.act("select-all"); } } }
-            if !root.selecting && !root.sorting && root.total > 0: VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
+            if root.selecting: VerticalLayout { alignment: center; IconButton { presence: true; glyph: Icons.delete; tint: Theme.s.on-surface; clicked => { root.act("delete"); } } }
+            if root.selecting: VerticalLayout { alignment: center; IconButton { presence: true; glyph: Icons.select-all; tint: Theme.s.on-surface; clicked => { root.act("select-all"); } } }
+            if rules-search-hold.mounted: VerticalLayout { alignment: center; IconButton { presence: true; leaving: root.selecting || root.sorting || root.total == 0; glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
             if !root.selecting && (root.sorting || root.total > 1): VerticalLayout {
                 alignment: center;
                 IconButton {
+                    presence: true;
                     glyph: root.sorting ? Icons.check : Icons.sort;
                     tint: Theme.s.on-surface;
                     clicked => { root.act(root.sorting ? "sort-done" : "sort"); }
                 }
             }
-            if !root.selecting && !root.sorting: VerticalLayout {
+            if rules-add-hold.mounted: VerticalLayout {
                 alignment: center;
                 IconButton {
+                    presence: true;
+                    leaving: root.selecting || root.sorting;
                     glyph: Icons.add-circle;
                     tint: Theme.s.on-surface;
                     clicked => {

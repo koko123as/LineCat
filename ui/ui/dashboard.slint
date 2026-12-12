@@ -1520,6 +1520,8 @@ component LiveCardView inherits Rectangle {
     in property <LiveCard> card;
     in property <bool> asking;
     in property <bool> expanded;
+    property <float> ask-t: root.asking ? 1 : 0;
+    animate ask-t { duration: Away.away ? 0ms : 200ms; easing: ease-out; }
     callback action();
     callback confirm();
     callback unask();
@@ -1712,38 +1714,58 @@ component LiveCardView inherits Rectangle {
             padding-top: root.expanded ? 8px : 12px;
             padding-bottom: 4px;
             spacing: 8px;
-            if !root.expanded: VerticalLayout {
+            // The ask state cross-fades in over 200 ms ease-out, as `live_status_deck`'s
+            // `AnimatedSwitcher`; the buttons swap on the same fade.
+            if !root.expanded: Rectangle {
                 height: 52px;
-                spacing: 2px;
-                Text { text: root.asking ? root.card.ask-title : root.card.title; font-size: Type.title; font-weight: 600; color: Theme.s.on-surface; overflow: elide; }
-                Text { text: root.asking ? root.card.ask-body : root.card.body; font-size: Type.body-small; color: Theme.s.on-surface-variant; wrap: word-wrap; max-height: 34px; overflow: elide; vertical-stretch: 1; }
-            }
-            if root.card.action != "" && !root.asking: Rectangle {
-                height: 44px;
-                border-radius: self.height / 2;
-                background: act.pressed ? LiveTone.strong(root.card.action-tone).darker(0.12) : LiveTone.strong(root.card.action-tone);
-                Text {
-                    text: root.card.kind == "warnings" && root.expanded ? "收起" : root.card.action;
-                    font-size: Type.body;
-                    font-weight: 600;
-                    color: root.card.action-tone == 0 ? Theme.s.on-surface : Theme.s.card;
+                if root.ask-t < 1: Rectangle {
+                    opacity: 1 - root.ask-t;
+                    VerticalLayout {
+                        spacing: 2px;
+                        Text { text: root.card.title; font-size: Type.title; font-weight: 600; color: Theme.s.on-surface; overflow: elide; }
+                        Text { text: root.card.body; font-size: Type.body-small; color: Theme.s.on-surface-variant; wrap: word-wrap; max-height: 34px; overflow: elide; vertical-stretch: 1; }
+                    }
                 }
-                act := TouchArea { clicked => { root.action(); } }
-            }
-            if root.asking: HorizontalLayout {
-                height: 44px;
-                spacing: 8px;
-                Rectangle {
-                    border-radius: self.height / 2;
-                    background: no.pressed ? Theme.s.block.darker(0.12) : Theme.s.block;
-                    Text { text: "取消"; font-size: Type.body; font-weight: 600; color: Theme.s.on-surface; }
-                    no := TouchArea { clicked => { root.unask(); } }
+                if root.ask-t > 0: Rectangle {
+                    opacity: root.ask-t;
+                    VerticalLayout {
+                        spacing: 2px;
+                        Text { text: root.card.ask-title; font-size: Type.title; font-weight: 600; color: Theme.s.on-surface; overflow: elide; }
+                        Text { text: root.card.ask-body; font-size: Type.body-small; color: Theme.s.on-surface-variant; wrap: word-wrap; max-height: 34px; overflow: elide; vertical-stretch: 1; }
+                    }
                 }
-                Rectangle {
+            }
+            if root.card.action != "" || root.asking || root.ask-t > 0: Rectangle {
+                height: 44px;
+                if root.card.action != "" && root.ask-t < 1: Rectangle {
+                    opacity: 1 - root.ask-t;
                     border-radius: self.height / 2;
-                    background: yes.pressed ? Theme.s.error.darker(0.12) : Theme.s.error;
-                    Text { text: root.card.ask-label; font-size: Type.body; font-weight: 600; color: Theme.s.card; }
-                    yes := TouchArea { clicked => { root.confirm(); } }
+                    background: act.pressed ? LiveTone.strong(root.card.action-tone).darker(0.12) : LiveTone.strong(root.card.action-tone);
+                    Text {
+                        text: root.card.kind == "warnings" && root.expanded ? "收起" : root.card.action;
+                        font-size: Type.body;
+                        font-weight: 600;
+                        color: root.card.action-tone == 0 ? Theme.s.on-surface : Theme.s.card;
+                    }
+                    act := TouchArea { enabled: !root.asking; clicked => { root.action(); } }
+                }
+                if root.ask-t > 0: Rectangle {
+                    opacity: root.ask-t;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Rectangle {
+                            border-radius: self.height / 2;
+                            background: no.pressed ? Theme.s.block.darker(0.12) : Theme.s.block;
+                            Text { text: "取消"; font-size: Type.body; font-weight: 600; color: Theme.s.on-surface; }
+                            no := TouchArea { enabled: root.asking; clicked => { root.unask(); } }
+                        }
+                        Rectangle {
+                            border-radius: self.height / 2;
+                            background: yes.pressed ? Theme.s.error.darker(0.12) : Theme.s.error;
+                            Text { text: root.card.ask-label; font-size: Type.body; font-weight: 600; color: Theme.s.card; }
+                            yes := TouchArea { enabled: root.asking; clicked => { root.confirm(); } }
+                        }
+                    }
                 }
             }
         }
