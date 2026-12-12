@@ -93,9 +93,14 @@ object UiBridge {
     val isStartWaiting: Boolean
         get() = waitingStart != 0L && waitingStart == startTickets.get()
 
+    // As the machine's runLock orders FlClash's requests: a stop that cancels a waiting start
+    // either lands before its ticket check, or after its request and so wins over it.
+    private val startLock = Any()
+
     fun cancelPendingStart(): Boolean {
-        val waiting = isStartWaiting
-        startTickets.incrementAndGet()
+        val waiting = synchronized(startLock) {
+            isStartWaiting.also { startTickets.incrementAndGet() }
+        }
         abandonVpnPreparation?.invoke()
         return waiting
     }
@@ -470,22 +475,25 @@ object UiBridge {
             } finally {
                 if (waitingStart == ticket) waitingStart = 0L
             }
-            if (ticket != startTickets.get()) {
-                ok {
-                    addProperty("state", ServiceState.runState.value.name)
-                    addProperty("cancelled", true)
-                }
-            } else {
+            val settled = synchronized(startLock) {
+                if (ticket != startTickets.get()) return@synchronized null
                 if (!permitted) error("需要VPN权限")
                 val state = sharedState(request, options)
                 ServiceState.syncSharedState(state)
                 // The first apply runs beside this start; its vpn.sync saves the setup params.
                 if (state.setupParams != null) persistForQuickStart(state)
-                val settled = if (restart) {
+                if (restart) {
                     ServiceState.requestRestart(options)
                 } else {
                     ServiceState.requestStart(options)
                 }
+            }
+            if (settled == null) {
+                ok {
+                    addProperty("state", ServiceState.runState.value.name)
+                    addProperty("cancelled", true)
+                }
+            } else {
                 val adopted = settled.await()
                 ok {
                     addProperty("state", ServiceState.runState.value.name)
