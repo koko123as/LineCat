@@ -193,7 +193,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `android/app/src/main/kotlin/com/follow/clash/models/State.kt` [T] F: SharedState: Core setup params as the UI wrote them; RunObservation of an adopted run | R: VpnOptions | A: SharedState, RunObservation | S: JSON field spelling is a cross-language contract (SharedStateTest)
 - `android/app/src/main/kotlin/com/follow/clash/packages/ChinaPackageMatcher.kt` [T] F: Matches China app packages by prefix for access control | A: ChinaPackageMatcher, isSkipped, matchesKnownPrefix, classNameOf | S: Prefixes match without trailing dot on purpose (com.qihoo -> com.qihoo360)
 - `android/app/src/main/kotlin/com/follow/clash/packages/PackageResolver.kt` [S] F: Lists installed packages, china packages and package info | R: InstalledPackage | A: PackageResolver, hasInstalledAppsPermission, invalidate, getChinaPackageNames, loadPackages, isChinaPackage
-- `android/app/src/main/kotlin/com/follow/clash/plugins/DefaultNetworkWatcher.kt` [T] F: Watches the default network for changes | R: GlobalState | A: DefaultNetworkWatcher, start, stop, schedule, state, has | S: activeNetwork can lag the callbacks by seconds
+- `android/app/src/main/kotlin/com/follow/clash/plugins/DefaultNetworkWatcher.kt` [T] F: Watches the default network and reports only a changed path (network, addresses, wifi, vpn) or a newly validated one | R: GlobalState, NetworkObserver | A: NetworkLink, NetworkPath, linkOf, NetworkReports, DefaultNetworkWatcher, start, stop | S: activeNetwork can lag the callbacks by seconds; capabilities repeat for signal and bandwidth
 - `android/app/src/main/kotlin/com/follow/clash/plugins/VpnConsent.kt` [T] F: One system VPN consent dialog at a time; its answer goes to the request that opened it | R: VpnConsentRequest | A: VpnPreparation, VpnConsent, request, onResult, cancelAll | S: Main thread only
 ## Android common (android/common)
 
@@ -225,7 +225,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `android/service/src/main/java/com/follow/clash/service/ManagedService.kt` [T] F: Base for VPN/proxy services: start a RunId with options, holds, stop, revoke broadcast, memory trim to Core | R: BroadcastAction, Core, GlobalState, RunId, VpnOptions | A: ManagedService, start, holds, stop, Service, Service
 - `android/service/src/main/java/com/follow/clash/service/ManagedRuns.kt` [T] F: A service's current run: modules and tunnel taken under a lock, released only by what took them | R: RunId, VpnOptions | A: RunResources, Tunnel, ManagedRuns, start, holds, end | S: end never waits for a start in flight; a tunnel the run lost before handover is discarded
 - `android/service/src/main/java/com/follow/clash/service/MitmPressure.kt` [T] F: Maps Android memory signals to Core mitm.SetPressure levels | R: Core | A: MitmPressure, onTrimMemory, onLowMemory, onMemoryInfo, report
-- `android/service/src/main/java/com/follow/clash/service/NetworkObserver.kt` [S] F: Tracks networks and pushes system DNS to the Core | R: Core, GlobalState | A: NetworkInfo, NetworkObserver, scheduleUpdateDns, start, networkPriority, updateDns | S: Outlives service runs; system nameserver needs DNS from here
+- `android/service/src/main/java/com/follow/clash/service/NetworkObserver.kt` [S] F: Tracks networks and pushes system DNS to the Core; the physical network and its dialable addresses for listeners | R: Core, GlobalState | A: NetworkInfo, PhysicalNetwork, AssignedAddress, dialableAddresses, NetworkObserver, addListener, removeListener, scheduleUpdateDns, start, networkPriority, updateDns | S: Outlives service runs; system nameserver needs DNS from here
 - `android/service/src/main/java/com/follow/clash/service/ProxyService.kt` [T] F: Non-VPN proxy foreground service | R: ManagedRuns, ServiceModules | A: ProxyService, start, holds, stop
 - `android/service/src/main/java/com/follow/clash/service/ServiceConfig.kt` [T] F: Holds notification params and MITM config for services | R: NotificationParams | A: ServiceConfig, updateNotificationParams, updateMitm
 - `android/service/src/main/java/com/follow/clash/service/TrafficMeter.kt` [T] F: Speed text flow from Core traffic, emits only on change | R: Core, GlobalState, Traffic | A: WatchLost, speedTexts
@@ -239,6 +239,7 @@ Keeping it current (required in every commit that touches mapped files):
 ## Android unit tests (android/tests)
 
 - `android/tests/app/ChinaPackageMatcherTest.kt` [S] F: Unit tests for ChinaPackageMatcher
+- `android/tests/app/NetworkReportsTest.kt` [T] F: Unit tests for NetworkReports, linkOf and dialableAddresses | R: AssignedAddress, NetworkPath, dialableAddresses
 - `android/tests/app/ServiceStateMachineTest.kt` [L] F: Unit tests for ServiceStateMachine, ServiceRunner and the run record | R: AccessControlMode, AccessControlProps, ManagedRuns, NotificationParams, SharedState, VpnConsent, VpnOptions
 - `android/tests/app/SharedStateTest.kt` [S] F: Unit tests for SharedState | R: AccessControlMode
 - `android/tests/app/TileLookTest.kt` [T] F: Unit tests for TileLook
