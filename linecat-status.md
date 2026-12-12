@@ -437,6 +437,23 @@ Handoff items 2–7:
   (its own highlight stays), CustomRowView, GroupRowView, ResourceRow, PreviewRow, OptionsRow and PickRow, whose
   instant pressed colours are gone. The dock's and the bar's indicator pills open out from the icon's centre
   (width 50% → 100% over 250 ms, M3 standard easing) and carry a ripple; the dock's labels ease their colour.
+- FlClash detail batch 2 (2026-12-12, owner: "按你说的来，不建议的不做"; liquid glass and goo left out):
+  - `SegmentBar` is prism's `SegmentedControl`: a raised tray, the chosen primary pill sliding 250 ms (cubic out),
+    ink on the others.
+  - Skeleton bars pulse 0.75 + 0.25 cos over 1.6 s (`_Pulse`).
+  - `CheckDraw`: a check is wiped in and out left to right over 150 ms (prism draws the stroke).
+  - `ReorderList`: a dropped row springs from where it was let go into its slot over 350 ms as its lift settles.
+  - `AppBar` items spring in from 1.2 over 416 ms as their page arrives (`BarItemPresence`), no blur.
+  - Traffic meters ease to a new share over 300 ms.
+  - `ActivityIndicator` replaces std `Spinner`: an arc over a 20% ring, three turns in 3.2 s, sweep breathing
+    0.1–0.62; the 32 dp page loaders are the page relay (three shapes hopping, 1.2 s) at 120.
+  - `NullStatus` with a label shows the empty illustration (scalloped shape, inbox glyph, three accents) entering
+    by the spin choreography over 900 ms, the words fading up after.
+  - `Ink` scatters 14 glitter specks through the ripple, twinkling out over 617 ms (`InkSparkle`).
+  - A touch hold's anchored menu raises its row (1.03, card and shadow) while it shows (`Lift`), for record,
+    resource, group, rule and settings rows.
+  - Proxy group tabs: one indicator slides between tabs (300 ms), the pages follow a sideways swipe
+    (`SwipeGestureHandler`, past a quarter of the width to change) and slide the next group in from its side.
 - Drag back (2026-12-12, owner: "都按flclash改"): as prism_ui's `DragBack`, a drag from the leading 14 dp of a
   pushed page (not a sheet, not over a dialog, phone width) pulls the page with the finger over the tab's own page
   (kept drawn under a first-level page); let go, it goes back once the way dragged plus 0.35 s of its speed
