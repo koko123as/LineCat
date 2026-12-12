@@ -426,3 +426,15 @@ Handoff items 2–7:
   never reach the row behind. A drag starting in the strip no longer scrolls the page. Pages built on `ListView`
   (应用访问控制, 请求, 日志, raw text) still end above the dock: `ListView` has no bottom padding, so they would need
   a spacer row in their models to scroll under it.
+- Ink ripple (2026-12-12, owner: "能不能模仿flclash给点击之类的加一点动画" → "这个也一起做"): `Ink` in widgets.slint
+  approximates Flutter's `InkRipple` (Android's `InkSparkle` needs a shader): a circle from the touch point grows
+  toward the farthest corner over 1 s while held, finishes in 225 ms on release and fades over 300 ms with an 8%
+  highlight. Its layers exist only while a ripple runs, and `Away.away` stops it. Used by TextButton, IconButton,
+  Fab, PopupRow, Card (ProfileCard and NodeCard pass the touch point; the sink and state layer stay), SetRowView
+  (its own highlight stays), CustomRowView, GroupRowView, ResourceRow, PreviewRow, OptionsRow and PickRow, whose
+  instant pressed colours are gone. The dock's and the bar's indicator pills open out from the icon's centre
+  (width 50% → 100% over 250 ms, M3 standard easing) and carry a ripple; the dock's labels ease their colour.
+- Cat start button (2026-12-12, owner: the spinning ring "有些突兀和小猫形象不匹配"): the ring and the shrunken cat
+  are gone. While starting or stopping the cat tilts ±9° on a 1.4 s wave and breathes (scale 0.91–0.97, opacity
+  0.65–0.95 on a 0.7 s beat), eased in and out over 300 ms; the fill eases between grey and primary over 300 ms; a
+  press scales it to 0.9. `animation-tick()` is read only while it moves and never with `Away.away`.
