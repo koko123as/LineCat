@@ -3,7 +3,8 @@ import {
     LiveCard, DashAdd, DashMemory, DashProfile
 } from "types.slint";
 import {
-    Type, Radius, Theme, Dock, Icons, Suspend, Away, NetImages, ServiceGlyphs, SheetDrag, SideSheet, LiveTone
+    Type, Radius, Theme, Dock, Icons, Suspend, Away, NetImages, ServiceGlyphs, SheetDrag, SideSheet, LiveTone,
+    SheetMotion
 } from "theme.slint";
 import { Icon, FilledIcon, IconButton, AppBar, Switch, Chip, SheetGrab, ProgressRing, ActivityIndicator, FeedBar, TipHold} from "widgets.slint";
 
@@ -959,7 +960,44 @@ export component DashSheet inherits Rectangle {
     in property <bool> side;
     property <float> shown: 0;
     animate shown { duration: 300ms; easing: ease-out; }
-    init => { root.shown = 1; }
+    init => {
+        root.shown = 1;
+        root.born = animation-tick();
+    }
+    // As `SnapSheetRoute`: the sheet rises from below on `SheetMotion` as the scrim fades in, and
+    // a close drops it back from where it stands before the sheet goes.
+    property <duration> born;
+    property <bool> rising: true;
+    property <bool> leaving;
+    property <bool> gone;
+    property <duration> leave-at;
+    property <length> leave-from;
+    rise-timer := Timer {
+        interval: 500ms;
+        running: root.rising;
+        triggered => { root.rising = false; }
+    }
+    leave-timer := Timer {
+        interval: 500ms;
+        running: root.leaving && !root.gone;
+        triggered => {
+            root.gone = true;
+            root.close();
+        }
+    }
+    property <float> rise: root.side || Away.away || !root.rising ? 1 : SheetMotion.rise((animation-tick() - root.born) / 1s);
+    property <float> fall: !root.leaving || root.gone || Away.away ? 0 : SheetMotion.rise((animation-tick() - root.leave-at) / 1s);
+    function dismiss(from: length) {
+        if (root.leaving) { return; }
+        if (root.side || Away.away) {
+            root.close();
+            return;
+        }
+        root.leave-from = max(from, 0px);
+        root.leave-at = animation-tick();
+        root.leaving = true;
+        root.rising = false;
+    }
     // `showModalBottomSheet`'s drag: the grabber or the title bar pulls the sheet down;
     // let go past half its height, or flung down, it closes, else it springs back.
     property <length> drag;
@@ -971,14 +1009,14 @@ export component DashSheet inherits Rectangle {
         let d = root.drag;
         let v = animation-tick() - root.last-t > 100ms ? 0 : root.fling;
         root.drag = 0px;
-        if (SheetDrag.closes(d, root.height - root.sheet-top, v)) { root.close(); }
+        if (SheetDrag.closes(d, root.height - root.sheet-top, v)) { root.dismiss(d); }
     }
-    background: #00000066;
-    TouchArea { clicked => { root.close(); } }
+    background: #000000.with-alpha(0.4 * (root.leaving ? 1 - root.fall : root.rise));
+    TouchArea { clicked => { root.dismiss(0px); } }
     Rectangle {
         width: root.side ? SideSheet.width(parent.width) : min(parent.width, 640px);
         x: root.side ? parent.width - self.width * root.shown : (parent.width - self.width) / 2;
-        y: root.side ? 0 : root.sheet-top + max(root.drag, 0px);
+        y: root.side ? 0 : root.sheet-top + (root.leaving ? root.leave-from + root.fall * (parent.height - root.sheet-top - root.leave-from) : max(root.drag, 0px) + (1 - root.rise) * (parent.height - root.sheet-top));
         height: root.side ? parent.height : parent.height - root.sheet-top;
         background: Theme.s.page;
         border-top-left-radius: root.side ? 0 : Radius.xl;
@@ -1017,7 +1055,7 @@ export component DashSheet inherits Rectangle {
                 Text { text: root.title; font-size: Type.title; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
                 if root.action2-glyph != "": VerticalLayout { alignment: center; IconButton { glyph: root.action2-glyph; tint: Theme.s.on-surface; clicked => { root.action2(); } } }
                 if root.action-glyph != "": VerticalLayout { alignment: center; IconButton { glyph: root.action-glyph; tint: Theme.s.on-surface; enabled: root.action-enabled; loading: root.action-loading; clicked => { root.action(); } } }
-                VerticalLayout { alignment: center; IconButton { glyph: Icons.close; clicked => { root.close(); } } }
+                VerticalLayout { alignment: center; IconButton { glyph: Icons.close; clicked => { root.dismiss(0px); } } }
             }
             Flickable {
                 vertical-stretch: 1;
@@ -1046,7 +1084,44 @@ export component SnapSheet inherits Rectangle {
     in property <bool> side;
     property <float> shown: 0;
     animate shown { duration: 300ms; easing: ease-out; }
-    init => { root.shown = 1; }
+    init => {
+        root.shown = 1;
+        root.born = animation-tick();
+    }
+    // As `SnapSheetRoute`: the sheet rises from below on `SheetMotion` as the scrim fades in, and
+    // a close drops it back from where it stands before the sheet goes.
+    property <duration> born;
+    property <bool> rising: true;
+    property <bool> leaving;
+    property <bool> gone;
+    property <duration> leave-at;
+    property <length> leave-from;
+    rise-timer := Timer {
+        interval: 500ms;
+        running: root.rising;
+        triggered => { root.rising = false; }
+    }
+    leave-timer := Timer {
+        interval: 500ms;
+        running: root.leaving && !root.gone;
+        triggered => {
+            root.gone = true;
+            root.close();
+        }
+    }
+    property <float> rise: root.side || Away.away || !root.rising ? 1 : SheetMotion.rise((animation-tick() - root.born) / 1s);
+    property <float> fall: !root.leaving || root.gone || Away.away ? 0 : SheetMotion.rise((animation-tick() - root.leave-at) / 1s);
+    function dismiss(from: length) {
+        if (root.leaving) { return; }
+        if (root.side || Away.away) {
+            root.close();
+            return;
+        }
+        root.leave-from = max(from, 0px);
+        root.leave-at = animation-tick();
+        root.leaving = true;
+        root.rising = false;
+    }
     property <length> short-h: root.height * 9 / 16;
     property <length> tall-h: min(root.height * 0.9, root.height - root.top-inset);
     property <length> drag;
@@ -1059,19 +1134,19 @@ export component SnapSheet inherits Rectangle {
         let v = animation-tick() - root.last-t > 100ms ? 0 : root.fling;
         root.drag = 0px;
         if (d > (root.tall ? root.tall-h - root.short-h / 2 : root.short-h / 2) || (!root.tall && SheetDrag.closes(d, root.short-h, v))) {
-            root.close();
+            root.dismiss(d);
         } else if (root.tall && d > 48px) {
             root.tall = false;
         } else if (!root.tall && d < -48px) {
             root.tall = true;
         }
     }
-    background: #00000066;
-    TouchArea { clicked => { root.close(); } }
+    background: #000000.with-alpha(0.4 * (root.leaving ? 1 - root.fall : root.rise));
+    TouchArea { clicked => { root.dismiss(0px); } }
     Rectangle {
         width: root.side ? SideSheet.width(parent.width) : min(parent.width, 640px);
         x: root.side ? parent.width - self.width * root.shown : (parent.width - self.width) / 2;
-        y: root.side ? 0 : parent.height - root.sheet-h;
+        y: root.side ? 0 : parent.height - root.sheet-h + (root.leaving ? root.leave-from + root.fall * (root.sheet-h - root.leave-from) : (1 - root.rise) * root.sheet-h);
         height: root.side ? parent.height : root.sheet-h;
         background: Theme.s.page;
         border-top-left-radius: root.side ? 0 : Radius.xl;

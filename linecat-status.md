@@ -524,3 +524,8 @@ Handoff items 2–7:
   glyph pop, the delay badge swap, the proxies group slide and the member picker's section fold now read
   `animation-tick()` only while a Timer says they run, so a resting window stops asking for frames. The floating
   dock loses its outline.
+  Dashboard sheets (owner: "仪表盘界面点击卡片的弹出动画也按照flclash的逻辑修改"): as prism's `SnapSheetRoute`, a
+  bottom `DashSheet` or `SnapSheet` rises from below its foot on UIKit's critically damped presentation spring
+  (stiffness 1000 over mass 3, about 0.5 s) while the scrim fades in, and ✕, the scrim or a drag past the close
+  line drops it back from where it stands before it goes. Left out: the floating inset at the medium detent and
+  the sheet behind shrinking back; the back key still closes at once.
