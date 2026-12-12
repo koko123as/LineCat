@@ -124,7 +124,6 @@ save(cat_layer(720), f"{RES}/drawable-xxxhdpi/ic_launcher_art.webp")
 for name, px in {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}.items():
     base = big.resize((px, px), Image.LANCZOS)
     save(masked(base, "round", 0.2237), f"{RES}/mipmap-{name}/ic_launcher.webp")
-    save(masked(base, "circle"), f"{RES}/mipmap-{name}/ic_launcher_round.webp")
 
 # Android TV launcher bitmaps (opaque squares).
 for name, px in {"mdpi": 80, "hdpi": 120, "xhdpi": 160, "xxhdpi": 240, "xxxhdpi": 320}.items():
