@@ -133,14 +133,20 @@ impl Groups {
         }
     }
 
-    /// `getCurrentSelectedName`: the saved pick while still a member, else the Core's `now`.
+    /// `getCurrentSelectedName`: the saved pick while still a member, else the Core's `now`;
+    /// a computed group keeps the Core's `now`, and the saved pick only stands in while it
+    /// has none yet.
     pub fn with_selection(
         mut self,
         selection: &std::collections::BTreeMap<String, String>,
     ) -> Self {
-        for g in self.groups.values_mut().filter(|g| !g.computed()) {
+        for g in self.groups.values_mut() {
             let saved = selection.get(&g.name).filter(|p| !p.is_empty());
-            if let Some(pick) = saved.filter(|p| g.all.is_empty() || g.all.contains(p)) {
+            if g.computed() {
+                if let Some(pick) = saved.filter(|_| g.now.is_empty()) {
+                    g.now = pick.clone();
+                }
+            } else if let Some(pick) = saved.filter(|p| g.all.is_empty() || g.all.contains(p)) {
                 g.now = pick.clone();
             }
         }
@@ -699,6 +705,11 @@ mod tests {
         let gone = std::collections::BTreeMap::from([("S".to_string(), "z".to_string())]);
         let g = g.with_selection(&gone);
         assert_eq!(g.groups["S"].now, "b");
+        let untested = Groups::parse(&json!({"groups": [
+            {"name": "U", "type": "URLTest", "now": "", "all": ["a", "b"]},
+        ]}));
+        let g = untested.with_selection(&picks);
+        assert_eq!(g.groups["U"].now, "b");
     }
 
     #[test]
