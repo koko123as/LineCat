@@ -92,6 +92,15 @@ jobs:
           gradle --no-daemon :common:testDebugUnitTest :service:testDebugUnitTest :app:testDebugUnitTest :core:testDebugUnitTest \
             -Ptarget-platform=android-arm64
 
+      # R8 runs only in release builds, which slint-android makes on main and tags. Running its
+      # pass here fails a branch on what R8 rejects (missing classes, bad rules) before main;
+      # nothing is packaged or signed.
+      - name: Check the release R8 pass
+        working-directory: android
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: gradle --no-daemon :app:minifyReleaseWithR8 -Ptarget-platform=android-arm64
+
   rust:
     name: Rust
     if: *checks
