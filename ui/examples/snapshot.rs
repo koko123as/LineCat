@@ -274,10 +274,14 @@ fn tailscale_shot(s: &mut store::Settings, page: &str, overlay: &str) -> Vec<Set
     let sign_in = overlay == "sign-in";
     let status = Status {
         state: if sign_in { "needsLogin" } else { "running" }.into(),
-        login_url: if sign_in {
-            "https://login.tailscale.com/a/1234".into()
+        login: if sign_in {
+            tailscale::Login {
+                state: "ready".into(),
+                url: "https://login.tailscale.com/a/1234".into(),
+                ..tailscale::Login::default()
+            }
         } else {
-            String::new()
+            tailscale::Login::default()
         },
         name: "example.ts.net".into(),
         own: Some(peer("1", "pixel-8", "100.101.2.3", true)),
@@ -307,6 +311,7 @@ fn tailscale_shot(s: &mut store::Settings, page: &str, overlay: &str) -> Vec<Set
             bypass_private: true,
             default_name: "pixel-8",
             exit_busy: busy,
+            signing_in: false,
         }),
         "tailscale-advanced" => tailscale::advanced_sections(&s.tailscale),
         "tailscale-devices" => tailscale::devices_sections(Some(&status)),
