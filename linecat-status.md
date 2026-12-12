@@ -517,3 +517,10 @@ Handoff items 2–7:
   are gone. While starting or stopping the cat tilts ±9° on a 1.4 s wave and breathes (scale 0.91–0.97, opacity
   0.65–0.95 on a 0.7 s beat), eased in and out over 300 ms; the fill eases between grey and primary over 300 ms; a
   press scales it to 0.9. `animation-tick()` is read only while it moves and never with `Away.away`.
+- rs.34 regressions (2026-12-12, branch `fix/rs34-regressions`, owner: "问题都按照flclash的逻辑修改"): request rows
+  take their fixed height (40 header, 64 row, as FlClash's fixed item extent) instead of RecordRowView's preferred
+  height of 0, so the list lays them out and loads on demand again; the new-row grow keeps its motion. The theme
+  cross-fade, the tooltip (cleared 1.7 s after its last long press, as Tooltip's 1.5 s show plus fade), the dock
+  glyph pop, the delay badge swap, the proxies group slide and the member picker's section fold now read
+  `animation-tick()` only while a Timer says they run, so a resting window stops asking for frames. The floating
+  dock loses its outline.
