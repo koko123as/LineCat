@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const DEBOUNCE: Duration = Duration::from_millis(600);
+const WARNINGS_DEBOUNCE: Duration = Duration::from_secs(2);
 const RENDER_THROTTLE: Duration = Duration::from_millis(300);
 pub(crate) const SEARCH_DEBOUNCE: Duration = Duration::from_millis(150);
 
@@ -22,6 +23,13 @@ pub(crate) struct Debounce {
 }
 
 type Job = Box<dyn FnOnce(Arc<App>) + Send>;
+
+/// `core.lastWarnings` again once proxy providers have settled.
+pub(crate) fn warnings_soon(app: &Arc<App>) {
+    debounce(app, "warnings", WARNINGS_DEBOUNCE, |app| {
+        app.load_warnings()
+    });
+}
 
 pub(crate) fn debounce(
     app: &Arc<App>,
@@ -156,6 +164,9 @@ impl App {
             Box::new(move |_| {
                 if let Some(app) = weak.upgrade() {
                     app.update_groups_debounce();
+                    // Proxy providers load and update after the config: the warnings of
+                    // their nodes come then, so they are read again (FlClash 6c5cbda).
+                    warnings_soon(&app);
                 }
             }),
         )

@@ -247,6 +247,7 @@ impl App {
         self.bridge()?
             .call("provider.update", json!({"name": name}), CALL)?;
         self.refresh_provider(name);
+        crate::core_feeds_app::warnings_soon(self);
         Ok(())
     }
 
