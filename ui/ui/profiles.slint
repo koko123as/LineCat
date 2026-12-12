@@ -513,17 +513,26 @@ export component Field inherits VerticalLayout {
         }
     }
     spacing: 6px;
-    if root.label != "": Text { text: root.label; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
+    if root.label != "": Text {
+        text: root.label;
+        font-size: Type.body-small;
+        color: input.has-focus ? Theme.s.primary : Theme.s.on-surface-variant;
+        animate color { duration: 167ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
+    }
     Rectangle {
         height: root.multi ? 160px : root.grows ? max(root.min-lines * root.line-h, min(input.preferred-height, 10 * root.line-h)) + 24px : 50px;
         border-radius: Radius.sm;
+        // prism's `TextField`: the border eases to the focused one over 167 ms (fast out, slow
+        // in), and the hint fades over 20 ms.
         border-width: input.has-focus ? 2px : 1px;
         border-color: input.has-focus ? Theme.s.primary : Theme.s.outline-variant;
+        animate border-width, border-color { duration: 167ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
         clip: true;
         Text {
             x: 14px;
             y: root.multi || root.grows ? 12px : (parent.height - self.height) / 2;
-            visible: input.text == "";
+            opacity: input.text == "" ? 1 : 0;
+            animate opacity { duration: 20ms; }
             text: root.placeholder;
             color: Theme.s.on-surface-variant;
             font-size: Type.body;
