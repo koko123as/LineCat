@@ -960,12 +960,14 @@ component ReqList inherits Rectangle {
             padding-bottom: i == root.rows.length - 1 ? root.bottom-gap : 0px;
             property <bool> fresh: root.entering && !r.header && r.id > root.enter-floor;
             property <float> grow: self.fresh ? 1 - Math.pow(1 - clamp((animation-tick() - root.enter-at) / 300ms, 0, 1), 3) : 1;
+            // RecordRowView has no layout, so its preferred height is 0; use the fixed row height.
+            property <length> row-h: r.header ? 40px : 64px;
             Rectangle {
-                height: rec-view.preferred-height * parent.grow;
-                clip: parent.fresh;
+                height: rec-box.row-h * rec-box.grow;
+                clip: rec-box.fresh;
                 rec-view := RecordRowView {
-                    y: self.preferred-height * (rec-box.grow - 1);
-                    height: self.preferred-height;
+                    y: rec-box.row-h * (rec-box.grow - 1);
+                    height: rec-box.row-h;
                     opacity: rec-box.grow;
                     rec: r;
                     marks: root.marks;
