@@ -2,7 +2,7 @@ import { ListView, Spinner } from "std-widgets.slint";
 import {
     LogItem, RecordLabel, LineLayout, RecordRow, ConditionLine, DetailRow, ReqDetail, ResourceItem, AccessRow
 } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, AppIcons, Anchor, RecordLine, MenuAnchor } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, AppIcons, ServiceGlyphs, Anchor, RecordLine, MenuAnchor } from "theme.slint";
 import { Icon, TextButton, IconButton, AppBar, Switch, NullStatus, SearchBar, SegmentBar } from "widgets.slint";
 
 // `RecordLabel`: the level as a tonal chip; a tap filters by it.
@@ -456,13 +456,16 @@ component RecordLabelLine inherits Rectangle {
     }
 }
 
-// `TrackerAppWell` without the app's icon (its name's first letter), or `LabelWell`.
+// `TrackerAppWell`: the app's icon, else the mark of the service the host belongs to, else
+// its name's first letter; or `LabelWell`.
 component Well inherits Rectangle {
     in property <string> text;
     in property <bool> label;
     in property <string> app;
+    in property <string> service;
     in property <length> size: 40px;
     property <bool> iconed: root.app != "" && AppIcons.has(root.app, AppIcons.rev);
+    property <bool> marked: !root.iconed && !root.label && root.service != "";
     width: size;
     height: size;
     border-radius: size * 0.28;
@@ -472,7 +475,26 @@ component Well inherits Rectangle {
         height: root.size;
         source: AppIcons.icon(root.app, AppIcons.rev);
     }
-    if !root.iconed: Text {
+    if root.marked: Path {
+        width: root.size * 0.5;
+        height: root.size * 0.5;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: ServiceGlyphs.of(root.service);
+        fill: Theme.s.on-primary-container;
+    }
+    if root.marked && root.service == "claude": Path {
+        width: root.size * 0.5;
+        height: root.size * 0.5;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: ServiceGlyphs.claude-rays;
+        fill: transparent;
+        stroke: Theme.s.on-primary-container;
+        stroke-width: root.size * 0.5 / 12;
+        stroke-line-cap: round;
+    }
+    if !root.iconed && !root.marked: Text {
         text: root.text;
         font-size: (root.label ? (root.text.character-count > 3 ? root.size * 0.26 : root.size * 0.32) : root.size * 0.42) * Type.scale;
         font-weight: 600;
@@ -512,7 +534,7 @@ component RecordRowView inherits Rectangle {
             padding-left: 12px;
             padding-right: 14px;
             spacing: 12px;
-            VerticalLayout { alignment: center; Well { text: root.rec.well; label: root.rec.well-label; app: root.rec.app; } }
+            VerticalLayout { alignment: center; Well { text: root.rec.well; label: root.rec.well-label; app: root.rec.app; service: root.rec.service; } }
             VerticalLayout {
                 alignment: center;
                 spacing: 4px;
@@ -808,7 +830,7 @@ export component DetailView inherits Rectangle {
             padding-right: 8px;
             padding-bottom: 16px;
             spacing: 12px;
-            if root.detail.well != "": VerticalLayout { alignment: center; Well { text: root.detail.well; label: root.detail.well-label; app: root.detail.app; size: 40px; } }
+            if root.detail.well != "": VerticalLayout { alignment: center; Well { text: root.detail.well; label: root.detail.well-label; app: root.detail.app; service: root.detail.service; size: 40px; } }
             VerticalLayout {
                 alignment: center;
                 spacing: 4px;

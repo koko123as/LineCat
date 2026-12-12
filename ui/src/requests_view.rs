@@ -843,6 +843,7 @@ impl ReqState {
             has: true,
             well: s(conn_well(c)),
             app: s(&c.process),
+            service: s(requests::service_of(&c.host)),
             well_label: false,
             title: s(c.title()),
             subtitle: s(c.process.trim()),
@@ -1638,6 +1639,7 @@ fn conn_row(c: &Conn, repeats: usize, now: i64) -> RecordRow {
         id: c.id as i32,
         well: s(conn_well(c)),
         app: s(&c.process),
+        service: s(requests::service_of(&c.host)),
         title: s(c.name()),
         labels: labels(parts),
         top: s(if active {
@@ -1770,6 +1772,24 @@ mod tests {
         assert!(st.conns.conns.is_empty() && st.dns.queries.is_empty());
         assert_eq!((st.conns.opened, st.dns.seen), (0, 0));
         assert_eq!(st.selected, [None; 3]);
+    }
+
+    #[test]
+    fn connection_rows_carry_the_service_of_their_host() {
+        let mut st = ReqState::default();
+        st.conns.take(
+            &json!({"connections": [conn(1, "www.youtube.com"), conn(2, "b.com")]}),
+            150_000,
+        );
+        let groups = Groups::parse(&json!({}));
+        let delays = HashMap::new();
+        let rows = st.rows(&cx(&groups, &delays));
+        let service = |title: &str| {
+            let row = rows.iter().find(|r| !r.header && r.title == title);
+            row.map(|r| r.service.to_string())
+        };
+        assert_eq!(service("www.youtube.com").as_deref(), Some("youtube"));
+        assert_eq!(service("b.com").as_deref(), Some(""));
     }
 
     #[test]

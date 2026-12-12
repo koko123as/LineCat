@@ -354,6 +354,8 @@ export struct RecordRow {
     well: string,
     // The package whose icon takes the well's place once the shell gives it.
     app: string,
+    // Without that icon, the mark of the service the host belongs to (`ServiceGlyphs`).
+    service: string,
     well-label: bool,
     title: string,
     // `RecordLabelLine` under the title.
@@ -427,6 +429,7 @@ export struct ReqDetail {
     sheet-title: string,
     well: string,
     app: string,
+    service: string,
     well-label: bool,
     title: string,
     subtitle: string,
