@@ -9,11 +9,13 @@ import com.follow.clash.common.BroadcastAction
 import com.follow.clash.common.BroadcastLease
 import com.follow.clash.common.GlobalState
 import com.follow.clash.common.action
+import com.follow.clash.common.longExtra
 import kotlinx.coroutines.launch
 
 class ServiceBroadcastReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
-        val action = intent?.action ?: return
+        val received = intent ?: return
+        val action = received.action ?: return
         val pendingResult = goAsync()
         val lease = BroadcastLease { pendingResult.finish() }
         val timeout = Runnable {
@@ -22,7 +24,7 @@ class ServiceBroadcastReceiver : BroadcastReceiver() {
         mainHandler.postDelayed(timeout, BROADCAST_TIMEOUT_MILLIS)
         GlobalState.launch {
             try {
-                handleAction(action)
+                handleAction(action, received)
             } catch (error: Exception) {
                 GlobalState.log("Unable to handle service broadcast $action: $error")
             } finally {
@@ -32,12 +34,9 @@ class ServiceBroadcastReceiver : BroadcastReceiver() {
         }
     }
 
-    private suspend fun handleAction(action: String) {
-        when (action) {
-            BroadcastAction.VPN_START_REQUESTED.action -> ServiceState.handleStartAction()
-
-            BroadcastAction.VPN_REVOKED.action -> ServiceState.handleVpnRevokeAction()
-        }
+    private suspend fun handleAction(action: String, intent: Intent) {
+        val known = BroadcastAction.entries.firstOrNull { it.action == action } ?: return
+        ServiceState.handleBroadcast(known, intent::longExtra)
     }
 
     companion object {

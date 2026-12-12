@@ -2003,12 +2003,11 @@ impl App {
         if self.run_state.locked().as_str() != "STARTED" {
             return;
         }
+        // ServiceChannel `restart`: one request takes the service down and up again, so a
+        // stop or start meanwhile settles in the order asked instead of racing two commands.
         self.spawn(|app| {
-            let result = app
-                .bridge()
-                .and_then(|b| b.shell("vpn.stop", json!({}), APPLY))
-                .and_then(|_| app.start_vpn());
-            if let Err(e) = result {
+            let cancels = app.start_cancels.load(Ordering::SeqCst);
+            if let Err(e) = app.run_vpn("vpn.restart", cancels) {
                 app.toast_error(e);
             }
         });
@@ -2048,6 +2047,11 @@ impl App {
     }
 
     fn start_vpn_unless(self: &Arc<Self>, cancels: u64) -> Result<(), String> {
+        self.run_vpn("vpn.start", cancels)
+    }
+
+    /// `op` is `vpn.start`, or `vpn.restart` to take a running service down and up again.
+    fn run_vpn(self: &Arc<Self>, op: &str, cancels: u64) -> Result<(), String> {
         let bridge = self.bridge()?;
         let (name, settings) = {
             let store = self.store.locked();
@@ -2079,10 +2083,14 @@ impl App {
         // Outlasts a consent dialog in front, which Kotlin waits on without a limit.
         // The start persists its own copy of the state, so the next sync goes out again.
         *self.synced_state.locked() = None;
-        let started = bridge.shell("vpn.start", state, Duration::from_secs(3600));
+        let started = bridge.shell(op, state, Duration::from_secs(3600));
         self.vpn_start_sent.store(false, Ordering::SeqCst);
         self.vpn_starting.store(false, Ordering::SeqCst);
-        let given_up = started?.get("cancelled").and_then(Value::as_bool) == Some(true);
+        let started = started?;
+        let given_up = started.get("cancelled").and_then(Value::as_bool) == Some(true);
+        // The run the service adopted for this command; a start it gave up or a newer request
+        // replaced runs nothing with these options.
+        let adopted = started.get("adopted").and_then(Value::as_bool) != Some(false);
         if given_up {
             // The VpnService consent was refused (or the start withdrawn).
             self.settle_switch(dash_app::SettleSwitch::Vpn);
@@ -2094,7 +2102,7 @@ impl App {
             }
             return Ok(());
         }
-        if !given_up {
+        if !given_up && adopted {
             let mut running_vpn = self.running_vpn.locked();
             if self.vpn_stops.load(Ordering::SeqCst) == stops {
                 *running_vpn = Some(running);

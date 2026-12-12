@@ -1,13 +1,16 @@
 package com.follow.clash
 
+import com.follow.clash.common.BroadcastAction
 import com.follow.clash.common.GlobalState
+import com.follow.clash.models.RunObservation
 import com.follow.clash.models.SharedState
+import com.follow.clash.service.models.VpnOptions
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 object ServiceState {
-    private val machine = ServiceStateMachine(AndroidServiceStateHost)
+    internal val machine = ServiceStateMachine(AndroidServiceStateHost)
 
     val runState = machine.runState
 
@@ -33,20 +36,22 @@ object ServiceState {
         machine.handleStopAction()
     }
 
-    suspend fun handleVpnRevokeAction() = machine.handleVpnRevokeAction()
+    suspend fun handleBroadcast(action: BroadcastAction, extra: (String) -> Long?) =
+        machine.handleBroadcast(action, extra)
 
     suspend fun awaitRunTime(): Long = machine.awaitRunTime()
 
-    fun requestStart(): Deferred<Boolean> = machine.requestStart()
+    /** Settles to the run adopted for this command, or null. */
+    fun requestStart(options: VpnOptions): Deferred<RunObservation?> = machine.requestStart(options)
+
+    /** Takes the running service down and starts it again with [options], as one request. */
+    fun requestRestart(options: VpnOptions): Deferred<RunObservation?> =
+        machine.requestRestart(options)
 
     fun requestStop(): Deferred<Boolean> {
         UiBridge.cancelPendingStart()
         return machine.requestStop()
     }
 
-    fun syncSharedState(state: SharedState) = machine.syncSharedState(state)
-
-    internal fun captureRequestToken(): RunRequest = machine.captureRequestToken()
-
-    internal suspend fun handleServiceLost(token: RunRequest) = machine.handleServiceLost(token)
+    fun syncSharedState(state: SharedState) = machine.applySharedState(state)
 }

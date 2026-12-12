@@ -18,6 +18,8 @@ import android.view.WindowManager
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.core.view.WindowCompat
+import com.follow.clash.plugins.VpnConsent
+import com.follow.clash.plugins.VpnPreparation
 
 /**
  * The launcher activity: the Slint UI renders into this NativeActivity from
@@ -26,7 +28,7 @@ import androidx.core.view.WindowCompat
  * in [UiBridge].
  */
 class SlintActivity : NativeActivity() {
-    private var vpnCallback: ((Boolean) -> Unit)? = null
+    private val vpnConsent = VpnConsent(::showVpnConsent)
     private var documentCallback: ((android.net.Uri?) -> Unit)? = null
     private var permissionCallback: ((Boolean) -> Unit)? = null
     private val queuedPermissions = ArrayDeque<Pair<String, (Boolean) -> Unit>>()
@@ -234,8 +236,7 @@ class SlintActivity : NativeActivity() {
         surfaceView = null
         if (UiBridge.activity === this) UiBridge.activity = null
         window.decorView.viewTreeObserver.let { if (it.isAlive) it.removeOnGlobalLayoutListener(layoutListener) }
-        vpnCallback?.invoke(false)
-        vpnCallback = null
+        vpnConsent.cancelAll()
         documentCallback?.invoke(null)
         documentCallback = null
         permissionCallback?.invoke(false)
@@ -251,19 +252,13 @@ class SlintActivity : NativeActivity() {
         super.onDestroy()
     }
 
-    fun prepareVpn(callback: (Boolean) -> Unit) {
-        val intent = VpnService.prepare(this)
-        if (intent == null) {
-            callback(true)
-            return
-        }
-        vpnCallback?.invoke(false)
-        vpnCallback = callback
-        runCatching { startActivityForResult(intent, VPN_REQUEST) }
-            .onFailure {
-                vpnCallback = null
-                callback(false)
-            }
+    /** The system VPN consent; its answer goes to the request that opened the dialog. Main thread only. */
+    internal fun prepareVpn(request: VpnConsentRequest) = vpnConsent.request(request)
+
+    private fun showVpnConsent(): VpnPreparation {
+        val intent = VpnService.prepare(this) ?: return VpnPreparation.GRANTED
+        return runCatching { startActivityForResult(intent, VPN_REQUEST) }
+            .fold(onSuccess = { VpnPreparation.SHOWN }, onFailure = { VpnPreparation.UNAVAILABLE })
     }
 
     /** A document picker (open or create); [callback] gets the chosen uri, or null. */
@@ -337,9 +332,7 @@ class SlintActivity : NativeActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == VPN_REQUEST) {
-            val callback = vpnCallback
-            vpnCallback = null
-            callback?.invoke(resultCode == RESULT_OK)
+            vpnConsent.onResult(resultCode == RESULT_OK)
             return
         }
         if (requestCode == SETTINGS_REQUEST) {

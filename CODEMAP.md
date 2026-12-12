@@ -177,11 +177,12 @@ Keeping it current (required in every commit that touches mapped files):
 - `android/app/src/main/kotlin/com/follow/clash/QuickShortcuts.kt` [T] F: Registers launcher quick shortcuts | R: GlobalState, QuickAction | A: initQuickShortcuts | S: Plain circle icons: adaptive icons get square-masked on many launchers
 - `android/app/src/main/kotlin/com/follow/clash/RestartActivity.kt` [T] F: Separate-process activity that kills and reopens the app to load another kernel | A: RestartActivity, restart | S: A process keeps the first libconcord.so it opened until it exits
 - `android/app/src/main/kotlin/com/follow/clash/ServiceBroadcastReceiver.kt` [T] F: Receives service broadcast actions under a BroadcastLease | R: BroadcastAction, BroadcastLease, GlobalState | A: ServiceBroadcastReceiver
-- `android/app/src/main/kotlin/com/follow/clash/ServiceController.kt` [M] F: Binds/unbinds VpnService or ProxyService and starts/stops them with config | R: Core, GlobalState, ManagedService, NetworkObserver, ProxyService, ServiceConfig | A: ServiceController, clearBinding, release, stopServices, handleServiceDisconnected, ManagedServiceBinding
-- `android/app/src/main/kotlin/com/follow/clash/ServiceState.kt` [T] F: Facade for start/stop requests and shared-state sync; asks tile redraw on change | R: GlobalState, SharedState | A: ServiceState, requestStart, requestStop, syncSharedState, captureRequestToken | S: Flyme skips onStartListening on shade pull
-- `android/app/src/main/kotlin/com/follow/clash/ServiceStateHost.kt` [S] F: Android-only side of the service state machine (toasts, notification, tile, VPN permission) | R: GlobalState, NotificationParams, ServiceConfig, SharedState, VpnOptions | A: ServiceRuntime, ServiceStateHost, log, showToast, updateNotificationParams, updateMitm | S: Split out so the machine is unit-testable on a plain JVM
-- `android/app/src/main/kotlin/com/follow/clash/ServiceStateMachine.kt` [M] F: Owns run-state arbitration and start/stop transitions | R: NotificationParams, RunIntentArbiter, SharedState, VpnOptions | A: RunState, StartOutcome, StartFailure, ServiceStateMachine, captureRequestToken, requestStart | S: Sole owner of service intent arbitration; latest-intent-safe; native toasts are Chinese only
-- `android/app/src/main/kotlin/com/follow/clash/SlintActivity.kt` [M] F: Launcher NativeActivity hosting libseasoncat_ui.so; VPN consent, permissions, links, insets, surface recreate | A: SlintActivity, back, resurface, recreateSurface, barsDark, receiveLink | S: Only does what Rust must not; everything else goes through UiBridge
+- `android/app/src/main/kotlin/com/follow/clash/ServiceController.kt` [S] F: Android side of ServiceRunner: binds VpnService or ProxyService, stops system-started ones, Core listener; quick setup | R: Core, GlobalState, ManagedService, NetworkObserver, ProxyService, ServiceRunner | A: ServiceController, quickSetup, createAndroidServiceSystem, ManagedServiceBinding
+- `android/app/src/main/kotlin/com/follow/clash/ServiceRunner.kt` [S] F: One record per service run shared by the VPN and Core services: bind by mode, start under a RunId, commit, tear down | R: ManagedService, RunId, VpnOptions | A: ServiceMode, ServiceSystem, ServiceBinding, ServiceRunner, start, holds | S: The Core listens exactly while a run exists; a lost binding stays lost even if Android reconnects it
+- `android/app/src/main/kotlin/com/follow/clash/ServiceState.kt` [T] F: Facade for start/restart/stop requests, broadcasts and shared-state sync; asks tile redraw on change | R: BroadcastAction, GlobalState, RunObservation, SharedState, VpnOptions | A: ServiceState, requestStart, requestRestart, requestStop, syncSharedState, handleBroadcast | S: Flyme skips onStartListening on shade pull
+- `android/app/src/main/kotlin/com/follow/clash/ServiceStateHost.kt` [S] F: Android-only side of the service state machine (runner, toasts, notification, tile, VPN permission) and one start's VPN consent request | R: GlobalState, NotificationParams, ServiceConfig, ServiceRunner, SharedState | A: ServiceStateHost, TileGateway, AppGateway, VpnConsentRequest, AndroidServiceStateHost | S: Split out so the machine is unit-testable on a plain JVM
+- `android/app/src/main/kotlin/com/follow/clash/ServiceStateMachine.kt` [M] F: Owns run-state arbitration and start/restart/stop transitions; adopts or commits the run that answers each request | R: BroadcastAction, NotificationParams, RunId, RunIntentArbiter, RunObservation, ServiceRunner, SharedState, VpnOptions | A: RunState, ServiceRuntime, StartKind, StartFailure, ServiceStateMachine, requestStart | S: Sole owner of service intent arbitration; decided under a short run lock; a revoke takes back only the run it names; native toasts are Chinese only
+- `android/app/src/main/kotlin/com/follow/clash/SlintActivity.kt` [M] F: Launcher NativeActivity hosting libseasoncat_ui.so; VPN consent (VpnConsent), permissions, links, insets, surface recreate | R: VpnConsent | A: SlintActivity, back, resurface, recreateSurface, barsDark, receiveLink | S: Only does what Rust must not; everything else goes through UiBridge
 - `android/app/src/main/kotlin/com/follow/clash/SystemCaStore.kt` [S] F: Root-based system CA install via a mounted module (assets/mitm_ca) | A: SystemCaStore, locate, trusts, install, remove, hasRootAccess
 - `android/app/src/main/kotlin/com/follow/clash/SystemFont.kt` [S] F: Exports the device's real system font files so Slint's fontique uses them | A: SystemFont, export, shaped, fontOf, faceOf, readable | S: fontique otherwise assumes Roboto
 - `android/app/src/main/kotlin/com/follow/clash/TileLook.kt` [T] F: Quick Settings tile appearance per run state | A: TileLook, tileLook | S: Transition state is STATE_UNAVAILABLE so taps cannot queue during slow start
@@ -189,18 +190,20 @@ Keeping it current (required in every commit that touches mapped files):
 - `android/app/src/main/kotlin/com/follow/clash/UiBridge.kt` [L] F: Local-socket server for the Rust UI: forwards Core JSON-RPC and serves shell ops (vpn.*, packages.*, ca.*, wifi.*, battery.*, qr.*, file.*, clipboard.*, url.open, update.*, app.*, window.bars) | R: Core, DefaultNetworkWatcher, GlobalState, NativeCore, NetworkObserver, PackageResolver | A: UiBridge, cancelPendingStart, link, requestStart, reportStopped, takeLinks | S: Frame format must match ui/src/bridge.rs; adding an op needs both sides
 - `android/app/src/main/kotlin/com/follow/clash/WindowEdges.kt` [T] F: Window insets including bottom the system hides (Flyme small window) | A: WindowEdges, of
 - `android/app/src/main/kotlin/com/follow/clash/models/InstalledPackage.kt` [T] F: Installed package data model | A: InstalledPackage
-- `android/app/src/main/kotlin/com/follow/clash/models/State.kt` [T] F: SharedState: Core setup params as the UI wrote them | R: VpnOptions | A: SharedState | S: JSON field spelling is a cross-language contract (SharedStateTest)
+- `android/app/src/main/kotlin/com/follow/clash/models/State.kt` [T] F: SharedState: Core setup params as the UI wrote them; RunObservation of an adopted run | R: VpnOptions | A: SharedState, RunObservation | S: JSON field spelling is a cross-language contract (SharedStateTest)
 - `android/app/src/main/kotlin/com/follow/clash/packages/ChinaPackageMatcher.kt` [T] F: Matches China app packages by prefix for access control | A: ChinaPackageMatcher, isSkipped, matchesKnownPrefix, classNameOf | S: Prefixes match without trailing dot on purpose (com.qihoo -> com.qihoo360)
 - `android/app/src/main/kotlin/com/follow/clash/packages/PackageResolver.kt` [S] F: Lists installed packages, china packages and package info | R: InstalledPackage | A: PackageResolver, hasInstalledAppsPermission, invalidate, getChinaPackageNames, loadPackages, isChinaPackage
 - `android/app/src/main/kotlin/com/follow/clash/plugins/DefaultNetworkWatcher.kt` [T] F: Watches the default network for changes | R: GlobalState | A: DefaultNetworkWatcher, start, stop, schedule, state, has | S: activeNetwork can lag the callbacks by seconds
+- `android/app/src/main/kotlin/com/follow/clash/plugins/VpnConsent.kt` [T] F: One system VPN consent dialog at a time; its answer goes to the request that opened it | R: VpnConsentRequest | A: VpnPreparation, VpnConsent, request, onResult, cancelAll | S: Main thread only
 ## Android common (android/common)
 
 - `android/common/src/main/java/com/follow/clash/common/BroadcastLease.kt` [T] F: Single-release guard for goAsync PendingResult | A: BroadcastLease, release | S: Finishing twice throws; completion and watchdog race
 - `android/common/src/main/java/com/follow/clash/common/Components.kt` [T] F: Component names (notification opens the Slint launcher) | A: Components
 - `android/common/src/main/java/com/follow/clash/common/Enums.kt` [T] F: QuickAction, BroadcastAction, AccessControlMode enums | A: QuickAction, BroadcastAction, AccessControlMode | S: Serialized spelling is a contract with the Slint UI (EnumsTest)
-- `android/common/src/main/java/com/follow/clash/common/Ext.kt` [S] F: Context/Service helpers: broadcasts, receivers, intents | A: BroadcastAction, Context, Service, Context, Context
+- `android/common/src/main/java/com/follow/clash/common/Ext.kt` [S] F: Context/Service helpers: broadcasts (with RunId extras), receivers, intents | R: RunId | A: BroadcastAction, RunId, runIdOf, Intent, Context, Service
 - `android/common/src/main/java/com/follow/clash/common/GlobalState.kt` [T] F: Process-wide app context, logging and last exit info | A: GlobalState, init, log, lastExitInfo
 - `android/common/src/main/java/com/follow/clash/common/PendingCallback.kt` [T] F: Holds only the newest pending callback; superseded ones are settled | A: PendingCallback, replace, resolve, cancel | S: Slot cleared before callback runs
+- `android/common/src/main/java/com/follow/clash/common/RunId.kt` [T] F: One run of a managed service: process generation plus serial | A: RunId | S: A broadcast the previous process queued cannot name a run of this one
 - `android/common/src/main/java/com/follow/clash/common/RunIntentArbiter.kt` [T] F: Token per run request; stale work checks isCurrent and rolls back | A: RunIntentArbiter, Token, current, request, isCurrent, resetToStopped
 ## Android Core bridge (android/core)
 
@@ -219,13 +222,14 @@ Keeping it current (required in every commit that touches mapped files):
 ## Android services (android/service)
 
 - `android/service/src/main/java/com/follow/clash/service/FilesProvider.kt` [S] F: DocumentsProvider exposing app files | A: FilesProvider, canonicalMode, includeFile, resolveFile
-- `android/service/src/main/java/com/follow/clash/service/ManagedService.kt` [T] F: Base for VPN/proxy services: start/stop, memory trim to Core | R: BroadcastAction, Core, GlobalState | A: ManagedService, start, stop, Service, Service, trimCoreMemory
+- `android/service/src/main/java/com/follow/clash/service/ManagedService.kt` [T] F: Base for VPN/proxy services: start a RunId with options, holds, stop, revoke broadcast, memory trim to Core | R: BroadcastAction, Core, GlobalState, RunId, VpnOptions | A: ManagedService, start, holds, stop, Service, Service
+- `android/service/src/main/java/com/follow/clash/service/ManagedRuns.kt` [T] F: A service's current run: modules and tunnel taken under a lock, released only by what took them | R: RunId, VpnOptions | A: RunResources, Tunnel, ManagedRuns, start, holds, end | S: end never waits for a start in flight; a tunnel the run lost before handover is discarded
 - `android/service/src/main/java/com/follow/clash/service/MitmPressure.kt` [T] F: Maps Android memory signals to Core mitm.SetPressure levels | R: Core | A: MitmPressure, onTrimMemory, onLowMemory, onMemoryInfo, report
 - `android/service/src/main/java/com/follow/clash/service/NetworkObserver.kt` [S] F: Tracks networks and pushes system DNS to the Core | R: Core, GlobalState | A: NetworkInfo, NetworkObserver, scheduleUpdateDns, start, networkPriority, updateDns | S: Outlives service runs; system nameserver needs DNS from here
-- `android/service/src/main/java/com/follow/clash/service/ProxyService.kt` [T] F: Non-VPN proxy foreground service | R: ServiceModules | A: ProxyService, cleanup
-- `android/service/src/main/java/com/follow/clash/service/ServiceConfig.kt` [T] F: Holds VPN options, notification params and MITM config for services | R: NotificationParams, VpnOptions | A: ServiceConfig, updateVpnOptions, updateNotificationParams, updateMitm
+- `android/service/src/main/java/com/follow/clash/service/ProxyService.kt` [T] F: Non-VPN proxy foreground service | R: ManagedRuns, ServiceModules | A: ProxyService, start, holds, stop
+- `android/service/src/main/java/com/follow/clash/service/ServiceConfig.kt` [T] F: Holds notification params and MITM config for services | R: NotificationParams | A: ServiceConfig, updateNotificationParams, updateMitm
 - `android/service/src/main/java/com/follow/clash/service/TrafficMeter.kt` [T] F: Speed text flow from Core traffic, emits only on change | R: Core, GlobalState, Traffic | A: WatchLost, speedTexts
-- `android/service/src/main/java/com/follow/clash/service/VpnService.kt` [M] F: Android VpnService: builds TUN (routes, apps, MTU) and hands fd to Core | R: AccessControlMode, CIDR, Core, GlobalState, ServiceModules, TunOptions | A: VpnService, resolveUid, resolvePackage, handleStart, Builder, Builder
+- `android/service/src/main/java/com/follow/clash/service/VpnService.kt` [M] F: Android VpnService: builds TUN (routes, apps, MTU) as a run's Tunnel and hands fd to Core | R: AccessControlMode, CIDR, Core, GlobalState, ManagedRuns, ServiceModules, TunOptions | A: VpnService, resolveUid, resolvePackage, openTunnel, Builder, Builder | S: onRevoke broadcasts the run it ended
 - `android/service/src/main/java/com/follow/clash/service/models/NotificationParams.kt` [T] F: Notification params model | A: NotificationParams
 - `android/service/src/main/java/com/follow/clash/service/models/Traffic.kt` [T] F: Traffic model and speed text | A: Traffic
 - `android/service/src/main/java/com/follow/clash/service/models/VpnOptions.kt` [T] F: VPN options, access control props, CIDR helpers | R: AccessControlMode | A: AccessControlProps, VpnOptions, CIDR, VpnOptions, VpnOptions, String | S: MTU must be 1280..65535
@@ -235,18 +239,21 @@ Keeping it current (required in every commit that touches mapped files):
 ## Android unit tests (android/tests)
 
 - `android/tests/app/ChinaPackageMatcherTest.kt` [S] F: Unit tests for ChinaPackageMatcher
-- `android/tests/app/ServiceStateMachineTest.kt` [L] F: Unit tests for ServiceStateMachine | R: AccessControlMode, AccessControlProps, NotificationParams, SharedState, VpnOptions
+- `android/tests/app/ServiceStateMachineTest.kt` [L] F: Unit tests for ServiceStateMachine, ServiceRunner and the run record | R: AccessControlMode, AccessControlProps, ManagedRuns, NotificationParams, SharedState, VpnConsent, VpnOptions
 - `android/tests/app/SharedStateTest.kt` [S] F: Unit tests for SharedState | R: AccessControlMode
 - `android/tests/app/TileLookTest.kt` [T] F: Unit tests for TileLook
+- `android/tests/app/VpnConsentTest.kt` [S] F: Unit tests for VpnConsent | R: VpnConsentRequest
 - `android/tests/common/BroadcastLeaseTest.kt` [S] F: Unit tests for BroadcastLease
 - `android/tests/common/EnumsTest.kt` [T] F: Unit tests for Enums
 - `android/tests/common/PendingCallbackTest.kt` [S] F: Unit tests for PendingCallback
+- `android/tests/common/RunIdExtrasTest.kt` [T] F: Unit tests for RunId broadcast extras
 - `android/tests/common/RunIntentArbiterTest.kt` [S] F: Unit tests for RunIntentArbiter
 - `android/tests/core/CoreClientTest.kt` [M] F: Unit tests for CoreClient
 - `android/tests/core/MitmTrustTest.kt` [T] F: Unit tests for MitmTrust
 - `android/tests/service/CoreMemoryTest.kt` [T] F: Unit tests for CoreMemory
+- `android/tests/service/ManagedRunsTest.kt` [S] F: Unit tests for ManagedRuns | R: AccessControlMode, AccessControlProps, VpnOptions
 - `android/tests/service/MemoryPressureModuleTest.kt` [T] F: Unit tests for MemoryPressureModule | R: MEMORY_POLL_INTERVAL_MS
-- `android/tests/service/ServiceConfigTest.kt` [T] F: Unit tests for ServiceConfig | R: AccessControlMode, AccessControlProps, NotificationParams, VpnOptions
+- `android/tests/service/ServiceConfigTest.kt` [T] F: Unit tests for ServiceConfig | R: NotificationParams
 - `android/tests/service/TrafficMeterTest.kt` [T] F: Unit tests for TrafficMeter | R: Traffic
 - `android/tests/service/TrafficTest.kt` [T] F: Unit tests for Traffic
 - `android/tests/service/VpnOptionsTest.kt` [S] F: Unit tests for VpnOptions | R: AccessControlMode

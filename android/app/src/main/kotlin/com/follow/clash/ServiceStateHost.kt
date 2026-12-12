@@ -5,13 +5,8 @@ import com.follow.clash.common.GlobalState
 import com.follow.clash.models.SharedState
 import com.follow.clash.service.ServiceConfig
 import com.follow.clash.service.models.NotificationParams
-import com.follow.clash.service.models.VpnOptions
 import kotlinx.coroutines.CoroutineScope
-
-internal data class ServiceRuntime(
-    val vpn: Boolean,
-    val startedAtMillis: Long,
-)
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The machine owns the arbitration and the transitions; this is only the part that cannot run on a
@@ -19,7 +14,7 @@ internal data class ServiceRuntime(
  */
 internal interface ServiceStateHost {
     val scope: CoroutineScope
-    val runtime: ServiceRuntime?
+    val runner: ServiceRunner
     val homeDirPath: String
     val sdkInt: Int
 
@@ -39,13 +34,9 @@ internal interface ServiceStateHost {
 
     fun app(): AppGateway?
 
-    fun notifyStopped(failure: StartFailure? = null)
+    fun notifyStopped(failure: StartFailure?, stillCurrent: () -> Boolean)
 
     suspend fun quickSetup(initParams: String, setupParams: String): Result<String>
-
-    suspend fun startService(options: VpnOptions): Boolean
-
-    suspend fun stopService()
 }
 
 internal fun interface TileGateway {
@@ -57,9 +48,23 @@ internal interface AppGateway {
 
     fun requestLocalNetworkPermission(callback: (Boolean) -> Unit)
 
-    fun prepareVpn(enable: Boolean, callback: (Boolean) -> Unit)
+    fun prepareVpn(request: VpnConsentRequest)
+}
 
-    fun cancelVpnPreparation(callback: (Boolean) -> Unit)
+/** One start's wait for VPN consent. It settles once; the main thread shows no dialog for it after. */
+internal class VpnConsentRequest(private val answer: (Boolean) -> Unit) {
+    private val settled = AtomicBoolean()
+
+    val isLive: Boolean
+        get() = !settled.get()
+
+    fun settle(granted: Boolean) {
+        if (withdraw()) answer(granted)
+    }
+
+    fun withdraw(): Boolean = settled.compareAndSet(false, true)
+
+    fun refuse() = answer(false)
 }
 
 /**
@@ -71,8 +76,8 @@ internal object AndroidServiceStateHost : ServiceStateHost {
     override val scope: CoroutineScope
         get() = GlobalState
 
-    override val runtime: ServiceRuntime?
-        get() = ServiceController.runtime
+    override val runner: ServiceRunner
+        get() = ServiceController.runner
 
     override val homeDirPath: String
         get() = GlobalState.application.filesDir.path
@@ -99,15 +104,10 @@ internal object AndroidServiceStateHost : ServiceStateHost {
 
     override fun app(): AppGateway? = null
 
-    override fun notifyStopped(failure: StartFailure?) {
-        UiBridge.reportStopped(failure?.code)
+    override fun notifyStopped(failure: StartFailure?, stillCurrent: () -> Boolean) {
+        UiBridge.reportStopped(failure?.code, stillCurrent)
     }
 
     override suspend fun quickSetup(initParams: String, setupParams: String): Result<String> =
         ServiceController.quickSetup(initParams, setupParams)
-
-    override suspend fun startService(options: VpnOptions): Boolean =
-        ServiceController.start(options)
-
-    override suspend fun stopService() = ServiceController.stop()
 }

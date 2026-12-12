@@ -38,7 +38,6 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 
@@ -122,13 +121,15 @@ object UiBridge {
         broadcast(JsonObject().apply { addProperty("ev", "start") })
     }
 
-    /** ServicePlugin.notifyStopped: a stop or a start given up, unless a newer request replaced it. */
-    fun reportStopped(failure: String?) {
-        if (ServiceState.isRunRequested) return
-        broadcast(JsonObject().apply {
-            addProperty("ev", "stopped")
-            failure?.let { addProperty("failure", it) }
-        })
+    /** ServiceChannel.notifyStopped: a stop or a start given up, unless a newer request replaced it. */
+    fun reportStopped(failure: String?, stillCurrent: () -> Boolean) {
+        GlobalState.launch {
+            if (!stillCurrent()) return@launch
+            broadcast(JsonObject().apply {
+                addProperty("ev", "stopped")
+                failure?.let { addProperty("failure", it) }
+            })
+        }
     }
 
     private fun takeLinks(connection: Connection?): JsonArray = synchronized(pendingLinks) {
@@ -458,7 +459,10 @@ object UiBridge {
             ok()
         }
 
-        "vpn.start" -> {
+        // ServiceChannel `start` / `restart`: a restart takes the running service down and up
+        // again as one request, so a stop or start meanwhile settles in the order asked.
+        "vpn.start", "vpn.restart" -> {
+            val restart = request.get("op")?.asString == "vpn.restart"
             val options = gson.fromJson(request.get("vpnOptions"), VpnOptions::class.java)
                 ?: error("vpnOptions missing")
             val ticket = startTickets.incrementAndGet()
@@ -479,8 +483,17 @@ object UiBridge {
                 ServiceState.syncSharedState(state)
                 // The first apply runs beside this start; its vpn.sync saves the setup params.
                 if (state.setupParams != null) persistForQuickStart(state)
-                ServiceState.requestStart()
-                ok { addProperty("state", ServiceState.runState.value.name) }
+                val settled = if (restart) {
+                    ServiceState.requestRestart(options)
+                } else {
+                    ServiceState.requestStart(options)
+                }
+                val adopted = settled.await()
+                ok {
+                    addProperty("state", ServiceState.runState.value.name)
+                    addProperty("adopted", adopted != null)
+                    adopted?.let { addProperty("startedAt", it.startedAt) }
+                }
             }
         }
 
@@ -1063,25 +1076,24 @@ object UiBridge {
         return withContext(Dispatchers.Main) {
             val prompt: suspend () -> Boolean = {
                 suspendCancellableCoroutine { continuation ->
-                    val answered = AtomicBoolean(false)
                     var abandon: (() -> Unit)? = null
                     // A late answer after a timeout must not clear a newer start's hook.
                     val release: () -> Unit = {
                         if (abandonVpnPreparation === abandon) abandonVpnPreparation = null
                     }
-                    val answer: (Boolean) -> Unit = { granted ->
-                        if (answered.compareAndSet(false, true)) {
-                            release()
-                            continuation.resume(granted)
-                        }
+                    // VpnConsent: the dialog's answer is for this start only; a withdrawn one
+                    // still stands for its dialog, so a newer start then asks the system itself.
+                    val consent = VpnConsentRequest { granted ->
+                        release()
+                        if (continuation.isActive) continuation.resume(granted)
                     }
-                    abandon = { answer(false) }
+                    abandon = { consent.settle(false) }
                     abandonVpnPreparation = abandon
                     continuation.invokeOnCancellation {
-                        answered.set(true)
+                        consent.withdraw()
                         release()
                     }
-                    host.prepareVpn(answer)
+                    host.prepareVpn(consent)
                 }
             }
             if (background) {
