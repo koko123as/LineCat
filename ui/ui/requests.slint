@@ -124,9 +124,13 @@ export component Logs inherits Rectangle {
             VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-menu(); } } }
         }
         // `_KeywordStrip`
+        // Spans the page whatever its chips add up to, as the conditions strip in the dialog.
         if root.filters.length > 0: Flickable {
             height: 44px;
-            content-width: kw.preferred-width;
+            min-width: 0px;
+            max-width: 100000px;
+            horizontal-stretch: 1;
+            content-width: max(self.width, kw.preferred-width);
             interactive: kw.preferred-width > self.width;
             kw := HorizontalLayout {
                 padding-left: 16px;

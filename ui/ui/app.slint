@@ -3586,9 +3586,16 @@ export component AppWindow inherits Window {
                 if root.cond-suggestions.length > 0: VerticalLayout {
                     spacing: 6px;
                     HorizontalLayout { padding-left: 14px; Text { text: root.cond-values-in; font-size: Type.body-small; color: Theme.s.on-surface-variant; } }
+                    // As FlClash's `ListView(scrollDirection: horizontal)`: the strip spans the
+                    // dialog whatever its chips add up to. Left to itself the Flickable passed the
+                    // chips' width up as its widest, so two short chips (tcp, udp) narrowed the
+                    // whole dialog body to them.
                     Flickable {
                         height: 32px;
-                        content-width: sugg.preferred-width;
+                        min-width: 0px;
+                        max-width: 100000px;
+                        horizontal-stretch: 1;
+                        content-width: max(self.width, sugg.preferred-width);
                         interactive: sugg.preferred-width > self.width;
                         sugg := HorizontalLayout {
                             spacing: 6px;
