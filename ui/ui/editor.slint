@@ -488,7 +488,6 @@ component FindBar inherits Rectangle {
                 case-toggle: true;
                 text <=> root.query;
                 match-case <=> root.match-case;
-                init => { self.focus-input(); }
                 edited => { root.edited(); }
                 case-changed => { root.edited(); }
                 accepted => { root.next(); }

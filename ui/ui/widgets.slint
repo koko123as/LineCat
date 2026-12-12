@@ -1865,7 +1865,6 @@ export component SearchBar inherits HorizontalLayout {
                     color: Theme.s.on-surface;
                     text <=> root.query;
                     enabled: !root.closing;
-                    init => { self.focus(); }
                 }
                 if root.filled: Rectangle {
                     x: slot.width - self.width;
