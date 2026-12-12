@@ -1054,7 +1054,12 @@ component EditFrame inherits Rectangle {
         background: Theme.error-container;
         opacity: root.appear;
         Icon { glyph: "M5 12h14"; size: 16px; tint: Theme.on-error-container; }
-        TouchArea { clicked => { root.presence(true); } }
+        TouchArea {
+            accessible-role: button;
+            accessible-label: "移除";
+            accessible-action-default => { root.presence(true); }
+            clicked => { root.presence(true); }
+        }
     }
 }
 
@@ -1661,7 +1666,12 @@ component LiveStatusButton inherits Rectangle {
         }
         if root.pill.text != "": Text { text: root.pill.text; font-size: Type.body-small; font-weight: 700; color: root.fg; vertical-alignment: center; }
     }
-    ta := TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open(); } }
+    ta := TouchArea {
+        accessible-role: button;
+        accessible-label: root.pill.text != "" ? "实时状态：" + root.pill.text : "实时状态";
+        accessible-action-default => { root.open(); }
+        clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open(); }
+    }
 }
 
 // `_Node`: the app or the core as a round glyph over its label.
@@ -2346,6 +2356,14 @@ export component Dashboard inherits Rectangle {
                                     Icon { glyph: Icons.plus; size: 16px; tint: Theme.s.on-primary; }
                                     add-ta := TouchArea {
                                         enabled: root.adding-id == "";
+                                        accessible-role: button;
+                                        accessible-label: "添加" + h.label;
+                                        accessible-action-default => {
+                                            if (root.adding-id == "") {
+                                                root.adding-id = h.id;
+                                                adding-timer.restart();
+                                            }
+                                        }
                                         clicked => {
                                             DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
                                             root.adding-id = h.id;
