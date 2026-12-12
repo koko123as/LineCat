@@ -437,6 +437,10 @@ Handoff items 2–7:
   (its own highlight stays), CustomRowView, GroupRowView, ResourceRow, PreviewRow, OptionsRow and PickRow, whose
   instant pressed colours are gone. The dock's and the bar's indicator pills open out from the icon's centre
   (width 50% → 100% over 250 ms, M3 standard easing) and carry a ripple; the dock's labels ease their colour.
+- Switch press (2026-12-12, owner: "都按flclash改"): as prism_ui's `Switch`. The track is filled solid while off
+  (inset to primary), the 24 thumb (on-surface-variant to on-primary) travels on an ease-out-back curve over 300 ms
+  and stretches to 34×22 midway; a press lifts it to 40 (10 wider, 2 lower midway) over 150 ms, white with a 20%
+  shadow, and a tap holds the lift at least 200 ms.
 - Dock lens and haptics (2026-12-12, owner: "都按flclash改"): as prism_ui's `NavigationDock`. One lens (the next
   surface level, `block` dark / `inset` light) sits under the chosen destination and travels to the next over
   0.4 s; the chosen glyph and label are primary, the rest on-surface-variant (the per-item M3 pill and ripple go).

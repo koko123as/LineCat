@@ -275,6 +275,10 @@ export component AppBar inherits HorizontalLayout {
 
 // ---------------------------------------------------------------- Dashboard
 
+// prism's `Switch`: M3's track filled solid while off, a 24 thumb that travels on an
+// ease-out-back curve over 300 ms and stretches to 34 by 22 midway. A press lifts the thumb
+// to 40 (stretched 10 wider and 2 lower midway) over 150 ms, white with a shadow, as iOS's
+// solid thumb; a tap holds the lift at least 200 ms.
 export component Switch inherits Rectangle {
     in property <bool> checked;
     in property <bool> enabled: true;
@@ -283,20 +287,39 @@ export component Switch inherits Rectangle {
     height: 32px;
     opacity: root.enabled ? 1 : 0.38;
     border-radius: self.height / 2;
-    background: checked ? Theme.s.primary : Theme.s.inset;
-    border-width: checked ? 0 : 2px;
-    border-color: Theme.s.on-surface-variant;
-    animate background { duration: 200ms; easing: ease-out; }
-    Rectangle {
-        x: root.checked ? parent.width - self.width - 6px : 8px;
-        y: (parent.height - self.height) / 2;
-        width: root.checked ? 22px : 16px;
-        height: self.width;
-        border-radius: self.width / 2;
-        background: root.checked ? Theme.s.on-primary : Theme.s.on-surface-variant;
-        animate x, width, background { duration: 200ms; easing: ease-out; }
+    property <float> on: root.checked ? 1 : 0;
+    animate on { duration: 300ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+    property <float> on-c: clamp(root.on, 0, 1);
+    property <bool> tapped;
+    property <float> lift: sw-ta.pressed || root.tapped ? 1 : 0;
+    animate lift { duration: 150ms; easing: ease-out; }
+    property <float> stretch: Math.sin(180deg * root.on-c);
+    background: Theme.s.primary.mix(Theme.s.inset, root.on-c);
+    Timer {
+        interval: 200ms;
+        running: root.tapped;
+        triggered => { root.tapped = false; }
     }
-    TouchArea { enabled: root.enabled; clicked => { root.toggled(!root.checked); } }
+    Rectangle {
+        property <length> rest-w: 24px + 10px * root.stretch;
+        property <length> rest-h: 24px - 2px * root.stretch;
+        width: self.rest-w + (40px + 10px * root.stretch - self.rest-w) * root.lift;
+        height: self.rest-h + (40px - 2px * root.stretch - self.rest-h) * root.lift;
+        x: 16px + 20px * root.on - self.width / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.height / 2;
+        background: #ffffff.mix(Theme.s.on-primary.mix(Theme.s.on-surface-variant, root.on-c), root.lift);
+        drop-shadow-blur: 8px * root.lift;
+        drop-shadow-offset-y: 2px * root.lift;
+        drop-shadow-color: #000000.with-alpha(0.2 * root.lift);
+    }
+    sw-ta := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.tapped = true;
+            root.toggled(!root.checked);
+        }
+    }
 }
 
 // A small rounded label (`DashboardChip`).
