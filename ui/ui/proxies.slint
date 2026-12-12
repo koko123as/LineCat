@@ -20,12 +20,35 @@ component DelayBadge inherits Rectangle {
     border-radius: self.height / 2;
     background: root.valued ? root.tone.with-alpha(Theme.is-dark ? 0.2 : 0.14) : transparent;
     animate background { duration: 200ms; easing: ease-out; }
-    if root.delay == 0: Icon { glyph: Icons.bolt; size: 15px; tint: root.idle; }
-    if root.delay == -4: Icon { glyph: Icons.clock; size: 15px; tint: root.idle.with-alpha(0.5); }
+    // prism's `FadeBox`: a new state fades in over 300 ms (ease out) as the last one's words
+    // fade out (ease in) where they stood.
+    property <int> was: root.delay;
+    property <int> last;
+    property <duration> swapped-at: -10s;
+    changed delay => {
+        root.last = root.was;
+        root.was = root.delay;
+        root.swapped-at = animation-tick();
+    }
+    property <float> swap: Away.away ? 1 : clamp((animation-tick() - root.swapped-at) / 300ms, 0, 1);
+    property <float> fade-in: 1 - (1 - root.swap) * (1 - root.swap);
+    property <bool> last-valued: root.last > 0 || root.last == -1 || root.last == -2;
+    if root.swap < 1 && root.last-valued: Text {
+        text: root.last == -1 ? "超时" : root.last == -2 ? "失败" : root.last + " ms";
+        font-size: Type.caption;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        color: Theme.s.on-surface-variant;
+        opacity: 1 - root.swap * root.swap;
+    }
+    if root.delay == 0: Icon { glyph: Icons.bolt; size: 15px; tint: root.idle; opacity: root.fade-in; }
+    if root.delay == -4: Icon { glyph: Icons.clock; size: 15px; tint: root.idle.with-alpha(0.5); opacity: root.fade-in; }
     // One wave across the three dots a second, drawn only while the test runs.
     if root.delay == -3: HorizontalLayout {
         alignment: center;
         spacing: 3px;
+        opacity: root.fade-in;
         for d in 3: VerticalLayout {
             alignment: center;
             Rectangle {
@@ -39,6 +62,7 @@ component DelayBadge inherits Rectangle {
     }
     label := Text {
         visible: root.valued;
+        opacity: root.fade-in;
         text: root.delay == -1 ? "超时" : root.delay == -2 ? "失败" : root.delay + " ms";
         font-size: Type.caption;
         font-weight: 600;
