@@ -194,6 +194,8 @@ jobs:
         run: |
           apk=android/app/build/outputs/apk/release/app-release.apk
           unzip -l "$apk" | grep -E 'lib/arm64-v8a/lib(seasoncat_ui|core_jni|concord|concord_tsnet)\.so'
+          unzip -l "$apk" | grep -q 'lib/arm64-v8a/libconcord\.so$'
+          unzip -l "$apk" | grep -q 'lib/arm64-v8a/libcore_jni\.so$'
           unzip -l "$apk" | grep -q 'lib/arm64-v8a/libconcord_tsnet.so'
           unzip -l "$apk" | grep -q 'lib/arm64-v8a/libseasoncat_ui.so'
           unzip -l "$apk" | grep ' assets/data/GEOIP\.metadb$'
