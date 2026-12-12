@@ -130,7 +130,12 @@ pub fn page_meta(settings: &store::Settings, page: &str) -> Option<PageMeta> {
                 "暂无搜索结果"
             }
             .into(),
-            empty_action: if st.query.trim().is_empty() { "添加" } else { "" }.into(),
+            empty_action: if st.query.trim().is_empty() {
+                "添加"
+            } else {
+                ""
+            }
+            .into(),
             search: true,
             action_empty: true,
             long_press: true,
