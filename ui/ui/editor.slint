@@ -406,6 +406,8 @@ component FindField inherits Rectangle {
                 overflow: elide;
             }
             input := TextInput {
+                // Config values, keys and links: the keyboard neither corrects nor suggests (FlClash 2753b31).
+                input-method-hints: { capitalization: CapitalizationMode.none, auto-correct: false, auto-complete: false };
                 property <length> computed-x;
                 x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.computed-x));
                 width: max(parent.width - self.text-cursor-width, self.preferred-width);
@@ -780,6 +782,8 @@ export component EditorPage inherits Rectangle {
                     content-height: max(editor.preferred-height + 24px, self.height) + Dock.pad;
                     content-width: EditorKit.wrap ? self.width : max(self.width, editor.preferred-width + 24px);
                     editor := TextInput {
+                        // Config values, keys and links: the keyboard neither corrects nor suggests (FlClash 2753b31).
+                        input-method-hints: { capitalization: CapitalizationMode.none, auto-correct: false, auto-complete: false };
                         x: 12px;
                         y: 12px;
                         width: EditorKit.wrap ? parent.width - 24px : max(parent.width - 24px, self.preferred-width);

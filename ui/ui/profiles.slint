@@ -612,6 +612,8 @@ export component Field inherits VerticalLayout {
         }
         // A single line scrolls sideways to keep the cursor in view, as std `LineEdit`.
         input := TextInput {
+            // Config values, keys and links: the keyboard neither corrects nor suggests (FlClash 2753b31).
+            input-method-hints: { capitalization: CapitalizationMode.none, auto-correct: false, auto-complete: false };
             property <length> computed-x;
             property <length> room: parent.width - 28px;
             property <bool> one-line: !root.multi && !root.grows;

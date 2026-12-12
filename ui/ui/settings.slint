@@ -1703,6 +1703,8 @@ export component ColorPage inherits Rectangle {
                                         horizontal-stretch: 1;
                                         clip: true;
                                         hex-input := TextInput {
+                                            // Config values, keys and links: the keyboard neither corrects nor suggests (FlClash 2753b31).
+                                            input-method-hints: { capitalization: CapitalizationMode.none, auto-correct: false, auto-complete: false };
                                             property <length> computed-x;
                                             x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.computed-x));
                                             width: max(parent.width - self.text-cursor-width, self.preferred-width);
