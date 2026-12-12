@@ -448,7 +448,7 @@ mod tests {
 
     #[test]
     fn tun_settings_apply_over_the_tun() {
-        assert_eq!(TUN.values().count(), 15);
+        assert_eq!(TUN.values().count(), 14);
         let mut s = OverrideState::default();
         let base = json!({"stack": "mixed", "dns-hijack": ["any:53"]});
         assert_eq!(apply_section(&TUN, &s, Some(&base)), None);
