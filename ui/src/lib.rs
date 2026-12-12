@@ -1495,11 +1495,12 @@ impl App {
         self.state_sync.locked().apply_started();
         let applied = bridge.call_coded("config.apply", params.clone(), APPLY);
         *self.last_push.locked() = pushed.elapsed();
-        if self
-            .state_sync
-            .locked()
-            .apply_ended(applied.is_ok().then(|| id.clone()))
-        {
+        let outcome = match &applied {
+            Ok(_) => state_sync::ApplyOutcome::Applied(id.clone()),
+            Err(e) if e.is_rejected() => state_sync::ApplyOutcome::Rejected,
+            Err(_) => state_sync::ApplyOutcome::Failed,
+        };
+        if self.state_sync.locked().apply_ended(outcome) {
             self.resync_state();
         }
         if let Err(e) = applied {
@@ -1556,7 +1557,12 @@ impl App {
         let params = self.empty_params(settings).ok_or("无法写入空配置")?;
         self.state_sync.locked().apply_started();
         let applied = bridge.call("config.apply", params.clone(), APPLY);
-        if self.state_sync.locked().apply_ended(None) {
+        // The empty config stands in for the profile: the Core runs its fallback.
+        let outcome = match &applied {
+            Ok(_) => state_sync::ApplyOutcome::Rejected,
+            Err(_) => state_sync::ApplyOutcome::Failed,
+        };
+        if self.state_sync.locked().apply_ended(outcome) {
             self.resync_state();
         }
         self.load_warnings();

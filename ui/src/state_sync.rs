@@ -15,6 +15,15 @@ pub enum Write {
     General(Value),
 }
 
+/// `ApplyOutcome`: how a `config.apply` ended. A rejected profile, or the empty config
+/// applied for one that failed to build, leaves the Core on its built-in fallback.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ApplyOutcome {
+    Applied(String),
+    Rejected,
+    Failed,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 enum Change {
     Selected { group: String, proxy: String },
@@ -74,6 +83,7 @@ pub struct StateSync {
     held_generals: Vec<(u64, Value)>,
     draining: bool,
     applying: u32,
+    rejected: bool,
     profile_id: Option<String>,
 }
 
@@ -81,6 +91,12 @@ impl StateSync {
     /// Picks reported meanwhile may belong to the config being replaced.
     pub fn applying(&self) -> bool {
         self.applying > 0
+    }
+
+    /// True while the Core runs an empty config (rejected or failed profile build).
+    #[cfg(test)]
+    pub fn rejected(&self) -> bool {
+        self.rejected
     }
 
     /// The profile the Core last applied, which a pick it reports belongs to.
@@ -99,16 +115,21 @@ impl StateSync {
         self.patch_done = self.patch_wanted;
         self.held_generals.clear();
         self.draining = false;
+        self.rejected = false;
         self.profile_id = None;
     }
 
-    pub fn resync(&mut self) -> u64 {
+    /// None while the Core runs its fallback: there is nothing of the user's to adopt.
+    pub fn resync(&mut self) -> Option<u64> {
+        if self.rejected {
+            return None;
+        }
         self.seen = None;
         self.held.clear();
         self.held_picks.clear();
         self.held_generals.clear();
         self.generation += 1;
-        self.generation
+        Some(self.generation)
     }
 
     /// A pick the app has and the Core lacks is kept: it may name a node of a provider
@@ -120,24 +141,30 @@ impl StateSync {
         let seq = state.get("seq").and_then(Value::as_u64).unwrap_or(0);
         self.seen = Some(seq);
         let mut writes = Vec::new();
-        if !self.applying() {
-            if let Some(picks) = state.get("selections").and_then(Value::as_object) {
-                for (group, proxy) in picks {
-                    if !self.selecting.contains_key(group)
-                        && self.own_selects.get(group).is_none_or(|own| *own <= seq)
-                    {
-                        writes.push(Write::Selection {
-                            group: group.clone(),
-                            proxy: proxy.as_str().unwrap_or("").to_string(),
-                        });
+        // The Core's built-in fallback: neither its picks nor its general are the user's.
+        if state.get("fellBack").and_then(Value::as_bool) == Some(true) {
+            self.rejected = true;
+            self.profile_id = None;
+        } else {
+            if !self.applying() {
+                if let Some(picks) = state.get("selections").and_then(Value::as_object) {
+                    for (group, proxy) in picks {
+                        if !self.selecting.contains_key(group)
+                            && self.own_selects.get(group).is_none_or(|own| *own <= seq)
+                        {
+                            writes.push(Write::Selection {
+                                group: group.clone(),
+                                proxy: proxy.as_str().unwrap_or("").to_string(),
+                            });
+                        }
                     }
                 }
             }
-        }
-        if self.holding() {
-            self.held_generals.push((seq, state.clone()));
-        } else if let Some(state) = self.unpatched(seq, state.clone()) {
-            writes.push(Write::General(state));
+            if self.holding() {
+                self.held_generals.push((seq, state.clone()));
+            } else if let Some(state) = self.unpatched(seq, state.clone()) {
+                writes.push(Write::General(state));
+            }
         }
         for event in std::mem::take(&mut self.held) {
             writes.extend(self.take(event));
@@ -290,9 +317,18 @@ impl StateSync {
     }
 
     /// True when the last apply in flight ended, which calls for a new baseline.
-    pub fn apply_ended(&mut self, applied: Option<String>) -> bool {
-        if applied.is_some() {
-            self.profile_id = applied;
+    pub fn apply_ended(&mut self, outcome: ApplyOutcome) -> bool {
+        match outcome {
+            ApplyOutcome::Applied(id) => {
+                self.rejected = false;
+                self.profile_id = Some(id);
+            }
+            ApplyOutcome::Rejected => {
+                self.rejected = true;
+                self.profile_id = None;
+                self.generation += 1;
+            }
+            ApplyOutcome::Failed => {}
         }
         if self.applying > 0 {
             self.applying -= 1;
@@ -403,7 +439,7 @@ mod tests {
     #[test]
     fn events_wait_for_the_baseline_and_older_ones_drop() {
         let mut s = StateSync::default();
-        let generation = s.resync();
+        let generation = s.resync().unwrap();
         assert!(s.take(picked(3, "controller", "A", "x")).is_empty());
         assert!(s.take(picked(6, "controller", "A", "y")).is_empty());
         let state = json!({"seq": 4, "selections": {"B": "z"}, "mode": "rule"});
@@ -441,9 +477,37 @@ mod tests {
     }
 
     #[test]
+    fn a_fallen_back_core_is_not_adopted_until_an_apply_succeeds() {
+        let mut s = StateSync::default();
+        let g = s.resync().unwrap();
+        assert!(s.take(picked(2, "controller", "A", "x")).is_empty());
+        let fallback = json!({
+            "seq": 1, "fellBack": true, "mixedPort": 0, "mode": "rule",
+            "selections": {"A": "DIRECT"},
+        });
+        assert_eq!(s.settle(g, &fallback), vec![pick("A", "x")]);
+        assert!(s.rejected());
+        assert_eq!(s.profile_id(), None);
+        assert_eq!(s.resync(), None);
+        s.apply_started();
+        assert!(s.apply_ended(ApplyOutcome::Rejected));
+        assert!(s.rejected());
+        assert_eq!(s.resync(), None);
+        s.apply_started();
+        assert!(s.apply_ended(ApplyOutcome::Failed));
+        assert_eq!(s.resync(), None);
+        s.apply_started();
+        assert!(s.apply_ended(ApplyOutcome::Applied("p".into())));
+        assert!(!s.rejected());
+        let g = s.resync().unwrap();
+        let writes = s.settle(g, &json!({"seq": 3, "mode": "global"}));
+        assert!(matches!(writes[..], [Write::General(_)]));
+    }
+
+    #[test]
     fn a_stale_baseline_writes_nothing() {
         let mut s = StateSync::default();
-        let old = s.resync();
+        let old = s.resync().unwrap();
         s.resync();
         assert!(s.settle(old, &json!({"seq": 1})).is_empty());
     }
@@ -451,7 +515,7 @@ mod tests {
     #[test]
     fn host_changes_and_own_picks_are_not_written_back() {
         let mut s = StateSync::default();
-        let g = s.resync();
+        let g = s.resync().unwrap();
         s.settle(g, &json!({"seq": 1}));
         assert!(s.take(picked(2, "host", "A", "x")).is_empty());
         s.select_started("A");
@@ -464,7 +528,7 @@ mod tests {
     #[test]
     fn a_pick_reported_during_an_own_select_follows_it() {
         let mut s = StateSync::default();
-        let g = s.resync();
+        let g = s.resync().unwrap();
         s.settle(g, &json!({"seq": 1}));
         s.select_started("A");
         s.take(picked(5, "controller", "A", "y"));
@@ -474,11 +538,11 @@ mod tests {
     #[test]
     fn picks_wait_out_an_apply_and_general_waits_for_own_patches() {
         let mut s = StateSync::default();
-        let g = s.resync();
+        let g = s.resync().unwrap();
         s.settle(g, &json!({"seq": 1}));
         s.apply_started();
         assert!(s.take(picked(2, "controller", "A", "x")).is_empty());
-        assert!(s.apply_ended(Some("p".into())));
+        assert!(s.apply_ended(ApplyOutcome::Applied("p".into())));
         assert_eq!(s.profile_id().as_deref(), Some("p"));
         s.patch_scheduled();
         let token = s.patch_started();
@@ -507,7 +571,7 @@ mod tests {
             .unwrap()
         };
         let mut s = StateSync::default();
-        let g = s.resync();
+        let g = s.resync().unwrap();
         s.settle(g, &json!({"seq": 1}));
         s.patch_scheduled();
         let first = s.patch_started();
@@ -533,7 +597,7 @@ mod tests {
     #[test]
     fn a_mode_patch_keeps_the_other_changes_held_meanwhile() {
         let mut s = StateSync::default();
-        let g = s.resync();
+        let g = s.resync().unwrap();
         s.settle(g, &json!({"seq": 1}));
         s.patch_scheduled();
         let token = s.patch_started();
@@ -562,7 +626,7 @@ mod tests {
     #[test]
     fn changes_during_a_drain_follow_it_in_order() {
         let mut s = StateSync::default();
-        let g = s.resync();
+        let g = s.resync().unwrap();
         s.settle(g, &json!({"seq": 1}));
         s.patch_scheduled();
         let token = s.patch_started();

@@ -217,7 +217,9 @@ impl App {
     /// `_resyncState`: `config.general` as the baseline the events continue from. Before
     /// the first apply the Core has none, and the baseline after that apply follows.
     pub(crate) fn resync_state(self: &Arc<Self>) {
-        let generation = self.state_sync.locked().resync();
+        let Some(generation) = self.state_sync.locked().resync() else {
+            return;
+        };
         self.spawn(move |app| {
             let Ok(state) = app
                 .bridge()
