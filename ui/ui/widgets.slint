@@ -1468,10 +1468,19 @@ export component SearchBar inherits HorizontalLayout {
     property <bool> closing;
     property <float> shut-from: 1;
     property <bool> settled;
+    // Where this open set off from, captured once: the search button's centre when it was let
+    // go just before this bar was made (`SearchFrom.at` within 0.5 s), else the bar's end.
+    // Closing shrinks back toward the same point instead of re-reading a stale `SearchFrom`.
+    property <bool> from-button;
+    property <length> from-x;
     height: 56px;
     padding-left: 16px;
     padding-right: 16px;
-    init => { self.born = animation-tick(); }
+    init => {
+        self.born = animation-tick();
+        self.from-button = SearchFrom.at > -10s && self.born - SearchFrom.at < 500ms && self.born >= SearchFrom.at;
+        self.from-x = SearchFrom.cx;
+    }
     // Seconds since the field set off.
     property <float> t: root.settled && !root.closing ? 1 : max(0, (animation-tick() - root.born) / 1s);
     // A damped spring from 0 to 1 (`SpringSimulation`), started after `delay`.
@@ -1511,10 +1520,10 @@ export component SearchBar inherits HorizontalLayout {
         horizontal-stretch: 1;
         // The button the field grows out of, in this slot's coordinates: where the search
         // button was let go, else the bar's end.
-        property <bool> known: animation-tick() - SearchFrom.at < 2s || root.closing || root.settled;
-        property <length> from-cx: SearchFrom.cx - self.absolute-position.x;
-        property <length> origin-cx: self.known && SearchFrom.at > -10s ? self.from-cx : self.width + 12px + 22px;
-        property <length> fx: (self.origin-cx - 20px) * (1 - root.growth);
+        property <length> origin-cx: root.from-button ? root.from-x - self.absolute-position.x : self.width + 12px + 22px;
+        // Settled and open, the field sits at x 0 whatever the origin, so nothing here reads
+        // the clock and the window stops redrawing every frame.
+        property <length> fx: root.settled && !root.closing ? 0px : (self.origin-cx - 20px) * (1 - root.growth);
         property <length> fw: 40px + (self.width - 40px) * root.growth;
         property <length> fh: 40px + 4px * root.growth;
         property <float> sc: 1 + 0.03 * root.lift;

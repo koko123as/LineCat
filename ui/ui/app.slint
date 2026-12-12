@@ -923,10 +923,12 @@ export component AppWindow inherits Window {
             Motion.drag = 0px;
         }
     }
-    // Ends the motion; the clock is read only while one runs.
-    property <bool> pg-done: Motion.mode != 0 && animation-tick() - Motion.started > 360ms;
-    changed pg-done => {
-        if (root.pg-done) {
+    // Ends the motion on a timer rather than on a clock-read binding, so `Motion.mode` is
+    // back to 0 (and nothing reads the clock) once a page has settled.
+    pg-timer := Timer {
+        interval: 360ms;
+        running: Motion.mode != 0;
+        triggered => {
             Motion.mode = 0;
             root.pg-hold = -1;
         }
