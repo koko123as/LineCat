@@ -861,6 +861,9 @@ export component EditProxyGroupPage inherits Rectangle {
 export component MemberPickerPage inherits Rectangle {
     in property <string> title: "添加节点";
     in property <[MemberPickSection]> sections;
+    // The section whose header was tapped last, and when, for its fold motion.
+    property <string> fold-label;
+    property <duration> fold-at: -10s;
     in property <bool> searchable;
     in property <string> empty;
     in-out property <bool> searching;
@@ -892,7 +895,15 @@ export component MemberPickerPage inherits Rectangle {
                     padding-top: 8px;
                     padding-bottom: 16px;
                     spacing: 4px;
+                    // `SliverCollapsibleSection`: the section tapped last unfolds over 240 ms with
+                    // its chevron turning down, the rows nearest the middle fading in first, and
+                    // folds away the same way. Other sections stand still as the list rebuilds.
                     for sec in root.sections: VerticalLayout {
+                        property <bool> moving: sec.label == root.fold-label && animation-tick() - root.fold-at < 260ms && !Away.away;
+                        property <float> ft: self.moving ? clamp((animation-tick() - root.fold-at) / 240ms, 0, 1) : 1;
+                        property <float> fe: 1 - (1 - self.ft) * (1 - self.ft) * (1 - self.ft);
+                        // How far the section is unfolded.
+                        property <float> open: sec.expanded ? (self.moving ? self.fe : 1) : (self.moving ? 1 - self.fe : 0);
                         Rectangle {
                             height: 44px;
                             HorizontalLayout {
@@ -906,18 +917,33 @@ export component MemberPickerPage inherits Rectangle {
                                     Rectangle {
                                         width: 20px;
                                         height: 20px;
-                                        Icon { glyph: sec.expanded ? "M6 9l6 6 6-6" : Icons.chevron; size: 20px; tint: Theme.s.on-surface-variant; }
+                                        transform-rotation: 90deg * parent.parent.parent.parent.open;
+                                        Icon { glyph: Icons.chevron; size: 20px; tint: Theme.s.on-surface-variant; }
                                     }
                                 }
                             }
-                            TouchArea { enabled: sec.collapsible; clicked => { root.pick("expand:" + sec.label); } }
+                            TouchArea {
+                                enabled: sec.collapsible;
+                                clicked => {
+                                    root.fold-label = sec.label;
+                                    root.fold-at = animation-tick();
+                                    root.pick("expand:" + sec.label);
+                                }
+                            }
                         }
-                        if sec.expanded: Rectangle {
+                        if sec.expanded || parent.open > 0: Rectangle {
+                            property <float> open: parent.open;
+                            height: fold-rows.preferred-height * self.open;
                             background: Theme.s.card;
                             border-radius: Radius.lg;
                             clip: true;
-                            VerticalLayout {
+                            fold-rows := VerticalLayout {
+                                y: 0;
+                                height: self.preferred-height;
                                 for r[i] in sec.rows: Rectangle {
+                                    // Rows nearer the middle of the run lead the fade by up to 40%.
+                                    property <float> lead: sec.rows.length > 1 ? 0.4 * (1 - Math.abs(i - (sec.rows.length - 1) / 2) / ((sec.rows.length - 1) / 2)) : 0;
+                                    opacity: clamp((parent.parent.open - 0.4 + self.lead) / 0.6, 0, 1);
                                     height: r.subtitle != "" ? 64px : 52px;
                                     background: pr-ta.pressed ? Theme.s.inset : r.selected ? Theme.s.primary.with-alpha(0.08) : transparent;
                                     HorizontalLayout {
