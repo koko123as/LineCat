@@ -496,7 +496,14 @@ fn dash_profile(p: &store::Profile, busy: bool) -> DashProfile {
             (format!("剩余 {days} 天"), days <= 7)
         }
         None => (
-            (if p.is_url() { "远程" } else { "本地" }).to_string(),
+            (if p.is_url() {
+                "远程"
+            } else if p.is_custom() {
+                "自定义"
+            } else {
+                "本地"
+            })
+            .to_string(),
             false,
         ),
     };
