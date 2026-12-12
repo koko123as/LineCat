@@ -827,10 +827,11 @@ export component Dialog inherits Rectangle {
     property <length> card-max: max(120px, root.height - max(root.keyboard, root.bottom) - root.top - 48px);
     out property <length> body-max: max(48px, root.card-max - 40px - title-box.preferred-height - 52px);
     // prism_ui's `_AlertRoute`: the card fades in as it settles from 1.2 times its size on a
-    // 0.275 s spring; the card follows the keyboard as its inset moves.
+    // critically damped 0.275 s spring run out to 0.404 s; the card follows the keyboard as its
+    // inset moves.
     property <float> shown: 0;
     init => { self.shown = 1; }
-    animate shown { duration: 275ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
+    animate shown { duration: Away.away ? 0ms : 404ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
     opacity: root.shown;
     background: #00000066;
     TouchArea { clicked => { if (root.dismissable) { root.dismiss(); } } }
