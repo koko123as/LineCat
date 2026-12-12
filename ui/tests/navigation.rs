@@ -155,7 +155,7 @@ fn navigation() {
     let card = ui.global::<ProxyCardMetrics>();
     for scale in [1.0f32, 1.3] {
         ui.global::<Type>().set_scale(scale);
-        let need = 16.0 + 2.0 * card.get_name_line() + 8.0 + card.get_foot_line();
+        let need = 16.0 + 2.0 * card.get_name_line() + 4.0 + card.get_foot_line();
         assert!(card.invoke_height(1) >= need);
         assert!(card.invoke_height(0) >= need - card.get_name_line());
         assert!(card.invoke_height(2) >= need + card.get_caption_line() + 6.0);

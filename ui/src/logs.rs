@@ -270,6 +270,27 @@ pub fn file_name(app: &str, date_time: &str) -> String {
     format!("{app}_{date_time}.log")
 }
 
+/// The time of day of a `date_time`: "17:30:00".
+pub fn clock_of(date_time: &str) -> &str {
+    date_time.split_once(' ').map_or(date_time, |(_, t)| t)
+}
+
+/// The minute a `date_time` falls in, the key records group by: "2026-11-25 17:30".
+pub fn minute_of(date_time: &str) -> &str {
+    date_time.get(..16).unwrap_or(date_time)
+}
+
+/// Which records of a list (newest first, by their `minute_of`) open a minute's group: the
+/// first, and each in another minute than the one above it.
+pub fn minute_heads(minutes: &[&str]) -> Vec<bool> {
+    let above = std::iter::once(None).chain(minutes.iter().map(Some));
+    minutes
+        .iter()
+        .zip(above)
+        .map(|(m, a)| a != Some(m))
+        .collect()
+}
+
 /// Keeps the newest `MAX_LOGS`.
 pub fn trim<T>(records: &mut Vec<T>) {
     if records.len() > MAX_LOGS {
@@ -288,6 +309,17 @@ mod tests {
             date_time: "2026-11-25 17:30:00".into(),
             payload: payload.into(),
         }
+    }
+
+    #[test]
+    fn records_group_by_minute_and_show_their_time_of_day() {
+        assert_eq!(clock_of("2026-11-25 17:30:05"), "17:30:05");
+        assert_eq!(minute_of("2026-11-25 17:30:05"), "2026-11-25 17:30");
+        assert_eq!(clock_of("17:30"), "17:30");
+        assert_eq!(minute_of("short"), "short");
+        let minutes = ["25 17:31", "25 17:30", "25 17:30", "24 17:30"];
+        assert_eq!(minute_heads(&minutes), [true, true, false, true]);
+        assert!(minute_heads(&[]).is_empty());
     }
 
     #[test]

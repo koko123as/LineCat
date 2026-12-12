@@ -1,6 +1,6 @@
 import { Spinner } from "std-widgets.slint";
 import { ActionItem, EditorMatch, EditorEdit, EditorCompletion } from "types.slint";
-import { Type, Theme, Dock, Icons, Glyphs, EditorKit, Reveal, MenuAnchor, MenuPlace } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, Glyphs, EditorKit, Reveal, MenuAnchor, MenuPlace } from "theme.slint";
 import { Icon, TextButton, IconButton, AppBar, SheetGrab, NullStatus, LoadingHold, PopupRow } from "widgets.slint";
 
 // A menu as a sheet from the bottom (`PopupMenuItem`s: a heading starts a titled section,
@@ -25,8 +25,8 @@ export component ActionSheet inherits Rectangle {
         y: parent.height - self.height + max(as-grab.drag, 0px);
         height: min((root.error != "" ? 12px + 40px + 280px : hold.shown ? 12px + (root.title != "" ? 40px : 0px) + 160px : sheet-col.preferred-height) + root.bottom-inset, parent.height - 48px);
         background: Theme.s.card;
-        border-top-left-radius: 24px;
-        border-top-right-radius: 24px;
+        border-top-left-radius: Radius.xl;
+        border-top-right-radius: Radius.xl;
         TouchArea { }
         as-grab := SheetGrab { height: 52px; extent: parent.height; dismiss => { root.dismiss(); } }
         if root.error != "": VerticalLayout {
@@ -35,7 +35,7 @@ export component ActionSheet inherits Rectangle {
             HorizontalLayout {
                 padding-left: 16px;
                 padding-right: 16px;
-                Text { text: root.title; font-size: 16px * Type.scale; color: Theme.s.on-surface-variant; height: 40px; vertical-alignment: center; overflow: elide; }
+                Text { text: root.title; font-size: Type.title; color: Theme.s.on-surface-variant; height: 40px; vertical-alignment: center; overflow: elide; }
             }
             NullStatus {
                 label: root.error-label;
@@ -51,7 +51,7 @@ export component ActionSheet inherits Rectangle {
             if root.title != "": HorizontalLayout {
                 padding-left: 16px;
                 padding-right: 16px;
-                Text { text: root.title; font-size: 16px * Type.scale; color: Theme.s.on-surface-variant; height: 40px; vertical-alignment: center; overflow: elide; }
+                Text { text: root.title; font-size: Type.title; color: Theme.s.on-surface-variant; height: 40px; vertical-alignment: center; overflow: elide; }
             }
             Rectangle {
                 height: 160px;
@@ -69,19 +69,19 @@ export component ActionSheet inherits Rectangle {
                 if root.title != "": HorizontalLayout {
                     padding-left: 16px;
                     padding-right: 16px;
-                    Text { text: root.title; font-size: 16px * Type.scale; color: Theme.s.on-surface-variant; height: 40px; vertical-alignment: center; overflow: elide; }
+                    Text { text: root.title; font-size: Type.title; color: Theme.s.on-surface-variant; height: 40px; vertical-alignment: center; overflow: elide; }
                 }
                 if root.subtitle != "": HorizontalLayout {
                     padding-left: 16px;
                     padding-right: 16px;
                     padding-bottom: 8px;
-                    Text { text: root.subtitle; font-size: 13px * Type.scale; color: Theme.s.error; wrap: word-wrap; }
+                    Text { text: root.subtitle; font-size: Type.body-small; color: Theme.s.error; wrap: word-wrap; }
                 }
                 for a[ai] in root.items: VerticalLayout {
                     if ai > 0 && (a.section || a.heading != ""): Rectangle { height: 8px; Rectangle { y: 3px; height: 1px; background: Theme.s.outline-variant.with-alpha(0.6); } }
                     if a.heading != "": HorizontalLayout {
                         padding-left: 16px;
-                        Text { text: a.heading; font-size: 13px * Type.scale; color: Theme.s.primary; height: 32px; vertical-alignment: center; }
+                        Text { text: a.heading; font-size: Type.body-small; color: Theme.s.primary; height: 32px; vertical-alignment: center; }
                     }
                     Rectangle {
                         height: a.subtitle != "" ? 60px : 48px;
@@ -103,8 +103,8 @@ export component ActionSheet inherits Rectangle {
                                 alignment: center;
                                 spacing: 2px;
                                 horizontal-stretch: 1;
-                                Text { text: a.label; font-size: 15px * Type.scale; color: a.danger ? Theme.s.error : Theme.s.on-surface; overflow: elide; }
-                                if a.subtitle != "": Text { text: a.subtitle; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; overflow: elide; }
+                                Text { text: a.label; font-size: Type.body; color: a.danger ? Theme.s.error : Theme.s.on-surface; overflow: elide; }
+                                if a.subtitle != "": Text { text: a.subtitle; font-size: Type.caption; color: Theme.s.on-surface-variant; overflow: elide; }
                             }
                             if a.check: VerticalLayout {
                                 alignment: center;
@@ -163,7 +163,7 @@ export component AnchorMenu inherits Rectangle {
         x: root.point ? MenuPlace.left-of(root.ax, self.width, root.width) : max(8px, min(root.ax + root.aw - self.width, root.width - self.width - 8px));
         y: root.point ? MenuPlace.top-of(root.ay, root.row-top, root.row-bottom, root.avoid, self.height, root.height) : root.ay + root.ah + 4px + self.height <= root.height - 8px ? root.ay + root.ah + 4px : max(8px, root.ay - self.height - 4px);
         background: Theme.s.card;
-        border-radius: 16px;
+        border-radius: Radius.lg;
         border-width: 1px;
         border-color: Theme.s.outline-variant.with-alpha(0.5);
         drop-shadow-blur: 16px;
@@ -193,7 +193,7 @@ export component AnchorMenu inherits Rectangle {
                         padding-left: 14px;
                         Text {
                             text: a.heading;
-                            font-size: 13px * Type.scale;
+                            font-size: Type.body-small;
                             color: Theme.s.primary;
                             vertical-alignment: center;
                         }
@@ -229,7 +229,7 @@ component FindField inherits Rectangle {
     callback case-changed();
     public function focus-input() { input.focus(); }
     height: 40px;
-    border-radius: 20px;
+    border-radius: self.height / 2;
     background: Theme.s.block;
     HorizontalLayout {
         padding-left: 12px;
@@ -245,7 +245,7 @@ component FindField inherits Rectangle {
                 height: parent.height;
                 visible: input.text == "";
                 text: root.hint;
-                font-size: 15px * Type.scale;
+                font-size: Type.body;
                 color: Theme.s.on-surface-variant;
                 vertical-alignment: center;
                 overflow: elide;
@@ -260,7 +260,7 @@ component FindField inherits Rectangle {
                 cursor-position-changed(pos) => {
                     if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > parent.width - self.text-cursor-width) { self.computed-x = parent.width - pos.x - self.text-cursor-width; }
                 }
-                font-size: 15px * Type.scale;
+                font-size: Type.body;
                 color: Theme.s.on-surface;
                 selection-background-color: Theme.s.primary-container;
                 edited => { root.edited(); }
@@ -269,7 +269,7 @@ component FindField inherits Rectangle {
         }
         if root.count != "": Text {
             text: root.count;
-            font-size: 13px * Type.scale;
+            font-size: Type.body-small;
             color: Theme.s.on-surface-variant;
             vertical-alignment: center;
         }
@@ -278,11 +278,11 @@ component FindField inherits Rectangle {
             Rectangle {
                 width: 32px;
                 height: 32px;
-                border-radius: 16px;
+                border-radius: self.width / 2;
                 background: root.match-case ? Theme.s.primary : case-ta.pressed ? Theme.s.inset : transparent;
                 Text {
                     text: "Aa";
-                    font-size: 13px * Type.scale;
+                    font-size: Type.body-small;
                     font-weight: 600;
                     color: root.match-case ? Theme.s.on-primary : Theme.s.on-surface-variant;
                 }
@@ -552,7 +552,7 @@ export component EditorPage inherits Rectangle {
                     x: 0;
                     width: parent.width;
                     text: "未命名";
-                    font-size: 22px * Type.scale;
+                    font-size: Type.headline;
                     color: Theme.s.on-surface-variant;
                     vertical-alignment: center;
                 }
@@ -565,7 +565,7 @@ export component EditorPage inherits Rectangle {
                     }
                     text <=> root.title;
                     single-line: true;
-                    font-size: 22px * Type.scale;
+                    font-size: Type.headline;
                     color: Theme.s.on-surface;
                     vertical-alignment: center;
                     selection-background-color: Theme.s.primary-container;
@@ -663,7 +663,7 @@ export component EditorPage inherits Rectangle {
                         x: max(-flick.content-x + 8px, min(editor.x + root.caret-x, -flick.content-x + flick.width - self.width - 8px));
                         y: self.below + self.height <= self.view-bottom || editor.y + root.caret-y - self.height - 2px < self.view-top ? self.below : editor.y + root.caret-y - self.height - 2px;
                         background: Theme.s.card;
-                        border-radius: 16px;
+                        border-radius: Radius.lg;
                         border-width: 1px;
                         border-color: Theme.s.outline-variant.with-alpha(0.5);
                         drop-shadow-blur: 16px;
@@ -680,7 +680,7 @@ export component EditorPage inherits Rectangle {
                                 y: i * pop.row-h;
                                 width: parent.width - 16px;
                                 height: pop.row-h;
-                                border-radius: 8px;
+                                border-radius: Radius.sm;
                                 background: sug-ta.pressed ? Theme.s.inset : transparent;
                                 HorizontalLayout {
                                     padding-left: 10px;

@@ -65,6 +65,10 @@ pub fn log_item(id: usize, r: &Record) -> LogItem {
         id: id as i32,
         level: r.level.as_str().into(),
         time: r.date_time.as_str().into(),
+        clock: logs::clock_of(&r.date_time).into(),
+        minute: logs::minute_of(&r.date_time).into(),
+        group: logs::clock_of(logs::minute_of(&r.date_time)).into(),
+        head: false,
         text: r.payload.as_str().into(),
         tag: p.tag.into(),
         message: p.message.into(),
@@ -75,6 +79,16 @@ pub fn log_item(id: usize, r: &Record) -> LogItem {
         proxy: route.proxy.into(),
         source: source.into(),
     }
+}
+
+/// `items` (newest first) with the first of each minute marked to draw its header.
+pub fn log_heads(mut items: Vec<LogItem>) -> Vec<LogItem> {
+    let minutes: Vec<&str> = items.iter().map(|l| l.minute.as_str()).collect();
+    let heads = logs::minute_heads(&minutes);
+    for (item, head) in items.iter_mut().zip(heads) {
+        item.head = head;
+    }
+    items
 }
 
 /// Newest first, as `publish_logs` lists them: new rows go on top and trimmed ones leave the
@@ -96,8 +110,16 @@ fn patch_logs(model: &VecModel<LogItem>, items: Vec<LogItem>) {
     for i in (kept..old).rev() {
         model.remove(i);
     }
+    // The row that was on top may now share its minute with a new one above it.
+    let below = items.get(added).map(|l| l.head);
     for (i, item) in items.into_iter().take(added).enumerate() {
         model.insert(i, item);
+    }
+    if let (Some(head), Some(mut row)) = (below, model.row_data(added)) {
+        if row.head != head {
+            row.head = head;
+            model.set_row_data(added, row);
+        }
     }
 }
 
@@ -265,6 +287,7 @@ impl App {
             let picked: Vec<SharedString> = s.levels.iter().map(|l| l.as_str().into()).collect();
             (items, offered, picked)
         };
+        let items = log_heads(items);
         self.ui(move |ui| {
             let list = ui.get_logs();
             match list.as_any().downcast_ref::<VecModel<LogItem>>() {
@@ -447,6 +470,24 @@ mod tests {
         assert_eq!(ids(&model), [4, 2]);
         patch_logs(&model, rows(&[]));
         assert!(ids(&model).is_empty());
+    }
+
+    #[test]
+    fn a_new_log_in_the_same_minute_takes_the_header_off_the_one_below() {
+        let at = |id: i32, minute: &str| LogItem {
+            id,
+            minute: minute.into(),
+            ..Default::default()
+        };
+        let model = VecModel::from(log_heads(vec![at(1, "17:30"), at(0, "17:29")]));
+        let heads = |m: &VecModel<LogItem>| m.iter().map(|l| l.head).collect::<Vec<_>>();
+        assert_eq!(heads(&model), [true, true]);
+        patch_logs(
+            &model,
+            log_heads(vec![at(2, "17:30"), at(1, "17:30"), at(0, "17:29")]),
+        );
+        assert_eq!(ids(&model), [2, 1, 0]);
+        assert_eq!(heads(&model), [true, false, true]);
     }
 
     #[test]

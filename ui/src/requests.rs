@@ -324,6 +324,43 @@ pub fn endpoint(ip: &str, port: &str) -> String {
     }
 }
 
+/// The service whose mark (`ServiceGlyphs`, the dashboard's service ids) stands in for a
+/// connection's host: the host is one of its domains or under one, the longest match first.
+/// Empty for any other host.
+pub fn service_of(host: &str) -> &'static str {
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    let mut rest = host.as_str();
+    loop {
+        let id = service_domain(rest);
+        if !id.is_empty() {
+            return id;
+        }
+        match rest.split_once('.') {
+            Some((_, tail)) => rest = tail,
+            None => return "",
+        }
+    }
+}
+
+fn service_domain(domain: &str) -> &'static str {
+    match domain {
+        "gemini.google.com" | "bard.google.com" => "gemini",
+        "youtube.com" | "youtu.be" | "ytimg.com" | "googlevideo.com" => "youtube",
+        "google.com" | "googleapis.com" | "gstatic.com" => "google",
+        "github.com" | "githubusercontent.com" | "github.io" | "githubassets.com" => "github",
+        "chatgpt.com" | "openai.com" | "oaistatic.com" | "oaiusercontent.com" => "chatgpt",
+        "claude.ai" | "anthropic.com" => "claude",
+        "netflix.com" | "netflix.net" | "nflxvideo.net" | "nflximg.net" => "netflix",
+        "disneyplus.com" | "disney-plus.net" | "bamgrid.com" => "disney-plus",
+        "primevideo.com" | "aiv-cdn.net" | "aiv-delivery.net" => "prime-video",
+        "spotify.com" | "scdn.co" | "spotifycdn.com" => "spotify",
+        "tiktok.com" | "tiktokv.com" | "tiktokcdn.com" => "tiktok",
+        "discord.com" | "discord.gg" | "discordapp.com" | "discordapp.net" => "discord",
+        "bilibili.com" | "hdslb.com" | "bilivideo.com" | "biliapi.net" => "bilibili",
+        _ => "",
+    }
+}
+
 pub fn failure_label(kind: &str) -> &'static str {
     match kind {
         "timeout" => "超时",
@@ -1179,6 +1216,20 @@ mod tests {
                "destinationIp": "1.2.3.4", "destinationPort": 443, "host": host, "inboundType": "tun",
                "process": process, "chains": ["香港 01", "节点选择"], "rule": "DOMAIN-SUFFIX", "rulePayload": "google.com",
                "upload": 0, "download": 0})
+    }
+
+    #[test]
+    fn hosts_map_to_service_marks() {
+        assert_eq!(service_of("www.google.com"), "google");
+        assert_eq!(service_of("gemini.google.com"), "gemini");
+        assert_eq!(service_of("rr3---sn-a.googlevideo.com"), "youtube");
+        assert_eq!(service_of("GitHub.com."), "github");
+        assert_eq!(service_of("api.openai.com"), "chatgpt");
+        assert_eq!(service_of("i0.hdslb.com"), "bilibili");
+        assert_eq!(service_of("notgithub.com"), "");
+        assert_eq!(service_of("google.com.example.com"), "");
+        assert_eq!(service_of("198.18.0.12"), "");
+        assert_eq!(service_of(""), "");
     }
 
     #[test]

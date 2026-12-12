@@ -1,6 +1,6 @@
 import { Spinner } from "std-widgets.slint";
 import { Scheme, Swatch, SetSection, IconTile } from "types.slint";
-import { Type, Theme, Dock, Icons, NetImages, Anchor, Reveal } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, NetImages, Anchor, Reveal } from "theme.slint";
 import {
     Icon, IconButton, AppBar, ReorderList, NullStatus, LoadingHold, Sections, SearchBar, SegmentBar
 } from "widgets.slint";
@@ -12,12 +12,12 @@ component AuthorizeButton inherits Rectangle {
     callback clicked();
     height: 40px;
     width: max(80px, ab-sizer.preferred-width * 1.1 + 24px);
-    border-radius: 20px;
+    border-radius: self.height / 2;
     background: root.authorized ? (ab-ta.pressed ? Theme.s.primary.darker(0.1) : Theme.s.primary) : (ab-ta.pressed ? Theme.s.error.with-alpha(0.22) : Theme.s.error.with-alpha(0.14));
-    ab-sizer := Text { text: "点击授权"; font-size: 14px * Type.scale; opacity: 0; }
+    ab-sizer := Text { text: "点击授权"; font-size: Type.body; opacity: 0; }
     Text {
         text: root.authorized ? "已授权" : "点击授权";
-        font-size: 14px * Type.scale;
+        font-size: Type.body;
         font-weight: 600;
         color: root.authorized ? Theme.s.on-primary : Theme.s.error;
         horizontal-alignment: center;
@@ -48,11 +48,11 @@ export component OnDemandBody inherits VerticalLayout {
     spacing: 0px;
     HorizontalLayout {
         padding-left: 14px;
-        Text { text: "前置条件"; height: 36px; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+        Text { text: "前置条件"; height: 36px; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: center; }
     }
     Rectangle {
         background: Theme.s.card;
-        border-radius: 16px;
+        border-radius: Radius.lg;
         VerticalLayout {
             for p[i] in [{ id: "battery", title: "忽略电池优化" }, { id: "location", title: "位置权限" }]: Rectangle {
                 height: 56px;
@@ -60,7 +60,7 @@ export component OnDemandBody inherits VerticalLayout {
                     padding-left: 16px;
                     padding-right: 12px;
                     spacing: 12px;
-                    Text { text: p.title; font-size: 16px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    Text { text: p.title; font-size: Type.title; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
                     VerticalLayout {
                         alignment: center;
                         if p.id == "battery" && root.battery == 0: HorizontalLayout { alignment: end; width: 80px; Spinner { width: 24px; height: 24px; indeterminate: true; } }
@@ -84,13 +84,13 @@ export component OnDemandBody inherits VerticalLayout {
         padding-left: 14px;
         padding-right: 14px;
         padding-top: 6px;
-        Text { text: "根据系统要求，获取Wi-Fi名称需要您授予位置权限。Android 上请选择“始终允许”，否则应用在后台时无法获取 Wi-Fi 名称。"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
+        Text { text: "根据系统要求，获取Wi-Fi名称需要您授予位置权限。Android 上请选择“始终允许”，否则应用在后台时无法获取 Wi-Fi 名称。"; font-size: Type.caption; color: Theme.s.on-surface-variant; wrap: word-wrap; }
     }
     Rectangle { height: 12px; }
     HorizontalLayout {
         padding-left: 14px;
         height: 40px;
-        Text { text: "排除SSIDs"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; horizontal-stretch: 1; }
+        Text { text: "排除SSIDs"; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: center; horizontal-stretch: 1; }
         if root.selecting: IconButton { glyph: Icons.delete; tint: Theme.s.on-surface; clicked => { root.clicked("delete"); } }
         if root.selecting: IconButton { glyph: Icons.select-all; tint: Theme.s.on-surface; clicked => { root.clicked("select-all"); } }
         if !root.selecting: IconButton { glyph: Icons.add-circle; tint: Theme.s.on-surface; clicked => { root.clicked("add"); } }
@@ -100,12 +100,12 @@ export component OnDemandBody inherits VerticalLayout {
         padding-bottom: 48px;
         spacing: 12px;
         HorizontalLayout { alignment: center; Icon { glyph: Icons.wifi; size: 48px; tint: Theme.s.on-surface-variant.with-alpha(0.6); } }
-        Text { text: "SSIDs为空"; font-size: 16px * Type.scale; font-weight: 600; color: Theme.s.on-surface; horizontal-alignment: center; }
+        Text { text: "SSIDs为空"; font-size: Type.title; font-weight: 600; color: Theme.s.on-surface; horizontal-alignment: center; }
     }
     if root.ssids.length > 0: Rectangle {
         height: root.ssids.length * root.row-h;
         z: root.dragging ? 1 : 0;
-        Rectangle { background: Theme.s.card; border-radius: 16px; }
+        Rectangle { background: Theme.s.card; border-radius: Radius.lg; }
         for t[i] in root.ssids: Rectangle {
             property <bool> lifted: i == root.drag-from;
             y: root.drag-from < 0 || self.lifted ? i * root.row-h
@@ -118,7 +118,7 @@ export component OnDemandBody inherits VerticalLayout {
             Rectangle {
                 y: parent.lifted ? root.shift : 0px;
                 background: parent.lifted ? Theme.s.card : od-ta.pressed ? Theme.s.inset : transparent;
-                border-radius: parent.lifted || i == 0 || i == root.ssids.length - 1 ? 16px : 0px;
+                border-radius: parent.lifted || i == 0 || i == root.ssids.length - 1 ? Radius.lg : 0px;
                 drop-shadow-offset-y: parent.lifted ? 6px : 0px;
                 drop-shadow-blur: parent.lifted ? 16px : 0px;
                 drop-shadow-color: parent.lifted ? #00000033 : transparent;
@@ -126,7 +126,7 @@ export component OnDemandBody inherits VerticalLayout {
                     padding-left: 16px;
                     padding-right: 10px;
                     spacing: 8px;
-                    Text { text: t; font-size: 16px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    Text { text: t; font-size: Type.title; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
                     Rectangle { width: 36px; }
                 }
                 if !parent.lifted && i < root.ssids.length - 1: Rectangle {
@@ -177,7 +177,7 @@ export component OnDemandBody inherits VerticalLayout {
                 Rectangle {
                     width: 22px;
                     height: 22px;
-                    border-radius: 11px;
+                    border-radius: self.width / 2;
                     border-width: (i < root.selected.length && root.selected[i]) ? 0px : 2px;
                     border-color: Theme.s.on-surface-variant;
                     background: (i < root.selected.length && root.selected[i]) ? Theme.s.primary : transparent;
@@ -191,7 +191,7 @@ export component OnDemandBody inherits VerticalLayout {
         padding-left: 14px;
         padding-right: 14px;
         padding-top: 6px;
-        Text { text: "连接到被排除 SSID 的 Wi-Fi 时，将会自动切换应用运行状态。"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
+        Text { text: "连接到被排除 SSID 的 Wi-Fi 时，将会自动切换应用运行状态。"; font-size: Type.caption; color: Theme.s.on-surface-variant; wrap: word-wrap; }
     }
 }
 
@@ -350,7 +350,7 @@ export component IconSetPage inherits Rectangle {
                         y: 0;
                         width: 56px;
                         height: 56px;
-                        border-radius: 12px;
+                        border-radius: Radius.md;
                         background: tile-ta.pressed ? Theme.s.inset : Theme.s.card;
                         clip: true;
                         if tile.near && NetImages.has(t.url, NetImages.rev): Image {
@@ -366,7 +366,7 @@ export component IconSetPage inherits Rectangle {
                         width: parent.width;
                         height: root.label-h;
                         text: t.label;
-                        font-size: 12px * Type.scale;
+                        font-size: Type.caption;
                         color: Theme.s.on-surface-variant;
                         horizontal-alignment: center;
                         overflow: elide;
@@ -406,14 +406,14 @@ export component AboutPage inherits Rectangle {
                 Rectangle {
                     width: 96px;
                     height: 96px;
-                    border-radius: 24px;
+                    border-radius: Radius.xl;
                     background: Theme.s.primary-container;
                     Image { source: root.icon; width: 96px; height: 96px; }
                     TouchArea { clicked => { root.logo-tapped(); } }
                 }
             }
             Rectangle { height: 20px; }
-            Text { text: "SeasonCat"; font-size: 22px * Type.scale; font-weight: 700; color: Theme.s.on-surface; horizontal-alignment: center; }
+            Text { text: "SeasonCat"; font-size: Type.headline; font-weight: 700; color: Theme.s.on-surface; horizontal-alignment: center; }
             Rectangle { height: 10px; }
             HorizontalLayout {
                 alignment: center;
@@ -421,22 +421,22 @@ export component AboutPage inherits Rectangle {
                 Rectangle {
                     height: 24px;
                     width: vpill.preferred-width * 1.1 + 24px;
-                    border-radius: 12px;
+                    border-radius: self.height / 2;
                     background: Theme.s.primary;
-                    vpill := Text { text: root.version; font-size: 12px * Type.scale; font-weight: 600; color: Theme.s.on-primary; horizontal-alignment: center; vertical-alignment: center; }
+                    vpill := Text { text: root.version; font-size: Type.caption; font-weight: 600; color: Theme.s.on-primary; horizontal-alignment: center; vertical-alignment: center; }
                 }
                 Rectangle {
                     height: 24px;
                     width: lpill.preferred-width * 1.1 + 24px;
-                    border-radius: 12px;
+                    border-radius: self.height / 2;
                     background: Theme.s.block;
-                    lpill := Text { text: "GPL-3.0"; font-size: 12px * Type.scale; font-weight: 600; color: Theme.s.on-surface-variant; horizontal-alignment: center; vertical-alignment: center; }
+                    lpill := Text { text: "GPL-3.0"; font-size: Type.caption; font-weight: 600; color: Theme.s.on-surface-variant; horizontal-alignment: center; vertical-alignment: center; }
                 }
             }
             Rectangle { height: 16px; }
             Text {
                 text: "基于 Concord 内核的多平台代理客户端，简单易用，开源无广告。";
-                font-size: 15px * Type.scale;
+                font-size: Type.body;
                 color: Theme.s.on-surface-variant;
                 horizontal-alignment: center;
                 wrap: word-wrap;
@@ -447,14 +447,14 @@ export component AboutPage inherits Rectangle {
                 Rectangle {
                     height: 44px;
                     width: ubtn.preferred-width + 40px;
-                    border-radius: 22px;
+                    border-radius: self.height / 2;
                     background: uta.pressed ? Theme.s.primary-container.darker(0.08) : Theme.s.primary-container;
                     opacity: root.checking ? 0.5 : 1;
                     ubtn := HorizontalLayout {
                         alignment: center;
                         spacing: 8px;
                         VerticalLayout { alignment: center; Icon { glyph: Icons.sync; size: 20px; tint: Theme.s.on-primary-container; } }
-                        Text { text: "检查更新"; font-size: 15px * Type.scale; color: Theme.s.on-primary-container; vertical-alignment: center; }
+                        Text { text: "检查更新"; font-size: Type.body; color: Theme.s.on-primary-container; vertical-alignment: center; }
                     }
                     uta := TouchArea { enabled: !root.checking; clicked => { root.check-update(); } }
                 }
@@ -734,7 +734,7 @@ component MiniThumb inherits Rectangle {
     property <length> sw: self.height * 96 / 66;
     width: self.height * 96 / 66;
     height: 30px;
-    border-radius: 8px;
+    border-radius: Radius.sm;
     clip: true;
     MiniScreen {
         y: root.height - self.height;
@@ -773,7 +773,7 @@ component InfoHeader inherits HorizontalLayout {
     padding-right: 8px;
     spacing: 8px;
     VerticalLayout { alignment: center; Icon { glyph: root.glyph; size: 20px; tint: Theme.s.primary; } }
-    Text { text: root.title; font-size: 15px * Type.scale; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+    Text { text: root.title; font-size: Type.body; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
     @children
 }
 
@@ -790,7 +790,7 @@ component PreviewRow inherits Rectangle {
         padding-right: 16px;
         spacing: 14px;
         VerticalLayout { alignment: center; @children }
-        Text { text: root.text; font-size: 16px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        Text { text: root.text; font-size: Type.title; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
         VerticalLayout {
             alignment: center;
             width: 22px;
@@ -809,7 +809,7 @@ component PreviewRow inherits Rectangle {
 
 component Group inherits Rectangle {
     background: Theme.s.card;
-    border-radius: 16px;
+    border-radius: Radius.lg;
     clip: true;
     VerticalLayout { @children }
 }
@@ -833,7 +833,7 @@ component SwatchView inherits Rectangle {
     Rectangle {
         width: 32px;
         height: 32px;
-        border-radius: 16px;
+        border-radius: self.width / 2;
         background: root.fill;
     }
     if root.item.selected: Icon { glyph: Icons.check; size: 18px; tint: root.light-ink ? #ffffff : #000000; }
@@ -842,12 +842,12 @@ component SwatchView inherits Rectangle {
         y: parent.height - self.height;
         width: 20px;
         height: 20px;
-        border-radius: 10px;
+        border-radius: self.width / 2;
         background: Theme.s.card;
         Rectangle {
             width: 16px;
             height: 16px;
-            border-radius: 8px;
+            border-radius: self.width / 2;
             background: Theme.s.block;
             Icon { glyph: Icons.eyedropper; size: 12px; tint: Theme.s.on-surface; }
         }
@@ -882,7 +882,7 @@ component SwatchGrid inherits Rectangle {
     property <length> gap: root.cols > 1 ? floor((root.width - root.inset * 2 - root.cols * 44px) / (root.cols - 1) / 1px) * 1px : 0;
     property <int> rows: ceil(root.count / root.cols);
     background: Theme.s.card;
-    border-radius: 24px;
+    border-radius: Radius.xl;
     height: root.inset * 2 + root.rows * 44px + (root.rows - 1) * root.gap;
     for sw[i] in root.items: SwatchView {
         x: root.inset + mod(i, root.cols) * (44px + root.gap);
@@ -902,7 +902,7 @@ component SwatchGrid inherits Rectangle {
         Rectangle {
             width: 32px;
             height: 32px;
-            border-radius: 16px;
+            border-radius: self.width / 2;
             background: add-ta.pressed ? Theme.s.inset : Theme.s.block;
             Icon { glyph: Icons.plus; size: 20px; tint: Theme.s.on-surface-variant; }
         }
@@ -921,8 +921,8 @@ component OptionsRow inherits Rectangle {
         padding-left: 16px;
         padding-right: 12px;
         spacing: 6px;
-        Text { text: root.title; font-size: 16px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-        Text { text: root.value; font-size: 16px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+        Text { text: root.title; font-size: Type.title; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        Text { text: root.value; font-size: Type.title; color: Theme.s.on-surface-variant; vertical-alignment: center; }
         VerticalLayout { alignment: center; Icon { glyph: Icons.updown; size: 18px; tint: Theme.s.on-surface-variant; } }
     }
     ta := TouchArea {
@@ -938,7 +938,7 @@ component ResetButton inherits Rectangle {
     callback clicked();
     width: 32px;
     height: 32px;
-    border-radius: 16px;
+    border-radius: self.width / 2;
     background: rb-ta.pressed ? Theme.s.inset : Theme.s.card;
     Icon { glyph: Icons.reset; size: 18px; tint: Theme.s.on-surface-variant; }
     rb-ta := TouchArea { clicked => { root.clicked(); } }
@@ -966,7 +966,7 @@ component ThemeLivePreview inherits Rectangle {
     }
     height: phone.height + 48px;
     background: Theme.s.card;
-    border-radius: 28px;
+    border-radius: Radius.xl;
     done := Timer {
         interval: root.span;
         running: false;
@@ -978,7 +978,7 @@ component ThemeLivePreview inherits Rectangle {
     phone := Rectangle {
         width: 168px;
         height: self.width * 17 / 9;
-        border-radius: 28px;
+        border-radius: Radius.xl;
         clip: true;
         MiniScreen {
             s: Theme.s;
@@ -1014,8 +1014,8 @@ component StepSlider inherits Rectangle {
         width: max(0px, root.at - root.bar / 2 - 6px);
         height: 16px;
         x: 0;
-        border-top-left-radius: 8px;
-        border-bottom-left-radius: 8px;
+        border-top-left-radius: self.height / 2;
+        border-bottom-left-radius: self.height / 2;
         border-top-right-radius: 2px;
         border-bottom-right-radius: 2px;
         background: root.on;
@@ -1027,8 +1027,8 @@ component StepSlider inherits Rectangle {
         height: 16px;
         border-top-left-radius: 2px;
         border-bottom-left-radius: 2px;
-        border-top-right-radius: 8px;
-        border-bottom-right-radius: 8px;
+        border-top-right-radius: self.height / 2;
+        border-bottom-right-radius: self.height / 2;
         background: root.off;
     }
     for i in root.divisions + 1: Rectangle {
@@ -1055,7 +1055,7 @@ component StepSlider inherits Rectangle {
         y: -42px;
         width: st-label.preferred-width + 16px;
         height: 32px;
-        border-radius: 16px;
+        border-radius: self.height / 2;
         background: Theme.s.on-surface;
         st-label := Text { text: root.label; font-size: 14px; font-weight: 600; color: Theme.s.page; }
     }
@@ -1105,7 +1105,7 @@ component TextScaleSection inherits VerticalLayout {
         }
         Rectangle {
             background: Theme.s.card;
-            border-radius: 20px;
+            border-radius: Radius.xl;
             VerticalLayout {
                 padding: 16px;
                 padding-bottom: 8px;
@@ -1125,7 +1125,7 @@ component TextScaleSection inherits VerticalLayout {
                             height: ts-pct.preferred-height + 8px;
                             border-radius: self.height / 2;
                             background: Theme.s.block;
-                            ts-pct := Text { text: root.percent; font-size: 15px * Type.scale; font-weight: 600; color: Theme.s.on-surface-variant; }
+                            ts-pct := Text { text: root.percent; font-size: Type.body; font-weight: 600; color: Theme.s.on-surface-variant; }
                         }
                     }
                 }
@@ -1165,18 +1165,18 @@ component FontSection inherits VerticalLayout {
         padding-top: 8px;
         Rectangle {
             background: fs-ta.pressed ? Theme.s.block : Theme.s.card;
-            border-radius: 20px;
+            border-radius: Radius.xl;
             HorizontalLayout {
                 padding-left: 16px;
                 padding-right: 12px;
                 padding-top: 11px;
                 padding-bottom: 11px;
                 spacing: 12px;
-                Text { text: "Aa"; font-size: 17px * Type.scale; font-weight: 600; font-family: root.family; color: Theme.s.on-surface; vertical-alignment: center; }
+                Text { text: "Aa"; font-size: Type.title; font-weight: 600; font-family: root.family; color: Theme.s.on-surface; vertical-alignment: center; }
                 Text {
                     horizontal-stretch: 1;
                     text: root.family == "" ? "默认" : root.family;
-                    font-size: 15px * Type.scale;
+                    font-size: Type.body;
                     font-family: root.family;
                     color: Theme.s.on-surface-variant;
                     vertical-alignment: center;
@@ -1202,7 +1202,7 @@ component PickRow inherits Rectangle {
         padding-left: 16px;
         padding-right: 16px;
         spacing: 12px;
-        pr-text := Text { text: root.text; font-family: root.family; font-size: 16px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        pr-text := Text { text: root.text; font-family: root.family; font-size: Type.title; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
         VerticalLayout {
             alignment: center;
             width: 22px;
@@ -1278,7 +1278,7 @@ export component FontPage inherits Rectangle {
                         padding-left: 16px;
                         padding-top: 4px;
                         padding-bottom: 8px;
-                        Text { text: "已安装字体"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; }
+                        Text { text: "已安装字体"; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
                     }
                     Group {
                         for f[i] in root.families: PickRow {
@@ -1491,7 +1491,7 @@ component GradientSlider inherits Rectangle {
     Rectangle {
         y: 4px;
         height: 20px;
-        border-radius: 10px;
+        border-radius: self.height / 2;
         background: root.track;
         border-width: 1px;
         border-color: Theme.s.outline-variant.with-alpha(0.6);
@@ -1500,12 +1500,12 @@ component GradientSlider inherits Rectangle {
         x: root.travel * clamp(root.value, 0, 1);
         width: 28px;
         height: 28px;
-        border-radius: 14px;
+        border-radius: self.width / 2;
         background: #ffffff;
         drop-shadow-color: #00000047;
         drop-shadow-blur: 2.5px;
         drop-shadow-offset-y: 1px;
-        Rectangle { width: 22px; height: 22px; border-radius: 11px; background: root.thumb; }
+        Rectangle { width: 22px; height: 22px; border-radius: self.height / 2; background: root.thumb; }
     }
     gs-ta := TouchArea {
         pointer-event(e) => {
@@ -1524,8 +1524,8 @@ component LabeledSlider inherits VerticalLayout {
     in property <string> value;
     spacing: 10px;
     HorizontalLayout {
-        Text { text: root.label; font-size: 15px * Type.scale; font-weight: 600; color: Theme.s.on-surface-variant; horizontal-stretch: 1; }
-        Text { text: root.value; font-size: 15px * Type.scale; color: Theme.s.on-surface-variant; }
+        Text { text: root.label; font-size: Type.body; font-weight: 600; color: Theme.s.on-surface-variant; horizontal-stretch: 1; }
+        Text { text: root.value; font-size: Type.body; color: Theme.s.on-surface-variant; }
     }
     @children
 }
@@ -1578,21 +1578,21 @@ export component ColorPage inherits Rectangle {
                 spacing: 16px;
                 Rectangle {
                     background: Theme.s.card;
-                    border-radius: 24px;
+                    border-radius: Radius.xl;
                     HorizontalLayout {
                         padding: 16px;
                         spacing: 12px;
                         Rectangle {
                             width: 72px;
                             height: 96px;
-                            border-radius: 16px;
+                            border-radius: Radius.lg;
                             clip: true;
                             MiniScreen { s: root.light; }
                         }
                         Rectangle {
                             width: 72px;
                             height: 96px;
-                            border-radius: 16px;
+                            border-radius: Radius.lg;
                             clip: true;
                             MiniScreen { s: root.dark; dark: true; }
                         }
@@ -1602,13 +1602,13 @@ export component ColorPage inherits Rectangle {
                             min-width: 96px;
                             Rectangle {
                                 height: 48px;
-                                border-radius: 14px;
+                                border-radius: Radius.lg;
                                 background: Theme.s.block;
                                 HorizontalLayout {
                                     padding-left: 16px;
                                     padding-right: 12px;
                                     spacing: 2px;
-                                    Text { text: "#"; font-size: 16px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; horizontal-stretch: 0; }
+                                    Text { text: "#"; font-size: Type.title; color: Theme.s.on-surface-variant; vertical-alignment: center; horizontal-stretch: 0; }
                                     Rectangle {
                                         horizontal-stretch: 1;
                                         clip: true;
@@ -1621,7 +1621,7 @@ export component ColorPage inherits Rectangle {
                                                 if (pos.x + self.computed-x < 0px) { self.computed-x = -pos.x; } else if (pos.x + self.computed-x > parent.width - self.text-cursor-width) { self.computed-x = parent.width - pos.x - self.text-cursor-width; }
                                             }
                                             text <=> root.hex;
-                                            font-size: 16px * Type.scale;
+                                            font-size: Type.title;
                                             color: Theme.s.on-surface;
                                             vertical-alignment: center;
                                             single-line: true;
@@ -1634,7 +1634,7 @@ export component ColorPage inherits Rectangle {
                                         }
                                     }
                                 }
-                                if root.hex == "": Text { x: 30px; text: "十六进制"; font-size: 16px * Type.scale; color: Theme.s.on-surface-variant.with-alpha(0.6); vertical-alignment: center; }
+                                if root.hex == "": Text { x: 30px; text: "十六进制"; font-size: Type.title; color: Theme.s.on-surface-variant.with-alpha(0.6); vertical-alignment: center; }
                             }
                         }
                     }
@@ -1646,7 +1646,7 @@ export component ColorPage inherits Rectangle {
                 }
                 if root.mode == 0: Rectangle {
                     height: self.width * root.grid-rows / root.grid-cols;
-                    border-radius: 8px;
+                    border-radius: Radius.sm;
                     clip: true;
                     property <length> cw: self.width / root.grid-cols;
                     property <length> ch: self.height / root.grid-rows;
@@ -1661,7 +1661,7 @@ export component ColorPage inherits Rectangle {
                             y: 1.5px;
                             width: parent.width - 3px;
                             height: parent.height - 3px;
-                            border-radius: 4px;
+                            border-radius: Radius.xs;
                             border-width: 3px;
                             border-color: root.grid-light-ink ? #ffffff : #000000;
                         }
@@ -1677,7 +1677,7 @@ export component ColorPage inherits Rectangle {
                 }
                 if root.mode == 1: Rectangle {
                     height: self.width * 5 / 6;
-                    border-radius: 8px;
+                    border-radius: Radius.sm;
                     clip: true;
                     background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.67%, #00ff00 33.33%, #00ffff 50%, #0000ff 66.67%, #ff00ff 83.33%, #ff0000 100%);
                     Rectangle {
@@ -1688,12 +1688,12 @@ export component ColorPage inherits Rectangle {
                         y: root.spec-y * parent.height - 14px;
                         width: 28px;
                         height: 28px;
-                        border-radius: 14px;
+                        border-radius: self.width / 2;
                         background: #ffffff;
                         drop-shadow-color: #00000047;
                         drop-shadow-blur: 2.5px;
                         drop-shadow-offset-y: 1px;
-                        Rectangle { width: 22px; height: 22px; border-radius: 11px; background: root.draft; }
+                        Rectangle { width: 22px; height: 22px; border-radius: self.height / 2; background: root.draft; }
                     }
                     TouchArea {
                         pointer-event(e) => {
@@ -1706,7 +1706,7 @@ export component ColorPage inherits Rectangle {
                 }
                 if root.mode == 2: Rectangle {
                     background: Theme.s.card;
-                    border-radius: 24px;
+                    border-radius: Radius.xl;
                     VerticalLayout {
                         padding: 16px;
                         padding-bottom: 20px;
