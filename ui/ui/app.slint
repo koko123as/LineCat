@@ -911,6 +911,17 @@ export component AppWindow inherits Window {
         running: root.tf-running;
         triggered => { root.tf-running = false; }
     }
+    // The tooltip clears itself after its 1.5 s and 150 ms fade, so the window stops reading
+    // the clock for it; a second long press starts the count again.
+    property <duration> tip-at: Tip.at;
+    changed tip-at => { tip-timer.restart(); }
+    tip-timer := Timer {
+        interval: 1700ms;
+        running: Tip.text != "";
+        triggered => {
+            if (animation-tick() - Tip.at >= 1650ms) { Tip.text = ""; }
+        }
+    }
     property <bool> tf-live: root.tf-running && root.page-motion && !Away.away && animation-tick() - root.tf-at < 220ms;
     property <string> bn-text;
     property <int> bn-level;
