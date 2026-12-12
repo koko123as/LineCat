@@ -72,14 +72,11 @@ def full(size):
     return img
 
 
-def masked(img, shape, radius=0.2237):
+def masked(img, radius=0.2237):
     s = img.size[0]
     m = Image.new("L", (s * SS, s * SS), 0)
     d = ImageDraw.Draw(m)
-    if shape == "circle":
-        d.ellipse((0, 0, s * SS - 1, s * SS - 1), fill=255)
-    else:
-        d.rounded_rectangle((0, 0, s * SS - 1, s * SS - 1), radius=radius * s * SS, fill=255)
+    d.rounded_rectangle((0, 0, s * SS - 1, s * SS - 1), radius=radius * s * SS, fill=255)
     m = m.resize((s, s), Image.LANCZOS)
     out = img.copy()
     out.putalpha(Image.fromarray(np.minimum(np.asarray(out.getchannel("A")), np.asarray(m))))
@@ -99,9 +96,9 @@ def save(img, path, **kw):
 big = full(1024)
 
 # Desktop and README icon: rounded square, transparent corners.
-save(masked(big, "round"), "assets/images/icon.png")
+save(masked(big), "assets/images/icon.png")
 ico_sizes = [16, 24, 32, 48, 64, 128, 256]
-ico = masked(big, "round")
+ico = masked(big)
 for path in ["assets/images/icon.ico", "windows/runner/resources/app_icon.ico"]:
     save(ico, path, format="ICO", sizes=[(s, s) for s in ico_sizes])
 
@@ -109,7 +106,7 @@ for path in ["assets/images/icon.ico", "windows/runner/resources/app_icon.ico"]:
 for s in [16, 32, 64, 128, 256, 512, 1024]:
     canvas = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     inner = max(1, round(s * 824 / 1024))
-    tile = masked(full(inner * 2).resize((inner, inner), Image.LANCZOS), "round", 0.225)
+    tile = masked(full(inner * 2).resize((inner, inner), Image.LANCZOS), 0.225)
     off = (s - inner) // 2
     canvas.alpha_composite(tile, (off, off))
     save(canvas, f"{MAC}/app_icon_{s}.png")
@@ -123,7 +120,7 @@ save(cat_layer(720), f"{RES}/drawable-xxxhdpi/ic_launcher_art.webp")
 # Legacy launcher bitmaps (API < 26).
 for name, px in {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}.items():
     base = big.resize((px, px), Image.LANCZOS)
-    save(masked(base, "round", 0.2237), f"{RES}/mipmap-{name}/ic_launcher.webp")
+    save(masked(base, 0.2237), f"{RES}/mipmap-{name}/ic_launcher.webp")
 
 # Android TV launcher bitmaps (opaque squares).
 for name, px in {"mdpi": 80, "hdpi": 120, "xhdpi": 160, "xxhdpi": 240, "xxxhdpi": 320}.items():
