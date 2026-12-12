@@ -975,13 +975,18 @@ export component FeedBar inherits Rectangle {
                 root.origin-x = self.mouse-x;
                 root.rate = 1;
                 root.poke();
+                // `selectionClick` as the thumb is taken (prism scroll.dart).
+                Haptics.tick();
             } else {
                 root.dragged();
             }
         }
         moved => {
             // `_scrubRateFor`: each 48px sideways halves the speed, down to 1/8.
-            root.rate = abs(self.mouse-x - root.origin-x) >= 144px ? 0.125 : abs(self.mouse-x - root.origin-x) >= 96px ? 0.25 : abs(self.mouse-x - root.origin-x) >= 48px ? 0.5 : 1;
+            let rate = abs(self.mouse-x - root.origin-x) >= 144px ? 0.125 : abs(self.mouse-x - root.origin-x) >= 96px ? 0.25 : abs(self.mouse-x - root.origin-x) >= 48px ? 0.5 : 1;
+            // A tick at each change of scrub speed.
+            if (rate != root.rate) { Haptics.tick(); }
+            root.rate = rate;
             if (root.track > root.thumb) {
                 root.content-y = clamp(root.content-y - (self.mouse-y - root.last-y) * root.rate * root.range / (root.track - root.thumb), -root.range, 0px);
             }
