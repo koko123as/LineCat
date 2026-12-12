@@ -253,7 +253,14 @@ class SlintActivity : NativeActivity() {
     }
 
     /** The system VPN consent; its answer goes to the request that opened the dialog. Main thread only. */
-    internal fun prepareVpn(request: VpnConsentRequest) = vpnConsent.request(request)
+    internal fun prepareVpn(request: VpnConsentRequest) {
+        // A request posted after onDestroy flushed the consents would never be answered.
+        if (isFinishing || isDestroyed) {
+            request.settle(false)
+            return
+        }
+        vpnConsent.request(request)
+    }
 
     private fun showVpnConsent(): VpnPreparation {
         val intent = VpnService.prepare(this) ?: return VpnPreparation.GRANTED
@@ -274,6 +281,11 @@ class SlintActivity : NativeActivity() {
 
     /** A runtime permission prompt; [callback] gets whether it was granted. */
     fun requestPermission(permission: String, callback: (Boolean) -> Unit) {
+        // A prompt posted after onDestroy flushed the callbacks would never be answered.
+        if (isFinishing || isDestroyed) {
+            callback(false)
+            return
+        }
         // One prompt at a time: a second request waits for the first's answer instead of failing it.
         if (permissionCallback != null) {
             queuedPermissions.addLast(permission to callback)
