@@ -441,8 +441,6 @@ object UiBridge {
             ok()
         }
 
-        "vpn.state" -> ok { addProperty("state", ServiceState.runState.value.name) }
-
         // The service's own start, so a UI that joins a running VPN counts from it.
         "vpn.runTime" -> {
             val startedAt = ServiceState.awaitRunTime()

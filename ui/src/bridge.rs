@@ -620,11 +620,11 @@ mod tests {
     #[test]
     fn frames_round_trip() {
         let mut buf = Vec::new();
-        write_frame(&mut buf, 1, br#"{"op":"vpn.state"}"#).unwrap();
-        assert_eq!(&buf[..5], &[0, 0, 0, 18, 1]);
+        write_frame(&mut buf, 1, br#"{"op":"vpn.sync"}"#).unwrap();
+        assert_eq!(&buf[..5], &[0, 0, 0, 17, 1]);
         let (ch, payload) = read_frame(&mut buf.as_slice()).unwrap();
         assert_eq!(ch, 1);
-        assert_eq!(payload, br#"{"op":"vpn.state"}"#);
+        assert_eq!(payload, br#"{"op":"vpn.sync"}"#);
     }
 
     #[test]
