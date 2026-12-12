@@ -1,6 +1,6 @@
 import { Spinner } from "std-widgets.slint";
 import { SetRow, SetSection, SideDest } from "types.slint";
-import { Type, Radius, Theme, Icons, Glyphs, NetImages, Anchor, SheetDrag, Away } from "theme.slint";
+import { Type, Radius, Theme, Icons, Glyphs, NetImages, Anchor, SheetDrag, Away, Motion } from "theme.slint";
 
 export component Icon inherits Path {
     in property <string> glyph;
@@ -62,6 +62,8 @@ export component Ink inherits Rectangle {
             root.live = true;
         } else {
             root.up-at = animation-tick();
+            // The tile a page opening now grows out of.
+            Motion.tapped(self.absolute-position.x, self.absolute-position.y, self.width, self.height, self.border-radius);
         }
     }
     Timer {
@@ -251,7 +253,14 @@ export component AppBar inherits HorizontalLayout {
     spacing: 4px;
     if root.can-back: VerticalLayout {
         alignment: center;
-        IconButton { glyph: Icons.back; tint: Theme.s.on-surface; clicked => { root.back(); } }
+        IconButton {
+            glyph: Icons.back;
+            tint: Theme.s.on-surface;
+            clicked => {
+                Motion.back-at = animation-tick();
+                root.back();
+            }
+        }
     }
     if !root.custom-title: Text {
         horizontal-stretch: 1;
@@ -562,10 +571,11 @@ export component Dialog inherits Rectangle {
     // not fit scrolls, inside a `DialogBody` given `body-max` with the title and actions fixed.
     property <length> card-max: max(120px, root.height - max(root.keyboard, root.bottom) - root.top - 48px);
     out property <length> body-max: max(48px, root.card-max - 40px - title-box.preferred-height - 52px);
-    // `DialogRoute`'s 150ms ease-out fade in; the card follows the keyboard as its inset moves.
+    // prism_ui's `_AlertRoute`: the card fades in as it settles from 1.2 times its size on a
+    // 0.275 s spring; the card follows the keyboard as its inset moves.
     property <float> shown: 0;
     init => { self.shown = 1; }
-    animate shown { duration: 150ms; easing: ease-out; }
+    animate shown { duration: 275ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
     opacity: root.shown;
     background: #00000066;
     TouchArea { clicked => { if (root.dismissable) { root.dismiss(); } } }
@@ -575,6 +585,7 @@ export component Dialog inherits Rectangle {
         height: min(body.preferred-height, root.card-max);
         y: max(root.top + 24px, (parent.height - root.keyboard - self.height) / 2);
         animate y { duration: 220ms; easing: ease-out; }
+        transform-scale: 1.2 - 0.2 * root.shown;
         background: Theme.s.card;
         border-radius: Radius.xl;
         clip: true;
@@ -1288,6 +1299,46 @@ export component NavSidebar inherits Rectangle {
             height: max(root.lead, root.trail) - min(root.lead, root.trail) + 16px;
             border-radius: 1.5px;
             background: Theme.s.primary;
+        }
+    }
+}
+
+// The page that opens, as prism_ui's `OpenContainer` and `CardPageRoute` move it. Out of a
+// tile (`Motion` mode 1) the page grows from the tile's rect to its own under a clip that
+// loses its corners on the way, laid out at its full size and scaled to the clip's width; it
+// fades in over the first 65% of the way while the shadow under it deepens, as iOS 27's zoom
+// does (0.34 s). With no tile (mode 2) it slides in from the end over the page it covers. The
+// spring is drawn as a cubic ease out. Only a page made or changed (`key`) as the motion
+// starts plays it.
+export component PageMotion inherits Rectangle {
+    in property <string> key;
+    property <duration> born;
+    init => { root.born = animation-tick(); }
+    changed key => { root.born = animation-tick(); }
+    property <bool> live: (Motion.mode == 1 || Motion.mode == 2) && root.born + 300ms >= Motion.started && !Away.away;
+    property <float> t: root.live ? clamp((animation-tick() - Motion.started) / 340ms, 0, 1) : 1;
+    property <float> e: 1 - (1 - root.t) * (1 - root.t) * (1 - root.t);
+    property <bool> zoom: root.live && Motion.mode == 1;
+    clip-box := Rectangle {
+        x: root.zoom ? Motion.from-x * (1 - root.e) : root.live ? root.width * (1 - root.e) : 0px;
+        y: root.zoom ? Motion.from-y * (1 - root.e) : 0px;
+        width: root.zoom ? Motion.from-w + (root.width - Motion.from-w) * root.e : root.width;
+        height: root.zoom ? Motion.from-h + (root.height - Motion.from-h) * root.e : root.height;
+        clip: root.live;
+        border-radius: root.zoom ? Motion.from-r * (1 - root.e) : 0px;
+        background: root.live ? Theme.s.page : transparent;
+        drop-shadow-blur: root.live ? (root.zoom ? 3px + 37px * root.e : 24px) : 0px;
+        drop-shadow-offset-y: root.zoom ? 10px * root.e : 0px;
+        drop-shadow-color: root.live ? #00000066 : transparent;
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: root.width;
+            height: root.height;
+            transform-origin: { x: 0px, y: 0px };
+            transform-scale: root.zoom ? clip-box.width / max(1px, root.width) : 1;
+            opacity: root.zoom ? clamp(root.t / 0.65, 0, 1) : 1;
+            @children
         }
     }
 }

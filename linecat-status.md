@@ -436,6 +436,18 @@ Handoff items 2–7:
   (its own highlight stays), CustomRowView, GroupRowView, ResourceRow, PreviewRow, OptionsRow and PickRow, whose
   instant pressed colours are gone. The dock's and the bar's indicator pills open out from the icon's centre
   (width 50% → 100% over 250 ms, M3 standard easing) and carry a ripple; the dock's labels ease their colour.
+- Page motion (2026-12-12, owner: "点击卡片，按钮之类的界面能不能改成flclash那样弹出动画的风格" → "尽量把所有界面都对其flclash的弹出模式"):
+  as prism_ui's `OpenContainer` and `CardPageRoute`. `Ink` notes the tile let go (`Motion.tapped`), `AppBar`'s
+  back and the system back note a step back; when the page key (tab, tools page, profile page, body page) changes
+  in place, a deeper page that follows a tile within 800 ms grows out of it (`PageMotion`: a clip from the tile's
+  rect to the page's, corners easing to square, the page laid out whole and scaled to the clip's width, fading in
+  over the first 65%, shadow deepening; 0.34 s, the spring drawn as a cubic ease out), else slides in from the
+  end. A step back draws a page-coloured card that shrinks into the tile the page came from (the latest push from
+  a tab's own page and from a sub page are kept) and fades over the last 65%, or slides out to the end. Departure:
+  LineCat draws one sub page at a time, so the page left is gone at once and the card stands in for it; the tab's
+  own page (工具, 配置) is kept drawn under a page pushed over it until the motion ends. Tab switches, profile pages
+  in the sheet over another tab and sheets keep their own motion. Dialogs settle from 1.2× while fading in
+  (`_AlertRoute`, 275 ms). Off unless `page-motion` (set in `run`), so the headless tests and snapshots stay still.
 - Cat start button (2026-12-12, owner: the spinning ring "有些突兀和小猫形象不匹配"): the ring and the shrunken cat
   are gone. While starting or stopping the cat tilts ±9° on a 1.4 s wave and breathes (scale 0.91–0.97, opacity
   0.65–0.95 on a 0.7 s beat), eased in and out over 300 ms; the fill eases between grey and primary over 300 ms; a

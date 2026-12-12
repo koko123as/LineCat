@@ -11,10 +11,10 @@ import {
     Swatch, ResourceItem, PageMeta, AccessRow, SetSection, IconTile, IconSection, RuleRow, MemberItem,
     MemberPickSection, SideDest
 } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor, Away } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor, Away, Motion } from "theme.slint";
 import {
     Icon, TextButton, IconButton, Fab, Chip, SheetGrab, ReorderList, PopupRow, Dialog, DialogBody, InitErrorPage,
-    ChoiceGrid, NavItem, BarItem, NavSidebar
+    ChoiceGrid, NavItem, BarItem, NavSidebar, PageMotion
 } from "widgets.slint";
 import {
     ServiceBadge, DashSheet, SnapSheet, SheetRow, StatTile, LiveDeck, Dashboard, ServiceManageList, IpQualitySheet
@@ -435,6 +435,9 @@ export component AppWindow inherits Window {
     // `floatingNavigationBar` and `tabAnimation` (fade, else slide).
     in property <bool> floating-bar: true;
     in property <bool> tab-fade: true;
+    // Pages open and close in motion (`Motion`); off where nothing advances the clock, as in
+    // the headless tests and the snapshots.
+    in property <bool> page-motion;
     callback set-floating-bar(bool);
     callback set-tab-animation(int);
     // `fontFamily` and `textScale`, and the font page.
@@ -762,6 +765,105 @@ export component AppWindow inherits Window {
             root.switch-tab(2);
         }
     }
+
+    // A pushed page grows out of the tile let go for it or slides in from the end; a step back
+    // draws the page leaving as a card that shrinks back into the tile it came from, or slides
+    // out, over the page it returns to. Sub pages in this window are drawn one at a time, so
+    // the page left is gone at once and the card stands in for it; the tab's own page is kept
+    // under a page pushed over it until the motion ends. A tab switch and the sheet of a
+    // profile page over another tab move as they did.
+    property <int> pg-depth: (root.tools-page != "" ? 1 : 0) + (root.profiles-page != "" && root.profiles-page != "sort" ? 1 : 0) + (root.req-body-page != "" ? 1 : 0);
+    property <string> pg-key: "" + root.tab + "/" + root.tools-page + "/" + (root.profiles-page == "sort" ? "" : root.profiles-page) + "/" + root.req-body-page;
+    property <string> pg-last;
+    property <int> pg-last-depth;
+    property <int> pg-tab: -1;
+    // The tab whose own page stays drawn under the page pushed over it.
+    property <int> pg-hold: -1;
+    // Where the page at a key opened from, for the step back to it: a push from a tab's own
+    // page, and the latest push from a sub page.
+    property <string> pg-root-key;
+    property <length> pg-root-x;
+    property <length> pg-root-y;
+    property <length> pg-root-w;
+    property <length> pg-root-h;
+    property <length> pg-root-r;
+    property <string> pg-sub-key;
+    property <length> pg-sub-x;
+    property <length> pg-sub-y;
+    property <length> pg-sub-w;
+    property <length> pg-sub-h;
+    property <length> pg-sub-r;
+    changed pg-key => { root.pg-moved(); }
+    function pg-moved() {
+        let now = animation-tick();
+        let depth = root.pg-depth;
+        let last-depth = root.pg-last-depth;
+        let last = root.pg-last;
+        root.pg-last = root.pg-key;
+        root.pg-last-depth = depth;
+        if (root.tab != root.pg-tab || !root.page-motion || root.profiles-over) {
+            root.pg-tab = root.tab;
+            Motion.mode = 0;
+            root.pg-hold = -1;
+            return;
+        }
+        if (depth < last-depth || (depth == last-depth && now - Motion.back-at < 600ms)) {
+            Motion.mode = 4;
+            if (root.pg-key == root.pg-root-key && root.pg-root-w > 0px) {
+                Motion.mode = 3;
+                Motion.from-x = root.pg-root-x;
+                Motion.from-y = root.pg-root-y;
+                Motion.from-w = root.pg-root-w;
+                Motion.from-h = root.pg-root-h;
+                Motion.from-r = root.pg-root-r;
+            } else if (root.pg-key == root.pg-sub-key && root.pg-sub-w > 0px) {
+                Motion.mode = 3;
+                Motion.from-x = root.pg-sub-x;
+                Motion.from-y = root.pg-sub-y;
+                Motion.from-w = root.pg-sub-w;
+                Motion.from-h = root.pg-sub-h;
+                Motion.from-r = root.pg-sub-r;
+            }
+            root.pg-hold = -1;
+        } else {
+            let fx = Motion.tap-x - pg-area.absolute-position.x;
+            let fy = Motion.tap-y - pg-area.absolute-position.y;
+            let tile = now - Motion.tap-at < 800ms && fx >= -1px && fy >= -1px && Motion.tap-w > 0px && fx + Motion.tap-w <= pg-area.width + 1px && fy + Motion.tap-h <= pg-area.height + 1px;
+            Motion.mode = tile ? 1 : 2;
+            Motion.from-x = tile ? fx : 0px;
+            Motion.from-y = tile ? fy : 0px;
+            Motion.from-w = tile ? Motion.tap-w : 0px;
+            Motion.from-h = tile ? Motion.tap-h : 0px;
+            Motion.from-r = tile ? Motion.tap-r : 0px;
+            if (last-depth == 0) {
+                root.pg-root-key = last;
+                root.pg-root-x = Motion.from-x;
+                root.pg-root-y = Motion.from-y;
+                root.pg-root-w = Motion.from-w;
+                root.pg-root-h = Motion.from-h;
+                root.pg-root-r = Motion.from-r;
+            } else {
+                root.pg-sub-key = last;
+                root.pg-sub-x = Motion.from-x;
+                root.pg-sub-y = Motion.from-y;
+                root.pg-sub-w = Motion.from-w;
+                root.pg-sub-h = Motion.from-h;
+                root.pg-sub-r = Motion.from-r;
+            }
+            root.pg-hold = last-depth == 0 ? root.tab : -1;
+        }
+        Motion.started = now;
+    }
+    // Ends the motion; the clock is read only while one runs.
+    property <bool> pg-done: Motion.mode != 0 && animation-tick() - Motion.started > 360ms;
+    changed pg-done => {
+        if (root.pg-done) {
+            Motion.mode = 0;
+            root.pg-hold = -1;
+        }
+    }
+    property <float> pg-t: Motion.mode >= 3 ? clamp((animation-tick() - Motion.started) / 340ms, 0, 1) : 1;
+    property <float> pg-e: 1 - (1 - root.pg-t) * (1 - root.pg-t) * (1 - root.pg-t);
 
     // `_toPage` (FlClash: lib/views/home.dart) on a phone: the page slides in from the side it lies on, or
     // cross-fades in place, with the page it leaves drawn until the switch ends.
@@ -1147,6 +1249,7 @@ export component AppWindow inherits Window {
     // The system back `SlintActivity` hands over whatever holds the focus; one that reaches
     // the window as Key.Back comes through `keys`.
     public function system-back() {
+        Motion.back-at = animation-tick();
         // An open keyboard closes first, as it does where the system hands it the back itself.
         if (!root.ime-legacy && root.virtual-keyboard-size.height > 0) {
             keys.focus();
@@ -1197,9 +1300,9 @@ export component AppWindow inherits Window {
                 Rectangle { x: parent.width - 1px; width: 1px; background: Theme.s.on-surface.with-alpha(0.14); }
             }
         VerticalLayout {
-            Rectangle {
+            pg-area := Rectangle {
                 vertical-stretch: 1;
-                clip: root.tab-prev >= 0;
+                clip: root.tab-prev >= 0 || Motion.mode != 0;
                 if root.tab == 0 || root.tab-leaving == 0: Dashboard {
                     x: root.tab-x(0);
                     opacity: root.tab-opacity(0);
@@ -1333,7 +1436,7 @@ export component AppWindow inherits Window {
                         root.ctx-h = h;
                     }
                 }
-                if (root.tab == 2 && (root.profiles-page == "" || root.profiles-page == "sort")) || root.tab-leaving == 2: Profiles {
+                if (root.tab == 2 && (root.profiles-page == "" || root.profiles-page == "sort" || root.pg-hold == 2)) || root.tab-leaving == 2: Profiles {
                     x: root.tab-x(2);
                     opacity: root.tab-opacity(2);
                     width: parent.width;
@@ -1401,253 +1504,297 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
-                if root.profiles-shown && root.profiles-page == "edit": EditProfilePage {
-                    x: root.po-x(parent.width);
-                    y: root.po-y(parent.height);
-                    width: root.po-w(parent.width);
-                    height: parent.height - root.po-y(parent.height);
-                    is-url: root.edit-is-url;
-                    name <=> root.edit-name;
-                    url <=> root.edit-url;
-                    age <=> root.edit-age;
-                    auto <=> root.edit-auto;
-                    interval <=> root.edit-interval;
-                    file-info: root.edit-file-info;
-                    file-size: root.edit-file-size;
-                    file-menu => { root.edit-file-menu = true; }
-                    busy: root.edit-saving;
-                    save => { root.edit-save(); }
-                    back => { root.edit-back(); }
-                    edit-file => { root.edit-file(); }
-                }
-                if (root.profiles-shown && root.profiles-page == "editor") || ((root.tab == 2 || root.tab == 0) && root.profiles-page == "preview"): EditorPage {
-                    x: root.po-x(parent.width);
-                    y: root.po-y(parent.height);
-                    width: root.po-w(parent.width);
-                    height: parent.height - root.po-y(parent.height);
-                    title: root.editor-title;
-                    text <=> root.editor-text;
-                    key: "profiles";
-                    schema: root.editor-schema;
-                    keyboard: root.keyboard;
-                    finding <=> root.editor-finding;
-                    menu-open <=> root.editor-menu-open;
-                    readonly: root.editor-readonly;
-                    loading: root.editor-loading;
-                    error: root.editor-error;
-                    save(t) => { root.editor-save(t); }
-                    back => {
-                        if (root.profiles-page == "preview" && root.editor-parent == "provider" && !root.editor-readonly) {
-                            root.provider-editor-back(root.editor-text);
-                            return;
-                        }
-                        if (root.tab == 0 && !root.custom-open) { root.profile-sheet-open = true; }
-                        if (root.profiles-page == "editor" && root.editor-parent == "group") {
-                            root.group-yaml-back(root.editor-text);
-                            return;
-                        }
-                        if (root.profiles-page == "editor" && root.editor-parent == "rules") {
-                            root.pr-act("yaml-back:" + root.editor-text);
-                            return;
-                        }
-                        if (root.profiles-page == "editor" && root.editor-parent == "pmore") {
-                            root.pm-clicked("yaml-back:" + root.editor-text);
-                            return;
-                        }
-                        if (root.profiles-page == "editor") {
-                            root.profile-editor-back(root.editor-text);
-                            return;
-                        }
-                        root.profiles-page = root.custom-open ? "custom" : "";
+                if root.profiles-shown && root.profiles-page == "edit": PageMotion {
+                    width: parent.width;
+                    height: parent.height;
+                    EditProfilePage {
+                        x: root.po-x(parent.width);
+                        y: root.po-y(parent.height);
+                        width: root.po-w(parent.width);
+                        height: parent.height - root.po-y(parent.height);
+                        is-url: root.edit-is-url;
+                        name <=> root.edit-name;
+                        url <=> root.edit-url;
+                        age <=> root.edit-age;
+                        auto <=> root.edit-auto;
+                        interval <=> root.edit-interval;
+                        file-info: root.edit-file-info;
+                        file-size: root.edit-file-size;
+                        file-menu => { root.edit-file-menu = true; }
+                        busy: root.edit-saving;
+                        save => { root.edit-save(); }
+                        back => { root.edit-back(); }
+                        edit-file => { root.edit-file(); }
                     }
                 }
-                if root.profiles-shown && root.profiles-page == "custom": CustomProfilePage {
-                    x: root.po-x(parent.width);
-                    y: root.po-y(parent.height);
-                    width: root.po-w(parent.width);
-                    height: parent.height - root.po-y(parent.height);
-                    title: root.custom-title;
-                    rows: root.custom-rows;
-                    issues: root.custom-issues;
-                    group-count: root.custom-group-count;
-                    groups: root.custom-groups;
-                    group-titles: root.custom-group-titles;
-                    group-kinds: root.custom-group-kinds;
-                    selecting: root.custom-group-selecting;
-                    sorting: root.custom-group-sorting;
-                    importing: root.custom-importing;
-                    group(a) => { root.custom-group(a); }
-                    import-menu(x, y, w, h) => {
-                        root.ctx-x = x;
-                        root.ctx-y = y;
-                        root.ctx-w = w;
-                        root.ctx-h = h;
-                        root.custom-import-open = true;
-                    }
-                    back => { root.custom-back(); }
-                    title-menu(x, y, w, h) => {
-                        root.ctx-x = x;
-                        root.ctx-y = y;
-                        root.ctx-w = w;
-                        root.ctx-h = h;
-                        root.custom-menu-open = true;
-                    }
-                    open-row(r) => {
-                        if (r.id == "rules") {
-                            root.pr-act("open");
-                            return;
+                if (root.profiles-shown && root.profiles-page == "editor") || ((root.tab == 2 || root.tab == 0) && root.profiles-page == "preview"): PageMotion {
+                    width: parent.width;
+                    height: parent.height;
+                    EditorPage {
+                        x: root.po-x(parent.width);
+                        y: root.po-y(parent.height);
+                        width: root.po-w(parent.width);
+                        height: parent.height - root.po-y(parent.height);
+                        title: root.editor-title;
+                        text <=> root.editor-text;
+                        key: "profiles";
+                        schema: root.editor-schema;
+                        keyboard: root.keyboard;
+                        finding <=> root.editor-finding;
+                        menu-open <=> root.editor-menu-open;
+                        readonly: root.editor-readonly;
+                        loading: root.editor-loading;
+                        error: root.editor-error;
+                        save(t) => { root.editor-save(t); }
+                        back => {
+                            if (root.profiles-page == "preview" && root.editor-parent == "provider" && !root.editor-readonly) {
+                                root.provider-editor-back(root.editor-text);
+                                return;
+                            }
+                            if (root.tab == 0 && !root.custom-open) { root.profile-sheet-open = true; }
+                            if (root.profiles-page == "editor" && root.editor-parent == "group") {
+                                root.group-yaml-back(root.editor-text);
+                                return;
+                            }
+                            if (root.profiles-page == "editor" && root.editor-parent == "rules") {
+                                root.pr-act("yaml-back:" + root.editor-text);
+                                return;
+                            }
+                            if (root.profiles-page == "editor" && root.editor-parent == "pmore") {
+                                root.pm-clicked("yaml-back:" + root.editor-text);
+                                return;
+                            }
+                            if (root.profiles-page == "editor") {
+                                root.profile-editor-back(root.editor-text);
+                                return;
+                            }
+                            root.profiles-page = root.custom-open ? "custom" : "";
                         }
-                        root.custom-row(r.id);
                     }
                 }
-                if root.profiles-shown && root.profiles-page == "rules": ProfileRulesPage {
-                    x: root.po-x(parent.width);
-                    y: root.po-y(parent.height);
-                    width: root.po-w(parent.width);
-                    height: parent.height - root.po-y(parent.height);
-                    rows: root.pr-rows;
-                    total: root.pr-total;
-                    sort-titles: root.pr-sort-titles;
-                    sort-subtitles: root.pr-sort-subtitles;
-                    selecting: root.pr-selecting;
-                    sorting: root.pr-sorting;
-                    searching <=> root.pr-searching;
-                    query <=> root.pr-query;
-                    act(a) => { root.pr-act(a); }
+                if root.profiles-shown && root.profiles-page == "custom": PageMotion {
+                    width: parent.width;
+                    height: parent.height;
+                    CustomProfilePage {
+                        x: root.po-x(parent.width);
+                        y: root.po-y(parent.height);
+                        width: root.po-w(parent.width);
+                        height: parent.height - root.po-y(parent.height);
+                        title: root.custom-title;
+                        rows: root.custom-rows;
+                        issues: root.custom-issues;
+                        group-count: root.custom-group-count;
+                        groups: root.custom-groups;
+                        group-titles: root.custom-group-titles;
+                        group-kinds: root.custom-group-kinds;
+                        selecting: root.custom-group-selecting;
+                        sorting: root.custom-group-sorting;
+                        importing: root.custom-importing;
+                        group(a) => { root.custom-group(a); }
+                        import-menu(x, y, w, h) => {
+                            root.ctx-x = x;
+                            root.ctx-y = y;
+                            root.ctx-w = w;
+                            root.ctx-h = h;
+                            root.custom-import-open = true;
+                        }
+                        back => { root.custom-back(); }
+                        title-menu(x, y, w, h) => {
+                            root.ctx-x = x;
+                            root.ctx-y = y;
+                            root.ctx-w = w;
+                            root.ctx-h = h;
+                            root.custom-menu-open = true;
+                        }
+                        open-row(r) => {
+                            if (r.id == "rules") {
+                                root.pr-act("open");
+                                return;
+                            }
+                            root.custom-row(r.id);
+                        }
+                    }
                 }
-                if root.profiles-shown && (root.profiles-page == "rule" || root.profiles-page == "rule-presets"): ProfileFormPage {
-                    x: root.po-x(parent.width);
-                    y: root.po-y(parent.height);
-                    width: root.po-w(parent.width);
-                    height: parent.height - root.po-y(parent.height);
-                    title: root.pr-form-title;
-                    issue: root.pr-form-issue;
-                    sections: root.pr-form-sections;
-                    action-glyph: root.pr-form-action;
-                    back => { root.pr-form("back"); }
-                    clicked(id) => { root.pr-form(id); }
-                    toggled(id, on) => { root.pr-form-toggled(id, on); }
+                if root.profiles-shown && root.profiles-page == "rules": PageMotion {
+                    width: parent.width;
+                    height: parent.height;
+                    ProfileRulesPage {
+                        x: root.po-x(parent.width);
+                        y: root.po-y(parent.height);
+                        width: root.po-w(parent.width);
+                        height: parent.height - root.po-y(parent.height);
+                        rows: root.pr-rows;
+                        total: root.pr-total;
+                        sort-titles: root.pr-sort-titles;
+                        sort-subtitles: root.pr-sort-subtitles;
+                        selecting: root.pr-selecting;
+                        sorting: root.pr-sorting;
+                        searching <=> root.pr-searching;
+                        query <=> root.pr-query;
+                        act(a) => { root.pr-act(a); }
+                    }
                 }
-                if root.profiles-shown && root.profiles-page == "group": EditProxyGroupPage {
-                    x: root.po-x(parent.width);
-                    y: root.po-y(parent.height);
-                    width: root.po-w(parent.width);
-                    height: parent.height - root.po-y(parent.height);
-                    title: root.pg-title;
-                    issue: root.pg-issue;
-                    head: root.pg-head;
-                    members: root.pg-members;
-                    tail: root.pg-tail;
-                    provider: root.pg-provider;
-                    back => { root.pg-back(); }
-                    clicked(id) => { root.pg-clicked(id); }
-                    toggled(id, on) => { root.pg-toggled(id, on); }
-                    member(a) => { root.pg-member(a); }
+                if root.profiles-shown && (root.profiles-page == "rule" || root.profiles-page == "rule-presets"): PageMotion {
+                    width: parent.width;
+                    height: parent.height;
+                    ProfileFormPage {
+                        x: root.po-x(parent.width);
+                        y: root.po-y(parent.height);
+                        width: root.po-w(parent.width);
+                        height: parent.height - root.po-y(parent.height);
+                        title: root.pr-form-title;
+                        issue: root.pr-form-issue;
+                        sections: root.pr-form-sections;
+                        action-glyph: root.pr-form-action;
+                        back => { root.pr-form("back"); }
+                        clicked(id) => { root.pr-form(id); }
+                        toggled(id, on) => { root.pr-form-toggled(id, on); }
+                    }
                 }
-                if root.profiles-shown && root.profiles-page == "pmore": SettingsPage {
-                    x: root.po-x(parent.width);
-                    y: root.po-y(parent.height);
-                    width: root.po-w(parent.width);
-                    height: parent.height - root.po-y(parent.height);
-                    title: root.pm-meta.title;
-                    action-glyph: Glyphs.of(root.pm-meta.action);
-                    action2-glyph: Glyphs.of(root.pm-meta.action2);
-                    action2 => { root.pm-clicked("action2"); }
-                    sections: root.pm-sections;
-                    empty: root.pm-meta.empty;
-                    empty-desc: root.pm-meta.empty-desc;
-                    empty-action: root.pm-meta.empty-action;
-                    back => { root.pm-back(); }
-                    action => { root.pm-clicked("action"); }
-                    clicked(id) => { root.pm-clicked(id); }
-                    toggled(id, on) => { root.pm-toggled(id, on); }
-                    if root.pm-issue != "": HorizontalLayout {
-                        padding-left: 16px;
-                        padding-right: 16px;
-                        padding-top: 8px;
-                        Rectangle {
-                            border-radius: Radius.lg;
-                            background: Theme.s.error.with-alpha(0.12);
-                            HorizontalLayout {
-                                padding: 14px;
-                                spacing: 12px;
-                                VerticalLayout { alignment: start; Icon { glyph: Icons.error; size: 20px; tint: Theme.s.error; } }
-                                Text { text: root.pm-issue; font-size: Type.body; color: Theme.s.error; wrap: word-wrap; horizontal-stretch: 1; }
+                if root.profiles-shown && root.profiles-page == "group": PageMotion {
+                    width: parent.width;
+                    height: parent.height;
+                    EditProxyGroupPage {
+                        x: root.po-x(parent.width);
+                        y: root.po-y(parent.height);
+                        width: root.po-w(parent.width);
+                        height: parent.height - root.po-y(parent.height);
+                        title: root.pg-title;
+                        issue: root.pg-issue;
+                        head: root.pg-head;
+                        members: root.pg-members;
+                        tail: root.pg-tail;
+                        provider: root.pg-provider;
+                        back => { root.pg-back(); }
+                        clicked(id) => { root.pg-clicked(id); }
+                        toggled(id, on) => { root.pg-toggled(id, on); }
+                        member(a) => { root.pg-member(a); }
+                    }
+                }
+                if root.profiles-shown && root.profiles-page == "pmore": PageMotion {
+                    width: parent.width;
+                    height: parent.height;
+                    SettingsPage {
+                        x: root.po-x(parent.width);
+                        y: root.po-y(parent.height);
+                        width: root.po-w(parent.width);
+                        height: parent.height - root.po-y(parent.height);
+                        title: root.pm-meta.title;
+                        action-glyph: Glyphs.of(root.pm-meta.action);
+                        action2-glyph: Glyphs.of(root.pm-meta.action2);
+                        action2 => { root.pm-clicked("action2"); }
+                        sections: root.pm-sections;
+                        empty: root.pm-meta.empty;
+                        empty-desc: root.pm-meta.empty-desc;
+                        empty-action: root.pm-meta.empty-action;
+                        back => { root.pm-back(); }
+                        action => { root.pm-clicked("action"); }
+                        clicked(id) => { root.pm-clicked(id); }
+                        toggled(id, on) => { root.pm-toggled(id, on); }
+                        if root.pm-issue != "": HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            padding-top: 8px;
+                            Rectangle {
+                                border-radius: Radius.lg;
+                                background: Theme.s.error.with-alpha(0.12);
+                                HorizontalLayout {
+                                    padding: 14px;
+                                    spacing: 12px;
+                                    VerticalLayout { alignment: start; Icon { glyph: Icons.error; size: 20px; tint: Theme.s.error; } }
+                                    Text { text: root.pm-issue; font-size: Type.body; color: Theme.s.error; wrap: word-wrap; horizontal-stretch: 1; }
+                                }
                             }
                         }
                     }
                 }
-                if root.profiles-shown && root.profiles-page == "extend": ExtendPage {
-                    x: root.po-x(parent.width);
-                    y: root.po-y(parent.height);
-                    width: root.po-w(parent.width);
-                    height: parent.height - root.po-y(parent.height);
-                    top: root.ext-top;
-                    rules: root.ext-rules;
-                    bottom: root.ext-bottom;
-                    selecting: root.ext-selecting;
-                    apply: root.ext-apply;
-                    applying: root.ext-applying;
-                    back => { root.ext-back(); }
-                    clicked(id) => { root.ext-clicked(id); }
-                    toggled(id, on) => { root.ext-toggled(id, on); }
+                if root.profiles-shown && root.profiles-page == "extend": PageMotion {
+                    width: parent.width;
+                    height: parent.height;
+                    ExtendPage {
+                        x: root.po-x(parent.width);
+                        y: root.po-y(parent.height);
+                        width: root.po-w(parent.width);
+                        height: parent.height - root.po-y(parent.height);
+                        top: root.ext-top;
+                        rules: root.ext-rules;
+                        bottom: root.ext-bottom;
+                        selecting: root.ext-selecting;
+                        apply: root.ext-apply;
+                        applying: root.ext-applying;
+                        back => { root.ext-back(); }
+                        clicked(id) => { root.ext-clicked(id); }
+                        toggled(id, on) => { root.ext-toggled(id, on); }
+                    }
                 }
-                if root.profiles-shown && root.profiles-page == "ext": SettingsPage {
-                    x: root.po-x(parent.width);
-                    y: root.po-y(parent.height);
-                    width: root.po-w(parent.width);
-                    height: parent.height - root.po-y(parent.height);
-                    title: root.ext-meta.title;
-                    action-glyph: Glyphs.of(root.ext-meta.action);
-                    action2-glyph: Glyphs.of(root.ext-meta.action2);
-                    long-press: root.ext-meta.long-press;
-                    action-empty: root.ext-meta.action-empty;
-                    searchable: root.ext-meta.search;
-                    searching <=> root.ext-searching;
-                    query <=> root.ext-query;
-                    search(q) => { root.ext-search(q); }
-                    sections: root.ext-sections;
-                    empty: root.ext-meta.empty;
-                    empty-desc: root.ext-meta.empty-desc;
-                    empty-action: root.ext-meta.empty-action;
-                    back => { root.ext-back(); }
-                    action => { root.ext-clicked("action"); }
-                    action2 => { root.ext-clicked("action2"); }
-                    clicked(id) => { root.ext-clicked(id); }
-                    toggled(id, on) => { root.ext-toggled(id, on); }
+                if root.profiles-shown && root.profiles-page == "ext": PageMotion {
+                    width: parent.width;
+                    height: parent.height;
+                    SettingsPage {
+                        x: root.po-x(parent.width);
+                        y: root.po-y(parent.height);
+                        width: root.po-w(parent.width);
+                        height: parent.height - root.po-y(parent.height);
+                        title: root.ext-meta.title;
+                        action-glyph: Glyphs.of(root.ext-meta.action);
+                        action2-glyph: Glyphs.of(root.ext-meta.action2);
+                        long-press: root.ext-meta.long-press;
+                        action-empty: root.ext-meta.action-empty;
+                        searchable: root.ext-meta.search;
+                        searching <=> root.ext-searching;
+                        query <=> root.ext-query;
+                        search(q) => { root.ext-search(q); }
+                        sections: root.ext-sections;
+                        empty: root.ext-meta.empty;
+                        empty-desc: root.ext-meta.empty-desc;
+                        empty-action: root.ext-meta.empty-action;
+                        back => { root.ext-back(); }
+                        action => { root.ext-clicked("action"); }
+                        action2 => { root.ext-clicked("action2"); }
+                        clicked(id) => { root.ext-clicked(id); }
+                        toggled(id, on) => { root.ext-toggled(id, on); }
+                    }
                 }
-                if root.profiles-shown && root.profiles-page == "group-members": MemberPickerPage {
-                    x: root.po-x(parent.width);
-                    y: root.po-y(parent.height);
-                    width: root.po-w(parent.width);
-                    height: parent.height - root.po-y(parent.height);
-                    title: root.pg-provider ? "添加筛选" : "添加节点";
-                    sections: root.pg-pick-sections;
-                    searchable: root.pg-pick-searchable;
-                    empty: root.pg-pick-empty;
-                    searching <=> root.pg-pick-searching;
-                    query <=> root.pg-pick-query;
-                    back => { root.pg-pick("back"); }
-                    pick(a) => { root.pg-pick(a); }
+                if root.profiles-shown && root.profiles-page == "group-members": PageMotion {
+                    width: parent.width;
+                    height: parent.height;
+                    MemberPickerPage {
+                        x: root.po-x(parent.width);
+                        y: root.po-y(parent.height);
+                        width: root.po-w(parent.width);
+                        height: parent.height - root.po-y(parent.height);
+                        title: root.pg-provider ? "添加筛选" : "添加节点";
+                        sections: root.pg-pick-sections;
+                        searchable: root.pg-pick-searchable;
+                        empty: root.pg-pick-empty;
+                        searching <=> root.pg-pick-searching;
+                        query <=> root.pg-pick-query;
+                        back => { root.pg-pick("back"); }
+                        pick(a) => { root.pg-pick(a); }
+                    }
                 }
-                if root.profiles-shown && root.profiles-page == "group-icon": IconPickerPage {
-                    x: root.po-x(parent.width);
-                    y: root.po-y(parent.height);
-                    width: root.po-w(parent.width);
-                    height: parent.height - root.po-y(parent.height);
-                    value: root.gi-value;
-                    value-title: root.gi-title;
-                    value-subtitle: root.gi-subtitle;
-                    chips: root.gi-chips;
-                    chip: root.gi-chip;
-                    sections: root.gi-sections;
-                    empty: root.gi-empty;
-                    searching <=> root.gi-searching;
-                    query <=> root.gi-query;
-                    back => { root.icon-pick("back"); }
-                    pick(a) => { root.icon-pick(a); }
+                if root.profiles-shown && root.profiles-page == "group-icon": PageMotion {
+                    width: parent.width;
+                    height: parent.height;
+                    IconPickerPage {
+                        x: root.po-x(parent.width);
+                        y: root.po-y(parent.height);
+                        width: root.po-w(parent.width);
+                        height: parent.height - root.po-y(parent.height);
+                        value: root.gi-value;
+                        value-title: root.gi-title;
+                        value-subtitle: root.gi-subtitle;
+                        chips: root.gi-chips;
+                        chip: root.gi-chip;
+                        sections: root.gi-sections;
+                        empty: root.gi-empty;
+                        searching <=> root.gi-searching;
+                        query <=> root.gi-query;
+                        back => { root.icon-pick("back"); }
+                        pick(a) => { root.icon-pick(a); }
+                    }
                 }
-                if (root.tab == 3 && root.tools-page == "") || root.tab-leaving == 3: Tools {
+                if (root.tab == 3 && (root.tools-page == "" || root.pg-hold == 3)) || root.tab-leaving == 3: Tools {
                     x: root.tab-x(3);
                     opacity: root.tab-opacity(3);
                     width: parent.width;
@@ -1659,323 +1806,390 @@ export component AppWindow inherits Window {
                 if root.tools-over && root.tools-page != "": Rectangle {
                     width: parent.width;
                     height: parent.height;
-                    background: Theme.s.page;
+                    // Clear while the page pushed over it moves, so the page under shows.
+                    background: Motion.mode == 1 || Motion.mode == 2 ? transparent : Theme.s.page;
                     TouchArea { }
                 }
-                if root.tools-shown && root.meta.known: SettingsPage {
-                    locked: od-body.dragging;
-                    action-glyph: Glyphs.of(root.meta.action);
-                    action-empty: root.meta.action-empty;
-                    action2-glyph: Glyphs.of(root.meta.action2);
-                    long-press: root.meta.long-press;
-                    selecting: root.meta.selecting;
-                    sorting: root.set-sorting;
-                    sort-titles: root.set-sort-titles;
-                    sort-moved(f, t) => { root.set-clicked(root.tools-page, "sort-move:" + f + ":" + t); }
-                    sort-done => { root.set-sorting = false; }
-                    searchable: root.meta.search;
-                    searching <=> root.set-searching;
-                    query <=> root.set-query;
-                    search(q) => { root.set-clicked(root.tools-page, "search:" + q); }
-                    action => { root.set-clicked(root.tools-page, "action"); }
-                    action2 => { root.set-clicked(root.tools-page, "action2"); }
+                if root.tools-shown && root.meta.known: PageMotion {
                     width: parent.width;
                     height: parent.height;
-                    title: root.meta.title;
-                    sections: root.page-sections;
-                    empty: root.meta.empty;
-                    empty-desc: root.meta.empty-desc;
-                    empty-action: root.meta.empty-action;
-                    bottom-gap: root.meta.fab ? 96px : 24px;
-                    back => {
-                        if (root.meta.selecting) {
-                            root.set-clicked(root.tools-page, "sel-clear");
-                        } else if (root.tools-page == "on-demand" && root.od-selecting) {
-                            root.od-clicked("clear");
-                        } else if (root.tools-page == "custom-proxy") {
-                            root.set-clicked(root.tools-page, "back");
-                        } else {
-                            root.tools-up(root.meta.parent);
+                    key: root.tools-page;
+                    SettingsPage {
+                        locked: od-body.dragging;
+                        action-glyph: Glyphs.of(root.meta.action);
+                        action-empty: root.meta.action-empty;
+                        action2-glyph: Glyphs.of(root.meta.action2);
+                        long-press: root.meta.long-press;
+                        selecting: root.meta.selecting;
+                        sorting: root.set-sorting;
+                        sort-titles: root.set-sort-titles;
+                        sort-moved(f, t) => { root.set-clicked(root.tools-page, "sort-move:" + f + ":" + t); }
+                        sort-done => { root.set-sorting = false; }
+                        searchable: root.meta.search;
+                        searching <=> root.set-searching;
+                        query <=> root.set-query;
+                        search(q) => { root.set-clicked(root.tools-page, "search:" + q); }
+                        action => { root.set-clicked(root.tools-page, "action"); }
+                        action2 => { root.set-clicked(root.tools-page, "action2"); }
+                        width: parent.width;
+                        height: parent.height;
+                        title: root.meta.title;
+                        sections: root.page-sections;
+                        empty: root.meta.empty;
+                        empty-desc: root.meta.empty-desc;
+                        empty-action: root.meta.empty-action;
+                        bottom-gap: root.meta.fab ? 96px : 24px;
+                        back => {
+                            if (root.meta.selecting) {
+                                root.set-clicked(root.tools-page, "sel-clear");
+                            } else if (root.tools-page == "on-demand" && root.od-selecting) {
+                                root.od-clicked("clear");
+                            } else if (root.tools-page == "custom-proxy") {
+                                root.set-clicked(root.tools-page, "back");
+                            } else {
+                                root.tools-up(root.meta.parent);
+                            }
+                        }
+                        clicked(id) => { root.set-clicked(root.tools-page, id); }
+                        toggled(id, on) => { root.set-toggled(root.tools-page, id, on); }
+                        if root.mitm-loading != "" && (root.tools-page == "advanced" || root.tools-page == "mitm-options" || root.tools-page == "mitm-modules" || root.tools-page == "mitm-module" || root.tools-page == "mitm-lines" || root.tools-page == "rule-sets" || root.tools-page == "icon-sets" || root.tools-page == "backup" || root.tools-page == "developer"): HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            padding-top: 8px;
+                            Rectangle {
+                                border-radius: Radius.lg;
+                                background: Theme.s.card;
+                                HorizontalLayout {
+                                    padding: 14px;
+                                    spacing: 12px;
+                                    Spinner { width: 20px; height: 20px; indeterminate: !Away.away; }
+                                    Text { text: root.mitm-loading; font-size: Type.body; color: Theme.s.on-surface-variant; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                }
+                            }
+                        }
+                        if root.tools-page == "custom-proxy" && root.cp-issue != "": HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            padding-top: 8px;
+                            Rectangle {
+                                border-radius: Radius.lg;
+                                background: Theme.s.error.with-alpha(0.12);
+                                HorizontalLayout {
+                                    padding: 14px;
+                                    spacing: 12px;
+                                    VerticalLayout { alignment: start; Icon { glyph: Icons.error; size: 20px; tint: Theme.s.error; } }
+                                    Text { text: root.cp-issue; font-size: Type.body; color: Theme.s.error; wrap: word-wrap; horizontal-stretch: 1; }
+                                }
+                            }
+                        }
+                        od-body := OnDemandBody {
+                            visible: root.tools-page == "on-demand";
+                            height: root.tools-page == "on-demand" ? self.preferred-height : 0px;
+                            battery: root.od-battery;
+                            location: root.od-location;
+                            ssids: root.od-ssids;
+                            selected: root.od-selected;
+                            selecting: root.od-selecting;
+                            clicked(id) => { root.od-clicked(id); }
                         }
                     }
-                    clicked(id) => { root.set-clicked(root.tools-page, id); }
-                    toggled(id, on) => { root.set-toggled(root.tools-page, id, on); }
-                    if root.mitm-loading != "" && (root.tools-page == "advanced" || root.tools-page == "mitm-options" || root.tools-page == "mitm-modules" || root.tools-page == "mitm-module" || root.tools-page == "mitm-lines" || root.tools-page == "rule-sets" || root.tools-page == "icon-sets" || root.tools-page == "backup" || root.tools-page == "developer"): HorizontalLayout {
-                        padding-left: 16px;
-                        padding-right: 16px;
-                        padding-top: 8px;
-                        Rectangle {
-                            border-radius: Radius.lg;
-                            background: Theme.s.card;
-                            HorizontalLayout {
-                                padding: 14px;
-                                spacing: 12px;
-                                Spinner { width: 20px; height: 20px; indeterminate: !Away.away; }
-                                Text { text: root.mitm-loading; font-size: Type.body; color: Theme.s.on-surface-variant; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                }
+                if root.tools-shown && root.tools-page == "icon-set": PageMotion {
+                    width: parent.width;
+                    height: parent.height;
+                    IconSetPage {
+                        width: parent.width;
+                        height: parent.height;
+                        title: root.iconset-title;
+                        tiles: root.iconset-tiles;
+                        empty: root.iconset-empty;
+                        searching <=> root.iconset-searching;
+                        query <=> root.iconset-query;
+                        back => { root.tools-page = "icon-sets"; }
+                        search(q) => { root.iconset-search(q); }
+                    }
+                }
+                if root.tools-shown && root.tools-page == "editor": PageMotion {
+                    width: parent.width;
+                    height: parent.height;
+                    EditorPage {
+                        width: parent.width;
+                        height: parent.height;
+                        title <=> root.tools-editor-title;
+                        title-editable: root.tools-editor-title-editable;
+                        readonly: root.tools-editor-readonly;
+                        loading: root.tools-editor-loading;
+                        error: root.tools-editor-error;
+                        text <=> root.tools-editor-text;
+                        key: "tools";
+                        schema: root.tools-editor-schema;
+                        keyboard: root.keyboard;
+                        finding <=> root.editor-finding;
+                        menu-open <=> root.editor-menu-open;
+                        opens-edited <=> root.tools-editor-edited;
+                        save(t) => { root.tools-editor-save(t); }
+                        back => {
+                            if (root.tools-editor-guard) {
+                                root.tools-editor-back(root.tools-editor-text);
+                            } else {
+                                root.tools-page = root.tools-editor-parent;
                             }
                         }
                     }
-                    if root.tools-page == "custom-proxy" && root.cp-issue != "": HorizontalLayout {
-                        padding-left: 16px;
-                        padding-right: 16px;
-                        padding-top: 8px;
-                        Rectangle {
-                            border-radius: Radius.lg;
-                            background: Theme.s.error.with-alpha(0.12);
-                            HorizontalLayout {
-                                padding: 14px;
-                                spacing: 12px;
-                                VerticalLayout { alignment: start; Icon { glyph: Icons.error; size: 20px; tint: Theme.s.error; } }
-                                Text { text: root.cp-issue; font-size: Type.body; color: Theme.s.error; wrap: word-wrap; horizontal-stretch: 1; }
-                            }
+                }
+                if root.tools-shown && root.meta.known && root.meta.fab: PageMotion {
+                    width: parent.width;
+                    height: parent.height;
+                    key: root.tools-page;
+                    Fab {
+                        x: parent.width - self.width - 16px;
+                        y: parent.height - self.height - 16px - Dock.pad;
+                        glyph: Icons.plus;
+                        clicked => { root.set-clicked(root.tools-page, "add"); }
+                    }
+                }
+                if root.tools-shown && root.tools-page == "access": PageMotion {
+                    width: parent.width;
+                    height: parent.height;
+                    AccessPage {
+                        width: parent.width;
+                        height: parent.height;
+                        rows: root.acc-rows;
+                        enabled: root.acc-enabled;
+                        changed: root.acc-changed;
+                        all-selected: root.acc-all-selected;
+                        can-select-all: root.acc-can-select-all;
+                        loading: root.acc-loading;
+                        needs-permission: root.acc-needs-permission;
+                        authorize: root.acc-authorize;
+                        status: root.acc-status;
+                        count: root.acc-count;
+                        bottom-gap: Dock.pad;
+                        searching <=> root.acc-searching;
+                        query <=> root.acc-query;
+                        back => { root.acc-back(); }
+                        toggle(n) => { root.acc-toggle(n); }
+                        select-all => { root.acc-select-all(); }
+                        save => { root.acc-save(); }
+                        menu => { root.acc-menu(); }
+                        enable => { root.acc-enable(); }
+                        grant => { root.acc-grant(); }
+                        search(q) => { root.acc-search(q); }
+                    }
+                }
+                if root.tools-shown && root.tools-page == "about": PageMotion {
+                    width: parent.width;
+                    height: parent.height;
+                    AboutPage {
+                        width: parent.width;
+                        height: parent.height;
+                        icon: root.app-icon;
+                        version: root.app-version;
+                        checking: root.update-checking;
+                        sections: root.page-sections;
+                        back => { root.tools-page = ""; }
+                        clicked(id) => { root.set-clicked("about", id); }
+                        toggled(id, on) => { root.set-toggled("about", id, on); }
+                        check-update => { root.check-update(); }
+                        logo-tapped => { root.about-logo-tapped(); }
+                    }
+                }
+                if root.req-tab-visible: PageMotion {
+                    width: parent.width;
+                    height: parent.height;
+                    RequestsPage {
+                        bottom-gap: Dock.pad;
+                        width: parent.width;
+                        height: parent.height;
+                        mobile: !root.wide;
+                        can-back: root.tab == 3;
+                        segment: root.req-segment;
+                        shows-http: root.req-shows-http;
+                        rows: root.req-rows;
+                        shift: root.req-shift;
+                        shift-seq: root.req-shift-seq;
+                        statuses: root.req-statuses;
+                        counts: root.req-counts;
+                        status: root.req-status;
+                        conditions: root.req-conditions;
+                        empty: root.req-empty;
+                        empty-desc: root.req-empty-desc;
+                        detail: root.req-detail;
+                        has-menu: root.req-has-menu;
+                        searching <=> root.req-searching;
+                        query <=> root.req-query;
+                        back => { root.tools-page = ""; }
+                        search(q) => { root.req-search(q); }
+                        open-menu => { root.req-open-menu(); }
+                        set-segment(s) => { root.req-set-segment(s); }
+                        status-menu => { root.req-status-menu(); }
+                        add-condition => { root.req-add-condition(); }
+                        edit-condition(i) => { root.req-edit-condition(i); }
+                        remove-condition(i) => { root.req-remove-condition(i); }
+                        clear-conditions => { root.req-clear-conditions(); }
+                        cond-width-changed(w) => {
+                            root.req-split = self.split;
+                            root.req-cond-width(w);
                         }
-                    }
-                    od-body := OnDemandBody {
-                        visible: root.tools-page == "on-demand";
-                        height: root.tools-page == "on-demand" ? self.preferred-height : 0px;
-                        battery: root.od-battery;
-                        location: root.od-location;
-                        ssids: root.od-ssids;
-                        selected: root.od-selected;
-                        selecting: root.od-selecting;
-                        clicked(id) => { root.od-clicked(id); }
-                    }
-                }
-                if root.tools-shown && root.tools-page == "icon-set": IconSetPage {
-                    width: parent.width;
-                    height: parent.height;
-                    title: root.iconset-title;
-                    tiles: root.iconset-tiles;
-                    empty: root.iconset-empty;
-                    searching <=> root.iconset-searching;
-                    query <=> root.iconset-query;
-                    back => { root.tools-page = "icon-sets"; }
-                    search(q) => { root.iconset-search(q); }
-                }
-                if root.tools-shown && root.tools-page == "editor": EditorPage {
-                    width: parent.width;
-                    height: parent.height;
-                    title <=> root.tools-editor-title;
-                    title-editable: root.tools-editor-title-editable;
-                    readonly: root.tools-editor-readonly;
-                    loading: root.tools-editor-loading;
-                    error: root.tools-editor-error;
-                    text <=> root.tools-editor-text;
-                    key: "tools";
-                    schema: root.tools-editor-schema;
-                    keyboard: root.keyboard;
-                    finding <=> root.editor-finding;
-                    menu-open <=> root.editor-menu-open;
-                    opens-edited <=> root.tools-editor-edited;
-                    save(t) => { root.tools-editor-save(t); }
-                    back => {
-                        if (root.tools-editor-guard) {
-                            root.tools-editor-back(root.tools-editor-text);
-                        } else {
-                            root.tools-page = root.tools-editor-parent;
+                        split-changed(split) => {
+                            root.req-split = split;
+                            if (split) { root.req-sheet-open = false; } else if (root.req-detail.has) { root.req-sheet-open = true; }
                         }
+                        select(id, split) => {
+                            if (!split) { root.req-sheet-open = true; }
+                            root.req-select(id, split);
+                        }
+                        row-menu(id) => { root.req-row-menu(id); }
+                        following(on) => { root.req-following(on); }
+                        detail-tab(i) => { root.req-detail-tab(i); }
+                        detail-close => { root.req-detail-close(); }
+                        detail-menu => { root.req-detail-menu(); }
+                        detail-row(a) => { root.req-detail-row(a); }
                     }
                 }
-                if root.tools-shown && root.meta.known && root.meta.fab: Fab {
-                    x: parent.width - self.width - 16px;
-                    y: parent.height - self.height - 16px - Dock.pad;
-                    glyph: Icons.plus;
-                    clicked => { root.set-clicked(root.tools-page, "add"); }
-                }
-                if root.tools-shown && root.tools-page == "access": AccessPage {
+                if root.tools-shown && root.tools-page == "resources": PageMotion {
                     width: parent.width;
                     height: parent.height;
-                    rows: root.acc-rows;
-                    enabled: root.acc-enabled;
-                    changed: root.acc-changed;
-                    all-selected: root.acc-all-selected;
-                    can-select-all: root.acc-can-select-all;
-                    loading: root.acc-loading;
-                    needs-permission: root.acc-needs-permission;
-                    authorize: root.acc-authorize;
-                    status: root.acc-status;
-                    count: root.acc-count;
-                    bottom-gap: Dock.pad;
-                    searching <=> root.acc-searching;
-                    query <=> root.acc-query;
-                    back => { root.acc-back(); }
-                    toggle(n) => { root.acc-toggle(n); }
-                    select-all => { root.acc-select-all(); }
-                    save => { root.acc-save(); }
-                    menu => { root.acc-menu(); }
-                    enable => { root.acc-enable(); }
-                    grant => { root.acc-grant(); }
-                    search(q) => { root.acc-search(q); }
-                }
-                if root.tools-shown && root.tools-page == "about": AboutPage {
-                    width: parent.width;
-                    height: parent.height;
-                    icon: root.app-icon;
-                    version: root.app-version;
-                    checking: root.update-checking;
-                    sections: root.page-sections;
-                    back => { root.tools-page = ""; }
-                    clicked(id) => { root.set-clicked("about", id); }
-                    toggled(id, on) => { root.set-toggled("about", id, on); }
-                    check-update => { root.check-update(); }
-                    logo-tapped => { root.about-logo-tapped(); }
-                }
-                if root.req-tab-visible: RequestsPage {
-                    bottom-gap: Dock.pad;
-                    width: parent.width;
-                    height: parent.height;
-                    mobile: !root.wide;
-                    can-back: root.tab == 3;
-                    segment: root.req-segment;
-                    shows-http: root.req-shows-http;
-                    rows: root.req-rows;
-                    shift: root.req-shift;
-                    shift-seq: root.req-shift-seq;
-                    statuses: root.req-statuses;
-                    counts: root.req-counts;
-                    status: root.req-status;
-                    conditions: root.req-conditions;
-                    empty: root.req-empty;
-                    empty-desc: root.req-empty-desc;
-                    detail: root.req-detail;
-                    has-menu: root.req-has-menu;
-                    searching <=> root.req-searching;
-                    query <=> root.req-query;
-                    back => { root.tools-page = ""; }
-                    search(q) => { root.req-search(q); }
-                    open-menu => { root.req-open-menu(); }
-                    set-segment(s) => { root.req-set-segment(s); }
-                    status-menu => { root.req-status-menu(); }
-                    add-condition => { root.req-add-condition(); }
-                    edit-condition(i) => { root.req-edit-condition(i); }
-                    remove-condition(i) => { root.req-remove-condition(i); }
-                    clear-conditions => { root.req-clear-conditions(); }
-                    cond-width-changed(w) => {
-                        root.req-split = self.split;
-                        root.req-cond-width(w);
+                    ResourcesPage {
+                        width: parent.width;
+                        height: parent.height;
+                        items: root.res-items;
+                        icon-sets: root.res-icon-sets;
+                        rule-sets: root.res-rule-sets;
+                        scripts: root.res-scripts;
+                        modules: root.res-modules;
+                        auto: root.res-auto;
+                        interval: root.res-interval;
+                        updating: root.res-updating;
+                        back => { root.tools-page = ""; }
+                        update-all => { root.res-update-all(); }
+                        set-auto(on) => { root.res-set-auto(on); }
+                        open-interval => { root.res-open-interval(); }
+                        tapped(k) => { root.res-tapped(k); }
+                        menu(k) => { root.res-menu(k); }
                     }
-                    split-changed(split) => {
-                        root.req-split = split;
-                        if (split) { root.req-sheet-open = false; } else if (root.req-detail.has) { root.req-sheet-open = true; }
+                }
+                if root.tools-shown && root.tools-page == "logs": PageMotion {
+                    width: parent.width;
+                    height: parent.height;
+                    Logs {
+                        width: parent.width;
+                        height: parent.height;
+                        logs: root.logs;
+                        offered: root.log-offered;
+                        filters: root.log-filters;
+                        searching <=> root.log-searching;
+                        query <=> root.log-query;
+                        back => { root.tools-page = ""; }
+                        search(q) => { root.logs-search(q); }
+                        open-filters => { root.logs-open-filters(); }
+                        open-menu => { root.logs-open-menu(); }
+                        filter(l) => { root.logs-filter(l); }
+                        unfilter(l) => { root.logs-unfilter(l); }
+                        set-following(on) => { root.logs-following(on); }
+                        open(id) => { root.logs-open(id); }
                     }
-                    select(id, split) => {
-                        if (!split) { root.req-sheet-open = true; }
-                        root.req-select(id, split);
+                }
+                if root.tools-shown && root.tools-page == "font": PageMotion {
+                    width: parent.width;
+                    height: parent.height;
+                    FontPage {
+                        width: parent.width;
+                        height: parent.height;
+                        families: root.font-families;
+                        loading: root.font-loading;
+                        searchable: root.font-searchable;
+                        selected: Type.family;
+                        searching <=> root.font-searching;
+                        query <=> root.font-query;
+                        pick(f) => { root.font-pick(f); }
+                        search(q) => { root.font-search(q); }
+                        back => { root.tools-page = "theme"; }
                     }
-                    row-menu(id) => { root.req-row-menu(id); }
-                    following(on) => { root.req-following(on); }
-                    detail-tab(i) => { root.req-detail-tab(i); }
-                    detail-close => { root.req-detail-close(); }
-                    detail-menu => { root.req-detail-menu(); }
-                    detail-row(a) => { root.req-detail-row(a); }
                 }
-                if root.tools-shown && root.tools-page == "resources": ResourcesPage {
+                if root.tools-shown && root.tools-page == "theme": PageMotion {
                     width: parent.width;
                     height: parent.height;
-                    items: root.res-items;
-                    icon-sets: root.res-icon-sets;
-                    rule-sets: root.res-rule-sets;
-                    scripts: root.res-scripts;
-                    modules: root.res-modules;
-                    auto: root.res-auto;
-                    interval: root.res-interval;
-                    updating: root.res-updating;
-                    back => { root.tools-page = ""; }
-                    update-all => { root.res-update-all(); }
-                    set-auto(on) => { root.res-set-auto(on); }
-                    open-interval => { root.res-open-interval(); }
-                    tapped(k) => { root.res-tapped(k); }
-                    menu(k) => { root.res-menu(k); }
+                    ThemePage {
+                        width: parent.width;
+                        height: parent.height;
+                        theme-mode: root.theme-mode;
+                        pure-black: root.pure-black;
+                        swatches: root.swatches;
+                        can-reset: root.colors-can-reset;
+                        style-label: root.color-style-label;
+                        light: Theme.light;
+                        dark: Theme.dark;
+                        dark-standard: root.scheme-dark-standard;
+                        dark-black: root.scheme-dark-black;
+                        floating: root.floating-bar;
+                        tab-fade: root.tab-fade;
+                        font-family: Type.family;
+                        text-scale-enable: root.text-scale-enable;
+                        text-scale: root.text-scale;
+                        open-font => { root.open-font-page(); }
+                        set-text-scale-enable(on) => { root.set-text-scale-enable(on); }
+                        set-text-scale(v) => { root.set-text-scale(v); }
+                        set-floating(on) => { root.set-floating-bar(on); }
+                        set-tab-animation(i) => { root.set-tab-animation(i); }
+                        set-theme-mode(m) => { root.set-theme-mode(m); }
+                        set-pure-black(on) => { root.set-pure-black(on); }
+                        swatch-picked(i) => { root.swatch-picked(i); }
+                        swatch-menu(i) => { root.swatch-menu(i); }
+                        add-color => { root.add-color(); }
+                        reset-colors => { root.reset-colors(); }
+                        pick-style => { root.pick-color-style(); }
+                        back => { root.tools-page = ""; }
+                    }
                 }
-                if root.tools-shown && root.tools-page == "logs": Logs {
+                if root.tools-shown && root.tools-page == "theme-color": PageMotion {
                     width: parent.width;
                     height: parent.height;
-                    logs: root.logs;
-                    offered: root.log-offered;
-                    filters: root.log-filters;
-                    searching <=> root.log-searching;
-                    query <=> root.log-query;
-                    back => { root.tools-page = ""; }
-                    search(q) => { root.logs-search(q); }
-                    open-filters => { root.logs-open-filters(); }
-                    open-menu => { root.logs-open-menu(); }
-                    filter(l) => { root.logs-filter(l); }
-                    unfilter(l) => { root.logs-unfilter(l); }
-                    set-following(on) => { root.logs-following(on); }
-                    open(id) => { root.logs-open(id); }
+                    ColorPage {
+                        width: parent.width;
+                        height: parent.height;
+                        draft: root.color-draft;
+                        light: root.color-light;
+                        dark: root.color-dark;
+                        hex <=> root.color-hex;
+                        mode <=> root.color-mode;
+                        grid: root.color-grid;
+                        grid-selected: root.color-grid-selected;
+                        grid-light-ink: root.color-light-ink;
+                        spec-x: root.color-spec-x;
+                        spec-y: root.color-spec-y;
+                        hue: root.color-hue;
+                        sat: root.color-sat;
+                        val: root.color-val;
+                        hue-color: root.color-hue-color;
+                        sat-from: root.color-sat-from;
+                        sat-to: root.color-sat-to;
+                        val-to: root.color-val-to;
+                        bottom-gap: 20px + root.keyboard;
+                        hex-filter(t) => { return root.color-hex-filter(t); }
+                        hex-edited(t) => { root.color-hex-edited(t); }
+                        grid-pick(i) => { root.color-grid-pick(i); }
+                        spectrum-pick(x, y) => { root.color-spectrum-pick(x, y); }
+                        hsv(h, sv, v) => { root.color-hsv(h, sv, v); }
+                        confirm => { root.color-confirm(); }
+                        back => { root.tools-page = "theme"; }
+                    }
                 }
-                if root.tools-shown && root.tools-page == "font": FontPage {
-                    width: parent.width;
-                    height: parent.height;
-                    families: root.font-families;
-                    loading: root.font-loading;
-                    searchable: root.font-searchable;
-                    selected: Type.family;
-                    searching <=> root.font-searching;
-                    query <=> root.font-query;
-                    pick(f) => { root.font-pick(f); }
-                    search(q) => { root.font-search(q); }
-                    back => { root.tools-page = "theme"; }
-                }
-                if root.tools-shown && root.tools-page == "theme": ThemePage {
-                    width: parent.width;
-                    height: parent.height;
-                    theme-mode: root.theme-mode;
-                    pure-black: root.pure-black;
-                    swatches: root.swatches;
-                    can-reset: root.colors-can-reset;
-                    style-label: root.color-style-label;
-                    light: Theme.light;
-                    dark: Theme.dark;
-                    dark-standard: root.scheme-dark-standard;
-                    dark-black: root.scheme-dark-black;
-                    floating: root.floating-bar;
-                    tab-fade: root.tab-fade;
-                    font-family: Type.family;
-                    text-scale-enable: root.text-scale-enable;
-                    text-scale: root.text-scale;
-                    open-font => { root.open-font-page(); }
-                    set-text-scale-enable(on) => { root.set-text-scale-enable(on); }
-                    set-text-scale(v) => { root.set-text-scale(v); }
-                    set-floating(on) => { root.set-floating-bar(on); }
-                    set-tab-animation(i) => { root.set-tab-animation(i); }
-                    set-theme-mode(m) => { root.set-theme-mode(m); }
-                    set-pure-black(on) => { root.set-pure-black(on); }
-                    swatch-picked(i) => { root.swatch-picked(i); }
-                    swatch-menu(i) => { root.swatch-menu(i); }
-                    add-color => { root.add-color(); }
-                    reset-colors => { root.reset-colors(); }
-                    pick-style => { root.pick-color-style(); }
-                    back => { root.tools-page = ""; }
-                }
-                if root.tools-shown && root.tools-page == "theme-color": ColorPage {
-                    width: parent.width;
-                    height: parent.height;
-                    draft: root.color-draft;
-                    light: root.color-light;
-                    dark: root.color-dark;
-                    hex <=> root.color-hex;
-                    mode <=> root.color-mode;
-                    grid: root.color-grid;
-                    grid-selected: root.color-grid-selected;
-                    grid-light-ink: root.color-light-ink;
-                    spec-x: root.color-spec-x;
-                    spec-y: root.color-spec-y;
-                    hue: root.color-hue;
-                    sat: root.color-sat;
-                    val: root.color-val;
-                    hue-color: root.color-hue-color;
-                    sat-from: root.color-sat-from;
-                    sat-to: root.color-sat-to;
-                    val-to: root.color-val-to;
-                    bottom-gap: 20px + root.keyboard;
-                    hex-filter(t) => { return root.color-hex-filter(t); }
-                    hex-edited(t) => { root.color-hex-edited(t); }
-                    grid-pick(i) => { root.color-grid-pick(i); }
-                    spectrum-pick(x, y) => { root.color-spectrum-pick(x, y); }
-                    hsv(h, sv, v) => { root.color-hsv(h, sv, v); }
-                    confirm => { root.color-confirm(); }
-                    back => { root.tools-page = "theme"; }
+                // The page stepped back from, as a card over the page it returns to: it shrinks
+                // back into its tile while it fades over the last 65% of the way, or slides out
+                // to the end (0.34 s).
+                if Motion.mode >= 3 && !Away.away: Rectangle {
+                    property <bool> into: Motion.mode == 3;
+                    x: self.into ? Motion.from-x * root.pg-e : parent.width * root.pg-e;
+                    y: self.into ? Motion.from-y * root.pg-e : 0px;
+                    width: self.into ? parent.width + (Motion.from-w - parent.width) * root.pg-e : parent.width;
+                    height: self.into ? parent.height + (Motion.from-h - parent.height) * root.pg-e : parent.height;
+                    border-radius: self.into ? Motion.from-r * root.pg-e : 0px;
+                    opacity: self.into ? 1 - clamp((root.pg-t - 0.35) / 0.65, 0, 1) : 1;
+                    background: Theme.s.page;
+                    drop-shadow-blur: self.into ? 40px - 37px * root.pg-e : 24px;
+                    drop-shadow-offset-y: self.into ? 10px * (1 - root.pg-e) : 0px;
+                    drop-shadow-color: #00000066;
                 }
             }
             // The floating dock (an approved departure from FlClash's bar): a rounded bar

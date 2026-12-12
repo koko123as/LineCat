@@ -223,6 +223,39 @@ export global AppIcons {
 
 // Where the last long press landed, in window coordinates, so the menu it opens can hang
 // from that row.
+// How pages move as they open and close, after prism_ui's `OpenContainer` (a page grows out of
+// the tile tapped for it) and `CardPageRoute` (a page with no tile slides in from the end).
+// `Ink` notes every tile let go and `AppBar`'s back and the system back note a step back; the
+// window starts a motion when its page changes and the page that opens plays it.
+export global Motion {
+    // The control last let go, in window coordinates.
+    in-out property <length> tap-x;
+    in-out property <length> tap-y;
+    in-out property <length> tap-w;
+    in-out property <length> tap-h;
+    in-out property <length> tap-r;
+    in-out property <duration> tap-at: -10s;
+    in-out property <duration> back-at: -10s;
+    // 0 still, 1 a page grows out of its tile, 2 a page slides in, 3 a page shrinks back
+    // into its tile, 4 a page slides back out.
+    in-out property <int> mode;
+    in-out property <duration> started;
+    // The tile of the motion, in the page area's coordinates.
+    in-out property <length> from-x;
+    in-out property <length> from-y;
+    in-out property <length> from-w;
+    in-out property <length> from-h;
+    in-out property <length> from-r;
+    public function tapped(x: length, y: length, w: length, h: length, r: length) {
+        Motion.tap-x = x;
+        Motion.tap-y = y;
+        Motion.tap-w = w;
+        Motion.tap-h = h;
+        Motion.tap-r = r;
+        Motion.tap-at = animation-tick();
+    }
+}
+
 export global Anchor {
     in-out property <length> x;
     in-out property <length> y;

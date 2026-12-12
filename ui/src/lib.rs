@@ -4262,6 +4262,8 @@ fn locate_offset(ui: &AppWindow, group: &str) -> f32 {
 /// activity goes away.
 pub fn run(home: PathBuf) -> Result<(), slint::PlatformError> {
     let (ui, app) = wire(home)?;
+    // Pages open and close in motion; the headless window keeps them still.
+    ui.set_page_motion(true);
     app.begin_boot();
     let a = app.clone();
     std::thread::Builder::new()
