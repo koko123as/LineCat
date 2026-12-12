@@ -765,6 +765,21 @@ impl App {
         self.show_toast(text.into(), level, Some(action));
     }
 
+    fn toast_dismissed(self: &Arc<Self>) {
+        let seq = self.toast_seq.load(Ordering::SeqCst);
+        let mut action = self.toast_action.locked();
+        if matches!(*action, Some((at, _)) if at == seq) {
+            *action = None;
+        }
+        drop(action);
+        let app = self.clone();
+        self.ui(move |ui| {
+            if app.toast_seq.load(Ordering::SeqCst) == seq {
+                app.next_toast(&ui);
+            }
+        });
+    }
+
     fn toast_tapped(self: &Arc<Self>) {
         let seq = self.toast_seq.load(Ordering::SeqCst);
         let action = match self.toast_action.locked().take() {
@@ -849,6 +864,7 @@ impl App {
             action: toast.action,
             held: false,
         });
+        ui.set_toast_level(toast.level as i32);
         ui.set_toast(toast.text.into());
         for wait in [TOAST_HOLD, shown] {
             let app = self.clone();
@@ -4429,6 +4445,8 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     ui.on_toggle_vpn(move || a.toggle_vpn());
     let a = app.clone();
     ui.on_toast_tapped(move || a.toast_tapped());
+    let a = app.clone();
+    ui.on_toast_dismissed(move || a.toast_dismissed());
     let a = app.clone();
     ui.on_set_mode(move |m| a.set_mode(m));
     let a = app.clone();

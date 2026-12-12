@@ -718,7 +718,10 @@ export component AppWindow inherits Window {
     property <string> dav-error: root.dav-open ? root.dav-check(root.dav-uri, root.dav-user, root.dav-pass) : "";
     // Feedback
     in property <string> toast;
+    // `BannerLevel`: 0 info, 1 success, 2 warning, 3 error.
+    in property <int> toast-level;
     callback toast-tapped();
+    callback toast-dismissed();
 
     callback page-shown();
     changed req-visible => { if (root.req-visible) { root.page-shown(); } }
@@ -3619,26 +3622,97 @@ export component AppWindow inherits Window {
             }
         }
 
-        // SeasonCat's toast, where the page area left it above the dock or the keyboard, drawn
-        // over every page, sheet and dialog.
-        if root.toast != "": Rectangle {
-            property <length> floor: root.height - (!root.wide && root.keyboard == 0 && !root.floating-bar && !root.po-modal ? 80px + root.bottom-inset : 0px);
-            y: self.floor - self.height - max(88px, Dock.pad + 12px) - root.keyboard;
+        // `BannerHost` over every page, sheet and dialog, clear of the status bar and the app
+        // bar (`bannerBarClearance`). A banner drops in from above the screen on a spring
+        // (stiffness 256, damping 27.2: about 0.45 s, a touch of overshoot), leaves by fading
+        // over 170 ms, and is swiped up to dismiss past half its way out.
+        property <string> bn-text;
+        property <int> bn-level;
+        property <duration> bn-at;
+        property <bool> bn-leaving;
+        // Settled, the banner stops reading the clock.
+        property <bool> bn-settled;
+        changed toast => {
+            root.bn-settled = false;
+            if (root.toast != "") {
+                if (root.toast != root.bn-text || root.bn-leaving) { root.bn-at = animation-tick(); }
+                root.bn-text = root.toast;
+                root.bn-level = root.toast-level;
+                root.bn-leaving = false;
+            } else {
+                root.bn-leaving = true;
+                root.bn-at = animation-tick();
+            }
+        }
+        changed toast-level => { if (root.toast != "") { root.bn-level = root.toast-level; } }
+        Timer {
+            interval: 170ms;
+            running: root.bn-leaving && root.bn-text != "";
+            triggered => {
+                root.bn-text = "";
+                root.bn-leaving = false;
+            }
+        }
+        Timer {
+            interval: 900ms;
+            running: root.bn-text != "" && !root.bn-leaving && !root.bn-settled;
+            triggered => { root.bn-settled = true; }
+        }
+        if root.bn-text != "": banner := Rectangle {
+            property <length> rest: max(root.top-inset + 59px, 8px);
+            // The spring's step response, damping ratio 0.85 at 16 rad/s.
+            property <float> st: root.bn-settled || Away.away ? 1 : (animation-tick() - root.bn-at) / 1s;
+            property <float> drop: root.bn-leaving || self.st > 0.9 ? 1 : 1 - Math.exp(-13.6 * self.st) * (Math.cos(8.43rad * self.st) + 1.613 * Math.sin(8.43rad * self.st));
+            property <float> fade: root.bn-leaving ? 1 - clamp(self.st / 0.17, 0, 1) : 1;
+            width: min(root.width - 16px, 556px);
+            height: max(52px, banner-text.height + 24px);
             x: (root.width - self.width) / 2;
-            width: min(root.width - 40px, toast-text.preferred-width + 32px);
-            height: toast-text.preferred-height + 20px;
-            border-radius: Radius.sm;
-            background: Theme.s.on-surface;
-            TouchArea { clicked => { root.toast-tapped(); } }
-            toast-text := Text {
-                x: 16px;
-                width: parent.width - 32px;
-                text: root.toast;
-                color: Theme.s.page;
-                font-size: Type.body;
-                wrap: word-wrap;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+            y: (self.rest + self.height) * self.drop - self.height;
+            opacity: self.fade;
+            Rectangle {
+                property <length> drag;
+                property <bool> dragged;
+                y: self.drag;
+                border-radius: Radius.xl;
+                background: root.bn-level == 3 ? Theme.error-container : root.bn-level == 2 ? Theme.warning-container : root.bn-level == 1 ? Theme.success-container : Theme.is-dark ? Theme.s.block : Theme.s.card;
+                // `Surface(elevation: 3)` with the shadow at 0.6 alpha, which Flutter's spot
+                // shadow scales by its own 0.25.
+                drop-shadow-blur: 6px;
+                drop-shadow-offset-y: 2px;
+                drop-shadow-color: #00000026;
+                animate y { duration: self.dragged && !bn-ta.pressed ? 200ms : 0ms; easing: ease-out; }
+                bn-ta := TouchArea {
+                    // Pulled down, it gives a little and stops 40 past rest.
+                    moved => {
+                        let d = parent.drag + self.mouse-y - self.pressed-y;
+                        parent.drag = d < 0px ? d : min(40px, d * 0.55);
+                        if (Math.abs(parent.drag) > 8px) { parent.dragged = true; }
+                    }
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down) { parent.dragged = false; }
+                        if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                            let d = parent.drag;
+                            parent.drag = 0px;
+                            if (d < -(banner.rest + banner.height) * 0.5) { root.toast-dismissed(); }
+                        }
+                    }
+                    clicked => {
+                        if (!parent.dragged) { root.toast-tapped(); }
+                    }
+                }
+                banner-text := Text {
+                    x: 18px;
+                    width: parent.width - 36px;
+                    height: min(self.preferred-height, 3 * 15px * Type.scale * 1.4);
+                    text: root.bn-text;
+                    color: root.bn-level == 3 ? Theme.on-error-container : root.bn-level == 2 ? Theme.on-warning-container : root.bn-level == 1 ? Theme.on-success-container : Theme.s.on-surface;
+                    font-size: 15px * Type.scale;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    horizontal-alignment: left;
+                    vertical-alignment: center;
+                }
             }
         }
     }

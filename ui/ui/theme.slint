@@ -38,6 +38,13 @@ export global Theme {
     // Status colors of prism_ui's ColorSchemeExtension (success / warning tones 40 and 80).
     out property <color> success: is-dark ? #7ddc7a : #1b6d24;
     out property <color> warning: is-dark ? #ffb870 : #8b5000;
+    // Their containers (tones 90 / 30), and the error palette's, for `BannerLevel`'s fills.
+    out property <color> success-container: is-dark ? #005313 : #94f990;
+    out property <color> on-success-container: is-dark ? #94f990 : #005313;
+    out property <color> warning-container: is-dark ? #693c00 : #ffdcbe;
+    out property <color> on-warning-container: is-dark ? #ffdcbe : #693c00;
+    out property <color> error-container: is-dark ? #93000a : #ffdad6;
+    out property <color> on-error-container: is-dark ? #ffdad6 : #410002;
 }
 
 // ---------------------------------------------------------------- Icons
