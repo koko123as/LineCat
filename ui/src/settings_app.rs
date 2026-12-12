@@ -237,14 +237,19 @@ pub fn page_meta(settings: &store::Settings, page: &str) -> PageMeta {
         "list" | "map" => {
             let (key, parent) = if page == "list" { &t.list } else { &t.map };
             let s = settings;
-            let title = if page == "list" {
-                list_get(s, key).map(|l| l.1)
+            let (title, desc) = if page == "list" {
+                list_get(s, key).map(|l| (l.1, l.2))
             } else {
-                map_get(s, key).map(|m| m.1)
-            };
+                map_get(s, key).map(|m| (m.1, m.2))
+            }
+            .unwrap_or_default();
             PageMeta {
-                fab: true,
-                ..meta(&title.unwrap_or_default(), parent)
+                action: "add-circle".into(),
+                action_empty: true,
+                empty: "暂无数据".into(),
+                empty_desc: desc.into(),
+                empty_action: "添加".into(),
+                ..meta(&title, parent)
             }
         }
         id => match overrides::spec(id) {
@@ -839,7 +844,7 @@ impl App {
             ("network", key @ ("bypass-domain" | "route-address" | "route-exclude")) => {
                 self.open_list(key, "network")
             }
-            ("list", "add") => {
+            ("list", "action" | "empty-action") => {
                 let key = targets().locked().list.0.clone();
                 self.open_input(&format!("list:{key}:new"), "添加", "", "");
             }
@@ -866,7 +871,7 @@ impl App {
             }
             ("general", "hosts") => self.open_map("hosts", "general"),
             ("general", "kernel") => self.kernel_tapped(),
-            ("map", "add") => {
+            ("map", "action" | "empty-action") => {
                 let key = targets().locked().map.0.clone();
                 self.open_input_with(&format!("map:{key}\t"), "添加", "键", "", "值", "", false)
             }
@@ -1645,6 +1650,19 @@ mod tests {
             assert_eq!(m.action, "add-circle", "{page}");
             assert!(m.action_empty, "{page}");
             assert_eq!(m.empty_action, "", "{page}");
+        }
+    }
+
+    #[test]
+    fn list_pages_add_from_the_bar_and_the_empty_state() {
+        let s = store::Settings::default();
+        for page in ["list", "map"] {
+            let m = page_meta(&s, page);
+            assert!(m.known, "{page}");
+            assert_eq!(m.action, "add-circle", "{page}");
+            assert!(m.action_empty, "{page}");
+            assert_eq!(m.empty, "暂无数据", "{page}");
+            assert_eq!(m.empty_action, "添加", "{page}");
         }
     }
 

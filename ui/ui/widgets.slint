@@ -422,49 +422,6 @@ export component IconButton inherits Rectangle {
     }
 }
 
-// FlClash's floating action button: a rounded square in the primary container color,
-// bottom right of the page. With a label it widens into the extended form.
-export component Fab inherits Rectangle {
-    in property <string> glyph;
-    in property <string> label;
-    in property <bool> filled-glyph;
-    in property <bool> enabled: true;
-    callback clicked();
-    width: label == "" ? 56px : max(56px, row.preferred-width);
-    height: 56px;
-    border-radius: Radius.lg;
-    background: Theme.s.primary-container;
-    opacity: enabled ? 1 : 0.6;
-    Ink {
-        border-radius: root.border-radius;
-        pressed: ta.pressed;
-        press-x: ta.pressed-x;
-        press-y: ta.pressed-y;
-        tint: Theme.s.on-primary-container;
-    }
-    row := HorizontalLayout {
-        padding-left: root.label == "" ? 16px : 18px;
-        padding-right: root.label == "" ? 16px : 20px;
-        spacing: 10px;
-        alignment: center;
-        VerticalLayout {
-            alignment: center;
-            if root.filled-glyph: FilledIcon { glyph: root.glyph; tint: Theme.s.on-primary-container; }
-            if !root.filled-glyph: Icon { glyph: root.glyph; tint: Theme.s.on-primary-container; }
-        }
-        if root.label != "": Text {
-            text: root.label;
-            font-size: Type.body;
-            color: Theme.s.on-primary-container;
-            vertical-alignment: center;
-        }
-    }
-    ta := TouchArea {
-        enabled: root.enabled;
-        clicked => { root.clicked(); }
-    }
-}
-
 // The top app bar: the page title on the left, actions on the right.
 export component AppBar inherits HorizontalLayout {
     in property <string> title;
