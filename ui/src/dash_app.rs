@@ -79,7 +79,6 @@ fn dash_memory(
             total_value: total_value.into(),
             total_unit: total_unit.into(),
             app: crate::size(p.working()).into(),
-            shared: true,
             core: crate::size(p.file).into(),
             core_shown: p.file > 0,
             app_ratio: (p.working() as f64 / p.rss as f64).clamp(0.0, 1.0) as f32,
@@ -102,7 +101,6 @@ fn dash_memory(
         total_value: total_value.into(),
         total_unit: total_unit.into(),
         app: size(snap.app).into(),
-        shared: snap.core_in_process,
         core: size(snap.core_total).into(),
         core_shown,
         app_ratio,
@@ -133,7 +131,6 @@ fn memory_detail(
         return MemoryDetail {
             total: crate::size(p.rss).into(),
             app: crate::size(p.working()).into(),
-            shared: true,
             app_ratio: (p.working() as f64 / p.rss as f64).clamp(0.0, 1.0) as f32,
             estimate: p.estimate_text().into(),
             app_row: "堆、栈与共享内存".into(),
@@ -173,7 +170,6 @@ fn memory_detail(
     MemoryDetail {
         total: crate::size(total).into(),
         app: crate::size(snap.app).into(),
-        shared: snap.core_in_process,
         app_ratio: ratio(snap.app),
         estimate: snap.estimate_text().into(),
         app_row: "常驻内存".into(),

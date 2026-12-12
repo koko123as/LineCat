@@ -1940,7 +1940,6 @@ fn main() {
         total_value: "228.8".into(),
         total_unit: "MB".into(),
         app: "196.4 MB".into(),
-        shared: true,
         core: "32.4 MB".into(),
         core_shown: true,
         app_ratio: 0.86,
