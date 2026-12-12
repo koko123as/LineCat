@@ -421,6 +421,18 @@ export component ReorderList inherits Rectangle {
     property <length> press-y;
     property <length> shift;
     property <int> drag-to: root.drag-from < 0 ? -1 : max(0, min(root.titles.length - 1, root.drag-from + round(root.shift / root.row-h)));
+    // prism's `Sortable` drop: let go, the row springs from where the finger left it into its
+    // slot over 350 ms as its lift and shadow settle.
+    property <int> land: -1;
+    property <length> land-off;
+    property <duration> land-at;
+    property <float> land-t: root.land < 0 || Away.away ? 1 : clamp((animation-tick() - root.land-at) / 350ms, 0, 1);
+    property <float> land-e: 1 - Math.pow(1 - root.land-t, 3);
+    Timer {
+        interval: 360ms;
+        running: root.land >= 0;
+        triggered => { root.land = -1; }
+    }
     height: root.titles.length * root.row-h;
     Rectangle {
         background: Theme.s.card;
@@ -436,12 +448,13 @@ export component ReorderList inherits Rectangle {
         height: root.row-h;
         animate y { duration: 150ms; easing: ease-out; }
         Rectangle {
-            y: parent.lifted ? root.shift : 0px;
-            background: parent.lifted ? Theme.s.card : transparent;
-            border-radius: parent.lifted ? Radius.lg : 0px;
-            drop-shadow-offset-y: parent.lifted ? 6px : 0px;
-            drop-shadow-blur: parent.lifted ? 16px : 0px;
-            drop-shadow-color: parent.lifted ? #00000033 : transparent;
+            property <float> up: parent.lifted ? 1 : i == root.land ? 1 - root.land-e : 0;
+            y: parent.lifted ? root.shift : i == root.land ? root.land-off * (1 - root.land-e) : 0px;
+            background: self.up > 0 ? Theme.s.card : transparent;
+            border-radius: Radius.lg * self.up;
+            drop-shadow-offset-y: 6px * self.up;
+            drop-shadow-blur: 16px * self.up;
+            drop-shadow-color: #000000.with-alpha(0.2 * self.up);
             HorizontalLayout {
                 padding-left: 16px;
                 padding-right: 12px;
@@ -468,6 +481,9 @@ export component ReorderList inherits Rectangle {
                 if (!self.pressed && root.drag-from == i) {
                     let from = root.drag-from;
                     let to = root.drag-to;
+                    root.land-off = from * root.row-h + root.shift - to * root.row-h;
+                    root.land-at = animation-tick();
+                    root.land = to;
                     root.drag-from = -1;
                     root.shift = 0px;
                     if (from != to) { root.moved(from, to); }
