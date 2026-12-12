@@ -345,14 +345,19 @@ class CoreClient(
                 log("an unreadable message from the core: ${error.message}")
                 return true
             }
-        val id = message.get("id")
-        when {
-            id != null && !id.isJsonNull -> answer(live, id.asLong, message)
-            message.get("method")?.asString == "\$/event" -> event(live, message.getAsJsonObject("params"))
-            message.get("error") is JsonObject -> {
-                val error = failure(message.getAsJsonObject("error"))
-                log("the core refused a message it could not tie to a call: ${error.message}")
+        // A throwing handler or watch callback must not read as "host gone": false ends the session.
+        try {
+            val id = message.get("id")
+            when {
+                id != null && !id.isJsonNull -> answer(live, id.asLong, message)
+                message.get("method")?.asString == "\$/event" -> event(live, message.getAsJsonObject("params"))
+                message.get("error") is JsonObject -> {
+                    val error = failure(message.getAsJsonObject("error"))
+                    log("the core refused a message it could not tie to a call: ${error.message}")
+                }
             }
+        } catch (error: Exception) {
+            log("a message from the core failed to dispatch: ${error.message}")
         }
         return true
     }
