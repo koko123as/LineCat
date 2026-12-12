@@ -891,6 +891,47 @@ export component AppWindow inherits Window {
     property <float> pg-t: Motion.mode >= 3 ? clamp((animation-tick() - Motion.started) / 340ms, 0, 1) : 1;
     property <float> pg-e: 1 - (1 - root.pg-t) * (1 - root.pg-t) * (1 - root.pg-t);
 
+    // The theme cross-fade's and the banner's state (drawn at the end of the window).
+    property <bool> tf-dark: Theme.is-dark;
+    property <color> tf-from;
+    property <duration> tf-at: -10s;
+    changed tf-dark => {
+        root.tf-from = root.tf-dark ? Theme.light.page : Theme.dark.page;
+        root.tf-at = animation-tick();
+    }
+    property <bool> tf-live: root.page-motion && !Away.away && animation-tick() - root.tf-at < 220ms;
+    property <string> bn-text;
+    property <int> bn-level;
+    property <duration> bn-at;
+    property <bool> bn-leaving;
+    // Settled, the banner stops reading the clock.
+    property <bool> bn-settled;
+    changed toast => {
+        root.bn-settled = false;
+        if (root.toast != "") {
+            if (root.toast != root.bn-text || root.bn-leaving) { root.bn-at = animation-tick(); }
+            root.bn-text = root.toast;
+            root.bn-level = root.toast-level;
+            root.bn-leaving = false;
+        } else {
+            root.bn-leaving = true;
+            root.bn-at = animation-tick();
+        }
+    }
+    changed toast-level => { if (root.toast != "") { root.bn-level = root.toast-level; } }
+    Timer {
+        interval: 170ms;
+        running: root.bn-leaving && root.bn-text != "";
+        triggered => {
+            root.bn-text = "";
+            root.bn-leaving = false;
+        }
+    }
+    Timer {
+        interval: 900ms;
+        running: root.bn-text != "" && !root.bn-leaving && !root.bn-settled;
+        triggered => { root.bn-settled = true; }
+    }
     // `_toPage` (FlClash: lib/views/home.dart) on a phone: the page slides in from the side it lies on, or
     // cross-fades in place, with the page it leaves drawn until the switch ends.
     property <int> tab-prev: -1;
@@ -2279,7 +2320,7 @@ export component AppWindow inherits Window {
                     height: Dock.pad;
                     TouchArea { }
                 }
-                Rectangle {
+                dock-bar := Rectangle {
                     x: 12px;
                     width: parent.width - 24px;
                     height: 64px;
@@ -2314,7 +2355,7 @@ export component AppWindow inherits Window {
                         background: Theme.is-dark ? Theme.s.block : Theme.s.inset;
                         Rectangle {
                             border-radius: parent.border-radius;
-                            background: Theme.s.on-surface.with-alpha(parent.parent.held ? 0.08 : 0);
+                            background: Theme.s.on-surface.with-alpha(dock-bar.held ? 0.08 : 0);
                             animate background { duration: 150ms; easing: ease-out; }
                         }
                     }
@@ -3742,14 +3783,6 @@ export component AppWindow inherits Window {
         // `ThemeCrossFade`: a switch between light and dark lands in one frame and the frame
         // before fades out on top over 200 ms (`kThemeAnimationDuration`); drawn here as the
         // page colour left behind, which takes no touches.
-        property <bool> tf-dark: Theme.is-dark;
-        property <color> tf-from;
-        property <duration> tf-at: -10s;
-        changed tf-dark => {
-            root.tf-from = root.tf-dark ? Theme.light.page : Theme.dark.page;
-            root.tf-at = animation-tick();
-        }
-        property <bool> tf-live: root.page-motion && !Away.away && animation-tick() - root.tf-at < 220ms;
         if root.tf-live: Rectangle {
             background: root.tf-from;
             opacity: 1 - clamp((animation-tick() - root.tf-at) / 200ms, 0, 1);
@@ -3759,38 +3792,6 @@ export component AppWindow inherits Window {
         // bar (`bannerBarClearance`). A banner drops in from above the screen on a spring
         // (stiffness 256, damping 27.2: about 0.45 s, a touch of overshoot), leaves by fading
         // over 170 ms, and is swiped up to dismiss past half its way out.
-        property <string> bn-text;
-        property <int> bn-level;
-        property <duration> bn-at;
-        property <bool> bn-leaving;
-        // Settled, the banner stops reading the clock.
-        property <bool> bn-settled;
-        changed toast => {
-            root.bn-settled = false;
-            if (root.toast != "") {
-                if (root.toast != root.bn-text || root.bn-leaving) { root.bn-at = animation-tick(); }
-                root.bn-text = root.toast;
-                root.bn-level = root.toast-level;
-                root.bn-leaving = false;
-            } else {
-                root.bn-leaving = true;
-                root.bn-at = animation-tick();
-            }
-        }
-        changed toast-level => { if (root.toast != "") { root.bn-level = root.toast-level; } }
-        Timer {
-            interval: 170ms;
-            running: root.bn-leaving && root.bn-text != "";
-            triggered => {
-                root.bn-text = "";
-                root.bn-leaving = false;
-            }
-        }
-        Timer {
-            interval: 900ms;
-            running: root.bn-text != "" && !root.bn-leaving && !root.bn-settled;
-            triggered => { root.bn-settled = true; }
-        }
         if root.bn-text != "": banner := Rectangle {
             property <length> rest: max(root.top-inset + 59px, 8px);
             // The spring's step response, damping ratio 0.85 at 16 rad/s.
