@@ -278,7 +278,11 @@ impl App {
         drop(store);
         if active {
             if let Some(params) = self.last_apply.locked().as_mut() {
-                params["selection"][group] = proxy.into();
+                if !proxy.is_empty() {
+                    params["selection"][group] = proxy.into();
+                } else if let Some(m) = params["selection"].as_object_mut() {
+                    m.remove(group);
+                }
             }
             self.sync_shared_state_soon();
         }
