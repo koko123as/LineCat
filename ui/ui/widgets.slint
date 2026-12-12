@@ -1,5 +1,5 @@
 import { SetRow, SetSection, SideDest } from "types.slint";
-import { Type, Radius, Theme, Icons, Glyphs, NetImages, Anchor, SheetDrag, Away, Motion, PopupMotion, Lift, Tip, Haptics, SearchFrom } from "theme.slint";
+import { Type, Radius, Theme, Icons, Glyphs, NetImages, Anchor, SheetDrag, Away, Motion, PopupMotion, Lift, Tip, Haptics, SearchFrom, MenuDrag } from "theme.slint";
 
 // Keeps something mounted `hold` past `open` so it can fade out: a spinner leaving a
 // cross-fade, a bar item shrinking away. Timer-driven, no clock reads.
@@ -1065,7 +1065,39 @@ export component PopupRow inherits Rectangle {
     callback clicked();
     height: 44px;
     opacity: root.enabled ? 1 : 0.38;
-    Ink { pressed: pr-ta.pressed; press-x: pr-ta.pressed-x; press-y: pr-ta.pressed-y; }
+    // `_CarriedPress`: the finger that opened the menu, still down, over this row.
+    pure function under(px: length, py: length) -> bool {
+        return px >= root.absolute-position.x && px < root.absolute-position.x + root.width
+            && py >= root.absolute-position.y && py < root.absolute-position.y + root.height;
+    }
+    property <bool> carried: MenuDrag.active && root.enabled && root.under(MenuDrag.x, MenuDrag.y);
+    property <bool> unfolded;
+    changed carried => {
+        if (self.carried) {
+            Haptics.tick();
+        } else {
+            root.unfolded = false;
+        }
+    }
+    // Lifting the carried finger over the row picks it.
+    property <int> lifts: MenuDrag.released;
+    changed lifts => {
+        if (root.enabled && root.under(MenuDrag.x, MenuDrag.y)) { root.clicked(); }
+    }
+    // Resting 400 ms on a row with a sub menu unfolds it, once per visit.
+    Timer {
+        interval: 400ms;
+        running: root.more && root.carried && !root.unfolded;
+        triggered => {
+            root.unfolded = true;
+            root.clicked();
+        }
+    }
+    Ink {
+        pressed: pr-ta.pressed || root.carried;
+        press-x: root.carried ? MenuDrag.x - root.absolute-position.x : pr-ta.pressed-x;
+        press-y: root.carried ? MenuDrag.y - root.absolute-position.y : pr-ta.pressed-y;
+    }
     HorizontalLayout {
         padding-left: root.indent ? 30px : 14px;
         padding-right: 12px;

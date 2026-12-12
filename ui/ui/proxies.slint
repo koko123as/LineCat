@@ -1,5 +1,5 @@
 import { NodeItem, ProxyGroup, ProxyStyle } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, NetImages, UnfoldMotion, ProxyCardMetrics, Away } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, NetImages, UnfoldMotion, ProxyCardMetrics, Away, MenuDrag } from "theme.slint";
 import { Icon, FilledIcon, Card, IconButton, AppBar, NullStatus, SearchBar, FeedBar, ElasticPress } from "widgets.slint";
 
 // ---------------------------------------------------------------- Proxies
@@ -113,6 +113,16 @@ component NodeCard inherits Card {
     ta := TouchArea {
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) { root.long-fired = false; }
+            // The finger that opened the menu lifts: over a row it picks it (`_CarriedPress`).
+            if (e.kind == PointerEventKind.up && root.long-fired) {
+                MenuDrag.release(root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y);
+            }
+            if (e.kind == PointerEventKind.cancel && root.long-fired) { MenuDrag.cancel(); }
+        }
+        moved => {
+            if (root.long-fired && self.pressed) {
+                MenuDrag.move(root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y);
+            }
         }
         clicked => { if (!root.long-fired) { root.clicked(); } }
     }
@@ -122,6 +132,7 @@ component NodeCard inherits Card {
         triggered => {
             root.long-fired = true;
             root.menu(root.absolute-position.x, root.absolute-position.y, root.width, root.height);
+            MenuDrag.move(root.absolute-position.x + ta.mouse-x, root.absolute-position.y + ta.mouse-y);
         }
     }
     VerticalLayout {
@@ -618,7 +629,7 @@ export component Proxies inherits Rectangle {
 
         tab-swipe := SwipeGestureHandler {
             vertical-stretch: 1;
-            enabled: root.style.kind == 0 && root.groups.length > 1;
+            enabled: root.style.kind == 0 && root.groups.length > 1 && !MenuDrag.active;
             handle-swipe-left: root.tab-i < root.groups.length - 1;
             handle-swipe-right: root.tab-i > 0;
             moved => { root.sw-dx = self.current-position.x - self.pressed-position.x; }
@@ -649,6 +660,8 @@ export component Proxies inherits Rectangle {
         Rectangle {
             clip: true;
             flick := Flickable {
+                // Still while a long-pressed card's finger slides over its menu.
+                interactive: !MenuDrag.active;
                 x: root.page-x;
                 y: 0;
                 width: parent.width;

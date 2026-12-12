@@ -557,6 +557,31 @@ export global Tip {
     }
 }
 
+// prism's `_CarriedPress`: the finger that opened a menu by a long press slides over its rows
+// without lifting. The holder writes where the finger is, in window coordinates; a row under
+// it shows pressed and ticks as it is entered, and lifting over a row picks it (`released`
+// bumps once per lift). Lifting anywhere else, the anchor included, leaves the menu open.
+export global MenuDrag {
+    in-out property <bool> active;
+    in-out property <length> x;
+    in-out property <length> y;
+    in-out property <int> released;
+    public function move(x: length, y: length) {
+        MenuDrag.x = x;
+        MenuDrag.y = y;
+        MenuDrag.active = true;
+    }
+    public function release(x: length, y: length) {
+        MenuDrag.x = x;
+        MenuDrag.y = y;
+        MenuDrag.active = false;
+        MenuDrag.released += 1;
+    }
+    public function cancel() {
+        MenuDrag.active = false;
+    }
+}
+
 export global MenuAnchor {
     in-out property <length> x;
     in-out property <length> y;
