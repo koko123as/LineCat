@@ -1,4 +1,3 @@
-import { Spinner } from "std-widgets.slint";
 import {
     ProxyGroup, DashTraffic, DashStatus, DashService, ServiceManageRow, DashStats, DashCol, DashRow, LivePill,
     LiveCard, DashAdd, DashMemory, DashProfile
@@ -6,7 +5,8 @@ import {
 import {
     Type, Radius, Theme, Dock, Icons, Suspend, Away, NetImages, ServiceGlyphs, SheetDrag, SideSheet, LiveTone
 } from "theme.slint";
-import { Icon, FilledIcon, IconButton, AppBar, Switch, Chip, SheetGrab, ProgressRing } from "widgets.slint";
+import { Icon, FilledIcon, IconButton, AppBar, Switch, Chip, SheetGrab, ProgressRing, ActivityIndicator
+} from "widgets.slint";
 
 // `DashboardCard`: the card a widget sits on; `DashHeader` draws its header row.
 component DashCard inherits Rectangle {
@@ -1349,7 +1349,7 @@ component LiveStatusButton inherits Rectangle {
             if root.pill.kind == "warnings" || root.pill.kind == "consent": Icon { glyph: root.pill.kind == "warnings" ? Icons.warning : Icons.puzzle; size: 16px; tint: root.fg; }
             if root.pill.kind == "ready": Icon { glyph: Icons.check-circle; size: 16px; tint: root.fg; }
             if root.pill.kind == "downloading": ProgressRing { value: root.pill.progress; tint: root.fg; }
-            if root.pill.kind == "starting": Spinner { width: 16px; height: 16px; indeterminate: !Away.away; }
+            if root.pill.kind == "starting": ActivityIndicator { width: 16px; height: 16px; }
             // `TailnetBadge` over the glyph's end corner, a third of it once connected.
             if root.pill.kind == "tailnet": Rectangle {
                 width: 16px;
@@ -1446,7 +1446,7 @@ component LiveCardView inherits Rectangle {
                             alignment: center;
                             padding-bottom: 22px;
                             width: 32px;
-                            if root.card.kind == "starting": HorizontalLayout { alignment: center; Spinner { width: 16px; height: 16px; indeterminate: !Away.away; } }
+                            if root.card.kind == "starting": HorizontalLayout { alignment: center; ActivityIndicator { width: 16px; height: 16px; } }
                             if root.card.kind == "running": Rectangle { height: 2px; background: Theme.success; }
                             if root.card.kind == "stopped": HorizontalLayout {
                                 height: 2px;
@@ -1517,7 +1517,7 @@ component LiveCardView inherits Rectangle {
                                 size: 16px;
                                 tint: Theme.s.card;
                             }
-                            if root.card.tag == "connecting": Spinner { x: 4px; y: 4px; width: 18px; height: 18px; indeterminate: !Away.away; }
+                            if root.card.tag == "connecting": ActivityIndicator { x: 4px; y: 4px; width: 18px; height: 18px; }
                         }
                     }
                 }

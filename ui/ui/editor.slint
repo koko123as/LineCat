@@ -1,7 +1,7 @@
-import { Spinner } from "std-widgets.slint";
 import { ActionItem, EditorMatch, EditorEdit, EditorCompletion } from "types.slint";
 import { Type, Radius, Theme, Dock, Icons, Glyphs, EditorKit, Reveal, MenuAnchor, MenuPlace, Away } from "theme.slint";
-import { Icon, TextButton, IconButton, AppBar, SheetGrab, NullStatus, LoadingHold, PopupRow, PopupPlatter } from "widgets.slint";
+import { Icon, TextButton, IconButton, AppBar, SheetGrab, NullStatus, LoadingHold, PopupRow, PopupPlatter, ActivityIndicator
+} from "widgets.slint";
 
 // A menu as a sheet from the bottom (`PopupMenuItem`s: a heading starts a titled section,
 // section a plain one; sub rows sit under the row that opened them).
@@ -55,7 +55,7 @@ export component ActionSheet inherits Rectangle {
             }
             Rectangle {
                 height: 160px;
-                Spinner { width: 32px; height: 32px; indeterminate: !Away.away; }
+                ActivityIndicator { page: true; width: 120px; height: 120px; }
             }
         }
         sheet-flick := Flickable {
@@ -645,7 +645,7 @@ export component EditorPage inherits Rectangle {
         }
         Rectangle {
             vertical-stretch: 1;
-            if hold.shown: Spinner { width: 32px; height: 32px; indeterminate: !Away.away; }
+            if hold.shown: ActivityIndicator { page: true; width: 120px; height: 120px; }
             if !hold.shown && root.error != "": NullStatus { label: "编辑器不可用"; description: root.error; }
             Rectangle {
                 visible: root.ready;
