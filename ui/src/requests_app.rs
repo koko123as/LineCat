@@ -11,7 +11,7 @@ use crate::{
 use serde_json::{json, Value};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::collections::BTreeSet;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -92,6 +92,20 @@ type ResKey = (u64, BTreeSet<String>, BTreeSet<String>);
 static RES_KEY: std::sync::Mutex<Option<ResKey>> = std::sync::Mutex::new(None);
 static RES_SEQ: AtomicU64 = AtomicU64::new(0);
 static RES_SHOWN: AtomicU64 = AtomicU64::new(0);
+// A row's long-press menu is open: the list rows stay as they are until it closes, so the
+// lifted row keeps showing the record the menu was opened for (`set_rows` swaps rows in
+// place by index). `ROWS_HELD` notes that an update came meanwhile.
+static ROW_MENU: AtomicBool = AtomicBool::new(false);
+static ROWS_HELD: AtomicBool = AtomicBool::new(false);
+
+fn rows_held(ui: &AppWindow) -> bool {
+    if ROW_MENU.load(Ordering::SeqCst) && ui.get_req_actions_open() {
+        ROWS_HELD.store(true, Ordering::SeqCst);
+        true
+    } else {
+        false
+    }
+}
 
 struct Resources {
     items: Vec<ResourceItem>,
@@ -139,6 +153,11 @@ fn show_resources(ui: &AppWindow, r: Resources) {
             .chain(&r.modules)
             .any(|i| i.busy),
     );
+    ui.set_res_auto(r.auto);
+    ui.set_res_interval(r.interval);
+    if rows_held(ui) {
+        return;
+    }
     if let Some(m) = set_rows(ui.get_res_items(), r.items) {
         ui.set_res_items(m);
     }
@@ -154,8 +173,6 @@ fn show_resources(ui: &AppWindow, r: Resources) {
     if let Some(m) = set_rows(ui.get_res_modules(), r.modules) {
         ui.set_res_modules(m);
     }
-    ui.set_res_auto(r.auto);
-    ui.set_res_interval(r.interval);
 }
 
 impl App {
@@ -542,23 +559,25 @@ impl App {
         if req.selected[HTTP as usize].is_none() && !ui.get_req_body_page().is_empty() {
             ui.set_req_body_page("".into());
         }
-        let rows = req.rows(&cx);
-        let old = ui.get_req_rows();
-        let first = old.iter().find(|r| !r.header).map(|r| r.id);
-        let shift = match first {
-            Some(id) if ui.get_req_segment() == req.segment => {
-                let was = requests_view::row_y(old.iter(), id);
-                let now = requests_view::row_y(rows.iter().cloned(), id);
-                was.zip(now).map(|(a, b)| b - a).unwrap_or(0.0)
+        if !rows_held(ui) {
+            let rows = req.rows(&cx);
+            let old = ui.get_req_rows();
+            let first = old.iter().find(|r| !r.header).map(|r| r.id);
+            let shift = match first {
+                Some(id) if ui.get_req_segment() == req.segment => {
+                    let was = requests_view::row_y(old.iter(), id);
+                    let now = requests_view::row_y(rows.iter().cloned(), id);
+                    was.zip(now).map(|(a, b)| b - a).unwrap_or(0.0)
+                }
+                _ => 0.0,
+            };
+            if let Some(m) = set_rows(old, rows) {
+                ui.set_req_rows(m);
             }
-            _ => 0.0,
-        };
-        if let Some(m) = set_rows(old, rows) {
-            ui.set_req_rows(m);
-        }
-        if shift != 0.0 {
-            ui.set_req_shift(shift);
-            ui.set_req_shift_seq(ui.get_req_shift_seq().wrapping_add(1));
+            if shift != 0.0 {
+                ui.set_req_shift(shift);
+                ui.set_req_shift_seq(ui.get_req_shift_seq().wrapping_add(1));
+            }
         }
         ui.set_req_segment(req.segment);
         ui.set_req_shows_http(shows_http);
@@ -1432,7 +1451,17 @@ impl App {
             a.republish();
         });
         let a = self.clone();
+        // The row menu closed: the rows held while it showed catch up.
+        ui.on_req_menu_closed(move || {
+            ROW_MENU.store(false, Ordering::SeqCst);
+            if ROWS_HELD.swap(false, Ordering::SeqCst) {
+                a.republish();
+                a.republish_resources();
+            }
+        });
+        let a = self.clone();
         ui.on_req_row_menu(move |id| {
+            ROW_MENU.store(true, Ordering::SeqCst);
             let (items, http) = {
                 let req = a.req.locked();
                 let id = id as i64;
@@ -1622,6 +1651,7 @@ impl App {
         });
         let a = self.clone();
         ui.on_res_menu(move |key| {
+            ROW_MENU.store(true, Ordering::SeqCst);
             let busy = match key.split_once(':') {
                 Some(("script", id)) => a.script_syncing(id),
                 Some(("module", id)) => a.module_updating(id),

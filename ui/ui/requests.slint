@@ -445,8 +445,10 @@ component RecordRowView inherits Rectangle {
     // Marked by this row's own hold rather than matched against its window position: a
     // binding on `absolute-position` here reads back through the row's lift scale and
     // panicked with "Recursion detected".
+    // The record the menu was opened for: a row given another record meanwhile does not lift.
     property <bool> armed;
-    property <bool> menu-lifted: Lift.on && self.armed;
+    property <int> armed-id;
+    property <bool> menu-lifted: Lift.on && self.armed && self.armed-id == root.rec.id;
     property <bool> lift-on: Lift.on;
     changed lift-on => { if (!self.lift-on) { self.armed = false; } }
     Timer {
@@ -525,9 +527,10 @@ component RecordRowView inherits Rectangle {
             pointer-event(e) => {
                 if (e.kind == PointerEventKind.down) {
                     MenuAnchor.press(root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y, root.absolute-position.y, root.absolute-position.y + root.height, e.button != PointerEventButton.right);
-                    root.armed = true;
                     if (e.button == PointerEventButton.right) {
                         root.fired = true;
+                        root.armed = true;
+                        root.armed-id = root.rec.id;
                         root.menu(root.rec.id);
                     } else {
                         root.fired = false;
@@ -552,6 +555,8 @@ component RecordRowView inherits Rectangle {
             triggered => {
                 self.running = false;
                 root.fired = true;
+                root.armed = true;
+                root.armed-id = root.rec.id;
                 root.menu(root.rec.id);
             }
         }
@@ -1323,8 +1328,10 @@ component ResourceRow inherits Rectangle {
     // Marked by this row's own hold rather than matched against its window position: a
     // binding on `absolute-position` here reads back through the row's lift scale and
     // panicked with "Recursion detected".
+    // The record the menu was opened for: a row given another record meanwhile does not lift.
     property <bool> armed;
-    property <bool> menu-lifted: Lift.on && self.armed;
+    property <string> armed-key;
+    property <bool> menu-lifted: Lift.on && self.armed && self.armed-key == root.item.key;
     property <bool> lift-on: Lift.on;
     changed lift-on => { if (!self.lift-on) { self.armed = false; } }
     Timer {
@@ -1365,9 +1372,10 @@ component ResourceRow inherits Rectangle {
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) {
                 MenuAnchor.press(root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y, root.absolute-position.y, root.absolute-position.y + root.height, e.button != PointerEventButton.right);
-                root.armed = true;
                 if (e.button == PointerEventButton.right) {
                     root.fired = true;
+                    root.armed = true;
+                    root.armed-key = root.item.key;
                     root.menu(root.item.key);
                 } else {
                     root.fired = false;
@@ -1390,6 +1398,8 @@ component ResourceRow inherits Rectangle {
         triggered => {
             self.running = false;
             root.fired = true;
+            root.armed = true;
+            root.armed-key = root.item.key;
             root.menu(root.item.key);
         }
     }

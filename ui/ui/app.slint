@@ -545,6 +545,9 @@ export component AppWindow inherits Window {
     callback req-body-menu();
     callback req-hex-columns(int);
     in-out property <bool> req-actions-open;
+    // The actions menu went away, so rows held while a row's menu showed can update.
+    callback req-menu-closed();
+    changed req-actions-open => { if (!root.req-actions-open) { root.req-menu-closed(); } }
     in property <[ActionItem]> req-actions;
     // A tools page pushed over the page (a module's editor from a request's menu) hides it.
     property <bool> tools-covering: root.tools-over && root.tools-page != "";
