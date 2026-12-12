@@ -14,7 +14,7 @@ component LevelLabel inherits Rectangle {
     width: ll-text.preferred-width + 16px;
     border-radius: 11px;
     background: ll-ta.pressed ? root.tone.with-alpha(0.24) : root.tone.with-alpha(0.12);
-    ll-text := Text { text: root.level; font-size: 12px * Type.scale; font-weight: 600; color: root.tone; vertical-alignment: center; horizontal-alignment: center; }
+    ll-text := Text { text: root.level; font-size: Type.caption; font-weight: 600; color: root.tone; vertical-alignment: center; horizontal-alignment: center; }
     ll-ta := TouchArea { clicked => { root.tapped(); } }
 }
 
@@ -38,27 +38,27 @@ component LogRow inherits Rectangle {
             spacing: 6px;
             HorizontalLayout {
                 spacing: 8px;
-                Text { text: root.log.time; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; overflow: elide; }
+                Text { text: root.log.time; font-size: Type.caption; color: Theme.s.on-surface-variant; vertical-alignment: center; overflow: elide; }
                 LevelLabel { level: root.log.level; tapped => { root.filter(root.log.level); } }
                 Rectangle { horizontal-stretch: 1; }
             }
             if !root.log.has-route: VerticalLayout {
                 spacing: 2px;
-                Text { text: root.log.message; font-size: 15px * Type.scale; color: Theme.s.on-surface; wrap: word-wrap; }
-                if root.log.tag != "": Text { text: root.log.tag; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
+                Text { text: root.log.message; font-size: Type.body; color: Theme.s.on-surface; wrap: word-wrap; }
+                if root.log.tag != "": Text { text: root.log.tag; font-size: Type.body-small; color: Theme.s.on-surface-variant; wrap: word-wrap; }
             }
             if root.log.has-route: VerticalLayout {
                 spacing: 2px;
-                Text { text: root.log.dest; font-size: 15px * Type.scale; font-weight: 600; color: Theme.s.on-surface; wrap: word-wrap; }
-                if root.log.error != "": Text { text: root.log.error; font-size: 13px * Type.scale; color: root.log.level == "warning" ? Theme.warning : root.log.level == "error" ? Theme.s.error : Theme.s.on-surface-variant; wrap: word-wrap; }
+                Text { text: root.log.dest; font-size: Type.body; font-weight: 600; color: Theme.s.on-surface; wrap: word-wrap; }
+                if root.log.error != "": Text { text: root.log.error; font-size: Type.body-small; color: root.log.level == "warning" ? Theme.warning : root.log.level == "error" ? Theme.s.error : Theme.s.on-surface-variant; wrap: word-wrap; }
                 HorizontalLayout {
                     spacing: 0px;
-                    if root.log.rule != "": Text { text: root.log.rule; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; overflow: elide; max-width: lr-col.width * 0.5; }
-                    if root.log.rule != "": Text { text: " → "; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; }
-                    Text { text: root.log.proxy; font-size: 13px * Type.scale; font-weight: 600; color: Theme.s.primary; overflow: elide; max-width: lr-col.width * (root.log.rule != "" ? 0.45 : 1); }
+                    if root.log.rule != "": Text { text: root.log.rule; font-size: Type.body-small; color: Theme.s.on-surface-variant; overflow: elide; max-width: lr-col.width * 0.5; }
+                    if root.log.rule != "": Text { text: " → "; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
+                    Text { text: root.log.proxy; font-size: Type.body-small; font-weight: 600; color: Theme.s.primary; overflow: elide; max-width: lr-col.width * (root.log.rule != "" ? 0.45 : 1); }
                     Rectangle { horizontal-stretch: 1; }
                 }
-                Text { text: root.log.source; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
+                Text { text: root.log.source; font-size: Type.body-small; color: Theme.s.on-surface-variant; wrap: word-wrap; }
             }
         }
     }
@@ -155,8 +155,8 @@ component FeedBar inherits Rectangle {
             x: 12px;
             y: 6px;
             spacing: 6px;
-            Text { text: root.hint; font-size: 13px * Type.scale; font-weight: 600; color: Theme.s.on-surface; }
-            if root.scrubbing && root.rate < 1: Text { text: root.rate + "×"; font-size: 13px * Type.scale; font-weight: 600; color: Theme.s.on-surface-variant; }
+            Text { text: root.hint; font-size: Type.body-small; font-weight: 600; color: Theme.s.on-surface; }
+            if root.scrubbing && root.rate < 1: Text { text: root.rate + "×"; font-size: Type.body-small; font-weight: 600; color: Theme.s.on-surface-variant; }
         }
     }
 }
@@ -217,7 +217,7 @@ export component Logs inherits Rectangle {
                         padding-left: 14px;
                         padding-right: 6px;
                         spacing: 4px;
-                        Text { text: f; font-size: 14px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; }
+                        Text { text: f; font-size: Type.body; color: Theme.s.on-surface; vertical-alignment: center; }
                         Rectangle {
                             width: 26px;
                             Icon { glyph: Icons.close; size: 16px; tint: Theme.s.on-surface-variant; }
@@ -284,7 +284,7 @@ component StatusBar inherits Rectangle {
                 spacing: 6px;
                 Text {
                     text: root.value < root.items.length ? root.items[root.value] : "";
-                    font-size: 15px * Type.scale;
+                    font-size: Type.body;
                     font-weight: 600;
                     color: Theme.s.on-surface;
                     vertical-alignment: center;
@@ -293,7 +293,7 @@ component StatusBar inherits Rectangle {
                 Text {
                     text: root.value < root.counts.length ? root.counts[root.value] : "";
                     min-width: self.preferred-width * 1.08;
-                    font-size: 15px * Type.scale;
+                    font-size: Type.body;
                     color: Theme.s.on-surface-variant;
                     vertical-alignment: center;
                 }
@@ -330,7 +330,7 @@ component ConditionBlock inherits Rectangle {
                     text: line.label;
                     width: 64px;
                     height: 32px;
-                    font-size: 13px * Type.scale;
+                    font-size: Type.body-small;
                     color: Theme.s.on-surface-variant;
                     vertical-alignment: center;
                     overflow: elide;
@@ -344,7 +344,7 @@ component ConditionBlock inherits Rectangle {
                         alignment: start;
                         for item in row.items: HorizontalLayout {
                             spacing: 6px;
-                            if item.or: Text { text: "或"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+                            if item.or: Text { text: "或"; font-size: Type.caption; color: Theme.s.on-surface-variant; vertical-alignment: center; }
                             Rectangle {
                                 height: 32px;
                                 width: min(chip-row.preferred-width, root.width - 120px);
@@ -354,7 +354,7 @@ component ConditionBlock inherits Rectangle {
                                     padding-left: 12px;
                                     padding-right: 4px;
                                     spacing: 2px;
-                                    Text { text: item.text; font-size: 13px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; overflow: elide; }
+                                    Text { text: item.text; font-size: Type.body-small; color: Theme.s.on-surface; vertical-alignment: center; overflow: elide; }
                                     Rectangle {
                                         width: 24px;
                                         Icon { glyph: Icons.close; size: 14px; tint: Theme.s.on-surface-variant; }
@@ -379,14 +379,14 @@ component ConditionBlock inherits Rectangle {
             Text {
                 horizontal-stretch: 1;
                 text: "同一行满足其一，各行都要满足";
-                font-size: 12px * Type.scale;
+                font-size: Type.caption;
                 color: Theme.s.on-surface-variant;
                 vertical-alignment: center;
                 overflow: elide;
             }
             Rectangle {
                 width: clear-text.preferred-width * 1.1 + 16px;
-                clear-text := Text { text: "清除全部"; font-size: 13px * Type.scale; color: Theme.s.primary; vertical-alignment: center; }
+                clear-text := Text { text: "清除全部"; font-size: Type.body-small; color: Theme.s.primary; vertical-alignment: center; }
                 TouchArea { clicked => { root.clear(); } }
             }
         }
@@ -405,7 +405,7 @@ component RecordChip inherits Rectangle {
         x: 6px;
         width: max(0px, parent.width - 12px);
         text: root.label.text;
-        font-size: 11px * Type.scale;
+        font-size: Type.caption;
         font-weight: 600;
         color: root.tone;
         vertical-alignment: center;
@@ -416,7 +416,7 @@ component RecordChip inherits Rectangle {
 component RecordLabelLine inherits Rectangle {
     in property <string> text;
     in property <[RecordLabel]> labels;
-    in property <length> font-size: 12px * Type.scale;
+    in property <length> font-size: Type.caption;
     in property <color> tint: Theme.s.on-surface-variant;
     property <length> label-h: 20px;
     property <int> n: min(root.labels.length, 5);
@@ -432,11 +432,11 @@ component RecordLabelLine inherits Rectangle {
     height: root.text == "" && root.n == 0 ? 0px : max(root.text == "" ? 0px : mt.preferred-height, root.n > 0 ? root.label-h : 0px);
     clip: true;
     mt := Text { visible: false; text: root.text; font-size: root.font-size; }
-    m0 := Text { visible: false; text: root.labels[0].text; font-size: 11px * Type.scale; font-weight: 600; }
-    m1 := Text { visible: false; text: root.labels[1].text; font-size: 11px * Type.scale; font-weight: 600; }
-    m2 := Text { visible: false; text: root.labels[2].text; font-size: 11px * Type.scale; font-weight: 600; }
-    m3 := Text { visible: false; text: root.labels[3].text; font-size: 11px * Type.scale; font-weight: 600; }
-    m4 := Text { visible: false; text: root.labels[4].text; font-size: 11px * Type.scale; font-weight: 600; }
+    m0 := Text { visible: false; text: root.labels[0].text; font-size: Type.caption; font-weight: 600; }
+    m1 := Text { visible: false; text: root.labels[1].text; font-size: Type.caption; font-weight: 600; }
+    m2 := Text { visible: false; text: root.labels[2].text; font-size: Type.caption; font-weight: 600; }
+    m3 := Text { visible: false; text: root.labels[3].text; font-size: Type.caption; font-weight: 600; }
+    m4 := Text { visible: false; text: root.labels[4].text; font-size: Type.caption; font-weight: 600; }
     if root.line.text-shown: Text {
         x: 0;
         width: root.line.text-w;
@@ -496,8 +496,8 @@ component RecordRowView inherits Rectangle {
         padding-right: 16px;
         padding-top: 14px;
         spacing: 8px;
-        Text { text: root.rec.label; font-size: 13px * Type.scale; font-weight: 600; color: root.muted; vertical-alignment: center; }
-        Text { text: root.rec.count; font-size: 13px * Type.scale; color: root.muted; vertical-alignment: center; horizontal-stretch: 1; }
+        Text { text: root.rec.label; font-size: Type.body-small; font-weight: 600; color: root.muted; vertical-alignment: center; }
+        Text { text: root.rec.count; font-size: Type.body-small; color: root.muted; vertical-alignment: center; horizontal-stretch: 1; }
     }
     if !root.rec.header: Rectangle {
         x: 16px;
@@ -516,7 +516,7 @@ component RecordRowView inherits Rectangle {
                 alignment: center;
                 spacing: 4px;
                 horizontal-stretch: 1;
-                Text { text: root.rec.title; font-size: 15px * Type.scale; color: Theme.s.on-surface; overflow: elide; }
+                Text { text: root.rec.title; font-size: Type.body; color: Theme.s.on-surface; overflow: elide; }
                 RecordLabelLine { text: root.rec.line; labels: root.rec.labels; }
             }
             VerticalLayout {
@@ -525,7 +525,7 @@ component RecordRowView inherits Rectangle {
                 top := Text {
                     text: root.rec.top;
                     min-width: self.preferred-width * 1.12;
-                    font-size: 13px * Type.scale;
+                    font-size: Type.body-small;
                     font-weight: root.rec.top-strong ? 600 : 400;
                     horizontal-alignment: right;
                     color: root.rec.top-tone == 1 ? Theme.s.error : root.rec.top-tone == 2 ? Theme.success : root.rec.top-tone == 3 ? Theme.warning : root.rec.top-tone == 4 ? root.muted : Theme.s.on-surface;
@@ -533,7 +533,7 @@ component RecordRowView inherits Rectangle {
                 if root.rec.bottom != "": Text {
                     text: root.rec.bottom;
                     min-width: self.preferred-width * 1.12;
-                    font-size: 11px * Type.scale;
+                    font-size: Type.caption;
                     color: root.muted;
                     horizontal-alignment: right;
                 }
@@ -642,10 +642,10 @@ component DetailRowView inherits Rectangle {
             padding-left: 16px;
             padding-right: 16px;
             spacing: 24px;
-            Text { text: root.item.title; font-size: 15px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; min-width: min(self.preferred-width, 72px); }
+            Text { text: root.item.title; font-size: Type.body; color: Theme.s.on-surface; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; min-width: min(self.preferred-width, 72px); }
             if root.item.value != "": Text {
                 text: root.item.value;
-                font-size: 15px * Type.scale;
+                font-size: Type.body;
                 color: root.item.tone == 0 ? root.muted : root.toned;
                 vertical-alignment: center;
                 horizontal-alignment: right;
@@ -663,8 +663,8 @@ component DetailRowView inherits Rectangle {
             if root.item.tone == 1: VerticalLayout { alignment: start; Icon { glyph: Icons.error; size: 20px; tint: Theme.s.error; } }
             VerticalLayout {
                 spacing: 2px;
-                Text { text: root.item.title; font-size: 15px * Type.scale; color: Theme.s.on-surface; wrap: word-wrap; }
-                if root.item.value != "": Text { text: root.item.value; font-size: 13px * Type.scale; color: root.muted; wrap: word-wrap; overflow: elide; max-height: 54px; }
+                Text { text: root.item.title; font-size: Type.body; color: Theme.s.on-surface; wrap: word-wrap; }
+                if root.item.value != "": Text { text: root.item.value; font-size: Type.body-small; color: root.muted; wrap: word-wrap; overflow: elide; max-height: 54px; }
                 if root.item.labels.length > 0: VerticalLayout {
                     padding-top: 2px;
                     RecordLabelLine { labels: root.item.labels; }
@@ -696,13 +696,13 @@ component DetailRowView inherits Rectangle {
                 alignment: center;
                 spacing: 2px;
                 horizontal-stretch: 1;
-                Text { text: root.item.title; font-size: 15px * Type.scale; font-weight: root.item.mark == 1 && root.item.kind == "rail" ? 600 : 400; color: Theme.s.on-surface; overflow: elide; }
-                if root.item.note != "" || root.item.labels.length > 0: RecordLabelLine { text: root.item.note; labels: root.item.labels; font-size: 13px * Type.scale; }
+                Text { text: root.item.title; font-size: Type.body; font-weight: root.item.mark == 1 && root.item.kind == "rail" ? 600 : 400; color: Theme.s.on-surface; overflow: elide; }
+                if root.item.note != "" || root.item.labels.length > 0: RecordLabelLine { text: root.item.note; labels: root.item.labels; font-size: Type.body-small; }
             }
             if root.item.trailing != "": Text {
                 text: root.item.trailing;
                 min-width: self.preferred-width * 1.1;
-                font-size: 13px * Type.scale;
+                font-size: Type.body-small;
                 color: root.item.kind == "link" ? root.toned : root.muted;
                 horizontal-alignment: right;
                 vertical-alignment: center;
@@ -711,7 +711,7 @@ component DetailRowView inherits Rectangle {
         }
         if root.item.kind == "code": HorizontalLayout {
             padding: 12px;
-            Text { text: root.item.value; font-size: 12px * Type.scale; color: Theme.s.on-surface; wrap: word-wrap; }
+            Text { text: root.item.value; font-size: Type.caption; color: Theme.s.on-surface; wrap: word-wrap; }
         }
         if root.item.kind == "image": Rectangle {
             height: min(240px, root.item.image.height * 1px) + 24px;
@@ -737,10 +737,10 @@ component DetailRowView inherits Rectangle {
                     HorizontalLayout {
                         spacing: 4px;
                         Icon { glyph: cell.glyph; size: 16px; tint: Theme.s.primary; }
-                        Text { text: cell.label; font-size: 13px * Type.scale; color: root.muted; vertical-alignment: center; }
+                        Text { text: cell.label; font-size: Type.body-small; color: root.muted; vertical-alignment: center; }
                     }
-                    Text { text: cell.figure; font-size: 17px * Type.scale; font-weight: 700; color: Theme.s.on-surface; min-width: max(self.preferred-width, self.text.character-count * 17px * 0.62) * 1.1; }
-                    if cell.speed != "": Text { text: cell.speed + "/s"; font-size: 12px * Type.scale; color: root.muted; }
+                    Text { text: cell.figure; font-size: Type.title; font-weight: 700; color: Theme.s.on-surface; min-width: max(self.preferred-width, self.text.character-count * Type.title * 0.62) * 1.1; }
+                    if cell.speed != "": Text { text: cell.speed + "/s"; font-size: Type.caption; color: root.muted; }
                 }
             }
         }
@@ -761,7 +761,7 @@ export component HexPage inherits Rectangle {
     changed cols => { root.columns(root.cols); }
     init => { root.columns(root.cols); }
     background: Theme.s.page;
-    probe := Text { visible: false; text: "0000000000"; font-family: Type.mono; font-size: 12px * Type.scale; }
+    probe := Text { visible: false; text: "0000000000"; font-family: Type.mono; font-size: Type.caption; }
     VerticalLayout {
         AppBar {
             title: root.title;
@@ -773,7 +773,7 @@ export component HexPage inherits Rectangle {
             padding-left: root.margin;
             padding-right: root.margin;
             padding-bottom: 12px;
-            Text { text: "只记录了这段内容的开头部分。"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
+            Text { text: "只记录了这段内容的开头部分。"; font-size: Type.caption; color: Theme.s.on-surface-variant; wrap: word-wrap; }
         }
         ListView {
             vertical-stretch: 1;
@@ -781,7 +781,7 @@ export component HexPage inherits Rectangle {
                 height: probe.preferred-height + 4px;
                 padding-left: root.margin;
                 padding-right: root.margin;
-                Text { text: line; font-family: Type.mono; font-size: 12px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; overflow: clip; }
+                Text { text: line; font-family: Type.mono; font-size: Type.caption; color: Theme.s.on-surface; vertical-alignment: center; overflow: clip; }
             }
         }
         Rectangle { height: Dock.pad; }
@@ -812,8 +812,8 @@ export component DetailView inherits Rectangle {
                 alignment: center;
                 spacing: 4px;
                 horizontal-stretch: 1;
-                Text { text: root.detail.title; font-size: 17px * Type.scale; font-weight: 600; color: Theme.s.on-surface; overflow: elide; }
-                if root.detail.subtitle != "" || root.detail.labels.length > 0: RecordLabelLine { text: root.detail.subtitle; labels: root.detail.labels; font-size: 13px * Type.scale; }
+                Text { text: root.detail.title; font-size: Type.title; font-weight: 600; color: Theme.s.on-surface; overflow: elide; }
+                if root.detail.subtitle != "" || root.detail.labels.length > 0: RecordLabelLine { text: root.detail.subtitle; labels: root.detail.labels; font-size: Type.body-small; }
             }
             if root.detail.closable: VerticalLayout { alignment: center; IconButton { glyph: Icons.block; tint: Theme.s.error; clicked => { root.close(); } } }
             if root.head-menu && root.detail.menu: VerticalLayout { alignment: center; IconButton { glyph: Icons.more; clicked => { MenuAnchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.menu(); } } }
@@ -847,8 +847,8 @@ export component DetailView inherits Rectangle {
                         padding-left: 14px;
                         padding-right: 14px;
                         spacing: 8px;
-                        Text { text: sec.title; height: 40px; font-size: 15px * Type.scale; font-weight: 600; color: Theme.s.on-surface-variant; vertical-alignment: bottom; horizontal-stretch: 1; }
-                        if sec.caption != "": Text { text: sec.caption; height: 40px; min-width: self.preferred-width * 1.1; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: bottom; horizontal-alignment: right; }
+                        Text { text: sec.title; height: 40px; font-size: Type.body; font-weight: 600; color: Theme.s.on-surface-variant; vertical-alignment: bottom; horizontal-stretch: 1; }
+                        if sec.caption != "": Text { text: sec.caption; height: 40px; min-width: self.preferred-width * 1.1; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: bottom; horizontal-alignment: right; }
                     }
                     if sec.title != "": Rectangle { height: 6px; }
                     if sec.title == "": Rectangle { height: 12px; }
@@ -871,7 +871,7 @@ export component DetailView inherits Rectangle {
                         padding-left: 14px;
                         padding-right: 14px;
                         padding-top: 6px;
-                        Text { text: sec.footer; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
+                        Text { text: sec.footer; font-size: Type.caption; color: Theme.s.on-surface-variant; wrap: word-wrap; }
                     }
                 }
             }
@@ -1048,8 +1048,8 @@ export component AccessPage inherits Rectangle {
                 spacing: 6px;
                 padding-left: 32px;
                 padding-right: 32px;
-                Text { text: "需要读取应用列表权限"; font-size: 16px * Type.scale; font-weight: 600; color: Theme.s.on-surface; horizontal-alignment: center; wrap: word-wrap; }
-                Text { text: "当前系统在授权前不会提供已安装的应用列表，授权后即可配置分应用代理。"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; horizontal-alignment: center; wrap: word-wrap; }
+                Text { text: "需要读取应用列表权限"; font-size: Type.title; font-weight: 600; color: Theme.s.on-surface; horizontal-alignment: center; wrap: word-wrap; }
+                Text { text: "当前系统在授权前不会提供已安装的应用列表，授权后即可配置分应用代理。"; font-size: Type.body-small; color: Theme.s.on-surface-variant; horizontal-alignment: center; wrap: word-wrap; }
                 HorizontalLayout {
                     alignment: center;
                     padding-top: 12px;
@@ -1079,15 +1079,15 @@ export component AccessPage inherits Rectangle {
                                     border-radius: 12px;
                                     background: self.iconed ? transparent : Theme.s.primary-container;
                                     if acc-icon.iconed: Image { width: 44px; height: 44px; source: AppIcons.icon(r.name, AppIcons.rev); }
-                                    if !acc-icon.iconed: Text { text: r.monogram; font-size: 18px * Type.scale; font-weight: 600; color: Theme.s.on-primary-container; }
+                                    if !acc-icon.iconed: Text { text: r.monogram; font-size: Type.title; font-weight: 600; color: Theme.s.on-primary-container; }
                                 }
                             }
                             VerticalLayout {
                                 alignment: center;
                                 spacing: 2px;
                                 horizontal-stretch: 1;
-                                Text { text: r.label; font-size: 16px * Type.scale; color: Theme.s.on-surface; overflow: elide; }
-                                Text { text: r.name; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; overflow: elide; }
+                                Text { text: r.label; font-size: Type.title; color: Theme.s.on-surface; overflow: elide; }
+                                Text { text: r.name; font-size: Type.body-small; color: Theme.s.on-surface-variant; overflow: elide; }
                             }
                             VerticalLayout {
                                 alignment: center;
@@ -1125,7 +1125,7 @@ export component AccessPage inherits Rectangle {
                     padding-bottom: 6px;
                     spacing: 12px;
                     VerticalLayout { alignment: center; Icon { glyph: root.enabled && !root.authorize ? Icons.apps : Icons.info; size: 20px; tint: Theme.s.on-surface-variant; } }
-                    Text { horizontal-stretch: 1; text: root.status; font-size: 13px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; wrap: word-wrap; overflow: elide; }
+                    Text { horizontal-stretch: 1; text: root.status; font-size: Type.body-small; color: Theme.s.on-surface; vertical-alignment: center; wrap: word-wrap; overflow: elide; }
                     if root.authorize: VerticalLayout { alignment: center; TextButton { text: "授权"; clicked => { root.grant(); } } }
                     if root.enabled && !root.authorize: VerticalLayout {
                         alignment: center;
@@ -1134,7 +1134,7 @@ export component AccessPage inherits Rectangle {
                             min-width: chip.preferred-width * 1.1 + 20px;
                             border-radius: 14px;
                             background: Theme.s.primary.with-alpha(0.15);
-                            chip := Text { text: root.count; font-size: 13px * Type.scale; color: Theme.s.primary; }
+                            chip := Text { text: root.count; font-size: Type.body-small; color: Theme.s.primary; }
                         }
                     }
                     if !root.enabled: VerticalLayout { alignment: center; TextButton { text: "开启"; clicked => { root.enable(); } } }
@@ -1311,8 +1311,8 @@ component ResourceRow inherits Rectangle {
             alignment: center;
             spacing: 2px;
             horizontal-stretch: 1;
-            Text { text: root.item.title; font-size: 16px * Type.scale; color: Theme.s.on-surface; overflow: elide; }
-            Text { text: root.item.subtitle; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; overflow: elide; }
+            Text { text: root.item.title; font-size: Type.title; color: Theme.s.on-surface; overflow: elide; }
+            Text { text: root.item.subtitle; font-size: Type.body-small; color: Theme.s.on-surface-variant; overflow: elide; }
         }
         if root.item.busy: VerticalLayout { alignment: center; Spinner { width: 22px; height: 22px; indeterminate: true; } }
         if !root.item.busy && root.item.chip != "": VerticalLayout {
@@ -1322,7 +1322,7 @@ component ResourceRow inherits Rectangle {
                 width: chip-text.preferred-width * 1.1 + 20px;
                 border-radius: 12px;
                 background: Theme.s.block;
-                chip-text := Text { text: root.item.chip; font-size: 12px * Type.scale; font-weight: 600; color: Theme.s.on-surface-variant; horizontal-alignment: center; vertical-alignment: center; }
+                chip-text := Text { text: root.item.chip; font-size: Type.caption; font-weight: 600; color: Theme.s.on-surface-variant; horizontal-alignment: center; vertical-alignment: center; }
             }
         }
     }
@@ -1405,7 +1405,7 @@ export component ResourcesPage inherits Rectangle {
                             height: 56px;
                             padding-left: 16px;
                             padding-right: 16px;
-                            Text { text: "自动更新"; font-size: 16px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; }
+                            Text { text: "自动更新"; font-size: Type.title; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; }
                             VerticalLayout { alignment: center; Switch { checked: root.auto; toggled(on) => { root.set-auto(on); } } }
                         }
                         if root.auto: HorizontalLayout { padding-left: 16px; Rectangle { height: 1px; background: Theme.s.outline-variant.with-alpha(0.6); } }
@@ -1417,14 +1417,14 @@ export component ResourcesPage inherits Rectangle {
                                 padding-right: 16px;
                                 alignment: center;
                                 spacing: 2px;
-                                Text { text: "自动更新间隔"; font-size: 16px * Type.scale; color: Theme.s.on-surface; }
-                                Text { text: root.interval; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; }
+                                Text { text: "自动更新间隔"; font-size: Type.title; color: Theme.s.on-surface; }
+                                Text { text: root.interval; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
                             }
                             ita := TouchArea { clicked => { root.open-interval(); } }
                         }
                     }
                 }
-                HorizontalLayout { padding-left: 14px; Text { text: "Geo"; height: 40px; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: bottom; } }
+                HorizontalLayout { padding-left: 14px; Text { text: "Geo"; height: 40px; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: bottom; } }
                 Rectangle {
                     background: Theme.s.card;
                     border-radius: 16px;
@@ -1438,7 +1438,7 @@ export component ResourcesPage inherits Rectangle {
                         }
                     }
                 }
-                if root.icon-sets.length > 0: HorizontalLayout { padding-left: 14px; Text { text: "图标集"; height: 40px; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: bottom; } }
+                if root.icon-sets.length > 0: HorizontalLayout { padding-left: 14px; Text { text: "图标集"; height: 40px; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: bottom; } }
                 if root.icon-sets.length > 0: Rectangle {
                     background: Theme.s.card;
                     border-radius: 16px;
@@ -1452,7 +1452,7 @@ export component ResourcesPage inherits Rectangle {
                         }
                     }
                 }
-                if root.rule-sets.length > 0: HorizontalLayout { padding-left: 14px; Text { text: "规则集"; height: 40px; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: bottom; } }
+                if root.rule-sets.length > 0: HorizontalLayout { padding-left: 14px; Text { text: "规则集"; height: 40px; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: bottom; } }
                 if root.rule-sets.length > 0: Rectangle {
                     background: Theme.s.card;
                     border-radius: 16px;
@@ -1466,7 +1466,7 @@ export component ResourcesPage inherits Rectangle {
                         }
                     }
                 }
-                if root.scripts.length > 0: HorizontalLayout { padding-left: 14px; Text { text: "脚本"; height: 40px; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: bottom; } }
+                if root.scripts.length > 0: HorizontalLayout { padding-left: 14px; Text { text: "脚本"; height: 40px; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: bottom; } }
                 if root.scripts.length > 0: Rectangle {
                     background: Theme.s.card;
                     border-radius: 16px;
@@ -1480,7 +1480,7 @@ export component ResourcesPage inherits Rectangle {
                         }
                     }
                 }
-                if root.modules.length > 0: HorizontalLayout { padding-left: 14px; Text { text: "模块"; height: 40px; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: bottom; } }
+                if root.modules.length > 0: HorizontalLayout { padding-left: 14px; Text { text: "模块"; height: 40px; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: bottom; } }
                 if root.modules.length > 0: Rectangle {
                     background: Theme.s.card;
                     border-radius: 16px;

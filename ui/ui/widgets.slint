@@ -58,7 +58,7 @@ export component TextButton inherits Rectangle {
         padding-right: 14px;
         Text {
             text: root.text;
-            font-size: 14px * Type.scale;
+            font-size: Type.body;
             color: root.filled ? Theme.s.on-primary : (root.danger ? Theme.s.error : Theme.s.primary);
             vertical-alignment: center;
             horizontal-alignment: center;
@@ -124,7 +124,7 @@ export component Fab inherits Rectangle {
         }
         if root.label != "": Text {
             text: root.label;
-            font-size: 15px * Type.scale;
+            font-size: Type.body;
             color: Theme.s.on-primary-container;
             vertical-alignment: center;
         }
@@ -153,7 +153,7 @@ export component AppBar inherits HorizontalLayout {
     if !root.custom-title: Text {
         horizontal-stretch: 1;
         text: root.title;
-        font-size: 22px * Type.scale;
+        font-size: Type.headline;
         color: Theme.s.on-surface;
         vertical-alignment: center;
         overflow: elide;
@@ -204,7 +204,7 @@ export component Chip inherits Rectangle {
             alignment: center;
             Rectangle { width: 6px; height: 6px; border-radius: 3px; background: root.tone; }
         }
-        Text { text: root.text; font-size: 12px * Type.scale; font-weight: 600; color: root.tone; vertical-alignment: center; horizontal-alignment: center; }
+        Text { text: root.text; font-size: Type.caption; font-weight: 600; color: root.tone; vertical-alignment: center; horizontal-alignment: center; }
     }
 }
 
@@ -313,8 +313,8 @@ export component ReorderList inherits Rectangle {
                     alignment: center;
                     spacing: 2px;
                     horizontal-stretch: 1;
-                    Text { text: t; font-size: 16px * Type.scale; color: Theme.s.on-surface; overflow: elide; }
-                    if i < root.subtitles.length && root.subtitles[i] != "": Text { text: root.subtitles[i]; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; overflow: elide; }
+                    Text { text: t; font-size: Type.title; color: Theme.s.on-surface; overflow: elide; }
+                    if i < root.subtitles.length && root.subtitles[i] != "": Text { text: root.subtitles[i]; font-size: Type.body-small; color: Theme.s.on-surface-variant; overflow: elide; }
                 }
                 VerticalLayout { alignment: center; Icon { glyph: "M5 9h14 M5 15h14"; size: 20px; tint: Theme.s.on-surface-variant; } }
             }
@@ -367,8 +367,8 @@ export component NullStatus inherits Rectangle {
         spacing: 6px;
         padding-left: 32px;
         padding-right: 32px;
-        Text { text: root.label; font-size: 16px * Type.scale; font-weight: 600; color: Theme.s.on-surface; horizontal-alignment: center; wrap: word-wrap; }
-        if root.description != "": Text { text: root.description; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; horizontal-alignment: center; wrap: word-wrap; }
+        Text { text: root.label; font-size: Type.title; font-weight: 600; color: Theme.s.on-surface; horizontal-alignment: center; wrap: word-wrap; }
+        if root.description != "": Text { text: root.description; font-size: Type.body-small; color: Theme.s.on-surface-variant; horizontal-alignment: center; wrap: word-wrap; }
         if root.action != "": HorizontalLayout {
             alignment: center;
             padding-top: 12px;
@@ -382,7 +382,7 @@ export component NullStatus inherits Rectangle {
                     alignment: center;
                     spacing: 8px;
                     if root.action-glyph != "": VerticalLayout { alignment: center; Icon { glyph: root.action-glyph; size: 20px; tint: Theme.s.on-primary-container; } }
-                    Text { text: root.action; font-size: 15px * Type.scale; font-weight: 600; color: Theme.s.on-primary-container; vertical-alignment: center; }
+                    Text { text: root.action; font-size: Type.body; font-weight: 600; color: Theme.s.on-primary-container; vertical-alignment: center; }
                 }
                 nsa := TouchArea {
                     enabled: root.action-enabled;
@@ -437,8 +437,8 @@ export component PopupRow inherits Rectangle {
         padding-right: 12px;
         spacing: 12px;
         if root.glyph != "": VerticalLayout { alignment: center; Icon { glyph: root.glyph; size: 18px; tint: root.danger ? Theme.s.error : Theme.s.on-surface-variant; } }
-        Text { text: root.label; font-size: 15px * Type.scale; color: root.danger ? Theme.s.error : Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-        if root.value != "": Text { text: root.value; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+        Text { text: root.label; font-size: Type.body; color: root.danger ? Theme.s.error : Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        if root.value != "": Text { text: root.value; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: center; }
         if root.more: VerticalLayout { alignment: center; Icon { glyph: Icons.chevron; size: 16px; tint: Theme.s.on-surface-variant; } }
         if root.checked: VerticalLayout { alignment: center; Icon { glyph: Icons.check; size: 18px; tint: Theme.s.primary; } }
     }
@@ -483,7 +483,7 @@ export component Dialog inherits Rectangle {
                 padding-bottom: 16px;
                 title-box := VerticalLayout {
                     padding-bottom: root.title != "" ? 16px : 0px;
-                    if root.title != "": Text { text: root.title; font-size: 22px * Type.scale; color: Theme.s.on-surface; wrap: word-wrap; }
+                    if root.title != "": Text { text: root.title; font-size: Type.headline; color: Theme.s.on-surface; wrap: word-wrap; }
                 }
                 VerticalLayout {
                     spacing: 16px;
@@ -541,23 +541,23 @@ export component InitErrorPage inherits Rectangle {
                 }
             }
             Rectangle { height: 20px; }
-            Text { text: "启动失败"; font-size: 22px * Type.scale; font-weight: 700; color: Theme.s.on-surface; wrap: word-wrap; }
+            Text { text: "启动失败"; font-size: Type.headline; font-weight: 700; color: Theme.s.on-surface; wrap: word-wrap; }
             Rectangle { height: 8px; }
             Text {
                 text: "SeasonCat 启动时出错，无法继续运行。可以复制错误详情用于反馈；如果问题反复出现，清除数据后通常可以重新启动。";
-                font-size: 15px * Type.scale;
+                font-size: Type.body;
                 color: Theme.s.on-surface-variant;
                 wrap: word-wrap;
             }
             Rectangle { height: 28px; }
-            Text { text: "错误详情"; font-size: 15px * Type.scale; font-weight: 700; color: Theme.s.on-surface; }
+            Text { text: "错误详情"; font-size: Type.body; font-weight: 700; color: Theme.s.on-surface; }
             Rectangle { height: 8px; }
             Rectangle {
                 background: Theme.s.error.with-alpha(0.12);
                 border-radius: 16px;
                 VerticalLayout {
                     padding: 16px;
-                    Text { text: root.error; font-size: 15px * Type.scale; font-weight: 600; color: Theme.s.error; wrap: word-wrap; }
+                    Text { text: root.error; font-size: Type.body; font-weight: 600; color: Theme.s.error; wrap: word-wrap; }
                 }
             }
         }
@@ -574,7 +574,7 @@ export component InitErrorPage inherits Rectangle {
             width: parent.width - 32px;
             text: root.notice;
             color: Theme.s.page;
-            font-size: 15px * Type.scale;
+            font-size: Type.body;
             wrap: word-wrap;
             horizontal-alignment: center;
             vertical-alignment: center;
@@ -666,7 +666,7 @@ component SetRowView inherits Rectangle {
                 height: 40px;
                 border-radius: 20px;
                 background: Theme.s.primary-container;
-                Text { text: root.item.glyph; font-size: 16px * Type.scale; font-weight: 600; color: Theme.s.on-primary-container; }
+                Text { text: root.item.glyph; font-size: Type.title; font-weight: 600; color: Theme.s.on-primary-container; }
             }
         }
         if root.leading && root.item.kind == "link": VerticalLayout {
@@ -689,9 +689,9 @@ component SetRowView inherits Rectangle {
             horizontal-stretch: 1;
             HorizontalLayout {
                 spacing: 6px;
-                if !root.mono: Text { text: root.item.title; font-size: 16px * Type.scale; color: root.item.kind == "danger" ? Theme.s.error : root.item.lead == "add" ? Theme.s.primary : Theme.s.on-surface; overflow: elide; horizontal-stretch: root.item.chip == "" ? 1 : 0; }
+                if !root.mono: Text { text: root.item.title; font-size: Type.title; color: root.item.kind == "danger" ? Theme.s.error : root.item.lead == "add" ? Theme.s.primary : Theme.s.on-surface; overflow: elide; horizontal-stretch: root.item.chip == "" ? 1 : 0; }
                 // A MITM host (`MitmHostRowItem`).
-                if root.mono: Text { text: root.item.title; font-size: 16px * Type.scale; color: Theme.s.on-surface; overflow: elide; horizontal-stretch: 1; }
+                if root.mono: Text { text: root.item.title; font-size: Type.title; color: Theme.s.on-surface; overflow: elide; horizontal-stretch: 1; }
                 if root.item.chip != "": VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
@@ -702,18 +702,18 @@ component SetRowView inherits Rectangle {
                             height: chip-text.preferred-height + 4px;
                             border-radius: self.height / 2;
                             background: Theme.s.block;
-                            chip-text := Text { text: root.item.chip; font-size: 11px * Type.scale; color: Theme.s.on-surface-variant; }
+                            chip-text := Text { text: root.item.chip; font-size: Type.caption; color: Theme.s.on-surface-variant; }
                         }
                     }
                 }
             }
-            if root.item.subtitle != "" && !root.grow: Text { text: root.item.subtitle; font-size: 13px * Type.scale; color: root.item.invalid && (root.item.kind == "line" || root.mono || root.item.kind == "resource") ? Theme.s.error : Theme.s.on-surface-variant; overflow: elide; }
-            if root.item.subtitle != "" && root.grow: Text { text: root.item.subtitle; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
+            if root.item.subtitle != "" && !root.grow: Text { text: root.item.subtitle; font-size: Type.body-small; color: root.item.invalid && (root.item.kind == "line" || root.mono || root.item.kind == "resource") ? Theme.s.error : Theme.s.on-surface-variant; overflow: elide; }
+            if root.item.subtitle != "" && root.grow: Text { text: root.item.subtitle; font-size: Type.body-small; color: Theme.s.on-surface-variant; wrap: word-wrap; }
         }
         // A picked value or a peer's mark gives way to the title past this width.
-        if root.item.trailing != "" && !root.exit: Text { text: root.item.trailing; font-size: (root.item.kind == "options" ? 16px : 13px) * Type.scale; color: root.mono ? Theme.warning : Theme.s.on-surface-variant; vertical-alignment: center; overflow: elide; max-width: root.item.kind == "options" || root.item.kind == "busy" || root.item.kind == "peer" ? 160px * Type.scale : 10000px; }
+        if root.item.trailing != "" && !root.exit: Text { text: root.item.trailing; font-size: root.item.kind == "options" ? Type.title : Type.body-small; color: root.mono ? Theme.warning : Theme.s.on-surface-variant; vertical-alignment: center; overflow: elide; max-width: root.item.kind == "options" || root.item.kind == "busy" || root.item.kind == "peer" ? 160px * Type.scale : 10000px; }
         // The target, red once it names nothing the profile has.
-        if root.exit: Text { text: root.item.trailing; font-size: 15px * Type.scale; color: root.item.invalid ? Theme.s.error : Theme.s.tertiary; vertical-alignment: center; }
+        if root.exit: Text { text: root.item.trailing; font-size: Type.body; color: root.item.invalid ? Theme.s.error : Theme.s.tertiary; vertical-alignment: center; }
         if root.item.invalid && !root.exit && root.item.kind != "issue" && root.item.kind != "resource": VerticalLayout {
             alignment: center;
             Icon { glyph: Icons.error; size: 20px; tint: Theme.s.error; }
@@ -866,7 +866,7 @@ export component Sections inherits VerticalLayout {
     for sec in root.sections: VerticalLayout {
         if sec.rows.length > 0 && sec.title != "": HorizontalLayout {
             padding-left: 14px;
-            Text { text: sec.title; height: 36px; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+            Text { text: sec.title; height: 36px; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: center; }
         }
         if sec.rows.length > 0 && sec.title == "": Rectangle { height: 8px; }
         if sec.rows.length > 0: Rectangle {
@@ -887,7 +887,7 @@ export component Sections inherits VerticalLayout {
             padding-left: 14px;
             padding-right: 14px;
             padding-top: 6px;
-            Text { text: sec.footer; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
+            Text { text: sec.footer; font-size: Type.caption; color: Theme.s.on-surface-variant; wrap: word-wrap; }
         }
     }
 }
@@ -919,7 +919,7 @@ export component SearchBar inherits HorizontalLayout {
                 visible: is-input.text == "";
                 text: "搜索";
                 color: Theme.s.on-surface-variant;
-                font-size: 15px * Type.scale;
+                font-size: Type.body;
                 vertical-alignment: center;
                 height: parent.height;
             }
@@ -934,7 +934,7 @@ export component SearchBar inherits HorizontalLayout {
                 height: parent.height;
                 vertical-alignment: center;
                 single-line: true;
-                font-size: 15px * Type.scale;
+                font-size: Type.body;
                 color: Theme.s.on-surface;
                 text <=> root.query;
                 init => { self.focus(); }
@@ -980,7 +980,7 @@ export component SegmentBar inherits HorizontalLayout {
         background: i == root.value ? Theme.s.primary : (seg-ta.pressed ? Theme.s.inset : Theme.s.block);
         seg-text := Text {
             text: label;
-            font-size: 14px * Type.scale;
+            font-size: Type.body;
             font-weight: i == root.value ? 600 : 400;
             color: i == root.value ? Theme.s.on-primary : Theme.s.on-surface;
             horizontal-alignment: center;
@@ -1009,7 +1009,7 @@ export component ChoiceGrid inherits VerticalLayout {
             background: self.i >= root.choices.length ? transparent : self.i == root.value ? Theme.s.primary : Theme.s.block;
             Text {
                 text: parent.i < root.choices.length ? root.choices[parent.i] : "";
-                font-size: 14px * Type.scale;
+                font-size: Type.body;
                 color: parent.i == root.value ? Theme.s.on-primary : Theme.s.on-surface;
                 horizontal-alignment: center;
                 vertical-alignment: center;
@@ -1048,7 +1048,7 @@ export component NavItem inherits Rectangle {
         }
         Text {
             text: root.label;
-            font-size: 12px * Type.scale;
+            font-size: Type.caption;
             horizontal-alignment: center;
             color: root.active ? Theme.s.on-surface : Theme.s.on-surface-variant;
         }
@@ -1081,7 +1081,7 @@ export component BarItem inherits Rectangle {
         }
         Text {
             text: root.label;
-            font-size: 12px * Type.scale;
+            font-size: Type.caption;
             font-weight: 600;
             horizontal-alignment: center;
             overflow: elide;
@@ -1100,7 +1100,7 @@ export component NavSidebar inherits Rectangle {
     in property <float> progress;
     callback select(int);
     callback toggle();
-    property <length> item-h: 40px + 15px * Type.scale - 15px;
+    property <length> item-h: 40px + Type.body - 14px;
     property <length> stride: root.item-h + 4px;
     property <float> label-opacity: clamp((root.progress - 0.4) / 0.6, 0, 1);
     property <float> divider: 8.5 + 3 * root.progress;
@@ -1145,7 +1145,7 @@ export component NavSidebar inherits Rectangle {
                 x: 44px;
                 width: 156px;
                 text: d.label;
-                font-size: 15px * Type.scale;
+                font-size: Type.body;
                 color: Theme.s.on-surface;
                 opacity: root.label-opacity;
                 vertical-alignment: center;

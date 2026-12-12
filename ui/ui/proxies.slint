@@ -17,11 +17,11 @@ component DelayBadge inherits Rectangle {
     height: 18px;
     if root.delay == 0: Icon { glyph: Icons.bolt; size: 15px; tint: root.idle; }
     if root.delay == -4: Icon { glyph: Icons.clock; size: 15px; tint: root.idle.with-alpha(0.5); }
-    if root.delay == -3: Text { text: "···"; font-size: 13px * Type.scale; font-weight: 700; color: Theme.s.primary; horizontal-alignment: center; vertical-alignment: center; }
+    if root.delay == -3: Text { text: "···"; font-size: Type.body-small; font-weight: 700; color: Theme.s.primary; horizontal-alignment: center; vertical-alignment: center; }
     label := Text {
         visible: root.delay > 0 || root.delay == -1 || root.delay == -2;
         text: root.delay == -1 ? "超时" : root.delay == -2 ? "失败" : root.delay + " ms";
-        font-size: 12px * Type.scale;
+        font-size: Type.caption;
         font-weight: 600;
         horizontal-alignment: right;
         vertical-alignment: center;
@@ -79,7 +79,7 @@ component NodeCard inherits Card {
             height: (root.size == 0 ? 1 : 2) * ProxyCardMetrics.name-line;
             Text {
                 text: root.item.name;
-                font-size: 14px * Type.scale;
+                font-size: Type.body;
                 color: root.fg;
                 wrap: root.size == 0 ? no-wrap : word-wrap;
                 overflow: elide;
@@ -104,7 +104,7 @@ component NodeCard inherits Card {
         }
         // The spare height goes above the type and delay, which stay on the card's bottom.
         Rectangle { vertical-stretch: 1; min-height: 8px; }
-        if root.size == 2: Text { height: ProxyCardMetrics.foot-line; text: root.item.kind; font-size: 12px * Type.scale; color: root.fg2; overflow: elide; vertical-alignment: center; }
+        if root.size == 2: Text { height: ProxyCardMetrics.foot-line; text: root.item.kind; font-size: Type.caption; color: root.fg2; overflow: elide; vertical-alignment: center; }
         if root.size == 2: Rectangle { height: 6px; }
         if root.size == 2: HorizontalLayout {
             height: ProxyCardMetrics.caption-line;
@@ -117,7 +117,7 @@ component NodeCard inherits Card {
             Text {
                 horizontal-stretch: 1;
                 text: root.item.kind;
-                font-size: 12px * Type.scale;
+                font-size: Type.caption;
                 color: root.fg2;
                 overflow: elide;
                 vertical-alignment: center;
@@ -191,7 +191,7 @@ component GroupHeader inherits Card {
                     image-fit: contain;
                     source: NetImages.image(root.group.icon, NetImages.rev);
                 }
-                if !root.pictured: Text { text: root.group.monogram; font-size: 18px * Type.scale; font-weight: 600; color: Theme.s.on-surface-variant; }
+                if !root.pictured: Text { text: root.group.monogram; font-size: Type.title; font-weight: 600; color: Theme.s.on-surface-variant; }
             }
         }
         if root.icon == 1 && root.pictured: VerticalLayout {
@@ -200,14 +200,14 @@ component GroupHeader inherits Card {
         }
         if root.icon == 1 && !root.pictured: VerticalLayout {
             alignment: center;
-            Text { text: root.group.monogram; width: 28px; font-size: 22px * Type.scale; font-weight: 700; color: Theme.s.primary; horizontal-alignment: center; }
+            Text { text: root.group.monogram; width: 28px; font-size: Type.headline; font-weight: 700; color: Theme.s.primary; horizontal-alignment: center; }
         }
         VerticalLayout {
             alignment: center;
             spacing: 2px;
             horizontal-stretch: 1;
-            Text { text: root.group.name; font-size: 16px * Type.scale; font-weight: 600; color: Theme.s.on-surface; overflow: elide; }
-            if root.group.now != "": Text { text: root.group.now; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; overflow: elide; }
+            Text { text: root.group.name; font-size: Type.title; font-weight: 600; color: Theme.s.on-surface; overflow: elide; }
+            if root.group.now != "": Text { text: root.group.now; font-size: Type.caption; color: Theme.s.on-surface-variant; overflow: elide; }
         }
         if root.group.expanded: VerticalLayout {
             alignment: center;
@@ -228,7 +228,7 @@ component GroupHeader inherits Card {
                 }
             }
         }
-        if !root.group.expanded: Text { text: root.group.kind; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+        if !root.group.expanded: Text { text: root.group.kind; font-size: Type.caption; color: Theme.s.on-surface-variant; vertical-alignment: center; }
         // `Glyphs.caretDown` turned from pointing at the label (-90°) to down with the rows.
         VerticalLayout {
             alignment: center;
@@ -399,7 +399,7 @@ export component Proxies inherits Rectangle {
                         width: label.preferred-width + 24px;
                         label := Text {
                             text: g.name;
-                            font-size: 14px * Type.scale;
+                            font-size: Type.body;
                             font-weight: parent.active ? 600 : 400;
                             color: parent.active ? Theme.s.primary : Theme.s.on-surface-variant;
                             vertical-alignment: center;

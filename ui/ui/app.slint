@@ -46,7 +46,7 @@ export {
 export component AppWindow inherits Window {
     title: "SeasonCat";
     background: Theme.s.page;
-    default-font-size: 14px * Type.scale;
+    default-font-size: Type.body;
     default-font-family: Type.family;
 
     // 0 dashboard, 1 proxies, 2 profiles, 3 tools (FlClash's mobile bar)
@@ -1572,7 +1572,7 @@ export component AppWindow inherits Window {
                                 padding: 14px;
                                 spacing: 12px;
                                 VerticalLayout { alignment: start; Icon { glyph: Icons.error; size: 20px; tint: Theme.s.error; } }
-                                Text { text: root.pm-issue; font-size: 14px * Type.scale; color: Theme.s.error; wrap: word-wrap; horizontal-stretch: 1; }
+                                Text { text: root.pm-issue; font-size: Type.body; color: Theme.s.error; wrap: word-wrap; horizontal-stretch: 1; }
                             }
                         }
                     }
@@ -1711,7 +1711,7 @@ export component AppWindow inherits Window {
                                 padding: 14px;
                                 spacing: 12px;
                                 Spinner { width: 20px; height: 20px; indeterminate: true; }
-                                Text { text: root.mitm-loading; font-size: 14px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                Text { text: root.mitm-loading; font-size: Type.body; color: Theme.s.on-surface-variant; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
                             }
                         }
                     }
@@ -1726,7 +1726,7 @@ export component AppWindow inherits Window {
                                 padding: 14px;
                                 spacing: 12px;
                                 VerticalLayout { alignment: start; Icon { glyph: Icons.error; size: 20px; tint: Theme.s.error; } }
-                                Text { text: root.cp-issue; font-size: 14px * Type.scale; color: Theme.s.error; wrap: word-wrap; horizontal-stretch: 1; }
+                                Text { text: root.cp-issue; font-size: Type.body; color: Theme.s.error; wrap: word-wrap; horizontal-stretch: 1; }
                             }
                         }
                     }
@@ -2146,8 +2146,8 @@ export component AppWindow inherits Window {
                 padding-top: 48px;
                 padding-bottom: 48px;
                 spacing: 8px;
-                Text { text: "暂无配置"; font-size: 18px * Type.scale; color: Theme.s.on-surface; horizontal-alignment: center; }
-                Text { text: "添加一个配置文件后即可开始使用"; font-size: 14px * Type.scale; color: Theme.s.on-surface-variant; horizontal-alignment: center; wrap: word-wrap; }
+                Text { text: "暂无配置"; font-size: Type.title; color: Theme.s.on-surface; horizontal-alignment: center; }
+                Text { text: "添加一个配置文件后即可开始使用"; font-size: Type.body; color: Theme.s.on-surface-variant; horizontal-alignment: center; wrap: word-wrap; }
                 HorizontalLayout {
                     alignment: center;
                     padding-top: 8px;
@@ -2183,8 +2183,8 @@ export component AppWindow inherits Window {
                                 alignment: center;
                                 horizontal-stretch: 1;
                                 spacing: 2px;
-                                Text { text: pp.name; font-size: 15px * Type.scale; font-weight: pp.active ? 600 : 400; color: Theme.s.on-surface; overflow: elide; }
-                                Text { text: pp.busy ? "更新中…" : pp.subtitle; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; overflow: elide; }
+                                Text { text: pp.name; font-size: Type.body; font-weight: pp.active ? 600 : 400; color: Theme.s.on-surface; overflow: elide; }
+                                Text { text: pp.busy ? "更新中…" : pp.subtitle; font-size: Type.caption; color: Theme.s.on-surface-variant; overflow: elide; }
                             }
                             if pp.busy: VerticalLayout { alignment: center; Spinner { width: 20px; height: 20px; indeterminate: true; } }
                             if pp.active && !pp.busy: VerticalLayout { alignment: center; Icon { glyph: Icons.check; size: 20px; tint: Theme.s.primary; } }
@@ -2416,7 +2416,7 @@ export component AppWindow inherits Window {
                     changed text => { if root.link-batch { root.link-batch-edited(self.text); } }
                 }
                 // `BatchSection`'s footer.
-                if root.link-batch && root.link-batch-tip != "": Text { text: root.link-batch-tip; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
+                if root.link-batch && root.link-batch-tip != "": Text { text: root.link-batch-tip; font-size: Type.caption; color: Theme.s.on-surface-variant; wrap: word-wrap; }
                 link-age := Field { label: "age 私钥"; placeholder: "可选"; visible: !root.link-batch; height: root.link-batch ? 0 : self.preferred-height; }
             }
             HorizontalLayout {
@@ -2518,8 +2518,8 @@ export component AppWindow inherits Window {
                             alignment: center;
                             spacing: 2px;
                             horizontal-stretch: 1;
-                            Text { text: sr.label; font-size: 16px * Type.scale; color: Theme.s.on-surface; overflow: elide; }
-                            if sr.loading || sr.ip == "": Text { text: sr.loading ? "…" : sr.place; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; overflow: elide; }
+                            Text { text: sr.label; font-size: Type.title; color: Theme.s.on-surface; overflow: elide; }
+                            if sr.loading || sr.ip == "": Text { text: sr.loading ? "…" : sr.place; font-size: Type.body-small; color: Theme.s.on-surface-variant; overflow: elide; }
                             if !sr.loading && sr.ip != "": HorizontalLayout {
                                 alignment: start;
                                 Rectangle {
@@ -2527,7 +2527,7 @@ export component AppWindow inherits Window {
                                     background: sip-ta.pressed ? Theme.s.block : transparent;
                                     sip-text := Text {
                                         text: (sr.region == "" ? "" : sr.region + " · ") + (root.dash-hide-ip ? "*****" : sr.ip);
-                                        font-size: 13px * Type.scale;
+                                        font-size: Type.body-small;
                                         color: Theme.s.on-surface-variant;
                                         overflow: elide;
                                     }
@@ -2537,7 +2537,7 @@ export component AppWindow inherits Window {
                         }
                         Text {
                             text: sr.status;
-                            font-size: 13px * Type.scale;
+                            font-size: Type.body-small;
                             font-weight: 600;
                             color: sr.tone == 1 ? Theme.success : sr.tone == 2 ? Theme.warning : sr.tone == 3 ? Theme.s.error : Theme.s.on-surface-variant;
                             vertical-alignment: center;
@@ -2576,8 +2576,8 @@ export component AppWindow inherits Window {
                 padding-left: 4px;
                 padding-top: 8px;
                 spacing: 6px;
-                Text { text: "总计"; font-size: 15px * Type.scale; color: Theme.s.on-surface-variant; }
-                Text { text: root.mem-total == "" ? "—" : root.mem-total; font-size: 28px * Type.scale; font-weight: 700; color: Theme.s.on-surface; min-width: max(self.preferred-width, self.text.character-count * 28px * 0.62) * 1.1; }
+                Text { text: "总计"; font-size: Type.body; color: Theme.s.on-surface-variant; }
+                Text { text: root.mem-total == "" ? "—" : root.mem-total; font-size: Type.display; font-weight: 700; color: Theme.s.on-surface; min-width: max(self.preferred-width, self.text.character-count * Type.display * 0.62) * 1.1; }
                 // `ProportionBar`: the app's share, then the Core's.
                 Rectangle {
                     height: 8px;
@@ -2590,17 +2590,17 @@ export component AppWindow inherits Window {
                     spacing: 6px;
                     alignment: start;
                     VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.s.primary; } }
-                    Text { text: root.mem-app-label; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; }
-                    Text { text: root.mem-app; font-size: 12px * Type.scale; font-weight: 600; color: Theme.s.on-surface; min-width: max(self.preferred-width, self.text.character-count * 12px * Type.scale * 0.62) * 1.1; }
+                    Text { text: root.mem-app-label; font-size: Type.caption; color: Theme.s.on-surface-variant; }
+                    Text { text: root.mem-app; font-size: Type.caption; font-weight: 600; color: Theme.s.on-surface; min-width: max(self.preferred-width, self.text.character-count * Type.caption * 0.62) * 1.1; }
                 }
-                Text { text: root.mem-detail.ready ? root.mem-detail.estimate : "基于进程常驻内存估算，可能与系统显示的数值不同。"; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
+                Text { text: root.mem-detail.ready ? root.mem-detail.estimate : "基于进程常驻内存估算，可能与系统显示的数值不同。"; font-size: Type.caption; color: Theme.s.on-surface-variant; wrap: word-wrap; }
             }
             Rectangle { height: 4px; }
             HorizontalLayout {
                 padding-left: 4px;
                 padding-right: 4px;
-                Text { text: root.mem-app-label; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; horizontal-stretch: 1; }
-                Text { text: root.mem-app; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; }
+                Text { text: root.mem-app-label; font-size: Type.body-small; color: Theme.s.on-surface-variant; horizontal-stretch: 1; }
+                Text { text: root.mem-app; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
             }
             Rectangle {
                 background: Theme.s.card;
@@ -2618,8 +2618,8 @@ export component AppWindow inherits Window {
             if root.mem-detail.ready && root.mem-detail.core-shown: HorizontalLayout {
                 padding-left: 4px;
                 padding-right: 4px;
-                Text { text: root.mem-detail.core-label; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; horizontal-stretch: 1; }
-                Text { text: root.mem-detail.core-total; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; }
+                Text { text: root.mem-detail.core-label; font-size: Type.body-small; color: Theme.s.on-surface-variant; horizontal-stretch: 1; }
+                Text { text: root.mem-detail.core-total; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
             }
             if root.mem-detail.ready && root.mem-detail.core-shown: Rectangle {
                 background: Theme.s.card;
@@ -2672,7 +2672,7 @@ export component AppWindow inherits Window {
             if root.dash-profile.usage: VerticalLayout {
                 spacing: 8px;
                 Rectangle { height: 4px; }
-                Text { text: "订阅信息"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; }
+                Text { text: "订阅信息"; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
                 Rectangle {
                     background: Theme.s.card;
                     border-radius: 16px;
@@ -2682,8 +2682,8 @@ export component AppWindow inherits Window {
                         spacing: 8px;
                         HorizontalLayout {
                             spacing: 8px;
-                            Text { text: root.dash-profile.used; font-size: 15px * Type.scale; color: Theme.s.on-surface; horizontal-stretch: 1; overflow: elide; }
-                            Text { text: root.dash-profile.end; font-size: 13px * Type.scale; color: root.dash-profile.warn ? Theme.warning : Theme.s.on-surface-variant; }
+                            Text { text: root.dash-profile.used; font-size: Type.body; color: Theme.s.on-surface; horizontal-stretch: 1; overflow: elide; }
+                            Text { text: root.dash-profile.end; font-size: Type.body-small; color: root.dash-profile.warn ? Theme.warning : Theme.s.on-surface-variant; }
                         }
                         Rectangle {
                             height: 6px;
@@ -2695,7 +2695,7 @@ export component AppWindow inherits Window {
                 }
             }
             Rectangle { height: 4px; }
-            Text { text: "配置"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; }
+            Text { text: "配置"; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
             Rectangle {
                 background: Theme.s.card;
                 border-radius: 16px;
@@ -2712,14 +2712,14 @@ export component AppWindow inherits Window {
             if root.profile-providers.length == 0 && root.providers-error != "": VerticalLayout {
                 spacing: 8px;
                 Rectangle { height: 4px; }
-                Text { text: "外部资源"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; }
+                Text { text: "外部资源"; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
                 Rectangle {
                     background: Theme.s.card;
                     border-radius: 16px;
                     height: self.preferred-height;
                     VerticalLayout {
                         padding: 16px;
-                        Text { text: root.providers-error; font-size: 13px * Type.scale; color: Theme.s.error; wrap: word-wrap; }
+                        Text { text: root.providers-error; font-size: Type.body-small; color: Theme.s.error; wrap: word-wrap; }
                     }
                 }
             }
@@ -2727,7 +2727,7 @@ export component AppWindow inherits Window {
                 spacing: 8px;
                 Rectangle { height: 4px; }
                 HorizontalLayout {
-                    Text { text: "外部资源"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; horizontal-stretch: 1; }
+                    Text { text: "外部资源"; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: center; horizontal-stretch: 1; }
                     if root.providers-updating: VerticalLayout {
                         alignment: center;
                         Rectangle { width: 40px; height: 40px; Spinner { width: 20px; height: 20px; indeterminate: true; } }
@@ -2756,14 +2756,14 @@ export component AppWindow inherits Window {
                                     spacing: 4px;
                                     HorizontalLayout {
                                         spacing: 6px;
-                                        Text { text: pr.name; font-size: 15px * Type.scale; color: Theme.s.on-surface; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+                                        Text { text: pr.name; font-size: Type.body; color: Theme.s.on-surface; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
                                         if pr.chip != "": VerticalLayout { alignment: center; Chip { text: pr.chip; } }
                                         if pr.expire != "": VerticalLayout { alignment: center; Chip { text: pr.expire; tone: pr.expired ? Theme.s.error : Theme.s.primary; } }
                                     }
-                                    if !pr.meter: Text { text: pr.subtitle; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; overflow: elide; }
+                                    if !pr.meter: Text { text: pr.subtitle; font-size: Type.caption; color: Theme.s.on-surface-variant; overflow: elide; }
                                     if pr.meter: VerticalLayout {
                                         spacing: 6px;
-                                        Text { text: pr.traffic; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; overflow: elide; }
+                                        Text { text: pr.traffic; font-size: Type.caption; color: Theme.s.on-surface-variant; overflow: elide; }
                                         Rectangle {
                                             height: 4px;
                                             border-radius: 2px;
@@ -2775,7 +2775,7 @@ export component AppWindow inherits Window {
                                 if pr.busy: VerticalLayout { alignment: center; Spinner { width: 24px; height: 24px; indeterminate: true; } }
                                 if !pr.busy && pr.updated != "": VerticalLayout {
                                     alignment: center;
-                                    Text { text: pr.updated; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; }
+                                    Text { text: pr.updated; font-size: Type.caption; color: Theme.s.on-surface-variant; }
                                 }
                             }
                             pv-ta := TouchArea {
@@ -2838,7 +2838,7 @@ export component AppWindow inherits Window {
                         height: 44px;
                         padding-left: 20px;
                         padding-right: 8px;
-                        Text { text: "日志详情"; font-size: 17px * Type.scale; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                        Text { text: "日志详情"; font-size: Type.title; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
                         VerticalLayout { alignment: center; IconButton { glyph: Icons.copy; clicked => { root.logs-copy(root.log-detail.id); } } }
                         VerticalLayout { alignment: center; IconButton { glyph: Icons.close; clicked => { root.log-detail-open = false; } } }
                     }
@@ -2851,7 +2851,7 @@ export component AppWindow inherits Window {
                             padding-top: 8px;
                             padding-bottom: 20px + root.bottom-inset;
                             spacing: 8px;
-                            Text { text: "基础信息"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; }
+                            Text { text: "基础信息"; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
                             Rectangle {
                                 background: Theme.s.card;
                                 border-radius: 16px;
@@ -2862,27 +2862,27 @@ export component AppWindow inherits Window {
                                     HorizontalLayout {
                                         height: 48px;
                                         spacing: 12px;
-                                        Text { text: "时间"; font-size: 15px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; }
-                                        Text { text: root.log-detail.time; font-size: 15px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; horizontal-alignment: right; horizontal-stretch: 1; overflow: elide; }
+                                        Text { text: "时间"; font-size: Type.body; color: Theme.s.on-surface; vertical-alignment: center; }
+                                        Text { text: root.log-detail.time; font-size: Type.body; color: Theme.s.on-surface-variant; vertical-alignment: center; horizontal-alignment: right; horizontal-stretch: 1; overflow: elide; }
                                     }
                                     Rectangle { height: 1px; background: Theme.s.outline-variant.with-alpha(0.6); }
                                     HorizontalLayout {
                                         height: 48px;
                                         spacing: 12px;
-                                        Text { text: "日志等级"; font-size: 15px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; }
-                                        Text { text: root.log-detail.level; font-size: 15px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; horizontal-alignment: right; horizontal-stretch: 1; overflow: elide; }
+                                        Text { text: "日志等级"; font-size: Type.body; color: Theme.s.on-surface; vertical-alignment: center; }
+                                        Text { text: root.log-detail.level; font-size: Type.body; color: Theme.s.on-surface-variant; vertical-alignment: center; horizontal-alignment: right; horizontal-stretch: 1; overflow: elide; }
                                     }
                                 }
                             }
                             Rectangle { height: 8px; }
-                            Text { text: "内容"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; }
+                            Text { text: "内容"; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
                             Rectangle {
                                 background: Theme.s.card;
                                 border-radius: 16px;
                                 height: ld-body.preferred-height;
                                 ld-body := VerticalLayout {
                                     padding: 16px;
-                                    Text { text: root.log-detail.text; font-size: 15px * Type.scale; color: Theme.s.on-surface; wrap: word-wrap; }
+                                    Text { text: root.log-detail.text; font-size: Type.body; color: Theme.s.on-surface; wrap: word-wrap; }
                                 }
                             }
                         }
@@ -2917,7 +2917,7 @@ export component AppWindow inherits Window {
                         height: 44px;
                         padding-left: 20px;
                         padding-right: 8px;
-                        Text { text: root.req-detail.sheet-title; font-size: 17px * Type.scale; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                        Text { text: root.req-detail.sheet-title; font-size: Type.title; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
                         if root.req-detail.menu: VerticalLayout { alignment: center; IconButton { glyph: Icons.more; clicked => { MenuAnchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.req-detail-menu(); } } }
                         VerticalLayout { alignment: center; IconButton { glyph: Icons.close; clicked => { root.req-sheet-open = false; root.req-sheet-closed(); } } }
                     }
@@ -2993,7 +2993,7 @@ export component AppWindow inherits Window {
                 limit: cond-dlg.body-max;
                 VerticalLayout {
                     spacing: 6px;
-                    HorizontalLayout { padding-left: 14px; Text { text: "字段"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; } }
+                    HorizontalLayout { padding-left: 14px; Text { text: "字段"; font-size: Type.body-small; color: Theme.s.on-surface-variant; } }
                     ChoiceGrid {
                         choices: root.cond-fields;
                         value: root.cond-field;
@@ -3002,7 +3002,7 @@ export component AppWindow inherits Window {
                 }
                 VerticalLayout {
                     spacing: 6px;
-                    HorizontalLayout { padding-left: 14px; Text { text: "条件"; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; } }
+                    HorizontalLayout { padding-left: 14px; Text { text: "条件"; font-size: Type.body-small; color: Theme.s.on-surface-variant; } }
                     ChoiceGrid {
                         choices: ["包含", "不包含", "等于", "不等于"];
                         value: root.cond-op;
@@ -3017,7 +3017,7 @@ export component AppWindow inherits Window {
                 }
                 if root.cond-suggestions.length > 0: VerticalLayout {
                     spacing: 6px;
-                    HorizontalLayout { padding-left: 14px; Text { text: root.cond-values-in; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; } }
+                    HorizontalLayout { padding-left: 14px; Text { text: root.cond-values-in; font-size: Type.body-small; color: Theme.s.on-surface-variant; } }
                     Flickable {
                         height: 32px;
                         content-width: sugg.preferred-width;
@@ -3033,8 +3033,8 @@ export component AppWindow inherits Window {
                                     padding-left: 12px;
                                     padding-right: 12px;
                                     spacing: 6px;
-                                    Text { text: g.value; font-size: 13px * Type.scale; color: Theme.s.on-surface; vertical-alignment: center; }
-                                    Text { text: g.count; font-size: 12px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+                                    Text { text: g.value; font-size: Type.body-small; color: Theme.s.on-surface; vertical-alignment: center; }
+                                    Text { text: g.count; font-size: Type.caption; color: Theme.s.on-surface-variant; vertical-alignment: center; }
                                 }
                                 sta := TouchArea { clicked => { root.cond-value = g.value; } }
                             }
@@ -3044,8 +3044,8 @@ export component AppWindow inherits Window {
                 VerticalLayout {
                     padding-left: 14px;
                     spacing: 4px;
-                    Text { text: root.cond-shows; font-size: 13px * Type.scale; font-weight: 600; color: Theme.s.on-surface; }
-                    Text { text: root.cond-tip; font-size: 13px * Type.scale; color: Theme.s.on-surface-variant; wrap: word-wrap; }
+                    Text { text: root.cond-shows; font-size: Type.body-small; font-weight: 600; color: Theme.s.on-surface; }
+                    Text { text: root.cond-tip; font-size: Type.body-small; color: Theme.s.on-surface-variant; wrap: word-wrap; }
                 }
             }
             HorizontalLayout {
@@ -3072,9 +3072,9 @@ export component AppWindow inherits Window {
                         input-type: root.res-dialog == "interval" ? InputType.number : InputType.text;
                         init => { self.focus-input(); }
                     }
-                    if root.res-dialog == "interval": Text { text: "小时"; font-size: 15px * Type.scale; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+                    if root.res-dialog == "interval": Text { text: "小时"; font-size: Type.body; color: Theme.s.on-surface-variant; vertical-alignment: center; }
                 }
-                if root.res-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.res-error; font-size: 13px * Type.scale; color: Theme.s.error; } }
+                if root.res-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.res-error; font-size: Type.body-small; color: Theme.s.error; } }
             }
             HorizontalLayout {
                 spacing: 8px;
@@ -3100,7 +3100,7 @@ export component AppWindow inherits Window {
             bottom: root.bottom-inset;
             DialogBody {
                 limit: confirm-dlg.body-max;
-                Text { text: root.confirm-text; wrap: word-wrap; color: Theme.s.on-surface-variant; font-size: 15px * Type.scale; }
+                Text { text: root.confirm-text; wrap: word-wrap; color: Theme.s.on-surface-variant; font-size: Type.body; }
             }
             HorizontalLayout {
                 alignment: end;
@@ -3195,7 +3195,7 @@ export component AppWindow inherits Window {
                             x: 0px;
                             width: parent.width;
                             text: it.label;
-                            font-size: 16px * Type.scale;
+                            font-size: Type.title;
                             color: Theme.s.on-surface;
                             vertical-alignment: center;
                             overflow: elide;
@@ -3236,7 +3236,7 @@ export component AppWindow inherits Window {
             bottom: root.bottom-inset;
             DialogBody {
                 limit: clear-dlg.body-max;
-                Text { text: "将删除所有配置、设置和本地数据，随后关闭应用。重新打开即可从头开始。"; wrap: word-wrap; color: Theme.s.on-surface-variant; font-size: 15px * Type.scale; }
+                Text { text: "将删除所有配置、设置和本地数据，随后关闭应用。重新打开即可从头开始。"; wrap: word-wrap; color: Theme.s.on-surface-variant; font-size: Type.body; }
             }
             HorizontalLayout {
                 alignment: end;
@@ -3262,7 +3262,7 @@ export component AppWindow inherits Window {
                     init => { self.focus-input(); }
                 }
                 if root.input-label2 != "": Field { label: root.input-label2; min-lines: root.input-lines2; text <=> root.input-value2; }
-                if root.input-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.input-error; font-size: 13px * Type.scale; color: Theme.s.error; wrap: word-wrap; max-height: 3 * 13px * Type.scale * 1.4; overflow: elide; } }
+                if root.input-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.input-error; font-size: Type.body-small; color: Theme.s.error; wrap: word-wrap; max-height: 3 * Type.body-small * 1.4; overflow: elide; } }
             }
             HorizontalLayout {
                 spacing: 8px;
@@ -3300,7 +3300,7 @@ export component AppWindow inherits Window {
                 Field { label: "Socks端口"; text <=> root.port-socks; input-type: InputType.number; }
                 Field { label: "Redir端口"; text <=> root.port-redir; input-type: InputType.number; }
                 Field { label: "Tproxy端口"; text <=> root.port-tproxy; input-type: InputType.number; }
-                if root.ports-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.ports-error; font-size: 13px * Type.scale; color: Theme.s.error; wrap: word-wrap; } }
+                if root.ports-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.ports-error; font-size: Type.body-small; color: Theme.s.error; wrap: word-wrap; } }
             }
             HorizontalLayout {
                 spacing: 8px;
@@ -3329,7 +3329,7 @@ export component AppWindow inherits Window {
                 Field { label: "地址"; text <=> root.dav-uri; init => { self.focus-input(); } }
                 Field { label: "账号"; text <=> root.dav-user; }
                 Field { label: "密码"; text <=> root.dav-pass; input-type: InputType.password; }
-                if root.dav-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.dav-error; font-size: 13px * Type.scale; color: Theme.s.error; wrap: word-wrap; } }
+                if root.dav-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.dav-error; font-size: Type.body-small; color: Theme.s.error; wrap: word-wrap; } }
             }
             HorizontalLayout {
                 spacing: 8px;
@@ -3396,7 +3396,7 @@ export component AppWindow inherits Window {
             bottom: root.bottom-inset;
             DialogBody {
                 limit: alert-dlg.body-max;
-                Text { text: root.alert-text; wrap: word-wrap; color: Theme.s.on-surface-variant; font-size: 15px * Type.scale; }
+                Text { text: root.alert-text; wrap: word-wrap; color: Theme.s.on-surface-variant; font-size: Type.body; }
             }
             HorizontalLayout {
                 alignment: end;
@@ -3420,7 +3420,7 @@ export component AppWindow inherits Window {
                 width: parent.width - 32px;
                 text: root.toast;
                 color: Theme.s.page;
-                font-size: 14px * Type.scale;
+                font-size: Type.body;
                 wrap: word-wrap;
                 horizontal-alignment: center;
                 vertical-alignment: center;
