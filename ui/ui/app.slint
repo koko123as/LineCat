@@ -2416,11 +2416,24 @@ export component AppWindow inherits Window {
                     changed hover => {
                         if (self.held && self.dragged) { Haptics.tick(); }
                     }
+                    // `_positionAt`: past either end the lens follows on a rubber band, at most
+                    // 0.35 of a slot beyond the last destination (`_overdrag`).
+                    pure function band(o: float) -> float {
+                        return 0.35 * (1 - 1 / (abs(o) * 0.55 / 0.35 + 1)) * (o < 0 ? -1 : 1);
+                    }
+                    property <float> pos-raw: (self.finger - 4px) / self.slot-w - 0.5;
+                    property <float> last-slot: root.dk-n - 1;
+                    property <float> pos: self.pos-raw < 0 ? dock-bar.band(self.pos-raw) : self.pos-raw > self.last-slot ? self.last-slot + dock-bar.band(self.pos-raw - self.last-slot) : self.pos-raw;
+                    // `_fling`: the finger's speed from its last moves (read in the move handler,
+                    // no binding reads the clock), projected 100 ms on at release.
+                    property <length> v-x;
+                    property <duration> v-t;
+                    property <length> vel;
                     Rectangle {
                         property <length> lift: parent.held ? 8px : 0px;
                         animate lift { duration: 250ms; easing: cubic-bezier(0.3, 1.4, 0.5, 1); }
                         property <length> rest: 4px + parent.slot-w * root.dk-slot(root.tab);
-                        property <length> follow: clamp(parent.finger - parent.slot-w / 2, 4px, parent.width - 4px - parent.slot-w);
+                        property <length> follow: 4px + parent.slot-w * parent.pos;
                         x: (parent.held && parent.dragged ? self.follow : parent.held ? 4px + parent.slot-w * parent.hover : self.rest) - self.lift / 2;
                         animate x { duration: parent.held && parent.dragged ? 60ms : 400ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1); }
                         y: 4px - self.lift / 4;
@@ -2447,11 +2460,27 @@ export component AppWindow inherits Window {
                     dk-ta := TouchArea {
                         moved => {
                             if (Math.abs(self.mouse-x - self.pressed-x) > 10px) { parent.dragged = true; }
+                            let now = animation-tick();
+                            if (now > parent.v-t) {
+                                let v = (self.mouse-x - parent.v-x) / ((now - parent.v-t) / 1s);
+                                parent.vel = now - parent.v-t > 100ms ? v : parent.vel * 0.4 + v * 0.6;
+                            }
+                            parent.v-x = self.mouse-x;
+                            parent.v-t = now;
                         }
                         pointer-event(e) => {
-                            if (e.kind == PointerEventKind.down) { parent.dragged = false; }
+                            if (e.kind == PointerEventKind.down) {
+                                parent.dragged = false;
+                                parent.vel = 0px;
+                                parent.v-x = self.mouse-x;
+                                parent.v-t = animation-tick();
+                            }
                             if (e.kind == PointerEventKind.up) {
-                                let t = root.dk-tab(parent.hover);
+                                // A flick carries on at most one destination past the finger.
+                                let lead = parent.dragged && animation-tick() - parent.v-t < 80ms ? parent.vel / parent.slot-w * 0.1 : 0;
+                                let at = parent.dragged ? clamp(clamp(round(parent.pos + lead), parent.hover - 1, parent.hover + 1), 0, root.dk-n - 1) : parent.hover;
+                                if (at != parent.hover) { Haptics.tick(); }
+                                let t = root.dk-tab(at);
                                 parent.dragged = false;
                                 if (t != root.tab) { root.nav(t); }
                             }
