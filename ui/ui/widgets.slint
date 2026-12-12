@@ -866,7 +866,7 @@ export component Sections inherits VerticalLayout {
     for sec in root.sections: VerticalLayout {
         if sec.rows.length > 0 && sec.title != "": HorizontalLayout {
             padding-left: 14px;
-            Text { text: sec.title; height: 36px; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+            Text { text: sec.title; height: 40px; font-size: Type.body; font-weight: 600; color: Theme.s.primary; vertical-alignment: center; }
         }
         if sec.rows.length > 0 && sec.title == "": Rectangle { height: 8px; }
         if sec.rows.length > 0: Rectangle {

@@ -657,7 +657,7 @@ component MemberList inherits VerticalLayout {
     property <int> drag-to: root.drag-from < 0 ? -1 : max(0, min(root.items.length - 1, root.drag-from + round(root.shift / root.row-h)));
     HorizontalLayout {
         padding-left: 14px;
-        Text { text: root.title; height: 36px; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+        Text { text: root.title; height: 40px; font-size: Type.body; font-weight: 600; color: Theme.s.primary; vertical-alignment: center; }
     }
     Rectangle {
         height: root.items.length * root.row-h + root.add-h;
