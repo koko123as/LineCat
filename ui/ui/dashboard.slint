@@ -941,33 +941,98 @@ component EditFrame inherits Rectangle {
     in property <bool> dragging;
     in property <length> shift;
     in property <length> offset;
+    // Which card this is (its position, for the sway's phase) and which widget it shows.
+    in property <int> seed;
+    in property <string> key;
+    // Just added: the frame makes room, then the card appears (`_Presence`).
+    in property <bool> entering;
+    // The card's own height, kept while the frame's room opens or closes around it.
+    in property <length> natural;
     callback remove();
     // The finger's height in the window while it holds the card.
     callback lift(length);
     callback drag(length);
     callback drop();
+    // `_Presence`: room opens over 260 ms easeOutCubic, then the card appears over 200 ms
+    // easeOutCubic from 0.92; removing runs it backwards (room closing easeInCubic) and only
+    // then removes the card. The clock is read only while `pr-running`, which a Timer clears.
+    property <bool> pr-running;
+    property <bool> pr-leaving;
+    property <duration> pr-at;
+    function presence(leave: bool) {
+        root.pr-leaving = leave;
+        root.pr-at = animation-tick();
+        root.pr-running = true;
+        pr-timer.restart();
+    }
+    pr-timer := Timer {
+        interval: 460ms;
+        running: root.pr-running;
+        triggered => {
+            root.pr-running = false;
+            if (root.pr-leaving) { root.remove(); }
+        }
+    }
+    init => {
+        if (root.entering) { root.presence(false); }
+    }
+    changed entering => {
+        if (root.entering) { root.presence(false); }
+    }
+    // The repeater hands this frame another widget once a removal lands: show it whole.
+    changed key => {
+        root.pr-running = false;
+        root.pr-leaving = false;
+    }
+    property <float> pr-t: root.pr-running && !Away.away ? clamp((animation-tick() - root.pr-at) / 460ms, 0, 1) : 1;
+    property <float> pr-u: root.pr-leaving ? 1 - root.pr-t : root.pr-t;
+    property <float> room-u: clamp(root.pr-u / 0.5652, 0, 1);
+    property <float> appear-u: clamp((root.pr-u - 0.5652) / 0.4348, 0, 1);
+    out property <float> room: root.pr-leaving ? root.room-u * root.room-u * root.room-u : 1 - (1 - root.room-u) * (1 - root.room-u) * (1 - root.room-u);
+    property <float> appear: 1 - (1 - root.appear-u) * (1 - root.appear-u) * (1 - root.appear-u);
+    clip: root.pr-running || root.pr-leaving;
+    // `_Sway`: while editing each card rocks ±0.7° and bobs 1.25 px, 5–7 swings per 3.6 s
+    // loop, phases 1.7 rad apart. Read only while editing (eased out over 250 ms after) and
+    // never in the background; the lifted card holds still.
+    property <float> sway-amp: root.editing && !root.lifted ? 1 : 0;
+    animate sway-amp { duration: Away.away ? 0ms : 250ms; easing: ease-out; }
+    property <bool> swaying: root.sway-amp > 0 && !Away.away;
+    property <int> swings: mod(root.seed, 3) == 0 ? 6 : mod(root.seed, 3) == 1 ? 7 : 5;
+    property <angle> turn: root.swaying ? 360deg * mod(animation-tick() / 1ms, 3600) / 3600 * root.swings + root.seed * 1.7rad : 0deg;
+    // `_LiftedCard`: the held card grows 3% as its shadow fades in.
+    property <float> lift-t: root.lifted ? 1 : 0;
+    property <color> shade: #000000;
+    animate lift-t { duration: Away.away ? 0ms : 200ms; easing: ease-out; }
     Rectangle {
         y: root.lifted ? root.shift : root.offset;
         animate y { duration: root.dragging && !root.lifted ? 160ms : 0ms; easing: ease-out; }
         width: parent.width;
-        height: parent.height;
+        height: root.natural > 0 ? root.natural : parent.height;
         z: root.lifted ? 1 : 0;
-        border-radius: Radius.xl;
-        background: root.lifted ? Theme.s.card : transparent;
-        drop-shadow-offset-y: root.lifted ? 6px : 0px;
-        drop-shadow-blur: root.lifted ? 16px : 0px;
-        drop-shadow-color: root.lifted ? #00000033 : transparent;
-        @children
         Rectangle {
-            visible: root.lifted;
+            y: root.swaying ? 1.25px * Math.cos(root.turn) * root.sway-amp : 0px;
+            width: parent.width;
+            height: parent.height;
+            transform-rotation: root.swaying ? 0.7deg * Math.sin(root.turn) * root.sway-amp : 0deg;
+            transform-scale: (0.92 + 0.08 * root.appear) * (1 + 0.03 * root.lift-t);
+            opacity: root.appear;
             border-radius: Radius.xl;
-            border-width: 2px;
-            border-color: Theme.s.primary;
+            background: root.lifted ? Theme.s.card : transparent;
+            drop-shadow-offset-y: 6px * root.lift-t;
+            drop-shadow-blur: 16px * root.lift-t;
+            drop-shadow-color: root.shade.with-alpha(0.2 * root.lift-t);
+            @children
+            Rectangle {
+                visible: root.lifted;
+                border-radius: Radius.xl;
+                border-width: 2px;
+                border-color: Theme.s.primary;
+            }
         }
     }
     hold := Timer {
         interval: 400ms;
-        running: root.editing && ef-ta.pressed && !root.dragging;
+        running: root.editing && ef-ta.pressed && !root.dragging && !root.pr-running;
         triggered => { root.lift(root.absolute-position.y + ef-ta.mouse-y); }
     }
     ef-ta := TouchArea {
@@ -979,15 +1044,16 @@ component EditFrame inherits Rectangle {
             if (root.lifted) { root.drag(root.absolute-position.y + self.mouse-y); }
         }
     }
-    if root.removable && !root.dragging: Rectangle {
+    if root.removable && !root.dragging && !root.pr-leaving: Rectangle {
         x: parent.width - 34px;
         y: 6px;
         width: 28px;
         height: 28px;
         border-radius: self.width / 2;
         background: Theme.s.error;
+        opacity: root.appear;
         Icon { glyph: "M7 12h10"; size: 16px; tint: Theme.s.on-primary; }
-        TouchArea { clicked => { root.remove(); } }
+        TouchArea { clicked => { root.presence(true); } }
     }
 }
 
@@ -1945,6 +2011,16 @@ export component Dashboard inherits Rectangle {
     pure callback drag-target(int, length, length, int) -> int;
     pure callback drag-offset(int, int, int, length) -> length;
     property <int> drag-from: -1;
+    // The widget just added, so its frame opens room and appears; cleared once it has landed.
+    property <string> entering-id;
+    entering-clear := Timer {
+        interval: 800ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.entering-id = "";
+        }
+    }
     property <length> drag-y0;
     property <length> drag-y;
     property <length> drag-vy0;
@@ -2074,7 +2150,11 @@ export component Dashboard inherits Rectangle {
                 padding-bottom: 24px;
                 spacing: root.gap;
                 for w[i] in root.widgets: EditFrame {
-                    height: card.preferred-height;
+                    height: card.preferred-height * self.room;
+                    natural: card.preferred-height;
+                    seed: i;
+                    key: w;
+                    entering: w == root.entering-id;
                     z: i == root.drag-from ? 1 : 0;
                     editing: root.editing;
                     removable: root.editing && w != "status";
@@ -2173,7 +2253,13 @@ export component Dashboard inherits Rectangle {
                                     border-radius: self.width / 2;
                                     background: add-ta.pressed ? Theme.s.primary.darker(0.15) : Theme.s.primary;
                                     Icon { glyph: Icons.plus; size: 16px; tint: Theme.s.on-primary; }
-                                    add-ta := TouchArea { clicked => { root.edit("add", h.id); } }
+                                    add-ta := TouchArea {
+                                        clicked => {
+                                            root.entering-id = h.id;
+                                            entering-clear.restart();
+                                            root.edit("add", h.id);
+                                        }
+                                    }
                                 }
                             }
                             VerticalLayout {
