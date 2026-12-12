@@ -263,10 +263,8 @@ pub static FIELDS: &[Field] = &[
         "拥塞控制",
     ),
     f("udpRelayMode", &["udp-relay-mode"], Choice, "UDP 中继模式"),
-    f("reduceRtt", &["reduce-rtt"], Toggle, "0-RTT"),
     f("ip", &["ip"], Text, "IPv4"),
     f("ipv6", &["ipv6"], Text, "IPv6"),
-    f("allowedIps", &["allowed-ips"], List, "允许的 IP"),
     f("dns", &["dns"], List, "DNS"),
     f(
         "remoteDnsResolve",
@@ -592,7 +590,7 @@ impl CustomProxy {
             "username" | "password" | "uuid" | "psk" | "key" | "publicKey" | "authStr"
             | "cipher" | "alterId" | "transport" => false,
             "privateKey" | "privateKeyPassphrase" => t == "ssh",
-            "preSharedKey" | "allowedIps" => t == "wireguard",
+            "preSharedKey" => t == "wireguard",
             "obfs" | "up" | "down" => t == "hysteria2",
             "obfsPassword" => t == "hysteria2" && self.value_of(field_ref("obfs")).is_some(),
             "protocol" | "obfsSecret" => t == "hysteria",
@@ -685,7 +683,7 @@ impl CustomProxy {
             "obfsMode" | "obfsHost" | "version" => t == "snell",
             "ports" | "hopInterval" => t == "hysteria" || t == "hysteria2",
             "congestionController" => any(&["tuic", "shadowquic", "masque", "trusttunnel"]),
-            "udpRelayMode" | "reduceRtt" => t == "tuic",
+            "udpRelayMode" => t == "tuic",
             "ip" | "ipv6" | "dns" | "remoteDnsResolve" | "mtu" => t == "wireguard" || t == "masque",
             "tfo" | "mptcp" => !any(&[
                 "dns",
@@ -1383,7 +1381,7 @@ mod tests {
     fn the_table_names_each_field_once() {
         let mut seen = HashSet::new();
         assert!(FIELDS.iter().all(|f| seen.insert(f.name)));
-        assert_eq!(FIELDS.len(), 85);
+        assert_eq!(FIELDS.len(), 83);
         assert_eq!(TYPES.len(), 27);
         assert_eq!(section_of(field_ref("wsHost")), Section::Transport);
         assert_eq!(section_of(field_ref("privateKey")), Section::Authentication);
