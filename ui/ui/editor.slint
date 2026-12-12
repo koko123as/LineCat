@@ -1,5 +1,5 @@
 import { ActionItem, EditorMatch, EditorEdit, EditorCompletion } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, Glyphs, EditorKit, Reveal, MenuAnchor, MenuPlace, Away } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, Glyphs, EditorKit, Reveal, MenuAnchor, MenuPlace, Away, Lift } from "theme.slint";
 import { Icon, TextButton, IconButton, AppBar, SheetGrab, NullStatus, LoadingHold, PopupRow, PopupPlatter, ActivityIndicator
 } from "widgets.slint";
 
@@ -161,8 +161,15 @@ export component AnchorMenu inherits Rectangle {
     property <bool> closing;
     property <string> chosen;
     property <bool> chose;
+    init => {
+        if (root.point && root.avoid) {
+            Lift.top = root.row-top;
+            Lift.on = true;
+        }
+    }
     function leave(id: string, pick: bool) {
         if (root.closing) { return; }
+        Lift.on = false;
         root.chosen = id;
         root.chose = pick;
         root.closing = true;

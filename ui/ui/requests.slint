@@ -2,9 +2,9 @@ import { ListView } from "std-widgets.slint";
 import {
     LogItem, RecordLabel, LineLayout, RecordRow, ConditionLine, DetailRow, ReqDetail, ResourceItem, AccessRow
 } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, AppIcons, ServiceGlyphs, Anchor, RecordLine, MenuAnchor, Away } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, AppIcons, ServiceGlyphs, Anchor, RecordLine, MenuAnchor, Away, Lift } from "theme.slint";
 import {
-    Icon, Ink, TextButton, IconButton, AppBar, Switch, NullStatus, SearchBar, SegmentBar, CheckDraw, ActivityIndicator
+    Icon, Ink, TextButton, IconButton, AppBar, Switch, NullStatus, SearchBar, SegmentBar, CheckDraw, ActivityIndicator, LiftShade
 } from "widgets.slint";
 
 // `RecordLabel`: the level as a tonal chip; a tap filters by it.
@@ -538,6 +538,12 @@ component RecordRowView inherits Rectangle {
     property <bool> fired;
     property <color> muted: Theme.s.on-surface-variant;
     height: root.rec.header ? 40px : 64px;
+    // Raised while a touch hold's menu shows on it (`ContextMenu`).
+    property <bool> lifted: Lift.on && Math.abs((Lift.top - self.absolute-position.y) / 1px) < 1;
+    transform-scale: self.lifted ? 1.03 : 1;
+    animate transform-scale { duration: 250ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+    z: self.lifted ? 1 : 0;
+    LiftShade { lifted: root.lifted; }
     if root.rec.header: HorizontalLayout {
         padding-left: 28px;
         padding-right: 16px;
@@ -1396,6 +1402,12 @@ component ResourceRow inherits Rectangle {
     callback menu(string);
     property <bool> fired;
     height: 64px;
+    // Raised while a touch hold's menu shows on it (`ContextMenu`).
+    property <bool> lifted: Lift.on && Math.abs((Lift.top - self.absolute-position.y) / 1px) < 1;
+    transform-scale: self.lifted ? 1.03 : 1;
+    animate transform-scale { duration: 250ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+    z: self.lifted ? 1 : 0;
+    LiftShade { lifted: root.lifted; }
     Ink { pressed: rta.pressed; press-x: rta.x + rta.pressed-x; press-y: rta.y + rta.pressed-y; }
     HorizontalLayout {
         padding-left: 16px;

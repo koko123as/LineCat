@@ -2,10 +2,10 @@ import { ListView } from "std-widgets.slint";
 import {
     ProfileItem, CustomRow, GroupRow, SetSection, IconTile, IconSection, RuleRow, MemberItem, MemberPickSection
 } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, Glyphs, NetImages, Anchor, Away } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, Glyphs, NetImages, Anchor, Away, Lift } from "theme.slint";
 import {
     Icon, Ink, Card, TextButton, IconButton, AppBar, Switch, ReorderList, NullStatus, Sections,
-    SearchBar, CheckDraw, ActivityIndicator
+    SearchBar, CheckDraw, ActivityIndicator, LiftShade
 } from "widgets.slint";
 
 // ---------------------------------------------------------------- Profiles
@@ -245,6 +245,12 @@ component GroupRowView inherits Rectangle {
     property <bool> pictured: root.item.icon != "" && NetImages.has(root.item.icon, NetImages.rev);
     height: 64px;
     background: root.item.selected ? Theme.s.primary.with-alpha(0.08) : transparent;
+    // Raised while a touch hold's menu shows on it (`ContextMenu`).
+    property <bool> lifted: Lift.on && Math.abs((Lift.top - self.absolute-position.y) / 1px) < 1;
+    transform-scale: self.lifted ? 1.03 : 1;
+    animate transform-scale { duration: 250ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+    z: self.lifted ? 1 : 0;
+    LiftShade { lifted: root.lifted; }
     Ink { pressed: gr-ta.pressed; press-x: gr-ta.x + gr-ta.pressed-x; press-y: gr-ta.y + gr-ta.pressed-y; }
     HorizontalLayout {
         padding-left: 16px;
@@ -1199,6 +1205,12 @@ component RuleRowView inherits Rectangle {
     property <length> top-r: root.first || root.lifted ? 16px : 0px;
     property <length> bottom-r: root.last || root.lifted ? 16px : 0px;
     height: 56px;
+    // Raised while a touch hold's menu shows on it (`ContextMenu`).
+    property <bool> lifted: Lift.on && Math.abs((Lift.top - self.absolute-position.y) / 1px) < 1;
+    transform-scale: self.lifted ? 1.03 : 1;
+    animate transform-scale { duration: 250ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+    z: self.lifted ? 1 : 0;
+    LiftShade { lifted: root.lifted; }
     Rectangle {
         x: 16px;
         y: root.lift;

@@ -461,6 +461,13 @@ export global RecordLine {
 
 // Where the next popup menu anchors (`ContextMenuRegion`'s press point, or the ⋯ that
 // opened it), in window coordinates.
+// prism's `ContextMenu` lift: the row a touch hold opened a menu on, by its top in window
+// coordinates, raised over the page while its menu shows.
+export global Lift {
+    in-out property <bool> on;
+    in-out property <length> top;
+}
+
 export global MenuAnchor {
     in-out property <length> x;
     in-out property <length> y;

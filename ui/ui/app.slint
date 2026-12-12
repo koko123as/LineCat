@@ -10,7 +10,7 @@ import {
     Swatch, ResourceItem, PageMeta, AccessRow, SetSection, IconTile, IconSection, RuleRow, MemberItem,
     MemberPickSection, SideDest
 } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor, Away, Motion, Haptics } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor, Away, Motion, Haptics, Lift } from "theme.slint";
 import {
     Icon, TextButton, IconButton, Fab, Chip, SheetGrab, ReorderList, PopupRow, Dialog, DialogBody, InitErrorPage,
     ChoiceGrid, NavItem, BarItem, NavSidebar, PageMotion, PopupPlatter, ActivityIndicator
@@ -39,7 +39,7 @@ export {
 } from "types.slint";
 export {
     Type, Theme, Suspend, Away, NetImages, EditorKit, AppIcons, Anchor, SheetDrag, Reveal, UnfoldMotion, ProxyCardMetrics,
-    RecordLine, MenuAnchor, MenuPlace, Haptics
+    RecordLine, MenuAnchor, MenuPlace, Haptics, Lift
 } from "theme.slint";
 
 export component AppWindow inherits Window {
@@ -890,6 +890,10 @@ export component AppWindow inherits Window {
     property <float> pg-t: Motion.mode >= 3 ? clamp((animation-tick() - Motion.started) / 340ms, 0, 1) : 1;
     property <float> pg-e: 1 - (1 - root.pg-t) * (1 - root.pg-t) * (1 - root.pg-t);
 
+    property <bool> anchor-menus: root.add-menu-open || root.menu-open || root.custom-menu-open || root.custom-import-open || root.req-actions-open || root.ctx-kind != "" || root.edit-file-menu || (root.choice-open && root.choice-anchored);
+    changed anchor-menus => {
+        if (!root.anchor-menus) { Lift.on = false; }
+    }
     // The theme cross-fade's and the banner's state (drawn at the end of the window).
     property <bool> tf-dark: Theme.is-dark;
     property <color> tf-from;
