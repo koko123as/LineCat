@@ -1002,7 +1002,11 @@ component StepSlider inherits Rectangle {
     callback moved(float);
     callback released(float);
     property <bool> active: st-ta.pressed;
-    property <length> bar: root.active ? 2px : 4px;
+    // `_activationDuration`: pressed, the bar thins from 4 to 2 and the value bubble grows
+    // out of it over 100 ms.
+    property <float> act: root.active ? 1 : 0;
+    animate act { duration: Away.away ? 0ms : 100ms; easing: linear; }
+    property <length> bar: 4px - 2px * root.act;
     property <length> travel: self.width - 4px;
     property <length> at: 2px + root.travel * clamp(root.value, 0, 1);
     property <color> on: root.enabled ? Theme.s.primary : Theme.s.on-surface.with-alpha(0.38);
@@ -1049,9 +1053,11 @@ component StepSlider inherits Rectangle {
         border-radius: self.width / 2;
         background: root.on;
     }
-    if root.active && root.label != "": Rectangle {
+    if root.act > 0 && root.label != "": Rectangle {
         x: root.at - self.width / 2;
         y: -42px;
+        transform-scale: root.act;
+        transform-origin: { x: self.width / 2, y: self.height };
         width: st-label.preferred-width + 16px;
         height: 32px;
         border-radius: self.height / 2;
