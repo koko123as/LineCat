@@ -184,13 +184,15 @@ export component Switch inherits Rectangle {
     background: checked ? Theme.s.primary : Theme.s.inset;
     border-width: checked ? 0 : 2px;
     border-color: Theme.s.on-surface-variant;
+    animate background { duration: 200ms; easing: ease-out; }
     Rectangle {
         x: root.checked ? parent.width - self.width - 6px : 8px;
+        y: (parent.height - self.height) / 2;
         width: root.checked ? 22px : 16px;
         height: self.width;
         border-radius: self.width / 2;
         background: root.checked ? Theme.s.on-primary : Theme.s.on-surface-variant;
-        animate x { duration: 120ms; }
+        animate x, width, background { duration: 200ms; easing: ease-out; }
     }
     TouchArea { enabled: root.enabled; clicked => { root.toggled(!root.checked); } }
 }
@@ -989,11 +991,13 @@ export component SegmentBar inherits HorizontalLayout {
         border-top-right-radius: i == root.items.length - 1 ? self.height / 2 : Radius.sm;
         border-bottom-right-radius: i == root.items.length - 1 ? self.height / 2 : Radius.sm;
         background: i == root.value ? Theme.s.primary : (seg-ta.pressed ? Theme.s.inset : Theme.s.block);
+        animate background { duration: 200ms; easing: ease-out; }
         seg-text := Text {
             text: label;
             font-size: Type.body;
             font-weight: i == root.value ? 600 : 400;
             color: i == root.value ? Theme.s.on-primary : Theme.s.on-surface;
+            animate color { duration: 200ms; easing: ease-out; }
             horizontal-alignment: center;
             vertical-alignment: center;
         }

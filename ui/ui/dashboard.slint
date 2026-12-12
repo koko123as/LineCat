@@ -306,17 +306,18 @@ component ModeTile inherits Rectangle {
     callback clicked();
     border-radius: inline ? Radius.xl : Radius.lg;
     background: active ? Theme.s.primary : Theme.s.block;
+    animate background { duration: 200ms; easing: ease-out; }
     if !root.inline: VerticalLayout {
         alignment: center;
         spacing: 4px;
         HorizontalLayout { alignment: center; Icon { glyph: root.glyph; size: 18px; tint: root.active ? Theme.s.on-primary : Theme.s.on-surface-variant; } }
-        Text { text: root.label; font-size: Type.body; font-weight: 600; horizontal-alignment: center; color: root.active ? Theme.s.on-primary : Theme.s.on-surface; }
+        Text { text: root.label; font-size: Type.body; font-weight: 600; horizontal-alignment: center; color: root.active ? Theme.s.on-primary : Theme.s.on-surface; animate color { duration: 200ms; easing: ease-out; } }
     }
     if root.inline: HorizontalLayout {
         alignment: center;
         spacing: 6px;
         VerticalLayout { alignment: center; Icon { glyph: root.glyph; size: 16px; tint: root.active ? Theme.s.on-primary : Theme.s.on-surface-variant; } }
-        Text { text: root.label; font-size: Type.body; font-weight: 600; vertical-alignment: center; color: root.active ? Theme.s.on-primary : Theme.s.on-surface; }
+        Text { text: root.label; font-size: Type.body; font-weight: 600; vertical-alignment: center; color: root.active ? Theme.s.on-primary : Theme.s.on-surface; animate color { duration: 200ms; easing: ease-out; } }
     }
     TouchArea { clicked => { root.clicked(); } }
 }
