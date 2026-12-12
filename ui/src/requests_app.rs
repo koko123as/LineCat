@@ -1612,8 +1612,12 @@ impl App {
         let a = self.clone();
         ui.on_cond_submit(move || {
             if a.req.locked().submit_draft() {
-                a.ui(|ui| ui.set_cond_open(false));
-                a.republish();
+                let app = a.clone();
+                a.ui(move |ui| {
+                    ui.set_cond_open(false);
+                    // Refiltering rebuilds the list on this thread: past the fade, not in it.
+                    slint::Timer::single_shot(Duration::from_millis(420), move || app.republish());
+                });
             }
         });
         // Resources

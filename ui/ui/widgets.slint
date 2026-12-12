@@ -1258,15 +1258,21 @@ export component Dialog inherits Rectangle {
 
 // Keeps a `Dialog` mounted while it fades out: `mounted` stays true 420 ms past `open`, the
 // dialog's own `closing` being `!open`. Nothing here reads the clock.
+// `held` is latched while open rather than raised as it closes: Slint instantiates `if`s before
+// it runs `changed` handlers, so a flag raised on close let a tap that closed the dialog unmount
+// it for a pass and mount a new one already faded out.
 export component DialogGate {
     in property <bool> open;
-    out property <bool> mounted: root.open || root.leaving;
-    property <bool> leaving;
-    changed open => { root.leaving = !root.open; }
+    out property <bool> mounted: root.open || root.held;
+    property <bool> held;
+    init => { root.held = root.open; }
+    changed open => {
+        if (root.open) { root.held = true; }
+    }
     Timer {
         interval: 420ms;
-        running: root.leaving;
-        triggered => { root.leaving = false; }
+        running: root.held && !root.open;
+        triggered => { root.held = false; }
     }
 }
 
