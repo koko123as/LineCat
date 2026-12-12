@@ -1108,33 +1108,59 @@ export component SearchBar inherits HorizontalLayout {
     @children
 }
 
-// `ConnectedButtonBar`: one button per choice, joined.
-export component SegmentBar inherits HorizontalLayout {
+// prism's `SegmentedControl`: a raised tray 4 in from its pill, the chosen segment a primary
+// pill that slides to the next over 250 ms (cubic ease out) under the labels, which turn
+// on-primary over 200 ms. The others answer a press with ink.
+export component SegmentBar inherits Rectangle {
     in property <[string]> items;
     in property <int> value;
-    in property <length> bar-height: 40px;
+    in property <length> bar-height: 44px;
     callback picked(int);
-    spacing: 2px;
-    for label[i] in root.items: Rectangle {
-        height: root.bar-height;
-        horizontal-stretch: 1;
-        min-width: seg-text.preferred-width * 1.15 + 24px;
-        border-top-left-radius: i == 0 ? self.height / 2 : Radius.sm;
-        border-bottom-left-radius: i == 0 ? self.height / 2 : Radius.sm;
-        border-top-right-radius: i == root.items.length - 1 ? self.height / 2 : Radius.sm;
-        border-bottom-right-radius: i == root.items.length - 1 ? self.height / 2 : Radius.sm;
-        background: i == root.value ? Theme.s.primary : (seg-ta.pressed ? Theme.s.inset : Theme.s.block);
-        animate background { duration: 200ms; easing: ease-out; }
-        seg-text := Text {
-            text: label;
-            font-size: Type.body;
-            font-weight: i == root.value ? 600 : 400;
-            color: i == root.value ? Theme.s.on-primary : Theme.s.on-surface;
-            animate color { duration: 200ms; easing: ease-out; }
-            horizontal-alignment: center;
-            vertical-alignment: center;
+    height: root.bar-height;
+    min-width: seg-row.min-width + 8px;
+    border-radius: self.height / 2;
+    background: Theme.s.block;
+    property <length> seg-w: (self.width - 8px) / max(1, root.items.length);
+    if root.value >= 0 && root.value < root.items.length: Rectangle {
+        x: 4px + root.seg-w * root.value;
+        animate x { duration: 250ms; easing: cubic-bezier(0.33, 1, 0.68, 1); }
+        y: 4px;
+        width: root.seg-w;
+        height: root.height - 8px;
+        border-radius: self.height / 2;
+        background: Theme.s.primary;
+    }
+    seg-row := HorizontalLayout {
+        x: 4px;
+        y: 4px;
+        width: root.width - 8px;
+        height: root.height - 8px;
+        for label[i] in root.items: Rectangle {
+            horizontal-stretch: 1;
+            min-width: seg-text.preferred-width * 1.15 + 24px;
+            border-radius: self.height / 2;
+            if i != root.value: Ink {
+                border-radius: parent.border-radius;
+                pressed: seg-ta.pressed;
+                press-x: seg-ta.pressed-x;
+                press-y: seg-ta.pressed-y;
+            }
+            seg-text := Text {
+                text: label;
+                font-size: Type.body;
+                font-weight: i == root.value ? 600 : 400;
+                color: i == root.value ? Theme.s.on-primary : Theme.s.on-surface-variant;
+                animate color { duration: 200ms; easing: ease-out; }
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            seg-ta := TouchArea {
+                clicked => {
+                    if (i != root.value) { root.picked(i); }
+                }
+            }
         }
-        seg-ta := TouchArea { clicked => { root.picked(i); } }
     }
 }
 

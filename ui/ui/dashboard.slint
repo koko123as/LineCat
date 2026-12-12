@@ -2271,7 +2271,14 @@ component IpQualityRow inherits HorizontalLayout {
         horizontal-stretch: 1;
         VerticalLayout {
             alignment: center;
-            Rectangle { width: root.skeleton; height: 14px; border-radius: self.height / 2; background: Theme.s.block; }
+            // `_Pulse`: 0.75 + 0.25 cos(2πt) over 1.6 s.
+            Rectangle {
+                width: root.skeleton;
+                height: 14px;
+                border-radius: self.height / 2;
+                background: Theme.s.block;
+                opacity: Away.away ? 1 : 0.75 + 0.25 * Math.cos(360deg * mod(animation-tick() / 1ms, 1600) / 1600);
+            }
         }
     }
     if root.skeleton == 0: Text { text: root.value; font-size: Type.body; color: root.tint; vertical-alignment: center; horizontal-alignment: right; horizontal-stretch: 1; overflow: elide; }
