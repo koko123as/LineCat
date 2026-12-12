@@ -270,7 +270,27 @@ export component AppBar inherits HorizontalLayout {
         vertical-alignment: center;
         overflow: elide;
     }
-    @children
+    // prism's `BarItemPresence`: the bar's items spring in from 1.2 as their page arrives
+    // (416 ms, slight bounce), fading up over the first 150 ms.
+    bar-items := Rectangle {
+        horizontal-stretch: root.custom-title ? 1 : 0;
+        property <duration> born;
+        property <bool> settled;
+        init => { self.born = animation-tick(); }
+        Timer {
+            interval: 450ms;
+            running: !bar-items.settled;
+            triggered => { bar-items.settled = true; }
+        }
+        property <float> t: self.settled || Away.away ? 1 : clamp((animation-tick() - self.born) / 416ms, 0, 1);
+        property <float> e: 1 - Math.exp(-7 * self.t) * Math.cos(160deg * self.t);
+        transform-scale: 1.2 - 0.2 * (self.t >= 1 ? 1 : self.e);
+        opacity: clamp(self.t / 0.36, 0, 1);
+        HorizontalLayout {
+            spacing: 4px;
+            @children
+        }
+    }
 }
 
 // ---------------------------------------------------------------- Dashboard
