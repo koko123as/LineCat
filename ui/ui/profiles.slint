@@ -157,7 +157,8 @@ export component Profiles inherits Rectangle {
                 alignment: center;
                 IconButton { glyph: Icons.sort; tint: Theme.s.on-surface; clicked => { root.open-sort(); } }
             }
-            if root.profiles.length > 0: VerticalLayout {
+            // Stays while the list is empty, beside the empty state's own 添加配置.
+            VerticalLayout {
                 alignment: center;
                 IconButton {
                     glyph: Icons.add-circle;
@@ -1663,6 +1664,11 @@ export component ProfileRulesPage inherits Rectangle {
             }
             if !rules-sort-hold.mounted && root.rows.length == 0: NullStatus {
                 label: root.total == 0 ? "规则为空" : "没有匹配的结果";
+                action: root.total == 0 && !root.selecting ? "添加" : "";
+                act-at(x, y, w, h) => {
+                    Anchor.at(x, y, w, h);
+                    root.act("add");
+                }
             }
         }
     }
