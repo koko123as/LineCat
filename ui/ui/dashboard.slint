@@ -6,7 +6,7 @@ import {
     Type, Radius, Theme, Dock, Icons, Suspend, Away, NetImages, ServiceGlyphs, SheetDrag, SideSheet, LiveTone,
     SheetMotion
 } from "theme.slint";
-import { Icon, FilledIcon, IconButton, AppBar, Switch, Chip, SheetGrab, ProgressRing, ActivityIndicator, FeedBar, TipHold} from "widgets.slint";
+import { Icon, FilledIcon, IconButton, AppBar, Switch, Chip, SheetGrab, ProgressRing, ActivityIndicator, FeedBar, TipHold, ElasticPress } from "widgets.slint";
 
 // `DashboardCard`: the card a widget sits on; `DashHeader` draws its header row.
 component DashCard inherits Rectangle {
@@ -46,7 +46,7 @@ component DashHeader inherits HorizontalLayout {
 // drawn as a grey outline while stopped. Paths from android/service/res/drawable/ic.xml.
 // While starting or stopping the cat itself keeps busy, in place of a spinner ring around
 // it: it tilts its head side to side and breathes, and its colour eases between grey and
-// the primary color. A press squeezes it a little.
+// the primary color. A press swells it (`ElasticPress`).
 component CatButton inherits Rectangle {
     in property <length> size: 76px;
     in property <bool> on;
@@ -61,11 +61,14 @@ component CatButton inherits Rectangle {
     property <bool> moving: root.amp > 0 && !Away.away;
     property <float> wave: root.moving ? sin(animation-tick() / 1400ms * 360deg) : 0;
     property <float> beat: root.moving ? sin(animation-tick() / 700ms * 360deg) : 0;
-    Rectangle {
+    // `ElasticPress` (current_outbound.dart): a press swells the cat and a drag stretches it
+    // toward the finger, springing back on release.
+    ElasticPress {
         width: root.size;
         height: root.size;
-        transform-scale: ta.pressed ? 0.9 : 1;
-        animate transform-scale { duration: 120ms; easing: ease-out; }
+        pressed: ta.pressed;
+        pull-x: ta.mouse-x - ta.pressed-x;
+        pull-y: ta.mouse-y - ta.pressed-y;
         Rectangle {
             width: root.size;
             height: root.size;

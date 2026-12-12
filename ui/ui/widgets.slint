@@ -274,6 +274,47 @@ export component TextButton inherits Rectangle {
     }
 }
 
+// prism's `ElasticPress`: a press swells what it holds by `min(1/4, 16 / longest side)` and
+// a drag stretches it toward the finger on a rubber band (limit 7/32 of the short side, half
+// the pull added to the scale on that axis); letting go springs it back (stiffness 311, ratio
+// 0.593, a little overshoot). A tap rises all the way before it settles. Paint only: layout
+// and touch see it at rest. Driven by `animate`, nothing reads the clock.
+export component ElasticPress inherits Rectangle {
+    in property <bool> pressed;
+    // The finger's travel since the press.
+    in property <length> pull-x;
+    in property <length> pull-y;
+    in property <length> max-growth: 16px;
+    property <length> limit: max(1px, min(root.width, root.height) * 7 / 32);
+    pure function rubber(o: length) -> length {
+        return root.limit * (1 - 1 / (abs(o) * 0.55 / root.limit + 1)) * (o < 0 ? -1 : 1);
+    }
+    property <bool> rising;
+    changed pressed => {
+        if (self.pressed) { self.rising = true; }
+    }
+    Timer {
+        interval: 160ms;
+        running: root.rising;
+        triggered => { root.rising = false; }
+    }
+    property <float> lift: root.pressed || root.rising ? 1 : 0;
+    animate lift { duration: Away.away ? 0ms : 420ms; easing: cubic-bezier(0.3, 1.35, 0.5, 1); }
+    property <length> px: root.pressed ? root.rubber(root.pull-x) : 0px;
+    property <length> py: root.pressed ? root.rubber(root.pull-y) : 0px;
+    animate px, py { duration: Away.away ? 0ms : root.pressed ? 120ms : 420ms; easing: cubic-bezier(0.3, 1.35, 0.5, 1); }
+    property <float> swell: 1 + root.lift * min(0.25, root.max-growth / max(1px, max(root.width, root.height)));
+    Rectangle {
+        x: root.px;
+        y: root.py;
+        width: root.width;
+        height: root.height;
+        transform-scale-x: root.swell * (1 + abs(root.px) / max(1px, root.width) * 0.5);
+        transform-scale-y: root.swell * (1 + abs(root.py) / max(1px, root.height) * 0.5);
+        @children
+    }
+}
+
 export component IconButton inherits Rectangle {
     in property <string> glyph;
     in property <color> tint: Theme.s.on-surface-variant;
@@ -336,22 +377,27 @@ export component IconButton inherits Rectangle {
     property <float> lt: root.loading ? 1 : 0;
     animate lt { duration: Away.away ? 0ms : 300ms; easing: ease-out; }
     spin-hold := FadeHold { open: root.loading; hold: 300ms; }
-    Ink {
-        border-radius: root.border-radius;
-        pressed: ta.pressed;
-        press-x: ta.x + ta.pressed-x;
-        press-y: ta.y + ta.pressed-y;
-        tint: root.tint;
-    }
-    Rectangle {
-        opacity: root.k-op * (1 - root.lt);
-        transform-scale: root.k * (1 - 0.8 * root.lt);
-        Icon { glyph: root.shown-glyph; tint: root.tint; }
-    }
-    if spin-hold.mounted: Rectangle {
-        opacity: root.k-op * root.lt;
-        transform-scale: 0.2 + 0.8 * root.lt;
-        ActivityIndicator { width: 20px; height: 20px; }
+    ElasticPress {
+        pressed: ta.pressed && ta.enabled;
+        pull-x: ta.mouse-x - ta.pressed-x;
+        pull-y: ta.mouse-y - ta.pressed-y;
+        Ink {
+            border-radius: root.border-radius;
+            pressed: ta.pressed;
+            press-x: ta.x + ta.pressed-x;
+            press-y: ta.y + ta.pressed-y;
+            tint: root.tint;
+        }
+        Rectangle {
+            opacity: root.k-op * (1 - root.lt);
+            transform-scale: root.k * (1 - 0.8 * root.lt);
+            Icon { glyph: root.shown-glyph; tint: root.tint; }
+        }
+        if spin-hold.mounted: Rectangle {
+            opacity: root.k-op * root.lt;
+            transform-scale: 0.2 + 0.8 * root.lt;
+            ActivityIndicator { width: 20px; height: 20px; }
+        }
     }
     // At least 48px square to the finger, past the drawn circle; an ancestor with clip
     // cuts the extra, and a later sibling wins where two overlap.
