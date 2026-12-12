@@ -3059,14 +3059,14 @@ export component AppWindow inherits Window {
         // The profile's long-press menu (ProfileItem._menuItems), anchored at its card; 更多
         // unfolds its sub items in place.
         if root.menu-open: AnchorMenu {
+            levels: true;
             items: root.menu-item.is-custom ? [
                     { id: "edit", glyph: "edit", label: "编辑", enabled: true },
                     { id: "rename", glyph: "text-short", label: "重命名", enabled: true },
                     { id: "preview", glyph: "eye", label: "运行时配置", enabled: true },
                     { id: "delete", glyph: "delete", label: "删除", danger: true, enabled: true },
                 ]
-                : root.menu-item.is-url
-                ? (root.menu-more ? [
+                : root.menu-item.is-url ? [
                     { id: "edit", glyph: "edit", label: "编辑", enabled: true },
                     { id: "extend", glyph: "puzzle", label: "扩展", enabled: true },
                     { id: "sync", glyph: "sync", label: "同步", enabled: true },
@@ -3079,23 +3079,11 @@ export component AppWindow inherits Window {
                 ] : [
                     { id: "edit", glyph: "edit", label: "编辑", enabled: true },
                     { id: "extend", glyph: "puzzle", label: "扩展", enabled: true },
-                    { id: "sync", glyph: "sync", label: "同步", enabled: true },
-                    { id: "more", glyph: "more-circle", label: "更多", heading: "more", enabled: true },
-                    { id: "delete", glyph: "delete", label: "删除", danger: true, enabled: true },
-                ])
-                : (root.menu-more ? [
-                    { id: "edit", glyph: "edit", label: "编辑", enabled: true },
-                    { id: "extend", glyph: "puzzle", label: "扩展", enabled: true },
                     { id: "more", glyph: "more-circle", label: "更多", heading: "more", enabled: true },
                     { id: "preview", glyph: "eye", label: "运行时配置", sub: true, enabled: true },
                     { id: "export", glyph: "export", label: "导出文件", sub: true, enabled: true },
                     { id: "delete", glyph: "delete", label: "删除", danger: true, enabled: true },
-                ] : [
-                    { id: "edit", glyph: "edit", label: "编辑", enabled: true },
-                    { id: "extend", glyph: "puzzle", label: "扩展", enabled: true },
-                    { id: "more", glyph: "more-circle", label: "更多", heading: "more", enabled: true },
-                    { id: "delete", glyph: "delete", label: "删除", danger: true, enabled: true },
-                ]);
+                ];
             max-rows: 10;
             ax: root.ctx-x;
             ay: root.ctx-y;
