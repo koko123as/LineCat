@@ -1,5 +1,5 @@
 import { SetRow, SetSection, SideDest } from "types.slint";
-import { Type, Radius, Theme, Icons, Glyphs, NetImages, Anchor, SheetDrag, Away, Motion, PopupMotion, Lift } from "theme.slint";
+import { Type, Radius, Theme, Icons, Glyphs, NetImages, Anchor, SheetDrag, Away, Motion, PopupMotion, Lift, Tip, Haptics} from "theme.slint";
 
 export component Icon inherits Path {
     in property <string> glyph;
@@ -862,6 +862,27 @@ export component FeedBar inherits Rectangle {
             spacing: 6px;
             Text { text: root.hint; font-size: Type.body-small; font-weight: 600; color: Theme.s.on-surface; }
             if root.scrubbing && root.rate < 1: Text { text: root.rate + "×"; font-size: Type.body-small; font-weight: 600; color: Theme.s.on-surface-variant; }
+        }
+    }
+}
+
+// A control's `Tooltip` trigger: held 500 ms (`longPress`), it shows `tip` at the control it
+// fills. The control's own touch area gives `pressed`.
+export component TipHold inherits Rectangle {
+    in property <bool> pressed;
+    in property <string> tip;
+    // Set once the tip showed, until the next press: the control skips that press's click.
+    out property <bool> fired;
+    changed pressed => {
+        if (root.pressed) { root.fired = false; }
+    }
+    Timer {
+        interval: 500ms;
+        running: root.pressed && root.tip != "" && !root.fired;
+        triggered => {
+            root.fired = true;
+            Haptics.tick();
+            Tip.show(root.tip, root.absolute-position.x, root.absolute-position.y, root.width, root.height);
         }
     }
 }

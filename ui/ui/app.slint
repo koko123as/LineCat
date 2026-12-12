@@ -10,7 +10,7 @@ import {
     Swatch, ResourceItem, PageMeta, AccessRow, SetSection, IconTile, IconSection, RuleRow, MemberItem,
     MemberPickSection, SideDest
 } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor, Away, Motion, Haptics, Lift } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor, Away, Motion, Haptics, Lift, Tip } from "theme.slint";
 import {
     Icon, TextButton, IconButton, Fab, Chip, SheetGrab, ReorderList, PopupRow, Dialog, DialogBody, InitErrorPage,
     ChoiceGrid, NavItem, BarItem, NavSidebar, PageMotion, PopupPlatter, ActivityIndicator
@@ -39,7 +39,7 @@ export {
 } from "types.slint";
 export {
     Type, Theme, Suspend, Away, NetImages, EditorKit, AppIcons, Anchor, SheetDrag, Reveal, UnfoldMotion, ProxyCardMetrics,
-    RecordLine, MenuAnchor, MenuPlace, Haptics, Lift
+    RecordLine, MenuAnchor, MenuPlace, Haptics
 } from "theme.slint";
 
 export component AppWindow inherits Window {
@@ -3791,6 +3791,26 @@ export component AppWindow inherits Window {
             opacity: 1 - clamp((animation-tick() - root.tf-at) / 200ms, 0, 1);
         }
 
+        // prism's `Tooltip`: dark ink at 90%, 32 high, 16 in, 24 under the control's middle (over
+        // it when there is no room), fading in and, 1.5 s after a long press, out over 150 ms.
+        if Tip.text != "" && animation-tick() - Tip.at < 1650ms: Rectangle {
+            property <duration> age: animation-tick() - Tip.at;
+            property <bool> below: Tip.y + Tip.h / 2 + 24px + self.height < root.height - 8px;
+            width: tip-text.preferred-width + 32px;
+            height: max(32px, tip-text.preferred-height + 8px);
+            x: clamp(Tip.x + Tip.w / 2 - self.width / 2, 8px, root.width - self.width - 8px);
+            y: self.below ? Tip.y + Tip.h / 2 + 24px : Tip.y + Tip.h / 2 - 24px - self.height;
+            border-radius: 4px;
+            background: Theme.is-dark ? #ffffffe6 : #616161e6;
+            opacity: Away.away ? 1 : min(clamp(self.age / 150ms, 0, 1), clamp((1650ms - self.age) / 150ms, 0, 1));
+            tip-text := Text {
+                text: Tip.text;
+                font-size: 14px;
+                color: Theme.is-dark ? #000000 : #ffffff;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
         // `BannerHost` over every page, sheet and dialog, clear of the status bar and the app
         // bar (`bannerBarClearance`). A banner drops in from above the screen on a spring
         // (stiffness 256, damping 27.2: about 0.45 s, a touch of overshoot), leaves by fading

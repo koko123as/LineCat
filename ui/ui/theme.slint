@@ -468,6 +468,25 @@ export global Lift {
     in-out property <length> top;
 }
 
+// prism's `Tooltip`: the message a long press on a control shows, over or under it, in window
+// coordinates; the window draws it.
+export global Tip {
+    in-out property <string> text;
+    in-out property <length> x;
+    in-out property <length> y;
+    in-out property <length> w;
+    in-out property <length> h;
+    in-out property <duration> at: -10s;
+    public function show(text: string, x: length, y: length, w: length, h: length) {
+        Tip.text = text;
+        Tip.x = x;
+        Tip.y = y;
+        Tip.w = w;
+        Tip.h = h;
+        Tip.at = animation-tick();
+    }
+}
+
 export global MenuAnchor {
     in-out property <length> x;
     in-out property <length> y;

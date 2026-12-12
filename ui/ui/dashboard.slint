@@ -5,8 +5,7 @@ import {
 import {
     Type, Radius, Theme, Dock, Icons, Suspend, Away, NetImages, ServiceGlyphs, SheetDrag, SideSheet, LiveTone
 } from "theme.slint";
-import { Icon, FilledIcon, IconButton, AppBar, Switch, Chip, SheetGrab, ProgressRing, ActivityIndicator, FeedBar
-} from "widgets.slint";
+import { Icon, FilledIcon, IconButton, AppBar, Switch, Chip, SheetGrab, ProgressRing, ActivityIndicator, FeedBar, TipHold} from "widgets.slint";
 
 // `DashboardCard`: the card a widget sits on; `DashHeader` draws its header row.
 component DashCard inherits Rectangle {
@@ -86,7 +85,8 @@ component CatButton inherits Rectangle {
             }
         }
     }
-    ta := TouchArea { clicked => { root.clicked(); } }
+    ta := TouchArea { clicked => { if (!cat-tip.fired) { root.clicked(); } } }
+    cat-tip := TipHold { pressed: ta.pressed; tip: Suspend.suspended ? "挂起中…" : root.on ? "暂停" : "启动"; }
 }
 
 component StatusCard inherits DashCard {
@@ -136,8 +136,9 @@ component StatusCard inherits DashCard {
                             opacity: flag-ta.pressed ? 0.55 : root.status.refreshing ? 0.4 : 1;
                             flag-ta := TouchArea {
                                 enabled: !root.status.refreshing;
-                                clicked => { root.refresh(); }
+                                clicked => { if (!flag-tip.fired) { root.refresh(); } }
                             }
+                            flag-tip := TipHold { pressed: flag-ta.pressed; tip: "重试"; }
                         }
                     }
                     HorizontalLayout {
@@ -171,10 +172,11 @@ component StatusCard inherits DashCard {
                         font-weight: 700;
                         color: root.status.refreshing ? Theme.s.on-surface-variant : root.status.failed ? Theme.s.error : Theme.s.on-surface;
                         overflow: elide;
-                        TouchArea {
+                        ip-ta := TouchArea {
                             enabled: root.status.ip != "" && !root.status.failed && !root.status.refreshing;
-                            clicked => { root.open-ip(); }
+                            clicked => { if (!ip-tip.fired) { root.open-ip(); } }
                         }
+                        ip-tip := TipHold { pressed: ip-ta.pressed; tip: "出站 IP详情"; }
                     }
                     if root.status.failed: Text { height: 22px; vertical-alignment: center; text: "点击图标重试"; font-size: Type.caption; color: Theme.s.on-surface-variant; overflow: elide; }
                     if !root.status.failed: HorizontalLayout {
