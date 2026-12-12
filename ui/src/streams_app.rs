@@ -468,7 +468,30 @@ impl App {
             // turning would keep the CPU up all night.
             ui.global::<crate::Away>().set_away(true);
         });
+        self.drop_hidden_rows();
         self.purge_heap_soon();
+    }
+
+    /// What only a hidden page reads goes, so less of it sits in memory (or swap) all
+    /// night: each is built again from the records held when its page shows.
+    fn drop_hidden_rows(self: &Arc<Self>) {
+        self.forget_inspected();
+        let logs_hidden = {
+            let mut logs = self.logs.locked();
+            if !logs.shown {
+                logs.stale = true;
+            }
+            !logs.shown
+        };
+        self.ui(move |ui| {
+            if !ui.get_req_visible() {
+                ui.set_req_rows(slint::ModelRc::default());
+            }
+            if logs_hidden {
+                ui.set_logs(slint::ModelRc::default());
+            }
+            Self::drop_app_icons(&ui);
+        });
     }
 
     fn away_streams(&self) -> Vec<WatchId> {

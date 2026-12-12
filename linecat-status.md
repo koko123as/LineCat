@@ -378,6 +378,16 @@ method it calls is one the Flutter UI's `rpc_core_api.dart` calls too. 修前 is
 - Next release: bump `appVersionName` and `appVersionCode` (above 2026122115) in `android/app/build.gradle.kts`, add
   `release-notes/<tag>.md`, push, wait for green, tag.
 
+## Background power (2026-12-12)
+
+- Endless animations stand still in the background: the `Away` global (theme.slint) is set in `on_pause` and
+  cleared in `start_ticker`; the start button's ring and every indeterminate `Spinner` read it. Slint 1.19.1's
+  Android loop wakes on every vsync while any animation runs, whether or not a surface exists.
+- On pause, what only a hidden page reads is dropped: the request rows (when the requests view is not shown), the
+  log rows (marked stale, rebuilt on `logs_page_shown`), the decoded app icons and the cached `profile.inspect`
+  answer, before the heap purge. Skia's GPU caches already go with the surface on `TerminateWindow`.
+- Not measured on a device yet.
+
 ## Remaining
 
 Handoff items 2–7:
