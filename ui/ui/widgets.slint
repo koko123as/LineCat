@@ -133,8 +133,6 @@ export component Ink inherits Rectangle {
             root.live = true;
         } else {
             root.up-at = animation-tick();
-            // The tile a page opening now grows out of.
-            Motion.tapped(self.absolute-position.x, self.absolute-position.y, self.width, self.height, self.border-radius);
         }
     }
     Timer {
@@ -1885,44 +1883,34 @@ export component NavSidebar inherits Rectangle {
     }
 }
 
-// The page that opens, as prism_ui's `OpenContainer` and `CardPageRoute` move it. Out of a
-// tile (`Motion` mode 1) the page grows from the tile's rect to its own under a clip that
-// loses its corners on the way, laid out at its full size and scaled to the clip's width; it
-// fades in over the first 65% of the way while the shadow under it deepens, as iOS 27's zoom
-// does (0.34 s). With no tile (mode 2) it slides in from the end over the page it covers. The
-// spring is drawn as a cubic ease out. Only a page made or changed (`key`) as the motion
-// starts plays it.
+// The page that opens, as prism_ui's `CardPageRoute` moves it: it slides in from the end over
+// the page it covers (`Motion` mode 2, 0.34 s), the spring drawn as a cubic ease out. Only a
+// page made or changed (`key`) as the motion starts plays it.
 export component PageMotion inherits Rectangle {
     in property <string> key;
     property <duration> born;
     init => { root.born = animation-tick(); }
     changed key => { root.born = animation-tick(); }
-    property <bool> live: (Motion.mode == 1 || Motion.mode == 2) && root.born + 300ms >= Motion.started && !Away.away;
+    property <bool> live: Motion.mode == 2 && root.born + 300ms >= Motion.started && !Away.away;
     property <float> t: root.live ? clamp((animation-tick() - Motion.started) / 340ms, 0, 1) : 1;
     property <float> e: 1 - (1 - root.t) * (1 - root.t) * (1 - root.t);
-    property <bool> zoom: root.live && Motion.mode == 1;
     // A drag back's pull, springing back over 250 ms when let go short.
     property <length> dg: Motion.drag;
     animate dg { duration: Motion.dragging ? 0ms : 250ms; easing: ease-out; }
     clip-box := Rectangle {
-        x: root.zoom ? Motion.from-x * (1 - root.e) : root.live ? root.width * (1 - root.e) : root.dg;
-        y: root.zoom ? Motion.from-y * (1 - root.e) : 0px;
-        width: root.zoom ? Motion.from-w + (root.width - Motion.from-w) * root.e : root.width;
-        height: root.zoom ? Motion.from-h + (root.height - Motion.from-h) * root.e : root.height;
+        x: root.live ? root.width * (1 - root.e) : root.dg;
+        y: 0px;
+        width: root.width;
+        height: root.height;
         clip: root.live;
-        border-radius: root.zoom ? Motion.from-r * (1 - root.e) : 0px;
         background: root.live || root.dg > 0px ? Theme.s.page : transparent;
-        drop-shadow-blur: root.live ? (root.zoom ? 3px + 37px * root.e : 24px) : root.dg > 0px ? 24px : 0px;
-        drop-shadow-offset-y: root.zoom ? 10px * root.e : 0px;
+        drop-shadow-blur: root.live || root.dg > 0px ? 24px : 0px;
         drop-shadow-color: root.live || root.dg > 0px ? #00000066 : transparent;
         Rectangle {
             x: 0;
             y: 0;
             width: root.width;
             height: root.height;
-            transform-origin: { x: 0px, y: 0px };
-            transform-scale: root.zoom ? clip-box.width / max(1px, root.width) : 1;
-            opacity: root.zoom ? clamp(root.t / 0.65, 0, 1) : 1;
             @children
         }
     }

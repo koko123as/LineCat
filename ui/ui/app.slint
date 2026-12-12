@@ -806,12 +806,11 @@ export component AppWindow inherits Window {
         }
     }
 
-    // A pushed page grows out of the tile let go for it or slides in from the end; a step back
-    // draws the page leaving as a card that shrinks back into the tile it came from, or slides
-    // out, over the page it returns to. Sub pages in this window are drawn one at a time, so
-    // the page left is gone at once and the card stands in for it; the tab's own page is kept
-    // under a page pushed over it until the motion ends. A tab switch and the sheet of a
-    // profile page over another tab move as they did.
+    // A pushed page slides in from the end and a step back slides it out over the page it
+    // returns to. Sub pages in this window are drawn one at a time, so the page left is gone at
+    // once and a card stands in for it; the tab's own page is kept under a page pushed over it
+    // until the motion ends. A tab switch and the sheet of a profile page over another tab
+    // move as they did.
     property <int> pg-depth: (root.tools-page != "" ? 1 : 0) + (root.profiles-page != "" && root.profiles-page != "sort" ? 1 : 0) + (root.req-body-page != "" ? 1 : 0);
     property <string> pg-key: "" + root.tab + "/" + root.tools-page + "/" + (root.profiles-page == "sort" ? "" : root.profiles-page) + "/" + root.req-body-page;
     property <string> pg-last;
@@ -819,20 +818,6 @@ export component AppWindow inherits Window {
     property <int> pg-tab: -1;
     // The tab whose own page stays drawn under the page pushed over it.
     property <int> pg-hold: -1;
-    // Where the page at a key opened from, for the step back to it: a push from a tab's own
-    // page, and the latest push from a sub page.
-    property <string> pg-root-key;
-    property <length> pg-root-x;
-    property <length> pg-root-y;
-    property <length> pg-root-w;
-    property <length> pg-root-h;
-    property <length> pg-root-r;
-    property <string> pg-sub-key;
-    property <length> pg-sub-x;
-    property <length> pg-sub-y;
-    property <length> pg-sub-w;
-    property <length> pg-sub-h;
-    property <length> pg-sub-r;
     changed pg-key => { root.pg-moved(); }
     function pg-moved() {
         let now = animation-tick();
@@ -870,63 +855,26 @@ export component AppWindow inherits Window {
         }
         let dragged = Motion.drag-from > 0px && now - Motion.back-at < 600ms;
         if (!dragged) { Motion.drag-from = 0px; }
-        if (depth < last-depth || (depth == last-depth && now - Motion.back-at < 600ms)) {
+        if (back) {
             Motion.mode = 4;
-            // Back to the sub page pushed from: its list where it was left.
-            ScrollMemo.pending = depth > 0 && root.pg-key == root.pg-sub-key ? ScrollMemo.sub : 0px;
-            ScrollMemo.pass += 1;
-            if (dragged) {
-                // A page let go by a drag slides on out from where it stood.
-            } else if (root.pg-key == root.pg-root-key && root.pg-root-w > 0px) {
-                Motion.mode = 3;
-                Motion.from-x = root.pg-root-x;
-                Motion.from-y = root.pg-root-y;
-                Motion.from-w = root.pg-root-w;
-                Motion.from-h = root.pg-root-h;
-                Motion.from-r = root.pg-root-r;
-            } else if (root.pg-key == root.pg-sub-key && root.pg-sub-w > 0px) {
-                Motion.mode = 3;
-                Motion.from-x = root.pg-sub-x;
-                Motion.from-y = root.pg-sub-y;
-                Motion.from-w = root.pg-sub-w;
-                Motion.from-h = root.pg-sub-h;
-                Motion.from-r = root.pg-sub-r;
-            }
             root.pg-hold = -1;
         } else {
-            let fx = Motion.tap-x - pg-area.absolute-position.x;
-            let fy = Motion.tap-y - pg-area.absolute-position.y;
-            // FlClash pushes every page in from the trailing edge and steps back out the
-            // way it came, so no page grows out of its tile.
-            let tile = false && now - Motion.tap-at < 800ms && fx >= -1px && fy >= -1px && Motion.tap-w > 0px && fx + Motion.tap-w <= pg-area.width + 1px && fy + Motion.tap-h <= pg-area.height + 1px;
-            Motion.mode = tile ? 1 : 2;
-            Motion.from-x = tile ? fx : 0px;
-            Motion.from-y = tile ? fy : 0px;
-            Motion.from-w = tile ? Motion.tap-w : 0px;
-            Motion.from-h = tile ? Motion.tap-h : 0px;
-            Motion.from-r = tile ? Motion.tap-r : 0px;
-            if (last-depth == 0) {
-                root.pg-root-key = last;
-                root.pg-root-x = Motion.from-x;
-                root.pg-root-y = Motion.from-y;
-                root.pg-root-w = Motion.from-w;
-                root.pg-root-h = Motion.from-h;
-                root.pg-root-r = Motion.from-r;
-            } else {
-                ScrollMemo.sub = ScrollMemo.live;
-                root.pg-sub-key = last;
-                root.pg-sub-x = Motion.from-x;
-                root.pg-sub-y = Motion.from-y;
-                root.pg-sub-w = Motion.from-w;
-                root.pg-sub-h = Motion.from-h;
-                root.pg-sub-r = Motion.from-r;
-            }
+            Motion.mode = 2;
             root.pg-hold = last-depth == 0 ? root.tab : -1;
-            // A page pushed opens at its top.
-            ScrollMemo.pending = 0px;
-            ScrollMemo.pass += 1;
         }
         Motion.started = now;
+        pg-timer.restart();
+    }
+    // The page memo is handed to the page shown by this move only; once it has had its
+    // chance it is dropped, so a page shown later another way opens at its top.
+    memo-clear := Timer {
+        interval: 500ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            ScrollMemo.target = "";
+            ScrollMemo.pending = 0px;
+        }
     }
     // The drag back: open over a pushed page that is not a sheet, a search or a selection.
     property <bool> db-can: root.page-motion && !root.wide && root.pg-depth > 0 && !root.profiles-over && !root.dialog-open && Motion.mode == 0;
@@ -957,7 +905,7 @@ export component AppWindow inherits Window {
             root.pg-hold = -1;
         }
     }
-    property <float> pg-t: Motion.mode >= 3 ? clamp((animation-tick() - Motion.started) / 340ms, 0, 1) : 1;
+    property <float> pg-t: Motion.mode == 4 ? clamp((animation-tick() - Motion.started) / 340ms, 0, 1) : 1;
     property <float> pg-e: 1 - (1 - root.pg-t) * (1 - root.pg-t) * (1 - root.pg-t);
 
     property <bool> anchor-menus: root.add-menu-open || root.menu-open || root.custom-menu-open || root.custom-import-open || root.req-actions-open || root.ctx-kind != "" || root.edit-file-menu || (root.choice-open && root.choice-anchored);
@@ -2011,7 +1959,7 @@ export component AppWindow inherits Window {
                     width: parent.width;
                     height: parent.height;
                     // Clear while the page pushed over it moves, so the page under shows.
-                    background: Motion.mode == 1 || Motion.mode == 2 || Motion.drag > 0px ? transparent : Theme.s.page;
+                    background: Motion.mode == 2 || Motion.drag > 0px ? transparent : Theme.s.page;
                     TouchArea { }
                 }
                 if root.tools-shown && root.meta.known: PageMotion {
@@ -2410,20 +2358,15 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
-                // The page stepped back from, as a card over the page it returns to: it shrinks
-                // back into its tile while it fades over the last 65% of the way, or slides out
-                // to the end (0.34 s).
-                if Motion.mode >= 3 && !Away.away: Rectangle {
-                    property <bool> into: Motion.mode == 3;
-                    x: self.into ? Motion.from-x * root.pg-e : Motion.drag-from + (parent.width - Motion.drag-from) * root.pg-e;
-                    y: self.into ? Motion.from-y * root.pg-e : 0px;
-                    width: self.into ? parent.width + (Motion.from-w - parent.width) * root.pg-e : parent.width;
-                    height: self.into ? parent.height + (Motion.from-h - parent.height) * root.pg-e : parent.height;
-                    border-radius: self.into ? Motion.from-r * root.pg-e : 0px;
-                    opacity: self.into ? 1 - clamp((root.pg-t - 0.35) / 0.65, 0, 1) : 1;
+                // The page stepped back from, as a card over the page it returns to: it slides
+                // out to the end (0.34 s).
+                if Motion.mode == 4 && !Away.away: Rectangle {
+                    x: Motion.drag-from + (parent.width - Motion.drag-from) * root.pg-e;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
                     background: Theme.s.page;
-                    drop-shadow-blur: self.into ? 40px - 37px * root.pg-e : 24px;
-                    drop-shadow-offset-y: self.into ? 10px * (1 - root.pg-e) : 0px;
+                    drop-shadow-blur: 24px;
                     drop-shadow-color: #00000066;
                 }
             }
