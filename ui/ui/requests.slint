@@ -3,7 +3,9 @@ import {
     LogItem, RecordLabel, LineLayout, RecordRow, ConditionLine, DetailRow, ReqDetail, ResourceItem, AccessRow
 } from "types.slint";
 import { Type, Radius, Theme, Dock, Icons, AppIcons, ServiceGlyphs, Anchor, RecordLine, MenuAnchor, Away } from "theme.slint";
-import { Icon, TextButton, IconButton, AppBar, Switch, NullStatus, SearchBar, SegmentBar } from "widgets.slint";
+import {
+    Icon, Ink, TextButton, IconButton, AppBar, Switch, NullStatus, SearchBar, SegmentBar
+} from "widgets.slint";
 
 // `RecordLabel`: the level as a tonal chip; a tap filters by it.
 component LevelLabel inherits Rectangle {
@@ -1345,7 +1347,7 @@ component ResourceRow inherits Rectangle {
     callback menu(string);
     property <bool> fired;
     height: 64px;
-    background: rta.pressed ? Theme.s.inset : transparent;
+    Ink { pressed: rta.pressed; press-x: rta.x + rta.pressed-x; press-y: rta.y + rta.pressed-y; }
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 16px;

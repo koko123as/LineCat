@@ -4,7 +4,8 @@ import {
 } from "types.slint";
 import { Type, Radius, Theme, Dock, Icons, Glyphs, NetImages, Anchor, Away } from "theme.slint";
 import {
-    Icon, Card, TextButton, IconButton, AppBar, Switch, ReorderList, NullStatus, Sections, SearchBar
+    Icon, Ink, Card, TextButton, IconButton, AppBar, Switch, ReorderList, NullStatus, Sections,
+    SearchBar
 } from "widgets.slint";
 
 // ---------------------------------------------------------------- Profiles
@@ -20,6 +21,8 @@ component ProfileCard inherits Card {
     callback menu(length, length, length, length);
     selected: item.active;
     pressed: pc-ta.pressed && !root.item.busy;
+    press-x: pc-ta.pressed-x;
+    press-y: pc-ta.pressed-y;
     height: 72px;
     property <color> fg: item.active ? Theme.s.on-primary-container : Theme.s.on-surface;
     property <color> fg2: item.active ? Theme.s.on-primary-container : Theme.s.on-surface-variant;
@@ -193,7 +196,7 @@ component CustomRowView inherits Rectangle {
     in property <bool> divider;
     callback clicked();
     height: 52px;
-    background: crv-ta.pressed ? Theme.s.inset : transparent;
+    Ink { pressed: crv-ta.pressed; press-x: crv-ta.x + crv-ta.pressed-x; press-y: crv-ta.y + crv-ta.pressed-y; }
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 12px;
@@ -241,7 +244,8 @@ component GroupRowView inherits Rectangle {
     property <bool> long-fired;
     property <bool> pictured: root.item.icon != "" && NetImages.has(root.item.icon, NetImages.rev);
     height: 64px;
-    background: gr-ta.pressed ? Theme.s.inset : root.item.selected ? Theme.s.primary.with-alpha(0.08) : transparent;
+    background: root.item.selected ? Theme.s.primary.with-alpha(0.08) : transparent;
+    Ink { pressed: gr-ta.pressed; press-x: gr-ta.x + gr-ta.pressed-x; press-y: gr-ta.y + gr-ta.pressed-y; }
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 50px;

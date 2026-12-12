@@ -2,7 +2,7 @@ import { Spinner } from "std-widgets.slint";
 import { Scheme, Swatch, SetSection, IconTile } from "types.slint";
 import { Type, Radius, Theme, Dock, Icons, NetImages, Anchor, Reveal, Away } from "theme.slint";
 import {
-    Icon, IconButton, AppBar, ReorderList, NullStatus, LoadingHold, Sections, SearchBar, SegmentBar
+    Icon, Ink, IconButton, AppBar, ReorderList, NullStatus, LoadingHold, Sections, SearchBar, SegmentBar
 } from "widgets.slint";
 
 // `_buildAuthorizeButton`: filled once authorized, error-toned until then, as wide as the
@@ -784,7 +784,7 @@ component PreviewRow inherits Rectangle {
     in property <bool> divider;
     callback clicked();
     height: 56px;
-    background: ta.pressed ? Theme.s.inset : transparent;
+    Ink { pressed: ta.pressed; press-x: ta.x + ta.pressed-x; press-y: ta.y + ta.pressed-y; }
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 16px;
@@ -916,7 +916,7 @@ component OptionsRow inherits Rectangle {
     in property <string> value;
     callback clicked();
     height: 52px;
-    background: ta.pressed ? Theme.s.inset : transparent;
+    Ink { pressed: ta.pressed; press-x: ta.x + ta.pressed-x; press-y: ta.y + ta.pressed-y; }
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 12px;
@@ -1197,7 +1197,7 @@ component PickRow inherits Rectangle {
     in property <bool> divider;
     callback clicked();
     height: max(52px, pr-text.preferred-height + 24px);
-    background: pr-ta.pressed ? Theme.s.inset : transparent;
+    Ink { pressed: pr-ta.pressed; press-x: pr-ta.x + pr-ta.pressed-x; press-y: pr-ta.y + pr-ta.pressed-y; }
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 16px;

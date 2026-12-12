@@ -73,6 +73,8 @@ component NodeCard inherits Card {
     callback menu(length, length, length, length);
     selected: item.selected;
     pressed: ta.pressed;
+    press-x: ta.pressed-x;
+    press-y: ta.pressed-y;
     property <color> fg: item.selected ? Theme.s.on-primary-container : Theme.s.on-surface;
     property <color> fg2: item.selected ? Theme.s.on-primary-container : Theme.s.on-surface-variant;
     ta := TouchArea {

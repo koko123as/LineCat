@@ -35,15 +35,88 @@ export component FilledIcon inherits Path {
 
 // ---------------------------------------------------------------- Building blocks
 
+// Flutter's `InkRipple`, the splash FlClash's `InkWell`s draw (Android's `InkSparkle` needs a
+// shader Slint does not have): a circle from the touch point grows toward the farthest
+// corner while held, finishes in 225 ms once let go and fades with the highlight under it.
+// Its layers exist only while a ripple runs, so a resting row draws nothing and asks for no
+// frames. Put it first in the pressable shape and give it that shape's corner radius.
+export component Ink inherits Rectangle {
+    in property <bool> pressed;
+    // Where the finger went down, in this element's coordinates.
+    in property <length> press-x: self.width / 2;
+    in property <length> press-y: self.height / 2;
+    in property <color> tint: Theme.s.on-surface;
+    // Off where the shape already draws its own state layer.
+    in property <bool> highlight: true;
+    property <bool> live;
+    property <duration> down-at;
+    property <duration> up-at;
+    property <length> cx;
+    property <length> cy;
+    clip: true;
+    changed pressed => {
+        if (root.pressed) {
+            root.cx = root.press-x;
+            root.cy = root.press-y;
+            root.down-at = animation-tick();
+            root.live = true;
+        } else {
+            root.up-at = animation-tick();
+        }
+    }
+    Timer {
+        interval: 300ms;
+        running: root.live && !root.pressed;
+        triggered => { root.live = false; }
+    }
+    if root.live && !Away.away: Rectangle {
+        property <duration> now: animation-tick();
+        // Held, the ring creeps out over a second; let go, it runs the rest in 225 ms.
+        property <duration> held-for: (root.pressed ? self.now : root.up-at) - root.down-at;
+        property <float> held: clamp(self.held-for / 1000ms, 0, 1);
+        property <float> rest: clamp((self.now - root.up-at) / 225ms, 0, 1);
+        property <float> p: root.pressed ? self.held : self.held + (1 - self.held) * self.rest;
+        property <float> fade: root.pressed ? 1 : 1 - clamp((self.now - root.up-at) / 300ms, 0, 1);
+        property <float> fx: max(root.cx, root.width - root.cx) / 1px;
+        property <float> fy: max(root.cy, root.height - root.cy) / 1px;
+        property <length> far: Math.sqrt(self.fx * self.fx + self.fy * self.fy) * 1px;
+        property <length> r: self.far * (0.3 + 0.7 * (1 - (1 - self.p) * (1 - self.p)));
+        if root.highlight: Rectangle {
+            border-radius: root.border-radius;
+            property <float> rise: clamp((parent.now - root.down-at) / 120ms, 0, 1);
+            background: root.tint.with-alpha(0.08 * parent.fade * self.rise);
+        }
+        Rectangle {
+            x: root.cx - parent.r;
+            y: root.cy - parent.r;
+            width: parent.r * 2;
+            height: parent.r * 2;
+            border-radius: parent.r;
+            background: root.tint.with-alpha(0.10 * parent.fade);
+        }
+    }
+}
+
+
 export component Card inherits Rectangle {
     in property <bool> selected;
-    // Held down: the card sinks a little under a state layer.
+    // Held down: the card sinks a little under a state layer, with a ripple from the finger.
     in property <bool> pressed;
+    in property <length> press-x: self.width / 2;
+    in property <length> press-y: self.height / 2;
     background: selected ? Theme.s.primary-container : Theme.s.card;
     border-radius: Radius.md;
     transform-scale: root.pressed ? 0.97 : 1;
     animate transform-scale { duration: 120ms; easing: ease-out; }
     animate background { duration: 200ms; easing: ease-out; }
+    Ink {
+        border-radius: root.border-radius;
+        pressed: root.pressed;
+        press-x: root.press-x;
+        press-y: root.press-y;
+        tint: root.selected ? Theme.s.on-primary-container : Theme.s.on-surface;
+        highlight: false;
+    }
     Rectangle {
         border-radius: root.border-radius;
         background: Theme.s.on-surface.with-alpha(root.pressed ? 0.08 : 0);
@@ -61,8 +134,15 @@ export component TextButton inherits Rectangle {
     height: 36px;
     min-width: 64px;
     border-radius: self.height / 2;
-    background: filled ? (ta.pressed ? Theme.s.primary.darker(0.15) : Theme.s.primary) : (ta.pressed ? Theme.s.inset : transparent);
+    background: filled ? Theme.s.primary : transparent;
     opacity: enabled ? 1 : 0.45;
+    Ink {
+        border-radius: root.border-radius;
+        pressed: ta.pressed;
+        press-x: ta.x + ta.pressed-x;
+        press-y: ta.y + ta.pressed-y;
+        tint: root.filled ? Theme.s.on-primary : (root.danger ? Theme.s.error : Theme.s.primary);
+    }
     HorizontalLayout {
         padding-left: 14px;
         padding-right: 14px;
@@ -93,8 +173,14 @@ export component IconButton inherits Rectangle {
     width: 40px;
     height: 40px;
     border-radius: self.width / 2;
-    background: ta.pressed ? Theme.s.inset : transparent;
     opacity: enabled || loading ? 1 : 0.4;
+    Ink {
+        border-radius: root.border-radius;
+        pressed: ta.pressed;
+        press-x: ta.x + ta.pressed-x;
+        press-y: ta.y + ta.pressed-y;
+        tint: root.tint;
+    }
     if !root.loading: Icon { glyph: root.glyph; tint: root.tint; }
     if root.loading: Spinner { width: 20px; height: 20px; indeterminate: !Away.away; }
     // At least 48px square to the finger, past the drawn circle; an ancestor with clip
@@ -120,8 +206,15 @@ export component Fab inherits Rectangle {
     width: label == "" ? 56px : max(56px, row.preferred-width);
     height: 56px;
     border-radius: Radius.lg;
-    background: ta.pressed ? Theme.s.primary-container.darker(0.08) : Theme.s.primary-container;
+    background: Theme.s.primary-container;
     opacity: enabled ? 1 : 0.6;
+    Ink {
+        border-radius: root.border-radius;
+        pressed: ta.pressed;
+        press-x: ta.pressed-x;
+        press-y: ta.pressed-y;
+        tint: Theme.s.on-primary-container;
+    }
     row := HorizontalLayout {
         padding-left: root.label == "" ? 16px : 18px;
         padding-right: root.label == "" ? 16px : 20px;
@@ -443,7 +536,7 @@ export component PopupRow inherits Rectangle {
     callback clicked();
     height: 44px;
     opacity: root.enabled ? 1 : 0.38;
-    background: pr-ta.pressed ? Theme.s.inset : transparent;
+    Ink { pressed: pr-ta.pressed; press-x: pr-ta.pressed-x; press-y: pr-ta.pressed-y; }
     HorizontalLayout {
         padding-left: root.indent ? 30px : 14px;
         padding-right: 12px;
@@ -639,6 +732,12 @@ component SetRowView inherits Rectangle {
     background: ta.pressed && root.item.kind != "person" ? Theme.s.on-surface.with-alpha(0.08) : Theme.s.on-surface.with-alpha(0);
     animate background { duration: 120ms; easing: ease-out; }
     opacity: root.item.enabled ? 1 : 0.45;
+    Ink {
+        pressed: ta.pressed && root.item.kind != "person";
+        press-x: ta.x + ta.pressed-x;
+        press-y: ta.y + ta.pressed-y;
+        highlight: false;
+    }
     row-lay := HorizontalLayout {
         padding-left: root.item.lead != "" && !root.dotted ? 52px : 16px;
         padding-right: 16px;
@@ -1053,8 +1152,17 @@ export component NavItem inherits Rectangle {
             Rectangle {
                 width: 60px;
                 height: 32px;
-                border-radius: self.height / 2;
-                background: root.active ? Theme.s.primary-container : transparent;
+                // M3's indicator opens out from the icon's centre as it is chosen.
+                Rectangle {
+                    width: root.active ? parent.width : parent.width / 2;
+                    x: (parent.width - self.width) / 2;
+                    border-radius: parent.height / 2;
+                    background: Theme.s.primary-container;
+                    opacity: root.active ? 1 : 0;
+                    animate width, x { duration: 250ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+                    animate opacity { duration: 150ms; easing: ease-out; }
+                }
+                Ink { border-radius: self.height / 2; pressed: nav-ta.pressed; }
                 Icon {
                     glyph: root.glyph;
                     tint: root.active ? Theme.s.on-primary-container : Theme.s.on-surface-variant;
@@ -1066,9 +1174,10 @@ export component NavItem inherits Rectangle {
             font-size: Type.caption;
             horizontal-alignment: center;
             color: root.active ? Theme.s.on-surface : Theme.s.on-surface-variant;
+            animate color { duration: 200ms; easing: ease-out; }
         }
     }
-    TouchArea { clicked => { root.clicked(); } }
+    nav-ta := TouchArea { clicked => { root.clicked(); } }
 }
 
 // `NavigationBar`'s `_Destination`: a 64 by 32 pill one level up behind the chosen icon.
@@ -1086,11 +1195,15 @@ export component BarItem inherits Rectangle {
                 width: 64px;
                 height: 32px;
                 Rectangle {
+                    width: root.active ? parent.width : parent.width / 2;
+                    x: (parent.width - self.width) / 2;
                     border-radius: Radius.lg;
                     background: Theme.is-dark ? Theme.s.inset : Theme.s.block;
                     opacity: root.active ? 1 : 0;
+                    animate width, x { duration: 250ms; easing: cubic-bezier(0.2, 0, 0, 1); }
                     animate opacity { duration: 250ms; easing: ease-in-out; }
                 }
+                Ink { border-radius: Radius.lg; pressed: bar-ta.pressed; }
                 Icon { glyph: root.glyph; tint: root.active ? Theme.s.primary : Theme.s.on-surface-variant; }
             }
         }
@@ -1103,7 +1216,7 @@ export component BarItem inherits Rectangle {
             color: root.active ? Theme.s.on-surface : Theme.s.on-surface-variant;
         }
     }
-    TouchArea { clicked => { root.clicked(); } }
+    bar-ta := TouchArea { clicked => { root.clicked(); } }
 }
 
 // prism_ui's `NavigationSidebar` (FlClash: plugins/prism_ui/lib/sidebar.dart): the
