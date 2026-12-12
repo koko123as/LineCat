@@ -263,6 +263,7 @@ pub fn page_meta(settings: &store::Settings, page: &str) -> PageMeta {
                 empty: format!("暂无{}", spec.entries).into(),
                 empty_desc: spec.description.into(),
                 empty_action: spec.add.into(),
+                action_empty: true,
                 ..meta(spec.title, "advanced")
             },
             None => PageMeta::default(),
@@ -1273,7 +1274,7 @@ impl App {
             self.open_override_yaml(page, false);
             return;
         }
-        if id == "action" {
+        if id == "action" || id == "empty-action" {
             if !spec.can_add(state) {
                 return;
             }
@@ -1633,7 +1634,7 @@ mod tests {
     }
 
     #[test]
-    fn empty_lists_keep_the_add_button_in_the_bar() {
+    fn empty_lists_add_from_the_bar_and_the_empty_state() {
         let s = store::Settings::default();
         for page in [
             "filters",
@@ -1649,7 +1650,9 @@ mod tests {
             assert!(m.known, "{page}");
             assert_eq!(m.action, "add-circle", "{page}");
             assert!(m.action_empty, "{page}");
-            assert_eq!(m.empty_action, "", "{page}");
+            // 用户代理 always lists the built-in ones, so it never shows an empty state.
+            let add = if page == "user-agents" { "" } else { "添加" };
+            assert_eq!(m.empty_action, add, "{page}");
         }
     }
 

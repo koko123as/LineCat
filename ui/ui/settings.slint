@@ -340,7 +340,9 @@ export component SettingsPage inherits Rectangle {
         label: root.empty;
         description: root.empty-desc;
         action: root.empty-action;
-        act => {
+        // Anchored to the button first, so an add menu grows from it as from the bar's.
+        act-at(x, y, w, h) => {
+            Anchor.at(x, y, w, h);
             if (root.action-empty) {
                 root.clicked("empty-action");
             } else {

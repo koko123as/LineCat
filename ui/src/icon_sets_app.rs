@@ -31,6 +31,7 @@ pub fn page_meta(sets: &[IconSet], page: &str) -> Option<PageMeta> {
             "".into()
         },
         empty: "暂无图标集".into(),
+        empty_action: "添加".into(),
         action_empty: true,
         long_press: true,
         ..Default::default()
@@ -231,7 +232,7 @@ impl App {
         if page != "icon-sets" {
             return false;
         }
-        if id == "action" {
+        if id == "action" || id == "empty-action" {
             let item = |id: &str, glyph: &str, label: &str| ActionItem {
                 id: format!("is-add:{id}").into(),
                 glyph: glyph.into(),

@@ -74,6 +74,7 @@ pub fn page_meta(sets: &[RuleSet], page: &str) -> Option<PageMeta> {
             "".into()
         },
         empty: "暂无规则集".into(),
+        empty_action: "添加".into(),
         action_empty: true,
         long_press: true,
         selecting: is_selecting(sets),
@@ -150,7 +151,7 @@ impl App {
             return false;
         }
         let sets = self.rule_sets();
-        if id == "action" {
+        if id == "action" || id == "empty-action" {
             let item = |id: &str, glyph: &str, label: &str| ActionItem {
                 id: format!("rs-add:{id}").into(),
                 glyph: glyph.into(),

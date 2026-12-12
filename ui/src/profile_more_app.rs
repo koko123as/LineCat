@@ -274,6 +274,7 @@ pub fn view(
                     empty: format!("暂无{}", spec.entries).into(),
                     empty_desc: spec.description.into(),
                     empty_action: spec.add.into(),
+                    action_empty: spec.can_add(st),
                     ..meta(spec.title)
                 },
                 spec.sections(st),
@@ -296,6 +297,7 @@ pub fn view(
                         action: "add-circle".into(),
                         empty: "暂无内容".into(),
                         empty_action: "添加".into(),
+                        action_empty: true,
                         ..meta(&title)
                     },
                     crate::settings_view::list(&items, desc),
@@ -309,6 +311,7 @@ pub fn view(
                         action: "add-circle".into(),
                         empty: "暂无内容".into(),
                         empty_action: "添加".into(),
+                        action_empty: true,
                         ..meta(&title)
                     },
                     crate::settings_view::map(&entries, desc),
@@ -541,7 +544,7 @@ impl App {
         }
         let o = self.overrides_now();
         let state = state_of(&o, page);
-        if id == "action" {
+        if id == "action" || id == "empty-action" {
             let mut last = "";
             let items: Vec<ActionItem> = spec
                 .addable(state)
@@ -607,7 +610,7 @@ impl App {
     }
 
     fn pm_list_clicked(self: &Arc<Self>, key: &str, id: &str) {
-        if id == "action" {
+        if id == "action" || id == "empty-action" {
             return self.open_input(&format!("pm-list:{key}\tnew"), "添加", "", "");
         }
         let Some(i) = id
@@ -631,7 +634,7 @@ impl App {
     }
 
     fn pm_map_clicked(self: &Arc<Self>, key: &str, id: &str) {
-        if id == "action" {
+        if id == "action" || id == "empty-action" {
             return self.open_input_with(
                 &format!("pm-map:{key}\t"),
                 "添加",
@@ -931,6 +934,7 @@ mod tests {
         assert!(secs.is_empty());
         assert_eq!(meta.empty, "暂无设置项");
         assert_eq!(meta.empty_action, "添加设置项");
+        assert!(meta.action_empty);
         let o = &mut s.profiles[0].overrides;
         NTP.add(&mut o.ntp, "enable");
         NTP.set(&mut o.ntp, "enable", true.into());

@@ -130,6 +130,7 @@ pub fn page_meta(settings: &store::Settings, page: &str) -> Option<PageMeta> {
                 "暂无搜索结果"
             }
             .into(),
+            empty_action: if st.query.trim().is_empty() { "添加" } else { "" }.into(),
             search: true,
             action_empty: true,
             long_press: true,
@@ -395,7 +396,7 @@ impl App {
         let list = self.scoped_rules();
         match (page, id) {
             // `_handleAddOrUpdate` and `_handleQuickActions`, as FlClash's bar has them.
-            ("rules", "action") => self.open_form(None),
+            ("rules", "action" | "empty-action") => self.open_form(None),
             ("rules", "action2") => self.open_presets(),
             ("rules", id) => {
                 if let Some(rest) = id.strip_prefix("sort-move:") {

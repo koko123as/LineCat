@@ -107,6 +107,7 @@ pub fn page_meta(settings: &store::Settings, page: &str) -> Option<PageMeta> {
                 }
                 .into(),
                 search: true,
+                empty_action: if searching { "" } else { "添加" }.into(),
                 action_empty: !searching,
                 selecting: settings
                     .filters
@@ -123,6 +124,7 @@ pub fn page_meta(settings: &store::Settings, page: &str) -> Option<PageMeta> {
                 "".into()
             },
             empty: "暂无脚本".into(),
+            empty_action: "添加".into(),
             long_press: true,
             ..meta
         }),
@@ -213,7 +215,7 @@ impl App {
     pub(crate) fn items_clicked(self: &Arc<Self>, page: &str, id: &str) -> bool {
         let settings = self.store.locked().state.settings.clone();
         match (page, id) {
-            ("filters", "action") => {
+            ("filters", "action" | "empty-action") => {
                 FILTER_OPENED.fetch_add(1, Ordering::SeqCst);
                 self.open_input_with("filter:new", "添加", "标签", "", "正则", "", false);
                 self.ui(|ui| ui.set_input_holds(true));
@@ -302,7 +304,7 @@ impl App {
                     self.ui(|ui| ui.set_input_holds(true));
                 }
             }
-            ("scripts", "action") => {
+            ("scripts", "action" | "empty-action") => {
                 self.ui(|ui| ui.set_choice_anchored(true));
                 self.sheet(
                     "",

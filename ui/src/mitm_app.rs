@@ -549,6 +549,7 @@ pub fn page_meta(s: &Settings, page: &str) -> Option<PageMeta> {
                 }
                 .into(),
                 search: true,
+                empty_action: if searching { "" } else { "添加" }.into(),
                 action_empty: !searching,
                 selecting,
                 ..meta("主机名", "advanced")
@@ -562,6 +563,7 @@ pub fn page_meta(s: &Settings, page: &str) -> Option<PageMeta> {
                 "".into()
             },
             empty: "暂无模块".into(),
+            empty_action: "添加".into(),
             action_empty: true,
             long_press: true,
             ..meta("模块", "advanced")
@@ -1245,7 +1247,7 @@ impl App {
             if let Some((title, body)) = shown {
                 self.alert(title, body);
             }
-        } else if id == "action" {
+        } else if id == "action" || id == "empty-action" {
             self.ui(|ui| ui.set_choice_anchored(true));
             self.open_choice_items(
                 "",
@@ -1413,7 +1415,7 @@ impl App {
 
     fn modules_clicked(self: &Arc<Self>, id: &str) {
         let modules = self.mitm_settings().mitm_modules;
-        if id == "action" {
+        if id == "action" || id == "empty-action" {
             self.ui(|ui| ui.set_choice_anchored(true));
             self.open_choice_items(
                 "",
