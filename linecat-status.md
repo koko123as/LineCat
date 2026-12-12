@@ -375,7 +375,9 @@ method it calls is one the Flutter UI's `rpc_core_api.dart` calls too. 修前 is
 - v0.9.5-rs.22 (2026-12-04, owner asked for a release): versionCode 2026122115: the rs.21 FlClash rs alignment rows
   M71–M84 (FlClash backups and WebDAV folders, app requests through the proxy, trusted CAs, mixed port by patch and
   the rest) and the outbound IP fixes M85–M87 (route settle window, stale IP cleared, sequence checked on the UI thread).
-- Next release: bump `appVersionName` and `appVersionCode` (above 2026122115) in `android/app/build.gradle.kts`, add
+- v0.9.5-rs.33 (2026-12-12, owner asked for a release): versionCode 2026122126: UI beautify (#25), UI polish,
+  performance and split markup (#22–#24), and background power (#26). Not tested on a device.
+- Next release: bump `appVersionName` and `appVersionCode` (above 2026122126) in `android/app/build.gradle.kts`, add
   `release-notes/<tag>.md`, push, wait for green, tag.
 
 ## Background power (2026-12-12)
