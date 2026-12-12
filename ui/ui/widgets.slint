@@ -142,7 +142,7 @@ export component Ink inherits Rectangle {
         running: root.live && !root.pressed;
         triggered => { root.live = false; }
     }
-    if root.live && !Away.away: Rectangle {
+    if root.live && !Away.away: ink-live := Rectangle {
         property <duration> now: animation-tick();
         // Held, the ring creeps out over a second; let go, it runs the rest in 225 ms.
         property <duration> held-for: (root.pressed ? self.now : root.up-at) - root.down-at;
@@ -166,6 +166,20 @@ export component Ink inherits Rectangle {
             height: parent.r * 2;
             border-radius: parent.r;
             background: root.tint.with-alpha(0.10 * parent.fade);
+        }
+        // `InkSparkle`'s glitter: specks scattered through the ring that twinkle out over
+        // 617 ms from the press.
+        property <float> sp: clamp((self.now - root.down-at) / 617ms, 0, 1);
+        for k in (ink-live.sp < 1 ? 14 : 0): Rectangle {
+            property <angle> a: 137.5deg * k;
+            property <float> d: 0.2 + 0.75 * mod(k * 0.618, 1);
+            property <float> tw: clamp(parent.sp * 1.6 - k / 28, 0, 1);
+            width: 2px + 1px * mod(k, 2);
+            height: self.width;
+            x: root.cx + parent.r * self.d * Math.cos(self.a) - self.width / 2;
+            y: root.cy + parent.r * self.d * Math.sin(self.a) - self.height / 2;
+            border-radius: self.width / 2;
+            background: root.tint.with-alpha(0.35 * parent.fade * Math.sin(180deg * self.tw));
         }
     }
 }
