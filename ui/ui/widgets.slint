@@ -974,8 +974,12 @@ export component Dialog inherits Rectangle {
     // prism_ui's `_AlertRoute`: the card fades in as it settles from 1.2 times its size on a
     // critically damped 0.275 s spring run out to 0.404 s; the card follows the keyboard as its
     // inset moves.
+    // Closing only fades, on the same spring run backwards (`reverseCurve: _alertSpring.flipped`),
+    // with the card's scale frozen; the caller keeps it mounted through a `DialogGate`.
+    in property <bool> closing;
     property <float> shown: 0;
-    init => { self.shown = 1; }
+    init => { self.shown = root.closing ? 0 : 1; }
+    changed closing => { self.shown = root.closing ? 0 : 1; }
     animate shown { duration: Away.away ? 0ms : 404ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
     opacity: root.shown;
     background: #00000066;
@@ -986,7 +990,7 @@ export component Dialog inherits Rectangle {
         height: min(body.preferred-height, root.card-max);
         y: max(root.top + 24px, (parent.height - root.keyboard - self.height) / 2);
         animate y { duration: 220ms; easing: ease-out; }
-        transform-scale: 1.2 - 0.2 * root.shown;
+        transform-scale: root.closing ? 1 : 1.2 - 0.2 * root.shown;
         background: Theme.s.card;
         border-radius: Radius.xl;
         clip: true;
@@ -1008,6 +1012,22 @@ export component Dialog inherits Rectangle {
                 }
             }
         }
+    }
+    // Fading out: nothing under the scrim or on the card takes a second tap.
+    if root.closing: TouchArea { }
+}
+
+// Keeps a `Dialog` mounted while it fades out: `mounted` stays true 420 ms past `open`, the
+// dialog's own `closing` being `!open`. Nothing here reads the clock.
+export component DialogGate {
+    in property <bool> open;
+    out property <bool> mounted: root.open || root.leaving;
+    property <bool> leaving;
+    changed open => { root.leaving = !root.open; }
+    Timer {
+        interval: 420ms;
+        running: root.leaving;
+        triggered => { root.leaving = false; }
     }
 }
 

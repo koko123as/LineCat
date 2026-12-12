@@ -12,7 +12,7 @@ import {
 } from "types.slint";
 import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor, Away, Motion, Haptics, Lift, Tip, MenuMotion, ScrollMemo } from "theme.slint";
 import {
-    Icon, TextButton, IconButton, Fab, Chip, SheetGrab, ReorderList, PopupRow, Dialog, DialogBody, InitErrorPage,
+    Icon, TextButton, IconButton, Fab, Chip, SheetGrab, ReorderList, PopupRow, Dialog, DialogGate, DialogBody, InitErrorPage,
     ChoiceGrid, NavItem, BarItem, NavSidebar, PageMotion, PopupPlatter, ActivityIndicator
 } from "widgets.slint";
 import {
@@ -912,6 +912,20 @@ export component AppWindow inherits Window {
     changed anchor-menus => {
         if (!root.anchor-menus) { Lift.on = false; }
     }
+    // Each dialog stays mounted through its fade-out (`DialogGate`), its `closing` set while
+    // its own condition is already false.
+    link-gate := DialogGate { open: root.link-open; }
+    age-gate := DialogGate { open: root.age-open; }
+    qr-gate := DialogGate { open: root.qr-open; }
+    cond-gate := DialogGate { open: root.cond-open; }
+    res-gate := DialogGate { open: root.res-dialog != ""; }
+    confirm-gate := DialogGate { open: root.confirm-open; }
+    choice-gate := DialogGate { open: root.choice-open && root.choice-dialog; }
+    clear-gate := DialogGate { open: root.init-error != "" && root.init-clear-open; }
+    input-gate := DialogGate { open: root.input-open; }
+    ports-gate := DialogGate { open: root.ports-open; }
+    dav-gate := DialogGate { open: root.dav-open; }
+    alert-gate := DialogGate { open: root.alert-open; }
     // The theme cross-fade's and the banner's state (drawn at the end of the window).
     property <bool> tf-dark: Theme.is-dark;
     property <color> tf-from;
@@ -2891,7 +2905,8 @@ export component AppWindow inherits Window {
         // 从链接导入 (showNamedUrlsForm): a name, the link and an age key, or a batch of links.
         // Kept in the tree so the inputs keep their text and focus.
         link-dlg := Dialog {
-            visible: root.link-open;
+            visible: link-gate.mounted;
+            closing: !root.link-open;
             title: root.link-batch ? "批量导入" : "从链接导入";
             keyboard: root.keyboard;
             top: root.top-inset;
@@ -2923,7 +2938,8 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.age-open: age-dlg := Dialog {
+        if age-gate.mounted: age-dlg := Dialog {
+            closing: !(root.age-open);
             title: "age 私钥";
             keyboard: root.keyboard;
             top: root.top-inset;
@@ -2942,7 +2958,8 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.qr-open: Dialog {
+        if qr-gate.mounted: Dialog {
+            closing: !root.qr-open;
             title: root.qr-title;
             top: root.top-inset;
             dismiss => { root.qr-open = false; root.qr-closed(); }
@@ -3474,7 +3491,8 @@ export component AppWindow inherits Window {
             dismiss => { root.req-actions-open = false; }
         }
 
-        if root.cond-open: cond-dlg := Dialog {
+        if cond-gate.mounted: cond-dlg := Dialog {
+            closing: !(root.cond-open);
             title: root.cond-editing ? "编辑条件" : "添加条件";
             keyboard: root.keyboard;
             top: root.top-inset;
@@ -3547,7 +3565,8 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.res-dialog != "": res-dlg := Dialog {
+        if res-gate.mounted: res-dlg := Dialog {
+            closing: !(root.res-dialog != "");
             title: root.res-dialog-title;
             keyboard: root.keyboard;
             top: root.top-inset;
@@ -3583,7 +3602,8 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.confirm-open: confirm-dlg := Dialog {
+        if confirm-gate.mounted: confirm-dlg := Dialog {
+            closing: !(root.confirm-open);
             title: root.confirm-title;
             z: root.init-error != "" ? 1 : 0;
             top: root.top-inset;
@@ -3670,7 +3690,8 @@ export component AppWindow inherits Window {
             dismiss => { root.choice-open = false; }
         }
 
-        if root.choice-open && root.choice-dialog: choice-dlg := Dialog {
+        if choice-gate.mounted: choice-dlg := Dialog {
+            closing: !(root.choice-open && root.choice-dialog);
             title: root.choice-title;
             top: root.top-inset;
             dismiss => { root.choice-open = false; }
@@ -3720,7 +3741,8 @@ export component AppWindow inherits Window {
             copy => { root.init-copy(root.init-error); }
             exit => { root.init-exit(); }
         }
-        if root.init-error != "" && root.init-clear-open: clear-dlg := Dialog {
+        if clear-gate.mounted: clear-dlg := Dialog {
+            closing: !(root.init-error != "" && root.init-clear-open);
             title: "清除数据";
             top: root.top-inset;
             dismiss => { root.init-clear-open = false; }
@@ -3736,7 +3758,8 @@ export component AppWindow inherits Window {
                 TextButton { text: "确定"; clicked => { root.init-clear(); } }
             }
         }
-        if root.input-open: input-dlg := Dialog {
+        if input-gate.mounted: input-dlg := Dialog {
+            closing: !(root.input-open);
             title: root.input-title;
             keyboard: root.keyboard;
             top: root.top-inset;
@@ -3778,7 +3801,8 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.ports-open: ports-dlg := Dialog {
+        if ports-gate.mounted: ports-dlg := Dialog {
+            closing: !(root.ports-open);
             title: "端口";
             keyboard: root.keyboard;
             top: root.top-inset;
@@ -3809,7 +3833,8 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.dav-open: dav-dlg := Dialog {
+        if dav-gate.mounted: dav-dlg := Dialog {
+            closing: !(root.dav-open);
             title: "WebDAV配置";
             keyboard: root.keyboard;
             top: root.top-inset;
@@ -3880,7 +3905,8 @@ export component AppWindow inherits Window {
             discard => { root.live-discard(); }
         }
 
-        if root.alert-open: alert-dlg := Dialog {
+        if alert-gate.mounted: alert-dlg := Dialog {
+            closing: !(root.alert-open);
             title: root.alert-title;
             top: root.top-inset;
             dismiss => { root.alert-open = false; }
