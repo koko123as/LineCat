@@ -7,6 +7,7 @@
 use crate::custom_profile::{self as cp, ProfileOverrides};
 use crate::overrides::{self, Kind, OverrideState, Spec};
 use crate::panics::LockExt;
+use crate::settings_app::sections_model;
 use crate::store::State;
 use crate::tun_sniffer_ntp::{self as tsn, NTP, SNIFFER, TUN};
 use crate::{ActionItem, App, PageMeta, SetRow, SetSection};
@@ -392,7 +393,10 @@ impl App {
             let (meta, mut sections, issue) = view(&state, &pid, &page, &dir);
             sections.extend(crate::extend_app::exit_section(&exits));
             ui.set_pm_meta(meta);
-            ui.set_pm_sections(ModelRc::new(VecModel::from(sections)));
+            let shown = format!("{pid}/{page}");
+            if let Some(m) = sections_model("pm", &shown, ui.get_pm_sections(), sections) {
+                ui.set_pm_sections(m);
+            }
             ui.set_pm_issue(issue.into());
         });
     }

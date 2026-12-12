@@ -7,6 +7,7 @@ use crate::mitm::{MitmModule, ModuleRead};
 use crate::mitm_network::Network;
 use crate::panics::LockExt;
 use crate::rules_app::{self, PAGES};
+use crate::settings_app::sections_model;
 use crate::store::State;
 use crate::{ActionItem, App, PageMeta, RuleRow, SetRow, SetSection};
 use serde_json::{json, Value};
@@ -816,9 +817,13 @@ impl App {
             self.ui(move |ui| {
                 let (top, rules, bottom) = main_view(&state, &pid, &main.selected, &main.exits);
                 let selecting = !main.selected.is_empty();
-                ui.set_ext_top(ModelRc::new(VecModel::from(top)));
+                if let Some(m) = sections_model("ext-top", &pid, ui.get_ext_top(), top) {
+                    ui.set_ext_top(m);
+                }
                 ui.set_ext_rules(ModelRc::new(VecModel::from(rules)));
-                ui.set_ext_bottom(ModelRc::new(VecModel::from(bottom)));
+                if let Some(m) = sections_model("ext-bottom", &pid, ui.get_ext_bottom(), bottom) {
+                    ui.set_ext_bottom(m);
+                }
                 ui.set_ext_selecting(selecting);
                 ui.set_ext_apply(main.apply);
                 ui.set_ext_applying(main.applying);
@@ -836,7 +841,10 @@ impl App {
                 )
             };
             ui.set_ext_meta(meta);
-            ui.set_ext_sections(ModelRc::new(VecModel::from(sections)));
+            let shown = format!("{pid}/{page}");
+            if let Some(m) = sections_model("ext", &shown, ui.get_ext_sections(), sections) {
+                ui.set_ext_sections(m);
+            }
         });
     }
 

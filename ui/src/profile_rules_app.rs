@@ -7,6 +7,7 @@ use crate::new_id;
 use crate::panics::LockExt;
 use crate::profile_rules::{self as pr, Issue, Targets};
 use crate::rules_app::PRESETS;
+use crate::settings_app::sections_model;
 use crate::{ActionItem, Anchor, App, AppWindow, RuleRow, SetRow, SetSection};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::collections::BTreeSet;
@@ -561,7 +562,9 @@ impl App {
                 (None, None) => return,
             };
             ui.set_pr_form_title(title.into());
-            ui.set_pr_form_sections(ModelRc::new(VecModel::from(sections)));
+            if let Some(m) = sections_model("pr-form", title, ui.get_pr_form_sections(), sections) {
+                ui.set_pr_form_sections(m);
+            }
             ui.set_pr_form_issue(issue.into());
             ui.set_pr_form_action(action.into());
         });

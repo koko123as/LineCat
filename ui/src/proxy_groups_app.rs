@@ -9,6 +9,7 @@ use crate::new_id;
 use crate::panics::LockExt;
 use crate::providers::{self as pv, PKind, POpt, POPTS};
 use crate::proxy_groups::{self as pg, Data, Issue, Member, MemberKind, Opt, OPTS};
+use crate::settings_app::sections_model;
 use crate::{
     profile_ref, ActionItem, Anchor, App, AppWindow, GroupRow, IconSection, IconTile, MemberItem,
     MemberPick, MemberPickSection, SetRow, SetSection, CALL,
@@ -883,12 +884,16 @@ impl App {
         self.ui(move |ui| {
             let mut tail = form_sections(&d, &data);
             let head: Vec<SetSection> = tail.drain(..1).collect();
-            ui.set_pg_title(title);
-            ui.set_pg_head(ModelRc::new(VecModel::from(head)));
+            if let Some(m) = sections_model("pg-head", &title, ui.get_pg_head(), head) {
+                ui.set_pg_head(m);
+            }
             ui.set_pg_members(ModelRc::new(VecModel::from(member_items(
                 &d, &data, &presets,
             ))));
-            ui.set_pg_tail(ModelRc::new(VecModel::from(tail)));
+            if let Some(m) = sections_model("pg-tail", &title, ui.get_pg_tail(), tail) {
+                ui.set_pg_tail(m);
+            }
+            ui.set_pg_title(title);
             ui.set_pg_issue(issue);
             ui.set_pg_provider(provider);
         });

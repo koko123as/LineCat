@@ -4,10 +4,13 @@
 
 use crate::panics::LockExt;
 use crate::settings_view::{self, choices};
-use crate::{overrides, store, ActionItem, Anchor, App, AppWindow, PageMeta, SetSection, CALL};
+use crate::{
+    overrides, store, ActionItem, Anchor, App, AppWindow, PageMeta, SetRow, SetSection, CALL,
+};
 use serde_json::{json, Value};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use std::collections::HashSet;
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -281,8 +284,43 @@ pub(crate) enum Effect {
     Patch,
 }
 
-fn models(sections: Vec<SetSection>) -> ModelRc<SetSection> {
-    ModelRc::new(VecModel::from(sections))
+thread_local! {
+    static SHOWN_PAGE: RefCell<HashMap<&'static str, String>> = RefCell::new(HashMap::new());
+}
+
+/// Changed in place while `slot` still shows `page`, so rows keep their instances and switches
+/// slide; another page gets a fresh model, so nothing on it animates in from the last one.
+pub(crate) fn sections_model(
+    slot: &'static str,
+    page: &str,
+    current: ModelRc<SetSection>,
+    sections: Vec<SetSection>,
+) -> Option<ModelRc<SetSection>> {
+    let last = SHOWN_PAGE.with(|s| s.borrow_mut().insert(slot, page.to_owned()));
+    let same = last.as_deref() == Some(page);
+    let vec = match current.as_any().downcast_ref::<VecModel<SetSection>>() {
+        Some(vec) if same => vec,
+        _ => return Some(ModelRc::new(VecModel::from(sections))),
+    };
+    if vec.row_count() != sections.len() {
+        vec.set_vec(sections);
+        return None;
+    }
+    for (i, new) in sections.into_iter().enumerate() {
+        let Some(old) = vec.row_data(i) else { continue };
+        let rows: Vec<SetRow> = new.rows.iter().collect();
+        let fresh = crate::requests_app::set_rows(old.rows.clone(), rows);
+        if fresh.is_some() || old.title != new.title || old.footer != new.footer {
+            vec.set_row_data(
+                i,
+                SetSection {
+                    rows: fresh.unwrap_or(old.rows),
+                    ..new
+                },
+            );
+        }
+    }
+    None
 }
 
 impl App {
@@ -473,11 +511,15 @@ impl App {
             let window = ui.window();
             let width = window.size().width as f32 / window.scale_factor().max(0.1);
             let mobile = width <= 600.0;
-            ui.set_tools_sections(models(settings_view::tools(&settings, mobile, PAGES)));
+            let tools = settings_view::tools(&settings, mobile, PAGES);
+            if let Some(m) = sections_model("tools", "", ui.get_tools_sections(), tools) {
+                ui.set_tools_sections(m);
+            }
             ui.set_captures_http(crate::http_capture::capturing(&settings.mitm));
             ui.set_requests_on(settings.general.open_requests);
             ui.set_pure_black(settings.pure_black);
             let page = ui.get_tools_page();
+            let mut shown = page.to_string();
             let sections = match page.as_str() {
                 "general" => settings_view::general_with(&settings, app.kernel_rows()),
                 "developer" => {
@@ -495,12 +537,14 @@ impl App {
                 "user-agents" => settings_view::user_agents(&settings),
                 "list" => {
                     let key = targets().locked().list.0.clone();
+                    shown = format!("list:{key}");
                     list_get(&settings, &key)
                         .map(|(items, _, desc)| settings_view::list(&items, desc))
                         .unwrap_or_default()
                 }
                 "map" => {
                     let key = targets().locked().map.0.clone();
+                    shown = format!("map:{key}");
                     map_get(&settings, &key)
                         .map(|(map, _, desc)| settings_view::map(&map, desc))
                         .unwrap_or_default()
@@ -527,7 +571,9 @@ impl App {
                     },
                 },
             };
-            ui.set_page_sections(models(sections));
+            if let Some(m) = sections_model("page", &shown, ui.get_page_sections(), sections) {
+                ui.set_page_sections(m);
+            }
         });
     }
 
