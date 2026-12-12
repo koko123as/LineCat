@@ -378,7 +378,10 @@ method it calls is one the Flutter UI's `rpc_core_api.dart` calls too. 修前 is
   the rest) and the outbound IP fixes M85–M87 (route settle window, stale IP cleared, sequence checked on the UI thread).
 - v0.9.5-rs.33 (2026-12-12, owner asked for a release): versionCode 2026122126: UI beautify (#25), UI polish,
   performance and split markup (#22–#24), and background power (#26). Not tested on a device.
-- Next release: bump `appVersionName` and `appVersionCode` (above 2026122126) in `android/app/build.gradle.kts`, add
+- v0.9.5-rs.34 (2026-12-12, owner asked to merge and release): versionCode 2026122127: fix/dock-see-through merged to
+  main: FlClash/prism motion batches 1–3 (dock lens, OpenContainer, ripples, banner, popups, tooltips and the rest).
+  Not tested on a device.
+- Next release: bump `appVersionName` and `appVersionCode` (above 2026122127) in `android/app/build.gradle.kts`, add
   `release-notes/<tag>.md`, push, wait for green, tag.
 
 ## Background power (2026-12-12)
