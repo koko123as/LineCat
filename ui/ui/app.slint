@@ -14,7 +14,7 @@ import {
 import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor, Away, Motion } from "theme.slint";
 import {
     Icon, TextButton, IconButton, Fab, Chip, SheetGrab, ReorderList, PopupRow, Dialog, DialogBody, InitErrorPage,
-    ChoiceGrid, NavItem, BarItem, NavSidebar, PageMotion
+    ChoiceGrid, NavItem, BarItem, NavSidebar, PageMotion, PopupPlatter
 } from "widgets.slint";
 import {
     ServiceBadge, DashSheet, SnapSheet, SheetRow, StatTile, LiveDeck, Dashboard, ServiceManageList, IpQualitySheet
@@ -2425,17 +2425,20 @@ export component AppWindow inherits Window {
         // 0 紧凑 / 1 标准 / 2 宽松.
         if root.proxy-options-open: Rectangle {
             TouchArea { clicked => { root.proxy-options-open = false; root.proxy-sub = ""; } }
-            Rectangle {
-                x: parent.width - self.width - 8px;
-                y: root.top-inset + 52px;
-                width: 240px;
-                height: pm.preferred-height;
+            // Grows out of the ⋯ button at the app bar's end.
+            PopupPlatter {
+                to-x: parent.width - 240px - 8px;
+                to-y: root.top-inset + 52px;
+                to-w: 240px;
+                to-h: pm.preferred-height;
+                from-x: parent.width - 48px;
+                from-y: root.top-inset + 8px;
+                from-w: 40px;
+                from-h: 40px;
                 background: Theme.s.card;
                 border-radius: Radius.lg;
                 border-width: 1px;
                 border-color: Theme.s.outline-variant.with-alpha(0.5);
-                clip: true;
-                TouchArea { }
                 pm := VerticalLayout {
                     padding-top: 6px;
                     padding-bottom: 6px;

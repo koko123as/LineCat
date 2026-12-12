@@ -358,6 +358,16 @@ export global UnfoldMotion {
     }
 }
 
+// prism's popup platter: it opens on a spring of stiffness 400 at a damping ratio of 0.754
+// (`_open`, about 0.45 s with a little overshoot) and leaves shrinking toward its control as it
+// fades over 200 ms (`_shrinkDuration`). `t` is in seconds.
+export global PopupMotion {
+    public pure function open(t: float) -> float {
+        if (t >= 0.6) { return 1; }
+        return 1 - Math.exp(-15.08 * t) * (Math.cos(13.14rad * t) + 1.148 * Math.sin(13.14rad * t));
+    }
+}
+
 // prism's `SideSheet`: 40% of the window, kept between 360 and 560 wide.
 export global SideSheet {
     pure public function width(view: length) -> length {

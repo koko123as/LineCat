@@ -437,6 +437,12 @@ Handoff items 2–7:
   (its own highlight stays), CustomRowView, GroupRowView, ResourceRow, PreviewRow, OptionsRow and PickRow, whose
   instant pressed colours are gone. The dock's and the bar's indicator pills open out from the icon's centre
   (width 50% → 100% over 250 ms, M3 standard easing) and carry a ripple; the dock's labels ease their colour.
+- Popup motion (2026-12-12, owner: "都按flclash改"): as prism_ui's popup platter. `PopupPlatter` grows a menu out
+  of its control's rect into its own on a spring of stiffness 400 at ratio 0.754 (`PopupMotion.open`, about 0.45 s,
+  slight overshoot), fading in over 0.1 s, the menu laid out whole and scaled with the platter. `AnchorMenu` shrinks
+  halfway back toward its control as it fades over 200 ms before it dismisses or picks (prism runs a picked item
+  once landed); an item that opens more options (`heading == "more"`) picks at once. The proxies page's ⋯ menu
+  grows out of the ⋯ button. The back key still closes a menu at once.
 - Page motion (2026-12-12, owner: "点击卡片，按钮之类的界面能不能改成flclash那样弹出动画的风格" → "尽量把所有界面都对其flclash的弹出模式"):
   as prism_ui's `OpenContainer` and `CardPageRoute`. `Ink` notes the tile let go (`Motion.tapped`), `AppBar`'s
   back and the system back note a step back; when the page key (tab, tools page, profile page, body page) changes

@@ -1,6 +1,6 @@
 import { Spinner } from "std-widgets.slint";
 import { SetRow, SetSection, SideDest } from "types.slint";
-import { Type, Radius, Theme, Icons, Glyphs, NetImages, Anchor, SheetDrag, Away, Motion } from "theme.slint";
+import { Type, Radius, Theme, Icons, Glyphs, NetImages, Anchor, SheetDrag, Away, Motion, PopupMotion } from "theme.slint";
 
 export component Icon inherits Path {
     in property <string> glyph;
@@ -1340,5 +1340,52 @@ export component PageMotion inherits Rectangle {
             opacity: root.zoom ? clamp(root.t / 0.65, 0, 1) : 1;
             @children
         }
+    }
+}
+
+// The platter of a popup menu (prism's `PopupMenu` on `PopupAnchor`): it grows out of the
+// control's rect (`from-*`) into its own (`to-*`) on `PopupMotion`'s spring while it fades in
+// over the first 0.1 s, the menu laid out at its full size and scaled with it; `closing` shrinks
+// it halfway back toward the control as it fades over 200 ms. The caller draws the fill,
+// border and shadow on it.
+export component PopupPlatter inherits Rectangle {
+    in property <length> to-x;
+    in property <length> to-y;
+    in property <length> to-w;
+    in property <length> to-h;
+    in property <length> from-x: root.to-x;
+    in property <length> from-y: root.to-y;
+    in property <length> from-w;
+    in property <length> from-h;
+    in property <bool> closing;
+    property <duration> born;
+    property <duration> close-at;
+    property <bool> settled;
+    init => { root.born = animation-tick(); }
+    changed closing => { root.close-at = animation-tick(); }
+    Timer {
+        interval: 600ms;
+        running: !root.settled && !root.closing;
+        triggered => { root.settled = true; }
+    }
+    property <bool> still: Away.away || (root.settled && !root.closing);
+    property <float> c: root.closing && !Away.away ? clamp((animation-tick() - root.close-at) / 200ms, 0, 1) : 0;
+    property <float> g: root.still ? 1 : root.closing ? 1 - 0.5 * root.c * (2 - root.c) : PopupMotion.open((animation-tick() - root.born) / 1s);
+    x: root.from-x + (root.to-x - root.from-x) * root.g;
+    y: root.from-y + (root.to-y - root.from-y) * root.g;
+    width: max(1px, root.from-w + (root.to-w - root.from-w) * root.g);
+    height: max(1px, root.from-h + (root.to-h - root.from-h) * root.g);
+    opacity: root.still ? 1 : root.closing ? 1 - root.c : clamp((animation-tick() - root.born) / 100ms, 0, 1);
+    clip: true;
+    TouchArea { }
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.to-w;
+        height: root.to-h;
+        transform-origin: { x: 0px, y: 0px };
+        transform-scale-x: root.width / max(1px, root.to-w);
+        transform-scale-y: root.height / max(1px, root.to-h);
+        @children
     }
 }

@@ -1,7 +1,7 @@
 import { Spinner } from "std-widgets.slint";
 import { ActionItem, EditorMatch, EditorEdit, EditorCompletion } from "types.slint";
 import { Type, Radius, Theme, Dock, Icons, Glyphs, EditorKit, Reveal, MenuAnchor, MenuPlace, Away } from "theme.slint";
-import { Icon, TextButton, IconButton, AppBar, SheetGrab, NullStatus, LoadingHold, PopupRow } from "widgets.slint";
+import { Icon, TextButton, IconButton, AppBar, SheetGrab, NullStatus, LoadingHold, PopupRow, PopupPlatter } from "widgets.slint";
 
 // A menu as a sheet from the bottom (`PopupMenuItem`s: a heading starts a titled section,
 // section a plain one; sub rows sit under the row that opened them).
@@ -156,12 +156,37 @@ export component AnchorMenu inherits Rectangle {
     property <length> row-h: 44px;
     property <int> count: root.names.length > 0 ? root.names.length : root.items.length;
     property <length> menu-height: min(col.preferred-height, root.max-rows * root.row-h + 12px, root.height - 16px);
-    TouchArea { clicked => { root.dismiss(); } }
-    Rectangle {
-        width: min(root.menu-width, root.width - 16px);
-        height: root.menu-height;
-        x: root.point ? MenuPlace.left-of(root.ax, self.width, root.width) : max(8px, min(root.ax + root.aw - self.width, root.width - self.width - 8px));
-        y: root.point ? MenuPlace.top-of(root.ay, root.row-top, root.row-bottom, root.avoid, self.height, root.height) : root.ay + root.ah + 4px + self.height <= root.height - 8px ? root.ay + root.ah + 4px : max(8px, root.ay - self.height - 4px);
+    property <length> menu-w: min(root.menu-width, root.width - 16px);
+    // A tap outside or on an item shrinks the menu away first, then dismisses or picks.
+    property <bool> closing;
+    property <string> chosen;
+    property <bool> chose;
+    function leave(id: string, pick: bool) {
+        if (root.closing) { return; }
+        root.chosen = id;
+        root.chose = pick;
+        root.closing = true;
+    }
+    Timer {
+        interval: Away.away ? 1ms : 200ms;
+        running: root.closing;
+        triggered => {
+            // A pick that leaves the menu up shows it again.
+            root.closing = false;
+            if (root.chose) { root.picked(root.chosen); } else { root.dismiss(); }
+        }
+    }
+    TouchArea { clicked => { root.leave("", false); } }
+    PopupPlatter {
+        closing: root.closing;
+        to-w: root.menu-w;
+        to-h: root.menu-height;
+        to-x: root.point ? MenuPlace.left-of(root.ax, root.menu-w, root.width) : max(8px, min(root.ax + root.aw - root.menu-w, root.width - root.menu-w - 8px));
+        to-y: root.point ? MenuPlace.top-of(root.ay, root.row-top, root.row-bottom, root.avoid, root.menu-height, root.height) : root.ay + root.ah + 4px + root.menu-height <= root.height - 8px ? root.ay + root.ah + 4px : max(8px, root.ay - root.menu-height - 4px);
+        from-x: root.ax;
+        from-y: root.ay;
+        from-w: root.aw;
+        from-h: root.ah;
         background: Theme.s.card;
         border-radius: Radius.lg;
         border-width: 1px;
@@ -169,9 +194,9 @@ export component AnchorMenu inherits Rectangle {
         drop-shadow-blur: 16px;
         drop-shadow-color: #00000030;
         drop-shadow-offset-y: 4px;
-        clip: true;
-        TouchArea { }
         Flickable {
+            width: root.menu-w;
+            height: root.menu-height;
             content-height: col.preferred-height;
             col := VerticalLayout {
                 padding-top: 6px;
@@ -180,7 +205,7 @@ export component AnchorMenu inherits Rectangle {
                     height: root.row-h;
                     label: n;
                     checked: n == root.current;
-                    clicked => { root.picked(n); }
+                    clicked => { root.leave(n, true); }
                 }
                 // `PopupMenuSection`: a divider before a section, then its title if it has one.
                 for a[i] in root.items: VerticalLayout {
@@ -208,7 +233,10 @@ export component AnchorMenu inherits Rectangle {
                         indent: a.sub;
                         more: a.heading == "more";
                         enabled: !root.dim-disabled || a.enabled;
-                        clicked => { root.picked(a.id); }
+                        // An item that opens more options keeps the menu up.
+                        clicked => {
+                            if (a.heading == "more") { root.picked(a.id); } else { root.leave(a.id, true); }
+                        }
                     }
                 }
             }
