@@ -227,7 +227,9 @@ component SpeedTile inherits Rectangle {
         viewbox-height: 20;
         commands: root.upload ? root.traffic.up-fill : root.traffic.down-fill;
         fill: @linear-gradient(180deg, root.tint.with-alpha(Theme.is-dark ? 0.42 : 0.32) 0%, root.tint.with-alpha(0.04) 100%);
-        stroke-width: 0;
+        // The same stroke as the line, unseen, so both paths are fitted to the tile alike.
+        stroke: transparent;
+        stroke-width: 2px;
     }
     Path {
         y: parent.height - self.height;
