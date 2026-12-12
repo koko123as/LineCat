@@ -1,5 +1,6 @@
 package com.follow.clash.core
 
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import com.google.gson.JsonElement
 import com.google.gson.JsonParser
@@ -45,7 +46,9 @@ object Core {
 
     fun resetNetwork() = client.send("network.update", mapOf("interfaceChanged" to true))
 
-    // The descriptor is the Core's from the adoption on, whatever the start does.
+    // The descriptor is the Core's from the adoption on, whatever the start does. Until then it is
+    // this call's: one the Core never took keeps the VPN interface up after the run ends, so every
+    // path that fails before the adoption closes it, as VpnService's Tunnel.discard does.
     fun startTun(
         fd: Int,
         protect: (Int) -> Boolean,
@@ -53,13 +56,19 @@ object Core {
         resolvePackage: (uid: Int) -> String,
         options: TunOptions,
     ) {
-        NativeCore.setPlatformHost(Host(protect, resolveUid, resolvePackage))
+        var adopted = false
         try {
+            NativeCore.setPlatformHost(Host(protect, resolveUid, resolvePackage))
             val handle = NativeCore.adoptFd(fd)
+            adopted = true
             check(handle != 0L) { "the core is not running" }
             client.call("tun.start", options.params(handle))
-        } catch (error: Exception) {
-            NativeCore.setPlatformHost(null)
+        } catch (error: Throwable) {
+            if (!adopted) {
+                runCatching { ParcelFileDescriptor.adoptFd(fd).close() }
+                    .onFailure { Log.w(TAG, "Unable to close the unadopted tun descriptor: $it") }
+            }
+            runCatching { NativeCore.setPlatformHost(null) }
             throw error
         }
     }

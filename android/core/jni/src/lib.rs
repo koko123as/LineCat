@@ -316,6 +316,13 @@ pub fn set_platform_host<'local>(
 pub fn adopt_fd<'local>(mut env: EnvUnowned<'local>, _class: JObject<'local>, fd: jint) -> jlong {
     env.with_env(|_| -> Result<jlong, Error> {
         let Some(api) = concord::api() else {
+            // `concord_adopt_fd` closes the descriptor when the core is not up; with no library
+            // to hand it to, this call closes it the same way, so the caller never owns it after.
+            if fd >= 0 {
+                use std::os::fd::{FromRawFd, OwnedFd};
+                // SAFETY: `fd >= 0`, the host passes the descriptor on, and nothing else closes it.
+                drop(unsafe { OwnedFd::from_raw_fd(fd) });
+            }
             return Ok(0);
         };
         Ok(unsafe { (api.adopt_fd)(fd) } as jlong)

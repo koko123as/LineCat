@@ -211,7 +211,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `android/core/jni/src/concord.rs` [S] F: Concord C ABI resolved from the loaded libconcord.so (bundled or updated) | A: Callback, PlatformHost, Deliver, Api, api, LoadError
 - `android/core/jni/src/lib.rs` [M] F: JNI natives of core.mobile.Mobile over Concord's C ABI | A: start_core, open_session, send_frame, close_session, set_platform_host, adopt_fd | S: Each callback context is a leaked Box released only by Concord's release
 - `android/core/jni/src/logcat.rs` [T] F: logcat warn/error helpers | A: warn, error
-- `android/core/src/main/java/com/follow/clash/core/Core.kt` [S] F: Kotlin Core facade: TUN, listener, DNS, GC, MITM pressure, traffic watch, quick setup | A: TunOptions, params, Core, load, forceGC, setMitmPressure
+- `android/core/src/main/java/com/follow/clash/core/Core.kt` [S] F: Kotlin Core facade: TUN, listener, DNS, GC, MITM pressure, traffic watch, quick setup | A: TunOptions, params, Core, load, forceGC, setMitmPressure | S: startTun closes a tun descriptor the Core never adopted
 - `android/core/src/main/java/com/follow/clash/core/CoreClient.kt` [M] F: JSON-RPC client over a Core session: calls, watches, errors (CoreCallException kind) | A: CoreCallException, Pending, Call, Watch, CoreClient, callAsync
 - `android/core/src/main/java/com/follow/clash/core/Engine.kt` [T] F: CoreClient engine extensions | A: CoreClient, CoreClient
 - `android/core/src/main/java/com/follow/clash/core/KernelLoader.kt` [S] F: Picks which libconcord.so to load: files/kernel pending->active, else APK's | R: Mobile | A: KernelLoader, start, readUnsettled, promote, writeLoaded, settleLater | S: Falls back to bundled after two unsettled boots
