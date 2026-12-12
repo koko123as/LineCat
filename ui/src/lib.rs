@@ -1172,7 +1172,18 @@ impl App {
         )?;
         *self.synced_state.locked() = None;
         self.tailnet_link_changed();
+        // A step that fails after this takes the link back, so the UI is never left half
+        // connected: it reads as a failed connection, as one that failed before it does.
+        struct Published<'a>(&'a App, bool);
+        impl Drop for Published<'_> {
+            fn drop(&mut self) {
+                if !self.1 {
+                    *self.0.bridge.locked() = None;
+                }
+            }
+        }
         *self.bridge.locked() = Some(bridge.clone());
+        let mut published = Published(self, false);
         self.nudge();
         self.set_core(live_status::Core::Running, None);
         let engine = greeting
@@ -1224,6 +1235,7 @@ impl App {
         self.recheck_trust();
         // Tile and shortcut starts come to this UI only from here on; before, they start natively.
         let _ = bridge.shell("ui.ready", json!({}), CALL);
+        published.1 = true;
         Ok(())
     }
 
