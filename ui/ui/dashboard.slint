@@ -4,7 +4,7 @@ import {
     LiveCard, DashAdd, DashMemory, DashProfile
 } from "types.slint";
 import {
-    Type, Theme, Dock, Icons, Suspend, NetImages, ServiceGlyphs, SheetDrag, SideSheet, LiveTone
+    Type, Radius, Theme, Dock, Icons, Suspend, NetImages, ServiceGlyphs, SheetDrag, SideSheet, LiveTone
 } from "theme.slint";
 import { Icon, FilledIcon, IconButton, AppBar, Switch, Chip, SheetGrab, ProgressRing } from "widgets.slint";
 
@@ -12,7 +12,7 @@ import { Icon, FilledIcon, IconButton, AppBar, Switch, Chip, SheetGrab, Progress
 component DashCard inherits Rectangle {
     callback tapped();
     background: Theme.s.card;
-    border-radius: 20px;
+    border-radius: Radius.xl;
     TouchArea { clicked => { root.tapped(); } }
     @children
 }
@@ -129,7 +129,7 @@ component StatusCard inherits DashCard {
                     Rectangle {
                         width: 40px;
                         height: 40px;
-                        border-radius: 20px;
+                        border-radius: self.width / 2;
                         background: badge-ta.pressed || root.status.refreshing ? Theme.s.inset : Theme.s.block;
                         Text { text: root.status.country == "" ? "—" : root.status.country; font-size: Type.body-small; font-weight: 700; color: Theme.s.on-surface; }
                         badge-ta := TouchArea {
@@ -201,7 +201,7 @@ component SpeedTile inherits Rectangle {
     in property <bool> peak;
     in property <bool> header;
     background: header ? Theme.s.card : Theme.s.block;
-    border-radius: header ? 20px : 14px;
+    border-radius: header ? Radius.xl : Radius.lg;
     clip: true;
     property <color> tint: root.upload ? Theme.s.primary : Theme.success;
     property <string> figure: root.upload ? root.traffic.up-value : root.traffic.down-value;
@@ -294,7 +294,7 @@ component ModeTile inherits Rectangle {
     in property <bool> active;
     in property <bool> inline;
     callback clicked();
-    border-radius: inline ? 18px : 14px;
+    border-radius: inline ? Radius.xl : Radius.lg;
     background: active ? Theme.s.primary : Theme.s.block;
     if !root.inline: VerticalLayout {
         alignment: center;
@@ -372,7 +372,7 @@ component VpnCard inherits DashCard {
             Rectangle {
                 width: 44px;
                 height: 44px;
-                border-radius: 12px;
+                border-radius: Radius.md;
                 background: root.on ? Theme.s.primary : Theme.s.block;
                 Icon { glyph: Icons.shield; size: 22px; tint: root.on ? Theme.s.on-primary : Theme.s.on-surface-variant; }
             }
@@ -506,7 +506,7 @@ component GroupsDashCard inherits DashCard {
                 y: floor(i / root.cols) * (root.tile-h + 8px);
                 width: root.cell-w;
                 height: root.tile-h;
-                border-radius: 14px;
+                border-radius: Radius.lg;
                 background: ta.pressed ? Theme.s.inset : Theme.s.block;
                 ta := TouchArea { clicked => { root.open(g.name); } }
                 HorizontalLayout {
@@ -518,7 +518,7 @@ component GroupsDashCard inherits DashCard {
                         Rectangle {
                             width: 34px;
                             height: 34px;
-                            border-radius: 10px;
+                            border-radius: Radius.md;
                             background: Theme.s.card;
                             if gtile.pictured: Image {
                                 x: (parent.width - self.width) / 2;
@@ -588,7 +588,7 @@ component IpDashCard inherits DashCard {
         Rectangle { min-height: root.fill ? 0px : 14px; vertical-stretch: root.fill ? 1 : 0; }
         // `DashboardSwitchRow`: the whole row toggles; the badge fills while the LAN may connect.
         Rectangle {
-            border-radius: root.compact ? 16px : 20px;
+            border-radius: root.compact ? Radius.lg : Radius.xl;
             background: Theme.s.block;
             TouchArea { clicked => { root.set-lan(!root.allow-lan); } }
             HorizontalLayout {
@@ -716,7 +716,7 @@ component ServiceDashCard inherits DashCard {
                 y: root.tiles ? 0px : floor(si / root.columns) * (root.cell-h + root.gap);
                 width: root.cell-w;
                 height: root.tiles ? parent.height : root.cell-h;
-                border-radius: 14px;
+                border-radius: Radius.lg;
                 background: Theme.s.block;
                 if root.tiles: VerticalLayout {
                     padding: 7px;
@@ -756,7 +756,7 @@ component StatsDashCard inherits DashCard {
             { n: root.stats.dns, l: "DNS" },
         ]: Rectangle {
             horizontal-stretch: 1;
-            border-radius: 12px;
+            border-radius: Radius.md;
             background: st-ta.pressed ? Theme.s.inset : transparent;
             VerticalLayout {
                 alignment: center;
@@ -809,7 +809,7 @@ component MemoryDashCard inherits DashCard {
         // `ProportionBar`: the app's share, then the Core's.
         Rectangle {
             height: 8px;
-            border-radius: 4px;
+            border-radius: self.height / 2;
             background: root.memory.core-shown ? root.series2 : Theme.s.primary;
             clip: true;
             Rectangle { x: 0; width: parent.width * root.memory.app-ratio; background: Theme.s.primary; }
@@ -825,7 +825,7 @@ component MemoryDashCard inherits DashCard {
                 y: 0;
                 width: self.preferred-width;
                 spacing: 6px;
-                VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.s.primary; } }
+                VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: self.height / 2; background: Theme.s.primary; } }
                 Text { text: root.memory.app-label; font-size: Type.caption; color: Theme.s.on-surface-variant; vertical-alignment: center; }
                 Text { text: root.memory.app == "" ? "—" : root.memory.app; font-size: Type.body-small; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; min-width: max(self.preferred-width, self.text.character-count * Type.body-small * 0.62) * 1.1; }
             }
@@ -835,7 +835,7 @@ component MemoryDashCard inherits DashCard {
                 width: self.preferred-width;
                 visible: root.memory.core-shown;
                 spacing: 6px;
-                VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.series2; } }
+                VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: self.height / 2; background: root.series2; } }
                 Text { text: root.memory.core-label; font-size: Type.caption; color: Theme.s.on-surface-variant; vertical-alignment: center; }
                 Text { text: root.memory.core; font-size: Type.body-small; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; min-width: max(self.preferred-width, self.text.character-count * Type.body-small * 0.62) * 1.1; }
             }
@@ -866,7 +866,7 @@ component EditFrame inherits Rectangle {
         width: parent.width;
         height: parent.height;
         z: root.lifted ? 1 : 0;
-        border-radius: 20px;
+        border-radius: Radius.xl;
         background: root.lifted ? Theme.s.card : transparent;
         drop-shadow-offset-y: root.lifted ? 6px : 0px;
         drop-shadow-blur: root.lifted ? 16px : 0px;
@@ -874,7 +874,7 @@ component EditFrame inherits Rectangle {
         @children
         Rectangle {
             visible: root.lifted;
-            border-radius: 20px;
+            border-radius: Radius.xl;
             border-width: 2px;
             border-color: Theme.s.primary;
         }
@@ -898,7 +898,7 @@ component EditFrame inherits Rectangle {
         y: 6px;
         width: 28px;
         height: 28px;
-        border-radius: 14px;
+        border-radius: self.width / 2;
         background: Theme.s.error;
         Icon { glyph: "M7 12h10"; size: 16px; tint: Theme.s.on-primary; }
         TouchArea { clicked => { root.remove(); } }
@@ -948,8 +948,8 @@ export component DashSheet inherits Rectangle {
         y: root.side ? 0 : root.sheet-top + max(root.drag, 0px);
         height: root.side ? parent.height : parent.height - root.sheet-top;
         background: Theme.s.page;
-        border-top-left-radius: root.side ? 0 : 24px;
-        border-top-right-radius: root.side ? 0 : 24px;
+        border-top-left-radius: root.side ? 0 : Radius.xl;
+        border-top-right-radius: root.side ? 0 : Radius.xl;
         clip: true;
         TouchArea { }
         // Under the grabber and the title bar: their buttons still take their own taps.
@@ -1041,8 +1041,8 @@ export component SnapSheet inherits Rectangle {
         y: root.side ? 0 : parent.height - root.sheet-h;
         height: root.side ? parent.height : root.sheet-h;
         background: Theme.s.page;
-        border-top-left-radius: root.side ? 0 : 24px;
-        border-top-right-radius: root.side ? 0 : 24px;
+        border-top-left-radius: root.side ? 0 : Radius.xl;
+        border-top-right-radius: root.side ? 0 : Radius.xl;
         clip: true;
         TouchArea { }
         VerticalLayout {
@@ -1088,7 +1088,7 @@ export component StatTile inherits Rectangle {
     height: 72px;
     horizontal-stretch: 1;
     background: Theme.s.card;
-    border-radius: 16px;
+    border-radius: Radius.lg;
     VerticalLayout {
         padding-left: 16px;
         alignment: center;
@@ -1142,7 +1142,7 @@ component ConnTableCard inherits DashCard {
                     spacing: 2px;
                     for label[i] in ["实时连接", "最近请求", "DNS"]: Rectangle {
                         width: seg.preferred-width * 1.1;
-                        border-radius: (root.tab-h - 4px) / 2;
+                        border-radius: (root.tab-h - Radius.xs) / 2;
                         background: root.feed == i ? Theme.s.primary : seg-ta.pressed ? Theme.s.card : transparent;
                         seg := HorizontalLayout {
                             padding-left: 14px;
@@ -1180,13 +1180,13 @@ component ConnTableCard inherits DashCard {
         VerticalLayout {
             Rectangle {
                 height: 32px;
-                border-radius: 8px;
+                border-radius: Radius.sm;
                 background: Theme.s.block;
                 for c in root.cols: Rectangle {
                     x: c.x;
                     width: c.w;
                     background: hd-ta.pressed ? Theme.s.card.with-alpha(0.6) : transparent;
-                    border-radius: 8px;
+                    border-radius: Radius.sm;
                     HorizontalLayout {
                         padding-left: 8px;
                         padding-right: 8px;
@@ -1251,7 +1251,7 @@ component ConnTableCard inherits DashCard {
                     for r[ri] in root.rows: Rectangle {
                         y: 2px + ri * root.row-h;
                         height: root.row-h;
-                        border-radius: 8px;
+                        border-radius: Radius.sm;
                         background: Math.mod(ri, 2) == 1 ? Theme.s.block : transparent;
                         for cell[ci] in r.cells: HorizontalLayout {
                             x: root.cols[ci].x;
@@ -1265,7 +1265,7 @@ component ConnTableCard inherits DashCard {
                                 Rectangle {
                                     width: 22px;
                                     height: 22px;
-                                    border-radius: 7px;
+                                    border-radius: Radius.sm;
                                     background: Theme.s.block;
                                     Text { text: cell.badge; font-size: Type.caption; font-weight: 700; color: Theme.s.on-surface-variant; }
                                 }
@@ -1275,7 +1275,7 @@ component ConnTableCard inherits DashCard {
                                 Rectangle {
                                     height: 18px;
                                     width: cb.preferred-width + 12px;
-                                    border-radius: 9px;
+                                    border-radius: self.height / 2;
                                     background: Theme.s.block;
                                     cb := Text { text: cell.badge; font-size: Type.caption; font-weight: 600; color: Theme.s.on-surface-variant; }
                                 }
@@ -1306,7 +1306,7 @@ component LiveStatusButton inherits Rectangle {
     property <color> fg: root.pill.kind == "running" ? Theme.success : LiveTone.on(root.pill.tone);
     height: 32px;
     width: root.pill.text == "" ? 32px : row.preferred-width * 1.1 + 20px;
-    border-radius: 16px;
+    border-radius: self.height / 2;
     background: ta.pressed ? LiveTone.fill(root.pill.kind == "running" ? 3 : root.pill.tone).darker(0.1) : LiveTone.fill(root.pill.kind == "running" ? 3 : root.pill.tone);
     row := HorizontalLayout {
         alignment: center;
@@ -1357,7 +1357,7 @@ component LiveNode inherits VerticalLayout {
         Rectangle {
             width: 44px;
             height: 44px;
-            border-radius: 22px;
+            border-radius: self.width / 2;
             background: root.fill;
             Icon { glyph: root.glyph; size: 22px; tint: root.tint; }
         }
@@ -1374,7 +1374,7 @@ component LiveChip inherits Rectangle {
     in property <length> cap: 120px;
     height: 22px;
     width: min(t.preferred-width + 20px, root.cap);
-    border-radius: 11px;
+    border-radius: self.height / 2;
     background: Theme.s.card;
     t := Text { x: 10px; width: parent.width - 20px; text: root.text; font-size: Type.body-small; font-weight: root.emphasized ? 600 : 400; color: root.tint; vertical-alignment: center; horizontal-alignment: center; overflow: elide; }
 }
@@ -1390,13 +1390,13 @@ component LiveCardView inherits Rectangle {
     callback unask();
     callback discard();
     background: Theme.s.card;
-    border-radius: 28px;
+    border-radius: Radius.xl;
     clip: true;
     VerticalLayout {
         padding: 8px;
         hero := Rectangle {
             vertical-stretch: 1;
-            border-radius: 20px;
+            border-radius: Radius.xl;
             background: LiveTone.fill(root.card.tint);
             clip: true;
             if root.card.kind == "stopped" || root.card.kind == "starting" || root.card.kind == "running": HorizontalLayout {
@@ -1475,7 +1475,7 @@ component LiveCardView inherits Rectangle {
                             y: parent.height - 26px;
                             width: 26px;
                             height: 26px;
-                            border-radius: 13px;
+                            border-radius: self.width / 2;
                             border-width: 2px;
                             border-color: Theme.s.card;
                             background: root.card.tag == "connected" ? Theme.success : root.card.tag == "failed" ? Theme.s.error : root.card.tag == "connecting" ? Theme.s.inset : Theme.warning;
@@ -1511,7 +1511,7 @@ component LiveCardView inherits Rectangle {
                     Rectangle {
                         width: 60px;
                         height: 60px;
-                        border-radius: 30px;
+                        border-radius: self.width / 2;
                         background: root.card.kind == "ready" ? Theme.success : Theme.warning;
                         if root.card.kind == "ready": Icon { glyph: Icons.check; size: 28px; tint: Theme.s.card; }
                         if root.card.kind == "consent": FilledIcon { glyph: Icons.puzzle; size: 28px; tint: Theme.s.card; }
@@ -1549,7 +1549,7 @@ component LiveCardView inherits Rectangle {
                     for w[i] in root.card.warnings: Rectangle {
                         visible: root.expanded || i < 3;
                         height: self.visible ? (root.expanded ? max(36px, wrow.preferred-height) : 36px) : 0px;
-                        border-radius: 11px;
+                        border-radius: Radius.md;
                         background: Theme.s.card;
                         wrow := HorizontalLayout {
                             padding-left: 12px;
@@ -1585,7 +1585,7 @@ component LiveCardView inherits Rectangle {
             }
             if root.card.action != "" && !root.asking: Rectangle {
                 height: 44px;
-                border-radius: 22px;
+                border-radius: self.height / 2;
                 background: act.pressed ? LiveTone.strong(root.card.action-tone).darker(0.12) : LiveTone.strong(root.card.action-tone);
                 Text {
                     text: root.card.kind == "warnings" && root.expanded ? "收起" : root.card.action;
@@ -1599,13 +1599,13 @@ component LiveCardView inherits Rectangle {
                 height: 44px;
                 spacing: 8px;
                 Rectangle {
-                    border-radius: 22px;
+                    border-radius: self.height / 2;
                     background: no.pressed ? Theme.s.block.darker(0.12) : Theme.s.block;
                     Text { text: "取消"; font-size: Type.body; font-weight: 600; color: Theme.s.on-surface; }
                     no := TouchArea { clicked => { root.unask(); } }
                 }
                 Rectangle {
-                    border-radius: 22px;
+                    border-radius: self.height / 2;
                     background: yes.pressed ? Theme.s.error.darker(0.12) : Theme.s.error;
                     Text { text: root.card.ask-label; font-size: Type.body; font-weight: 600; color: Theme.s.card; }
                     yes := TouchArea { clicked => { root.confirm(); } }
@@ -1807,7 +1807,7 @@ export component Dashboard inherits Rectangle {
                 Rectangle {
                     height: 32px;
                     width: fault-row.preferred-width * 1.1 + 20px;
-                    border-radius: 16px;
+                    border-radius: self.height / 2;
                     background: fault-ta.pressed ? Theme.s.error.with-alpha(0.24) : Theme.s.error.with-alpha(0.14);
                     fault-row := HorizontalLayout {
                         alignment: center;
@@ -1942,7 +1942,7 @@ export component Dashboard inherits Rectangle {
                     }
                     for h in root.addable: Rectangle {
                         height: 60px;
-                        border-radius: 18px;
+                        border-radius: Radius.xl;
                         background: Theme.s.card.with-alpha(0.55);
                         HorizontalLayout {
                             padding-left: 12px;
@@ -1953,7 +1953,7 @@ export component Dashboard inherits Rectangle {
                                 Rectangle {
                                     width: 28px;
                                     height: 28px;
-                                    border-radius: 14px;
+                                    border-radius: self.width / 2;
                                     background: add-ta.pressed ? Theme.s.primary.darker(0.15) : Theme.s.primary;
                                     Icon { glyph: Icons.plus; size: 16px; tint: Theme.s.on-primary; }
                                     add-ta := TouchArea { clicked => { root.edit("add", h.id); } }
@@ -1964,7 +1964,7 @@ export component Dashboard inherits Rectangle {
                                 Rectangle {
                                     width: 40px;
                                     height: 40px;
-                                    border-radius: 12px;
+                                    border-radius: Radius.md;
                                     background: Theme.s.card;
                                     Icon {
                                         size: 20px;
@@ -2154,7 +2154,7 @@ export component ServiceManageList inherits Rectangle {
     height: root.rows.length * root.row-h;
     Rectangle {
         background: Theme.s.card;
-        border-radius: 16px;
+        border-radius: Radius.lg;
     }
     for r[i] in root.rows: Rectangle {
         property <bool> lifted: i == root.drag-from;
@@ -2168,7 +2168,7 @@ export component ServiceManageList inherits Rectangle {
         Rectangle {
             y: parent.lifted ? root.shift : 0px;
             background: parent.lifted ? Theme.s.card : sm-ta.pressed && !r.locked ? Theme.s.block.with-alpha(0.5) : transparent;
-            border-radius: parent.lifted ? 16px : 0px;
+            border-radius: parent.lifted ? Radius.lg : 0px;
             drop-shadow-offset-y: parent.lifted ? 6px : 0px;
             drop-shadow-blur: parent.lifted ? 16px : 0px;
             drop-shadow-color: parent.lifted ? #00000033 : transparent;
@@ -2241,7 +2241,7 @@ component IpQualityRow inherits HorizontalLayout {
         horizontal-stretch: 1;
         VerticalLayout {
             alignment: center;
-            Rectangle { width: root.skeleton; height: 14px; border-radius: 7px; background: Theme.s.block; }
+            Rectangle { width: root.skeleton; height: 14px; border-radius: self.height / 2; background: Theme.s.block; }
         }
     }
     if root.skeleton == 0: Text { text: root.value; font-size: Type.body; color: root.tint; vertical-alignment: center; horizontal-alignment: right; horizontal-stretch: 1; overflow: elide; }
@@ -2273,8 +2273,8 @@ export component IpQualitySheet inherits Rectangle {
         y: root.wide ? 0 : self.top + max(ipq-grab.drag, 0px);
         height: parent.height - (root.wide ? 0 : self.top);
         background: Theme.s.page;
-        border-top-left-radius: root.wide ? 0 : 24px;
-        border-top-right-radius: root.wide ? 0 : 24px;
+        border-top-left-radius: root.wide ? 0 : Radius.xl;
+        border-top-right-radius: root.wide ? 0 : Radius.xl;
         clip: true;
         TouchArea { }
         ipq-grab := SheetGrab { enabled: !root.wide; extent: parent.height; dismiss => { root.close(); } }
@@ -2305,7 +2305,7 @@ export component IpQualitySheet inherits Rectangle {
                     Text { text: "基础信息"; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
                     Rectangle {
                         background: Theme.s.card;
-                        border-radius: 16px;
+                        border-radius: Radius.lg;
                         VerticalLayout {
                             padding-left: 16px;
                             padding-right: 16px;
@@ -2343,7 +2343,7 @@ export component IpQualitySheet inherits Rectangle {
                     if !root.failed: Text { text: "网络"; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
                     if !root.failed: Rectangle {
                         background: Theme.s.card;
-                        border-radius: 16px;
+                        border-radius: Radius.lg;
                         VerticalLayout {
                             padding-left: 16px;
                             padding-right: 16px;
@@ -2358,7 +2358,7 @@ export component IpQualitySheet inherits Rectangle {
                     if root.failed && root.status.failures.length > 0: Text { text: "各来源"; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
                     if root.failed && root.status.failures.length > 0: Rectangle {
                         background: Theme.s.card;
-                        border-radius: 16px;
+                        border-radius: Radius.lg;
                         VerticalLayout {
                             padding-left: 16px;
                             padding-right: 16px;
@@ -2372,7 +2372,7 @@ export component IpQualitySheet inherits Rectangle {
                     Text { text: "其他"; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
                     Rectangle {
                         background: Theme.s.card;
-                        border-radius: 16px;
+                        border-radius: Radius.lg;
                         VerticalLayout {
                             padding-left: 16px;
                             padding-right: 16px;

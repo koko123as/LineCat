@@ -1,6 +1,6 @@
 import { Spinner } from "std-widgets.slint";
 import { ActionItem, EditorMatch, EditorEdit, EditorCompletion } from "types.slint";
-import { Type, Theme, Dock, Icons, Glyphs, EditorKit, Reveal, MenuAnchor, MenuPlace } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, Glyphs, EditorKit, Reveal, MenuAnchor, MenuPlace } from "theme.slint";
 import { Icon, TextButton, IconButton, AppBar, SheetGrab, NullStatus, LoadingHold, PopupRow } from "widgets.slint";
 
 // A menu as a sheet from the bottom (`PopupMenuItem`s: a heading starts a titled section,
@@ -25,8 +25,8 @@ export component ActionSheet inherits Rectangle {
         y: parent.height - self.height + max(as-grab.drag, 0px);
         height: min((root.error != "" ? 12px + 40px + 280px : hold.shown ? 12px + (root.title != "" ? 40px : 0px) + 160px : sheet-col.preferred-height) + root.bottom-inset, parent.height - 48px);
         background: Theme.s.card;
-        border-top-left-radius: 24px;
-        border-top-right-radius: 24px;
+        border-top-left-radius: Radius.xl;
+        border-top-right-radius: Radius.xl;
         TouchArea { }
         as-grab := SheetGrab { height: 52px; extent: parent.height; dismiss => { root.dismiss(); } }
         if root.error != "": VerticalLayout {
@@ -163,7 +163,7 @@ export component AnchorMenu inherits Rectangle {
         x: root.point ? MenuPlace.left-of(root.ax, self.width, root.width) : max(8px, min(root.ax + root.aw - self.width, root.width - self.width - 8px));
         y: root.point ? MenuPlace.top-of(root.ay, root.row-top, root.row-bottom, root.avoid, self.height, root.height) : root.ay + root.ah + 4px + self.height <= root.height - 8px ? root.ay + root.ah + 4px : max(8px, root.ay - self.height - 4px);
         background: Theme.s.card;
-        border-radius: 16px;
+        border-radius: Radius.lg;
         border-width: 1px;
         border-color: Theme.s.outline-variant.with-alpha(0.5);
         drop-shadow-blur: 16px;
@@ -229,7 +229,7 @@ component FindField inherits Rectangle {
     callback case-changed();
     public function focus-input() { input.focus(); }
     height: 40px;
-    border-radius: 20px;
+    border-radius: self.height / 2;
     background: Theme.s.block;
     HorizontalLayout {
         padding-left: 12px;
@@ -278,7 +278,7 @@ component FindField inherits Rectangle {
             Rectangle {
                 width: 32px;
                 height: 32px;
-                border-radius: 16px;
+                border-radius: self.width / 2;
                 background: root.match-case ? Theme.s.primary : case-ta.pressed ? Theme.s.inset : transparent;
                 Text {
                     text: "Aa";
@@ -663,7 +663,7 @@ export component EditorPage inherits Rectangle {
                         x: max(-flick.content-x + 8px, min(editor.x + root.caret-x, -flick.content-x + flick.width - self.width - 8px));
                         y: self.below + self.height <= self.view-bottom || editor.y + root.caret-y - self.height - 2px < self.view-top ? self.below : editor.y + root.caret-y - self.height - 2px;
                         background: Theme.s.card;
-                        border-radius: 16px;
+                        border-radius: Radius.lg;
                         border-width: 1px;
                         border-color: Theme.s.outline-variant.with-alpha(0.5);
                         drop-shadow-blur: 16px;
@@ -680,7 +680,7 @@ export component EditorPage inherits Rectangle {
                                 y: i * pop.row-h;
                                 width: parent.width - 16px;
                                 height: pop.row-h;
-                                border-radius: 8px;
+                                border-radius: Radius.sm;
                                 background: sug-ta.pressed ? Theme.s.inset : transparent;
                                 HorizontalLayout {
                                     padding-left: 10px;

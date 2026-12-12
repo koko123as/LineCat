@@ -1,6 +1,6 @@
 import { Spinner } from "std-widgets.slint";
 import { Scheme, Swatch, SetSection, IconTile } from "types.slint";
-import { Type, Theme, Dock, Icons, NetImages, Anchor, Reveal } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, NetImages, Anchor, Reveal } from "theme.slint";
 import {
     Icon, IconButton, AppBar, ReorderList, NullStatus, LoadingHold, Sections, SearchBar, SegmentBar
 } from "widgets.slint";
@@ -12,7 +12,7 @@ component AuthorizeButton inherits Rectangle {
     callback clicked();
     height: 40px;
     width: max(80px, ab-sizer.preferred-width * 1.1 + 24px);
-    border-radius: 20px;
+    border-radius: self.height / 2;
     background: root.authorized ? (ab-ta.pressed ? Theme.s.primary.darker(0.1) : Theme.s.primary) : (ab-ta.pressed ? Theme.s.error.with-alpha(0.22) : Theme.s.error.with-alpha(0.14));
     ab-sizer := Text { text: "点击授权"; font-size: Type.body; opacity: 0; }
     Text {
@@ -52,7 +52,7 @@ export component OnDemandBody inherits VerticalLayout {
     }
     Rectangle {
         background: Theme.s.card;
-        border-radius: 16px;
+        border-radius: Radius.lg;
         VerticalLayout {
             for p[i] in [{ id: "battery", title: "忽略电池优化" }, { id: "location", title: "位置权限" }]: Rectangle {
                 height: 56px;
@@ -105,7 +105,7 @@ export component OnDemandBody inherits VerticalLayout {
     if root.ssids.length > 0: Rectangle {
         height: root.ssids.length * root.row-h;
         z: root.dragging ? 1 : 0;
-        Rectangle { background: Theme.s.card; border-radius: 16px; }
+        Rectangle { background: Theme.s.card; border-radius: Radius.lg; }
         for t[i] in root.ssids: Rectangle {
             property <bool> lifted: i == root.drag-from;
             y: root.drag-from < 0 || self.lifted ? i * root.row-h
@@ -118,7 +118,7 @@ export component OnDemandBody inherits VerticalLayout {
             Rectangle {
                 y: parent.lifted ? root.shift : 0px;
                 background: parent.lifted ? Theme.s.card : od-ta.pressed ? Theme.s.inset : transparent;
-                border-radius: parent.lifted || i == 0 || i == root.ssids.length - 1 ? 16px : 0px;
+                border-radius: parent.lifted || i == 0 || i == root.ssids.length - 1 ? Radius.lg : 0px;
                 drop-shadow-offset-y: parent.lifted ? 6px : 0px;
                 drop-shadow-blur: parent.lifted ? 16px : 0px;
                 drop-shadow-color: parent.lifted ? #00000033 : transparent;
@@ -177,7 +177,7 @@ export component OnDemandBody inherits VerticalLayout {
                 Rectangle {
                     width: 22px;
                     height: 22px;
-                    border-radius: 11px;
+                    border-radius: self.width / 2;
                     border-width: (i < root.selected.length && root.selected[i]) ? 0px : 2px;
                     border-color: Theme.s.on-surface-variant;
                     background: (i < root.selected.length && root.selected[i]) ? Theme.s.primary : transparent;
@@ -350,7 +350,7 @@ export component IconSetPage inherits Rectangle {
                         y: 0;
                         width: 56px;
                         height: 56px;
-                        border-radius: 12px;
+                        border-radius: Radius.md;
                         background: tile-ta.pressed ? Theme.s.inset : Theme.s.card;
                         clip: true;
                         if tile.near && NetImages.has(t.url, NetImages.rev): Image {
@@ -406,7 +406,7 @@ export component AboutPage inherits Rectangle {
                 Rectangle {
                     width: 96px;
                     height: 96px;
-                    border-radius: 24px;
+                    border-radius: Radius.xl;
                     background: Theme.s.primary-container;
                     Image { source: root.icon; width: 96px; height: 96px; }
                     TouchArea { clicked => { root.logo-tapped(); } }
@@ -421,14 +421,14 @@ export component AboutPage inherits Rectangle {
                 Rectangle {
                     height: 24px;
                     width: vpill.preferred-width * 1.1 + 24px;
-                    border-radius: 12px;
+                    border-radius: self.height / 2;
                     background: Theme.s.primary;
                     vpill := Text { text: root.version; font-size: Type.caption; font-weight: 600; color: Theme.s.on-primary; horizontal-alignment: center; vertical-alignment: center; }
                 }
                 Rectangle {
                     height: 24px;
                     width: lpill.preferred-width * 1.1 + 24px;
-                    border-radius: 12px;
+                    border-radius: self.height / 2;
                     background: Theme.s.block;
                     lpill := Text { text: "GPL-3.0"; font-size: Type.caption; font-weight: 600; color: Theme.s.on-surface-variant; horizontal-alignment: center; vertical-alignment: center; }
                 }
@@ -447,7 +447,7 @@ export component AboutPage inherits Rectangle {
                 Rectangle {
                     height: 44px;
                     width: ubtn.preferred-width + 40px;
-                    border-radius: 22px;
+                    border-radius: self.height / 2;
                     background: uta.pressed ? Theme.s.primary-container.darker(0.08) : Theme.s.primary-container;
                     opacity: root.checking ? 0.5 : 1;
                     ubtn := HorizontalLayout {
@@ -734,7 +734,7 @@ component MiniThumb inherits Rectangle {
     property <length> sw: self.height * 96 / 66;
     width: self.height * 96 / 66;
     height: 30px;
-    border-radius: 8px;
+    border-radius: Radius.sm;
     clip: true;
     MiniScreen {
         y: root.height - self.height;
@@ -809,7 +809,7 @@ component PreviewRow inherits Rectangle {
 
 component Group inherits Rectangle {
     background: Theme.s.card;
-    border-radius: 16px;
+    border-radius: Radius.lg;
     clip: true;
     VerticalLayout { @children }
 }
@@ -833,7 +833,7 @@ component SwatchView inherits Rectangle {
     Rectangle {
         width: 32px;
         height: 32px;
-        border-radius: 16px;
+        border-radius: self.width / 2;
         background: root.fill;
     }
     if root.item.selected: Icon { glyph: Icons.check; size: 18px; tint: root.light-ink ? #ffffff : #000000; }
@@ -842,12 +842,12 @@ component SwatchView inherits Rectangle {
         y: parent.height - self.height;
         width: 20px;
         height: 20px;
-        border-radius: 10px;
+        border-radius: self.width / 2;
         background: Theme.s.card;
         Rectangle {
             width: 16px;
             height: 16px;
-            border-radius: 8px;
+            border-radius: self.width / 2;
             background: Theme.s.block;
             Icon { glyph: Icons.eyedropper; size: 12px; tint: Theme.s.on-surface; }
         }
@@ -882,7 +882,7 @@ component SwatchGrid inherits Rectangle {
     property <length> gap: root.cols > 1 ? floor((root.width - root.inset * 2 - root.cols * 44px) / (root.cols - 1) / 1px) * 1px : 0;
     property <int> rows: ceil(root.count / root.cols);
     background: Theme.s.card;
-    border-radius: 24px;
+    border-radius: Radius.xl;
     height: root.inset * 2 + root.rows * 44px + (root.rows - 1) * root.gap;
     for sw[i] in root.items: SwatchView {
         x: root.inset + mod(i, root.cols) * (44px + root.gap);
@@ -902,7 +902,7 @@ component SwatchGrid inherits Rectangle {
         Rectangle {
             width: 32px;
             height: 32px;
-            border-radius: 16px;
+            border-radius: self.width / 2;
             background: add-ta.pressed ? Theme.s.inset : Theme.s.block;
             Icon { glyph: Icons.plus; size: 20px; tint: Theme.s.on-surface-variant; }
         }
@@ -938,7 +938,7 @@ component ResetButton inherits Rectangle {
     callback clicked();
     width: 32px;
     height: 32px;
-    border-radius: 16px;
+    border-radius: self.width / 2;
     background: rb-ta.pressed ? Theme.s.inset : Theme.s.card;
     Icon { glyph: Icons.reset; size: 18px; tint: Theme.s.on-surface-variant; }
     rb-ta := TouchArea { clicked => { root.clicked(); } }
@@ -966,7 +966,7 @@ component ThemeLivePreview inherits Rectangle {
     }
     height: phone.height + 48px;
     background: Theme.s.card;
-    border-radius: 28px;
+    border-radius: Radius.xl;
     done := Timer {
         interval: root.span;
         running: false;
@@ -978,7 +978,7 @@ component ThemeLivePreview inherits Rectangle {
     phone := Rectangle {
         width: 168px;
         height: self.width * 17 / 9;
-        border-radius: 28px;
+        border-radius: Radius.xl;
         clip: true;
         MiniScreen {
             s: Theme.s;
@@ -1014,8 +1014,8 @@ component StepSlider inherits Rectangle {
         width: max(0px, root.at - root.bar / 2 - 6px);
         height: 16px;
         x: 0;
-        border-top-left-radius: 8px;
-        border-bottom-left-radius: 8px;
+        border-top-left-radius: self.height / 2;
+        border-bottom-left-radius: self.height / 2;
         border-top-right-radius: 2px;
         border-bottom-right-radius: 2px;
         background: root.on;
@@ -1027,8 +1027,8 @@ component StepSlider inherits Rectangle {
         height: 16px;
         border-top-left-radius: 2px;
         border-bottom-left-radius: 2px;
-        border-top-right-radius: 8px;
-        border-bottom-right-radius: 8px;
+        border-top-right-radius: self.height / 2;
+        border-bottom-right-radius: self.height / 2;
         background: root.off;
     }
     for i in root.divisions + 1: Rectangle {
@@ -1055,7 +1055,7 @@ component StepSlider inherits Rectangle {
         y: -42px;
         width: st-label.preferred-width + 16px;
         height: 32px;
-        border-radius: 16px;
+        border-radius: self.height / 2;
         background: Theme.s.on-surface;
         st-label := Text { text: root.label; font-size: 14px; font-weight: 600; color: Theme.s.page; }
     }
@@ -1105,7 +1105,7 @@ component TextScaleSection inherits VerticalLayout {
         }
         Rectangle {
             background: Theme.s.card;
-            border-radius: 20px;
+            border-radius: Radius.xl;
             VerticalLayout {
                 padding: 16px;
                 padding-bottom: 8px;
@@ -1165,7 +1165,7 @@ component FontSection inherits VerticalLayout {
         padding-top: 8px;
         Rectangle {
             background: fs-ta.pressed ? Theme.s.block : Theme.s.card;
-            border-radius: 20px;
+            border-radius: Radius.xl;
             HorizontalLayout {
                 padding-left: 16px;
                 padding-right: 12px;
@@ -1491,7 +1491,7 @@ component GradientSlider inherits Rectangle {
     Rectangle {
         y: 4px;
         height: 20px;
-        border-radius: 10px;
+        border-radius: self.height / 2;
         background: root.track;
         border-width: 1px;
         border-color: Theme.s.outline-variant.with-alpha(0.6);
@@ -1500,12 +1500,12 @@ component GradientSlider inherits Rectangle {
         x: root.travel * clamp(root.value, 0, 1);
         width: 28px;
         height: 28px;
-        border-radius: 14px;
+        border-radius: self.width / 2;
         background: #ffffff;
         drop-shadow-color: #00000047;
         drop-shadow-blur: 2.5px;
         drop-shadow-offset-y: 1px;
-        Rectangle { width: 22px; height: 22px; border-radius: 11px; background: root.thumb; }
+        Rectangle { width: 22px; height: 22px; border-radius: self.height / 2; background: root.thumb; }
     }
     gs-ta := TouchArea {
         pointer-event(e) => {
@@ -1578,21 +1578,21 @@ export component ColorPage inherits Rectangle {
                 spacing: 16px;
                 Rectangle {
                     background: Theme.s.card;
-                    border-radius: 24px;
+                    border-radius: Radius.xl;
                     HorizontalLayout {
                         padding: 16px;
                         spacing: 12px;
                         Rectangle {
                             width: 72px;
                             height: 96px;
-                            border-radius: 16px;
+                            border-radius: Radius.lg;
                             clip: true;
                             MiniScreen { s: root.light; }
                         }
                         Rectangle {
                             width: 72px;
                             height: 96px;
-                            border-radius: 16px;
+                            border-radius: Radius.lg;
                             clip: true;
                             MiniScreen { s: root.dark; dark: true; }
                         }
@@ -1602,7 +1602,7 @@ export component ColorPage inherits Rectangle {
                             min-width: 96px;
                             Rectangle {
                                 height: 48px;
-                                border-radius: 14px;
+                                border-radius: Radius.lg;
                                 background: Theme.s.block;
                                 HorizontalLayout {
                                     padding-left: 16px;
@@ -1646,7 +1646,7 @@ export component ColorPage inherits Rectangle {
                 }
                 if root.mode == 0: Rectangle {
                     height: self.width * root.grid-rows / root.grid-cols;
-                    border-radius: 8px;
+                    border-radius: Radius.sm;
                     clip: true;
                     property <length> cw: self.width / root.grid-cols;
                     property <length> ch: self.height / root.grid-rows;
@@ -1661,7 +1661,7 @@ export component ColorPage inherits Rectangle {
                             y: 1.5px;
                             width: parent.width - 3px;
                             height: parent.height - 3px;
-                            border-radius: 4px;
+                            border-radius: Radius.xs;
                             border-width: 3px;
                             border-color: root.grid-light-ink ? #ffffff : #000000;
                         }
@@ -1677,7 +1677,7 @@ export component ColorPage inherits Rectangle {
                 }
                 if root.mode == 1: Rectangle {
                     height: self.width * 5 / 6;
-                    border-radius: 8px;
+                    border-radius: Radius.sm;
                     clip: true;
                     background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.67%, #00ff00 33.33%, #00ffff 50%, #0000ff 66.67%, #ff00ff 83.33%, #ff0000 100%);
                     Rectangle {
@@ -1688,12 +1688,12 @@ export component ColorPage inherits Rectangle {
                         y: root.spec-y * parent.height - 14px;
                         width: 28px;
                         height: 28px;
-                        border-radius: 14px;
+                        border-radius: self.width / 2;
                         background: #ffffff;
                         drop-shadow-color: #00000047;
                         drop-shadow-blur: 2.5px;
                         drop-shadow-offset-y: 1px;
-                        Rectangle { width: 22px; height: 22px; border-radius: 11px; background: root.draft; }
+                        Rectangle { width: 22px; height: 22px; border-radius: self.height / 2; background: root.draft; }
                     }
                     TouchArea {
                         pointer-event(e) => {
@@ -1706,7 +1706,7 @@ export component ColorPage inherits Rectangle {
                 }
                 if root.mode == 2: Rectangle {
                     background: Theme.s.card;
-                    border-radius: 24px;
+                    border-radius: Radius.xl;
                     VerticalLayout {
                         padding: 16px;
                         padding-bottom: 20px;

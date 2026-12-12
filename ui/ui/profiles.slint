@@ -2,7 +2,7 @@ import { ListView, Spinner } from "std-widgets.slint";
 import {
     ProfileItem, CustomRow, GroupRow, SetSection, IconTile, IconSection, RuleRow, MemberItem, MemberPickSection
 } from "types.slint";
-import { Type, Theme, Dock, Icons, Glyphs, NetImages, Anchor } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, Glyphs, NetImages, Anchor } from "theme.slint";
 import {
     Icon, Card, TextButton, IconButton, AppBar, Switch, ReorderList, NullStatus, Sections, SearchBar
 } from "widgets.slint";
@@ -43,7 +43,7 @@ component ProfileCard inherits Card {
                 if root.item.expire != "": Rectangle {
                     width: chip.preferred-width + 16px;
                     height: 20px;
-                    border-radius: 10px;
+                    border-radius: self.height / 2;
                     background: (root.item.expired ? Theme.s.error : Theme.s.primary).with-alpha(0.15);
                     chip := Text {
                         text: root.item.expire;
@@ -72,7 +72,7 @@ component ProfileCard inherits Card {
             Rectangle {
                 width: max(24px, groups-text.preferred-width * 1.1 + 12px);
                 height: 24px;
-                border-radius: 6px;
+                border-radius: Radius.sm;
                 background: Theme.s.primary.with-alpha(0.15);
                 groups-text := Text {
                     text: root.item.groups;
@@ -89,7 +89,7 @@ component ProfileCard inherits Card {
             Rectangle {
                 width: 24px;
                 height: 24px;
-                border-radius: 12px;
+                border-radius: self.width / 2;
                 background: Theme.s.primary;
                 Icon { glyph: Icons.check; size: 16px; tint: Theme.s.on-primary; }
             }
@@ -311,7 +311,7 @@ component GroupRowView inherits Rectangle {
         Rectangle {
             width: 22px;
             height: 22px;
-            border-radius: 11px;
+            border-radius: self.width / 2;
             border-width: root.item.selected ? 0px : 2px;
             border-color: Theme.s.on-surface-variant;
             background: root.item.selected ? Theme.s.primary : transparent;
@@ -402,7 +402,7 @@ export component CustomProfilePage inherits Rectangle {
                 spacing: 8px;
                 if root.issues > 0: Rectangle {
                     height: max(48px, cpp-issue.preferred-height + 24px);
-                    border-radius: 16px;
+                    border-radius: Radius.lg;
                     background: Theme.s.error.with-alpha(0.12);
                     HorizontalLayout {
                         padding-left: 16px;
@@ -421,7 +421,7 @@ export component CustomProfilePage inherits Rectangle {
                 }
                 Rectangle {
                     background: Theme.s.card;
-                    border-radius: 16px;
+                    border-radius: Radius.lg;
                     clip: true;
                     VerticalLayout {
                         for r[i] in root.rows: CustomRowView {
@@ -447,7 +447,7 @@ export component CustomProfilePage inherits Rectangle {
                 }
                 if root.group-count > 0 && !root.sorting: Rectangle {
                     background: Theme.s.card;
-                    border-radius: 16px;
+                    border-radius: Radius.lg;
                     clip: true;
                     VerticalLayout {
                         for g[i] in root.groups: GroupRowView {
@@ -505,7 +505,7 @@ export component Field inherits VerticalLayout {
     if root.label != "": Text { text: root.label; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
     Rectangle {
         height: root.multi ? 160px : root.grows ? max(root.min-lines * root.line-h, min(input.preferred-height, 10 * root.line-h)) + 24px : 50px;
-        border-radius: 8px;
+        border-radius: Radius.sm;
         border-width: input.has-focus ? 2px : 1px;
         border-color: input.has-focus ? Theme.s.primary : Theme.s.outline-variant;
         clip: true;
@@ -662,7 +662,7 @@ component MemberList inherits VerticalLayout {
     Rectangle {
         height: root.items.length * root.row-h + root.add-h;
         background: Theme.s.card;
-        border-radius: 16px;
+        border-radius: Radius.lg;
         for it[i] in root.items: Rectangle {
             property <bool> lifted: i == root.drag-from;
             y: root.drag-from < 0 || self.lifted ? i * root.row-h
@@ -675,7 +675,7 @@ component MemberList inherits VerticalLayout {
             Rectangle {
                 y: parent.lifted ? root.shift : 0px;
                 background: parent.lifted ? Theme.s.card : ml-ta.pressed ? Theme.s.inset : transparent;
-                border-radius: parent.lifted ? 16px : 0px;
+                border-radius: parent.lifted ? Radius.lg : 0px;
                 drop-shadow-offset-y: parent.lifted ? 6px : 0px;
                 drop-shadow-blur: parent.lifted ? 16px : 0px;
                 drop-shadow-color: parent.lifted ? #00000033 : transparent;
@@ -740,12 +740,12 @@ component MemberList inherits VerticalLayout {
                     y: (parent.height - self.height) / 2;
                     width: 32px;
                     height: 32px;
-                    border-radius: 16px;
+                    border-radius: self.width / 2;
                     background: mr-ta.pressed ? Theme.s.error.with-alpha(0.12) : transparent;
                     Rectangle {
                         width: 20px;
                         height: 20px;
-                        border-radius: 10px;
+                        border-radius: self.width / 2;
                         background: Theme.s.error;
                         Rectangle { width: 10px; height: 2px; border-radius: 1px; background: Theme.s.on-error; }
                     }
@@ -764,12 +764,12 @@ component MemberList inherits VerticalLayout {
             y: root.items.length * root.row-h;
             height: root.add-h;
             background: ma-ta.pressed ? Theme.s.inset : transparent;
-            border-radius: root.items.length == 0 ? 16px : 0px;
+            border-radius: root.items.length == 0 ? Radius.lg : 0px;
             Rectangle {
                 x: 18px;
                 width: 20px;
                 height: 20px;
-                border-radius: 10px;
+                border-radius: self.width / 2;
                 background: Theme.s.primary;
                 Rectangle { width: 10px; height: 2px; border-radius: 1px; background: Theme.s.on-primary; }
                 Rectangle { width: 2px; height: 10px; border-radius: 1px; background: Theme.s.on-primary; }
@@ -814,7 +814,7 @@ export component EditProxyGroupPage inherits Rectangle {
                     padding-right: 16px;
                     padding-top: 8px;
                     Rectangle {
-                        border-radius: 16px;
+                        border-radius: Radius.lg;
                         background: Theme.s.error.with-alpha(0.12);
                         HorizontalLayout {
                             padding: 14px;
@@ -909,7 +909,7 @@ export component MemberPickerPage inherits Rectangle {
                         }
                         if sec.expanded: Rectangle {
                             background: Theme.s.card;
-                            border-radius: 16px;
+                            border-radius: Radius.lg;
                             clip: true;
                             VerticalLayout {
                                 for r[i] in sec.rows: Rectangle {
@@ -973,7 +973,7 @@ component IconGrid inherits Rectangle {
             y: 0;
             width: 56px;
             height: 56px;
-            border-radius: 12px;
+            border-radius: Radius.md;
             background: ig-ta.pressed ? Theme.s.inset : Theme.s.card;
             clip: true;
             if tile.near && NetImages.has(t.url, NetImages.rev): Image {
@@ -1000,7 +1000,7 @@ component IconGrid inherits Rectangle {
             y: -4px;
             width: 20px;
             height: 20px;
-            border-radius: 10px;
+            border-radius: self.width / 2;
             background: Theme.s.primary;
             Icon { glyph: Icons.check; size: 14px; tint: Theme.s.on-primary; }
         }
@@ -1059,7 +1059,7 @@ export component IconPickerPage inherits Rectangle {
                     padding-bottom: 16px;
                     Rectangle {
                         background: Theme.s.card;
-                        border-radius: 20px;
+                        border-radius: Radius.xl;
                         HorizontalLayout {
                             padding: 12px;
                             spacing: 12px;
@@ -1084,12 +1084,12 @@ export component IconPickerPage inherits Rectangle {
                                 Rectangle {
                                     width: 32px;
                                     height: 32px;
-                                    border-radius: 16px;
+                                    border-radius: self.width / 2;
                                     background: cr-ta.pressed ? Theme.s.error.with-alpha(0.12) : transparent;
                                     Rectangle {
                                         width: 20px;
                                         height: 20px;
-                                        border-radius: 10px;
+                                        border-radius: self.width / 2;
                                         background: Theme.s.error;
                                         Rectangle { width: 10px; height: 2px; border-radius: 1px; background: Theme.s.on-error; }
                                     }
@@ -1114,7 +1114,7 @@ export component IconPickerPage inherits Rectangle {
                         for c[i] in root.chips: Rectangle {
                             height: 36px;
                             width: chip-label.preferred-width + 28px;
-                            border-radius: 18px;
+                            border-radius: self.height / 2;
                             background: i == root.chip ? Theme.s.primary : chip-ta.pressed ? Theme.s.inset : Theme.s.card;
                             chip-label := Text { text: c; font-size: Type.body; color: i == root.chip ? Theme.s.on-primary : Theme.s.on-surface; }
                             chip-ta := TouchArea { clicked => { root.pick("source:" + i); } }
@@ -1259,7 +1259,7 @@ component RuleRowView inherits Rectangle {
             Rectangle {
                 width: 22px;
                 height: 22px;
-                border-radius: 11px;
+                border-radius: self.width / 2;
                 border-width: root.item.selected ? 0px : 2px;
                 border-color: Theme.s.on-surface-variant;
                 background: root.item.selected ? Theme.s.primary : transparent;
@@ -1510,7 +1510,7 @@ export component ProfileFormPage inherits Rectangle {
                     padding-right: 16px;
                     padding-top: 8px;
                     Rectangle {
-                        border-radius: 16px;
+                        border-radius: Radius.lg;
                         background: Theme.s.error.with-alpha(0.12);
                         HorizontalLayout {
                             padding: 14px;

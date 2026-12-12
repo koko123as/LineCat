@@ -17,6 +17,17 @@ export global Type {
     out property <length> display: 28px * Type.scale;
 }
 
+// Corner radii. A pill takes half its own height instead; `full` is for a pill whose height
+// is not known where its radius is set.
+export global Radius {
+    out property <length> xs: 4px;
+    out property <length> sm: 8px;
+    out property <length> md: 12px;
+    out property <length> lg: 16px;
+    out property <length> xl: 20px;
+    out property <length> full: 999px;
+}
+
 export global Theme {
     in property <Scheme> light;
     in property <Scheme> dark;

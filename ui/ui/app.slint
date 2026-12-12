@@ -11,7 +11,7 @@ import {
     Swatch, ResourceItem, PageMeta, AccessRow, SetSection, IconTile, IconSection, RuleRow, MemberItem,
     MemberPickSection, SideDest
 } from "types.slint";
-import { Type, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor } from "theme.slint";
 import {
     Icon, TextButton, IconButton, Fab, Chip, SheetGrab, ReorderList, PopupRow, Dialog, DialogBody, InitErrorPage,
     ChoiceGrid, NavItem, BarItem, NavSidebar
@@ -1375,8 +1375,8 @@ export component AppWindow inherits Window {
                         width: root.po-w(parent.width);
                         height: parent.height - self.y;
                         background: Theme.s.page;
-                        border-top-left-radius: root.wide ? 0 : 24px;
-                        border-top-right-radius: root.wide ? 0 : 24px;
+                        border-top-left-radius: root.wide ? 0 : Radius.xl;
+                        border-top-right-radius: root.wide ? 0 : Radius.xl;
                         TouchArea { }
                         if !root.wide: Rectangle {
                             y: 0;
@@ -1566,7 +1566,7 @@ export component AppWindow inherits Window {
                         padding-right: 16px;
                         padding-top: 8px;
                         Rectangle {
-                            border-radius: 16px;
+                            border-radius: Radius.lg;
                             background: Theme.s.error.with-alpha(0.12);
                             HorizontalLayout {
                                 padding: 14px;
@@ -1705,7 +1705,7 @@ export component AppWindow inherits Window {
                         padding-right: 16px;
                         padding-top: 8px;
                         Rectangle {
-                            border-radius: 16px;
+                            border-radius: Radius.lg;
                             background: Theme.s.card;
                             HorizontalLayout {
                                 padding: 14px;
@@ -1720,7 +1720,7 @@ export component AppWindow inherits Window {
                         padding-right: 16px;
                         padding-top: 8px;
                         Rectangle {
-                            border-radius: 16px;
+                            border-radius: Radius.lg;
                             background: Theme.s.error.with-alpha(0.12);
                             HorizontalLayout {
                                 padding: 14px;
@@ -1995,7 +1995,7 @@ export component AppWindow inherits Window {
                     width: parent.width - 24px;
                     height: 64px;
                     y: -self.height - 12px - root.bottom-inset;
-                    border-radius: 32px;
+                    border-radius: self.height / 2;
                     background: Theme.s.card;
                     border-width: 1px;
                     border-color: Theme.s.outline-variant.with-alpha(0.5);
@@ -2167,13 +2167,13 @@ export component AppWindow inherits Window {
             }
             if root.profiles.length > 0: Rectangle {
                 background: Theme.s.card;
-                border-radius: 16px;
+                border-radius: Radius.lg;
                 height: self.preferred-height;
                 VerticalLayout {
                     for pp[ppi] in root.profiles: Rectangle {
                         height: 60px;
                         background: pk-ta.pressed ? Theme.s.inset : transparent;
-                        border-radius: 16px;
+                        border-radius: Radius.lg;
                         if ppi > 0: Rectangle { y: 0; x: 16px; width: parent.width - 32px; height: 1px; background: Theme.s.outline-variant.with-alpha(0.6); }
                         HorizontalLayout {
                             padding-left: 16px;
@@ -2213,7 +2213,7 @@ export component AppWindow inherits Window {
                 width: 240px;
                 height: pm.preferred-height;
                 background: Theme.s.card;
-                border-radius: 16px;
+                border-radius: Radius.lg;
                 border-width: 1px;
                 border-color: Theme.s.outline-variant.with-alpha(0.5);
                 clip: true;
@@ -2501,13 +2501,13 @@ export component AppWindow inherits Window {
             action2 => { root.svc-dragging = false; root.svc-sheet-page = "manage"; }
             if root.svc-sheet-page == "": Rectangle {
                 background: Theme.s.card;
-                border-radius: 16px;
+                border-radius: Radius.lg;
                 height: root.dash-service-rows.length * 64px;
                 for sr[sri] in root.dash-service-rows: Rectangle {
                     y: sri * 64px;
                     height: 64px;
                     background: svr-ta.pressed && !sr.loading ? Theme.s.block.with-alpha(0.5) : transparent;
-                    border-radius: 16px;
+                    border-radius: Radius.lg;
                     svr-ta := TouchArea { clicked => { if (!sr.loading) { root.dash-check-service(sr.id); } } }
                     HorizontalLayout {
                         padding-left: 12px;
@@ -2523,7 +2523,7 @@ export component AppWindow inherits Window {
                             if !sr.loading && sr.ip != "": HorizontalLayout {
                                 alignment: start;
                                 Rectangle {
-                                    border-radius: 6px;
+                                    border-radius: Radius.sm;
                                     background: sip-ta.pressed ? Theme.s.block : transparent;
                                     sip-text := Text {
                                         text: (sr.region == "" ? "" : sr.region + " · ") + (root.dash-hide-ip ? "*****" : sr.ip);
@@ -2581,7 +2581,7 @@ export component AppWindow inherits Window {
                 // `ProportionBar`: the app's share, then the Core's.
                 Rectangle {
                     height: 8px;
-                    border-radius: 4px;
+                    border-radius: self.height / 2;
                     background: Theme.s.primary.with-alpha(0.45);
                     clip: true;
                     Rectangle { x: 0; width: root.mem-detail.ready ? parent.width * root.mem-detail.app-ratio : parent.width; background: Theme.s.primary; }
@@ -2589,7 +2589,7 @@ export component AppWindow inherits Window {
                 HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
-                    VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.s.primary; } }
+                    VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: self.height / 2; background: Theme.s.primary; } }
                     Text { text: root.mem-app-label; font-size: Type.caption; color: Theme.s.on-surface-variant; }
                     Text { text: root.mem-app; font-size: Type.caption; font-weight: 600; color: Theme.s.on-surface; min-width: max(self.preferred-width, self.text.character-count * Type.caption * 0.62) * 1.1; }
                 }
@@ -2604,7 +2604,7 @@ export component AppWindow inherits Window {
             }
             Rectangle {
                 background: Theme.s.card;
-                border-radius: 16px;
+                border-radius: Radius.lg;
                 height: self.preferred-height;
                 VerticalLayout {
                     padding-left: 16px;
@@ -2623,7 +2623,7 @@ export component AppWindow inherits Window {
             }
             if root.mem-detail.ready && root.mem-detail.core-shown: Rectangle {
                 background: Theme.s.card;
-                border-radius: 16px;
+                border-radius: Radius.lg;
                 height: self.preferred-height;
                 VerticalLayout {
                     padding-left: 16px;
@@ -2675,7 +2675,7 @@ export component AppWindow inherits Window {
                 Text { text: "订阅信息"; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
                 Rectangle {
                     background: Theme.s.card;
-                    border-radius: 16px;
+                    border-radius: Radius.lg;
                     height: self.preferred-height;
                     VerticalLayout {
                         padding: 16px;
@@ -2698,7 +2698,7 @@ export component AppWindow inherits Window {
             Text { text: "配置"; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
             Rectangle {
                 background: Theme.s.card;
-                border-radius: 16px;
+                border-radius: Radius.lg;
                 height: self.preferred-height;
                 VerticalLayout {
                     padding-left: 16px;
@@ -2715,7 +2715,7 @@ export component AppWindow inherits Window {
                 Text { text: "外部资源"; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
                 Rectangle {
                     background: Theme.s.card;
-                    border-radius: 16px;
+                    border-radius: Radius.lg;
                     height: self.preferred-height;
                     VerticalLayout {
                         padding: 16px;
@@ -2736,7 +2736,7 @@ export component AppWindow inherits Window {
                 }
                 Rectangle {
                     background: Theme.s.card;
-                    border-radius: 16px;
+                    border-radius: Radius.lg;
                     height: self.preferred-height;
                     clip: true;
                     VerticalLayout {
@@ -2824,8 +2824,8 @@ export component AppWindow inherits Window {
                 y: root.wide ? 0 : root.top-inset + 24px + max(ld-grab.drag, 0px);
                 height: parent.height - (root.wide ? 0 : root.top-inset + 24px);
                 background: Theme.s.page;
-                border-top-left-radius: root.wide ? 0 : 24px;
-                border-top-right-radius: root.wide ? 0 : 24px;
+                border-top-left-radius: root.wide ? 0 : Radius.xl;
+                border-top-right-radius: root.wide ? 0 : Radius.xl;
                 clip: true;
                 TouchArea { }
                 ld-grab := SheetGrab { enabled: !root.wide; extent: parent.height; dismiss => { root.log-detail-open = false; } }
@@ -2854,7 +2854,7 @@ export component AppWindow inherits Window {
                             Text { text: "基础信息"; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
                             Rectangle {
                                 background: Theme.s.card;
-                                border-radius: 16px;
+                                border-radius: Radius.lg;
                                 height: ld-info.preferred-height;
                                 ld-info := VerticalLayout {
                                     padding-left: 16px;
@@ -2878,7 +2878,7 @@ export component AppWindow inherits Window {
                             Text { text: "内容"; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
                             Rectangle {
                                 background: Theme.s.card;
-                                border-radius: 16px;
+                                border-radius: Radius.lg;
                                 height: ld-body.preferred-height;
                                 ld-body := VerticalLayout {
                                     padding: 16px;
@@ -2903,8 +2903,8 @@ export component AppWindow inherits Window {
                 y: root.wide ? 0 : root.top-inset + 24px + max(rq-grab.drag, 0px);
                 height: parent.height - (root.wide ? 0 : root.top-inset + 24px);
                 background: Theme.s.card;
-                border-top-left-radius: root.wide ? 0 : 24px;
-                border-top-right-radius: root.wide ? 0 : 24px;
+                border-top-left-radius: root.wide ? 0 : Radius.xl;
+                border-top-right-radius: root.wide ? 0 : Radius.xl;
                 clip: true;
                 TouchArea { }
                 rq-grab := SheetGrab { enabled: !root.wide; extent: parent.height; dismiss => { root.req-sheet-open = false; root.req-sheet-closed(); } }
@@ -3027,7 +3027,7 @@ export component AppWindow inherits Window {
                             for g in root.cond-suggestions: Rectangle {
                                 height: 32px;
                                 width: sugg-row.preferred-width;
-                                border-radius: 16px;
+                                border-radius: self.height / 2;
                                 background: sta.pressed ? Theme.s.inset : Theme.s.block;
                                 sugg-row := HorizontalLayout {
                                     padding-left: 12px;
@@ -3190,7 +3190,7 @@ export component AppWindow inherits Window {
                     for it in root.choice-items: Rectangle {
                         height: 52px;
                         background: cta.pressed ? Theme.s.inset : transparent;
-                        border-radius: 12px;
+                        border-radius: Radius.md;
                         Text {
                             x: 0px;
                             width: parent.width;
@@ -3412,7 +3412,7 @@ export component AppWindow inherits Window {
             x: (root.width - self.width) / 2;
             width: min(root.width - 40px, toast-text.preferred-width + 32px);
             height: toast-text.preferred-height + 20px;
-            border-radius: 8px;
+            border-radius: Radius.sm;
             background: Theme.s.on-surface;
             TouchArea { clicked => { root.toast-tapped(); } }
             toast-text := Text {

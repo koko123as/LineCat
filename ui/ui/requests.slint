@@ -2,7 +2,7 @@ import { ListView, Spinner } from "std-widgets.slint";
 import {
     LogItem, RecordLabel, LineLayout, RecordRow, ConditionLine, DetailRow, ReqDetail, ResourceItem, AccessRow
 } from "types.slint";
-import { Type, Theme, Dock, Icons, AppIcons, Anchor, RecordLine, MenuAnchor } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, AppIcons, Anchor, RecordLine, MenuAnchor } from "theme.slint";
 import { Icon, TextButton, IconButton, AppBar, Switch, NullStatus, SearchBar, SegmentBar } from "widgets.slint";
 
 // `RecordLabel`: the level as a tonal chip; a tap filters by it.
@@ -12,7 +12,7 @@ component LevelLabel inherits Rectangle {
     property <color> tone: root.level == "error" ? Theme.s.error : root.level == "warning" ? Theme.warning : Theme.s.on-surface-variant;
     height: 22px;
     width: ll-text.preferred-width + 16px;
-    border-radius: 11px;
+    border-radius: self.height / 2;
     background: ll-ta.pressed ? root.tone.with-alpha(0.24) : root.tone.with-alpha(0.12);
     ll-text := Text { text: root.level; font-size: Type.caption; font-weight: 600; color: root.tone; vertical-alignment: center; horizontal-alignment: center; }
     ll-ta := TouchArea { clicked => { root.tapped(); } }
@@ -27,7 +27,7 @@ component LogRow inherits Rectangle {
     Rectangle {
         y: 0;
         height: parent.height - 8px;
-        border-radius: 20px;
+        border-radius: Radius.xl;
         background: lr-ta.pressed ? Theme.s.inset : Theme.s.card;
         lr-ta := TouchArea { clicked => { root.open(root.log.id); } }
         lr-col := VerticalLayout {
@@ -211,7 +211,7 @@ export component Logs inherits Rectangle {
                 for f in root.filters: Rectangle {
                     height: 36px;
                     width: kw-row.preferred-width;
-                    border-radius: 18px;
+                    border-radius: self.height / 2;
                     background: Theme.s.block;
                     kw-row := HorizontalLayout {
                         padding-left: 14px;
@@ -276,7 +276,7 @@ component StatusBar inherits Rectangle {
             x: 0;
             width: min(row.preferred-width, root.width);
             height: root.height;
-            border-radius: 18px;
+            border-radius: self.height / 2;
             background: ta.pressed ? Theme.s.inset : Theme.s.card;
             row := HorizontalLayout {
                 padding-left: 14px;
@@ -315,7 +315,7 @@ component ConditionBlock inherits Rectangle {
     callback remove(int);
     callback clear();
     background: Theme.s.block;
-    border-radius: 14px;
+    border-radius: Radius.lg;
     height: col.preferred-height;
     col := VerticalLayout {
         padding-left: 16px;
@@ -348,7 +348,7 @@ component ConditionBlock inherits Rectangle {
                             Rectangle {
                                 height: 32px;
                                 width: min(chip-row.preferred-width, root.width - 120px);
-                                border-radius: 16px;
+                                border-radius: self.height / 2;
                                 background: Theme.s.card;
                                 chip-row := HorizontalLayout {
                                     padding-left: 12px;
@@ -399,7 +399,7 @@ component RecordChip inherits Rectangle {
     property <color> tone: root.label.tone == 1 ? Theme.s.error : root.label.tone == 2 ? Theme.success : root.label.tone == 3 ? Theme.warning : Theme.s.on-surface-variant;
     visible: root.shown && root.label.text != "";
     height: 20px;
-    border-radius: 6px;
+    border-radius: Radius.sm;
     background: root.label.tone == 0 ? Theme.s.block : root.tone.with-alpha(0.14);
     Text {
         x: 6px;
@@ -503,10 +503,10 @@ component RecordRowView inherits Rectangle {
         x: 16px;
         width: parent.width - 32px;
         background: (root.rec.selected && root.marks) || ta.pressed ? Theme.s.block : Theme.s.card;
-        border-top-left-radius: root.rec.first ? 16px : 0;
-        border-top-right-radius: root.rec.first ? 16px : 0;
-        border-bottom-left-radius: root.rec.last ? 16px : 0;
-        border-bottom-right-radius: root.rec.last ? 16px : 0;
+        border-top-left-radius: root.rec.first ? Radius.lg : 0;
+        border-top-right-radius: root.rec.first ? Radius.lg : 0;
+        border-bottom-left-radius: root.rec.last ? Radius.lg : 0;
+        border-bottom-right-radius: root.rec.last ? Radius.lg : 0;
         HorizontalLayout {
             padding-left: 12px;
             padding-right: 14px;
@@ -686,7 +686,7 @@ component DetailRowView inherits Rectangle {
                     y: parent.cy - 5px;
                     width: 10px;
                     height: 10px;
-                    border-radius: 5px;
+                    border-radius: self.width / 2;
                     border-width: root.item.mark == 0 ? 1.7px : 0;
                     border-color: Theme.s.on-surface-variant;
                     background: root.item.mark == 1 ? Theme.s.primary : root.item.mark == 2 ? Theme.s.error : transparent;
@@ -728,7 +728,7 @@ component DetailRowView inherits Rectangle {
             spacing: 8px;
             for cell[ci] in [{ glyph: Icons.down, label: "下载", figure: root.item.title, speed: root.item.note }, { glyph: Icons.up, label: "上传", figure: root.item.value, speed: root.item.trailing }]: Rectangle {
                 horizontal-stretch: 1;
-                border-radius: 14px;
+                border-radius: Radius.lg;
                 background: Theme.s.block;
                 height: cell-col.preferred-height;
                 cell-col := VerticalLayout {
@@ -857,7 +857,7 @@ export component DetailView inherits Rectangle {
                     }
                     if !sec.plain && sec.rows.length > 0: Rectangle {
                         background: Theme.s.block;
-                        border-radius: 14px;
+                        border-radius: Radius.lg;
                         clip: true;
                         VerticalLayout {
                             for r[ri] in sec.rows: DetailRowView {
@@ -921,7 +921,7 @@ component ReqHeader inherits VerticalLayout {
             Rectangle {
                 width: 36px;
                 height: 36px;
-                border-radius: 18px;
+                border-radius: self.width / 2;
                 background: add-ta.pressed ? Theme.s.inset : Theme.s.block;
                 Icon { glyph: Icons.plus; size: 18px; tint: Theme.s.on-surface; }
                 add-ta := TouchArea { clicked => { root.add-condition(); } }
@@ -1076,7 +1076,7 @@ export component AccessPage inherits Rectangle {
                                     property <bool> iconed: AppIcons.has(r.name, AppIcons.rev);
                                     width: 44px;
                                     height: 44px;
-                                    border-radius: 12px;
+                                    border-radius: Radius.md;
                                     background: self.iconed ? transparent : Theme.s.primary-container;
                                     if acc-icon.iconed: Image { width: 44px; height: 44px; source: AppIcons.icon(r.name, AppIcons.rev); }
                                     if !acc-icon.iconed: Text { text: r.monogram; font-size: Type.title; font-weight: 600; color: Theme.s.on-primary-container; }
@@ -1094,7 +1094,7 @@ export component AccessPage inherits Rectangle {
                                 Rectangle {
                                     width: 20px;
                                     height: 20px;
-                                    border-radius: 4px;
+                                    border-radius: Radius.xs;
                                     border-width: r.checked ? 0px : 2px;
                                     border-color: Theme.s.on-surface-variant;
                                     background: r.checked ? Theme.s.primary : transparent;
@@ -1114,7 +1114,7 @@ export component AccessPage inherits Rectangle {
                 y: parent.height - self.height - 12px - root.bottom-gap;
                 width: parent.width - 32px;
                 height: max(56px, foot.preferred-height);
-                border-radius: 16px;
+                border-radius: Radius.lg;
                 background: Theme.s.card;
                 border-width: 1px;
                 border-color: Theme.s.outline-variant.with-alpha(0.6);
@@ -1132,7 +1132,7 @@ export component AccessPage inherits Rectangle {
                         Rectangle {
                             height: 28px;
                             min-width: chip.preferred-width * 1.1 + 20px;
-                            border-radius: 14px;
+                            border-radius: self.height / 2;
                             background: Theme.s.primary.with-alpha(0.15);
                             chip := Text { text: root.count; font-size: Type.body-small; color: Theme.s.primary; }
                         }
@@ -1277,7 +1277,7 @@ export component RequestsPage inherits Rectangle {
                 padding-bottom: 12px;
                 Rectangle {
                     background: Theme.s.card;
-                    border-radius: 28px;
+                    border-radius: Radius.xl;
                     clip: true;
                     DetailView {
                         detail: root.detail;
@@ -1320,7 +1320,7 @@ component ResourceRow inherits Rectangle {
             Rectangle {
                 height: 24px;
                 width: chip-text.preferred-width * 1.1 + 20px;
-                border-radius: 12px;
+                border-radius: self.height / 2;
                 background: Theme.s.block;
                 chip-text := Text { text: root.item.chip; font-size: Type.caption; font-weight: 600; color: Theme.s.on-surface-variant; horizontal-alignment: center; vertical-alignment: center; }
             }
@@ -1398,7 +1398,7 @@ export component ResourcesPage inherits Rectangle {
                 spacing: 6px;
                 Rectangle {
                     background: Theme.s.card;
-                    border-radius: 16px;
+                    border-radius: Radius.lg;
                     clip: true;
                     VerticalLayout {
                         HorizontalLayout {
@@ -1427,7 +1427,7 @@ export component ResourcesPage inherits Rectangle {
                 HorizontalLayout { padding-left: 14px; Text { text: "Geo"; height: 40px; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: bottom; } }
                 Rectangle {
                     background: Theme.s.card;
-                    border-radius: 16px;
+                    border-radius: Radius.lg;
                     clip: true;
                     VerticalLayout {
                         for it[i] in root.items: ResourceRow {
@@ -1441,7 +1441,7 @@ export component ResourcesPage inherits Rectangle {
                 if root.icon-sets.length > 0: HorizontalLayout { padding-left: 14px; Text { text: "图标集"; height: 40px; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: bottom; } }
                 if root.icon-sets.length > 0: Rectangle {
                     background: Theme.s.card;
-                    border-radius: 16px;
+                    border-radius: Radius.lg;
                     clip: true;
                     VerticalLayout {
                         for it[i] in root.icon-sets: ResourceRow {
@@ -1455,7 +1455,7 @@ export component ResourcesPage inherits Rectangle {
                 if root.rule-sets.length > 0: HorizontalLayout { padding-left: 14px; Text { text: "规则集"; height: 40px; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: bottom; } }
                 if root.rule-sets.length > 0: Rectangle {
                     background: Theme.s.card;
-                    border-radius: 16px;
+                    border-radius: Radius.lg;
                     clip: true;
                     VerticalLayout {
                         for it[i] in root.rule-sets: ResourceRow {
@@ -1469,7 +1469,7 @@ export component ResourcesPage inherits Rectangle {
                 if root.scripts.length > 0: HorizontalLayout { padding-left: 14px; Text { text: "脚本"; height: 40px; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: bottom; } }
                 if root.scripts.length > 0: Rectangle {
                     background: Theme.s.card;
-                    border-radius: 16px;
+                    border-radius: Radius.lg;
                     clip: true;
                     VerticalLayout {
                         for it[i] in root.scripts: ResourceRow {
@@ -1483,7 +1483,7 @@ export component ResourcesPage inherits Rectangle {
                 if root.modules.length > 0: HorizontalLayout { padding-left: 14px; Text { text: "模块"; height: 40px; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: bottom; } }
                 if root.modules.length > 0: Rectangle {
                     background: Theme.s.card;
-                    border-radius: 16px;
+                    border-radius: Radius.lg;
                     clip: true;
                     VerticalLayout {
                         for it[i] in root.modules: ResourceRow {

@@ -1,5 +1,5 @@
 import { NodeItem, ProxyGroup, ProxyStyle } from "types.slint";
-import { Type, Theme, Dock, Icons, NetImages, UnfoldMotion, ProxyCardMetrics } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, NetImages, UnfoldMotion, ProxyCardMetrics } from "theme.slint";
 import { Icon, FilledIcon, Card, IconButton, AppBar, NullStatus, SearchBar } from "widgets.slint";
 
 // ---------------------------------------------------------------- Proxies
@@ -92,7 +92,7 @@ component NodeCard inherits Card {
                 Rectangle {
                     width: 18px;
                     height: 18px;
-                    border-radius: 9px;
+                    border-radius: self.width / 2;
                     background: root.item.selected ? Theme.s.primary : Theme.s.primary.with-alpha(0.15);
                     Icon {
                         glyph: root.item.pinned ? Icons.pin : Icons.check;
@@ -169,7 +169,7 @@ component GroupHeader inherits Card {
     callback test();
     callback locate();
     height: 64px;
-    border-radius: 16px;
+    border-radius: Radius.lg;
     ta := TouchArea { clicked => { root.toggle(); } }
     HorizontalLayout {
         padding-left: root.icon == 2 ? 14px : 10px;
@@ -180,7 +180,7 @@ component GroupHeader inherits Card {
             Rectangle {
                 width: 42px;
                 height: 42px;
-                border-radius: 10px;
+                border-radius: Radius.md;
                 background: Theme.s.block;
                 clip: true;
                 if root.pictured: Image {
@@ -214,7 +214,7 @@ component GroupHeader inherits Card {
             Rectangle {
                 width: root.picker ? 42px : 84px;
                 height: 36px;
-                border-radius: 18px;
+                border-radius: self.height / 2;
                 background: Theme.s.block;
                 HorizontalLayout {
                     if !root.picker: IconButton { width: 42px; height: 36px; glyph: Icons.locate; clicked => { root.locate(); } }
@@ -235,7 +235,7 @@ component GroupHeader inherits Card {
             Rectangle {
                 width: 40px;
                 height: 40px;
-                border-radius: 20px;
+                border-radius: self.width / 2;
                 background: fold-ta.pressed ? Theme.s.inset : transparent;
                 Rectangle {
                     width: 20px;
