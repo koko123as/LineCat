@@ -363,6 +363,11 @@ export component Proxies inherits Rectangle {
     in property <bool> testing;
     // The list stands at its top, for the sheet it sits in.
     out property <bool> at-top: flick.content-y >= -0.5px;
+    // A pull on the sheet this page sits in that went on past the sheet's tall detent
+    // (`_SheetContentDrag`): the list scrolls on by it.
+    public function scroll-by(d: length) {
+        flick.content-y = clamp(flick.content-y - d, min(0px, flick.height - flick.content-height), 0px);
+    }
     in property <string> hint;
     in-out property <bool> searching;
     in-out property <string> query;

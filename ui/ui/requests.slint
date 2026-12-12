@@ -773,6 +773,10 @@ export component DetailView inherits Rectangle {
     in property <bool> head-menu;
     in property <length> top-gap: 20px;
     in property <length> bottom-gap;
+    // Where the sections stand, for the sheet this view sits in: whether a pull down takes the
+    // sheet, and how far a pull up past the sheet's tall detent may scroll them on.
+    in-out property <length> scroll-y;
+    out property <length> scroll-room;
     callback tab(int);
     callback close();
     callback menu();
@@ -809,11 +813,19 @@ export component DetailView inherits Rectangle {
         }
         if root.detail.loading || root.detail.sections.length == 0: NullStatus {
             vertical-stretch: 1;
+            init => { root.scroll-y = 0px; }
             label: root.detail.loading ? "" : root.detail.empty;
         }
         if !root.detail.loading && root.detail.sections.length > 0: Flickable {
             vertical-stretch: 1;
             content-height: max(secs.preferred-height, self.height) + Dock.pad;
+            init => {
+                root.scroll-y = 0px;
+                root.scroll-room = max(0px, self.content-height - self.height);
+            }
+            content-y <=> root.scroll-y;
+            changed content-height => { root.scroll-room = max(0px, self.content-height - self.height); }
+            changed height => { root.scroll-room = max(0px, self.content-height - self.height); }
             secs := VerticalLayout {
                 alignment: start;
                 padding-left: 16px;
