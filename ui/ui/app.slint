@@ -10,7 +10,7 @@ import {
     Swatch, ResourceItem, PageMeta, AccessRow, SetSection, IconTile, IconSection, RuleRow, MemberItem,
     MemberPickSection, SideDest
 } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor, Away, Motion, Haptics, Lift, Tip, MenuMotion } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor, Away, Motion, Haptics, Lift, Tip, MenuMotion, ScrollMemo } from "theme.slint";
 import {
     Icon, TextButton, IconButton, Fab, Chip, SheetGrab, ReorderList, PopupRow, Dialog, DialogBody, InitErrorPage,
     ChoiceGrid, NavItem, BarItem, NavSidebar, PageMotion, PopupPlatter, ActivityIndicator
@@ -848,6 +848,9 @@ export component AppWindow inherits Window {
         if (!dragged) { Motion.drag-from = 0px; }
         if (depth < last-depth || (depth == last-depth && now - Motion.back-at < 600ms)) {
             Motion.mode = 4;
+            // Back to the sub page pushed from: its list where it was left.
+            ScrollMemo.pending = depth > 0 && root.pg-key == root.pg-sub-key ? ScrollMemo.sub : 0px;
+            ScrollMemo.pass += 1;
             if (dragged) {
                 // A page let go by a drag slides on out from where it stood.
             } else if (root.pg-key == root.pg-root-key && root.pg-root-w > 0px) {
@@ -884,6 +887,7 @@ export component AppWindow inherits Window {
                 root.pg-root-h = Motion.from-h;
                 root.pg-root-r = Motion.from-r;
             } else {
+                ScrollMemo.sub = ScrollMemo.live;
                 root.pg-sub-key = last;
                 root.pg-sub-x = Motion.from-x;
                 root.pg-sub-y = Motion.from-y;
@@ -892,6 +896,9 @@ export component AppWindow inherits Window {
                 root.pg-sub-r = Motion.from-r;
             }
             root.pg-hold = last-depth == 0 ? root.tab : -1;
+            // A page pushed opens at its top.
+            ScrollMemo.pending = 0px;
+            ScrollMemo.pass += 1;
         }
         Motion.started = now;
     }

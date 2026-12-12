@@ -1,5 +1,5 @@
 import { Scheme, Swatch, SetSection, IconTile } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, NetImages, Anchor, Reveal, Away } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, NetImages, Anchor, Reveal, Away, ScrollMemo } from "theme.slint";
 import {
     Icon, Ink, IconButton, AppBar, ReorderList, NullStatus, LoadingHold, Sections, SearchBar, SegmentBar, CheckDraw, ActivityIndicator
 } from "widgets.slint";
@@ -209,7 +209,21 @@ export component SettingsPage inherits Rectangle {
     in property <string> empty-action;
     in property <bool> action-empty;
     in property <bool> selecting;
+    // "tools" for the tools tab's own page, which keeps its scroll in its own slot; any
+    // other page follows the push and the step back (`ScrollMemo`).
+    in property <string> memo-key;
     property <bool> is-empty: root.empty != "" && root.sections.length == 0;
+    property <int> memo-pass: ScrollMemo.pass;
+    changed memo-pass => {
+        if (root.memo-key == "") { sp-flick.viewport-y = -ScrollMemo.pending; }
+    }
+    init => {
+        if (root.memo-key == "tools") {
+            sp-flick.viewport-y = -ScrollMemo.tools;
+        } else {
+            sp-flick.viewport-y = -ScrollMemo.pending;
+        }
+    }
     // The Scaffold's sort mode: the rows below as a reorderable list, ✓ to leave.
     in property <bool> sorting;
     in property <[string]> sort-titles;
@@ -255,9 +269,16 @@ export component SettingsPage inherits Rectangle {
         }
         Rectangle {
             vertical-stretch: 1;
-            Flickable {
+            sp-flick := Flickable {
                 visible: !root.is-empty && !root.sorting;
                 interactive: !root.locked;
+                changed viewport-y => {
+                    if (root.memo-key == "tools") {
+                        ScrollMemo.tools = -self.viewport-y;
+                    } else {
+                        ScrollMemo.live = -self.viewport-y;
+                    }
+                }
                 content-height: page-col.preferred-height + Dock.pad;
                 page-col := VerticalLayout {
                     alignment: start;
@@ -468,6 +489,7 @@ export component Tools inherits Rectangle {
     SettingsPage {
         title: "工具";
         can-back: false;
+        memo-key: "tools";
         sections: root.sections;
         clicked(id) => { root.open(id); }
     }

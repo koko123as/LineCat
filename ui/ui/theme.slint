@@ -486,6 +486,17 @@ export global RecordLine {
 // opened it), in window coordinates.
 // prism's `ContextMenu` lift: the row a touch hold opened a menu on, by its top in window
 // coordinates, raised over the page while its menu shows.
+// Where a page's list stood, so a step back lands where the page was left. A tab's own page
+// keeps its own slot; a sub page reports `live` while shown, the push from it files that
+// under `sub`, and the step back to it hands it over as `pending` with a new `pass`.
+export global ScrollMemo {
+    in-out property <length> tools;
+    in-out property <length> live;
+    in-out property <length> sub;
+    in-out property <length> pending;
+    in-out property <int> pass;
+}
+
 export global Lift {
     in-out property <bool> on;
     in-out property <length> top;
