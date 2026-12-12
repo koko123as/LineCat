@@ -11,4 +11,5 @@
 -keepclassmembers class com.follow.clash.SlintActivity {
     native <methods>;
     public void resurface();
+    public void haptic();
 }
