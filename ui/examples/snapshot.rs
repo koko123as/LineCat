@@ -111,7 +111,7 @@ fn sample_requests(now: i64) -> requests_view::ReqState {
         "route": {"rule": "DOMAIN-SUFFIX", "rule-payload": "google.com", "chains": ["香港 01", "节点选择"]}}),
     );
     let body = http_body::Raw {
-        data: http_body::base64_encode(br#"["slint",["slint ui","slint rust","slint android"]]"#),
+        data: backup::base64(br#"["slint",["slint ui","slint rust","slint android"]]"#),
         ..Default::default()
     };
     st.bodies = [

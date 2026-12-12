@@ -2,7 +2,7 @@
 //! schema, or the bytes of an image or of anything that does not read as text.
 //! FlClash: lib/common/mitm_body.dart, lib/common/mitm_protobuf.dart.
 
-use crate::backup::{base64, unbase64};
+use crate::backup::unbase64;
 use serde_json::Value;
 use std::io::Read;
 use std::sync::Arc;
@@ -702,6 +702,7 @@ fn gunzip(frame: &[u8], limit: usize) -> (Option<Vec<u8>>, bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::backup::base64;
     use serde_json::json;
 
     fn raw(bytes: &[u8]) -> Raw {
