@@ -247,9 +247,24 @@ export global Motion {
     in-out property <bool> dragging;
 }
 
-export global Anchor {
-    // When the rect was last set, so a dialog opened from it soon after grows out of it.
+// The control a tap last landed on (a row, a button, a menu item) and when, so a dialog
+// opened by that tap soon after grows out of it. Set from click handlers only.
+export global DialogFrom {
+    in-out property <length> x;
+    in-out property <length> y;
+    in-out property <length> w;
+    in-out property <length> h;
     in-out property <duration> stamp: -10s;
+    public function at(x: length, y: length, w: length, h: length) {
+        DialogFrom.x = x;
+        DialogFrom.y = y;
+        DialogFrom.w = w;
+        DialogFrom.h = h;
+        DialogFrom.stamp = animation-tick();
+    }
+}
+
+export global Anchor {
     in-out property <length> x;
     in-out property <length> y;
     in-out property <length> w;
@@ -259,7 +274,7 @@ export global Anchor {
     in-out property <length> row-top;
     in-out property <length> row-bottom;
     public function at(x: length, y: length, w: length, h: length) {
-        Anchor.stamp = animation-tick();
+        DialogFrom.at(x, y, w, h);
         Anchor.x = x;
         Anchor.y = y;
         Anchor.w = w;

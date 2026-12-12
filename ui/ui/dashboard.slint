@@ -4,8 +4,7 @@ import {
 } from "types.slint";
 import {
     Type, Radius, Theme, Dock, Icons, Suspend, Away, NetImages, ServiceGlyphs, SheetDrag, SideSheet, LiveTone,
-    SheetMotion, SwitchSettle
-} from "theme.slint";
+    SheetMotion, SwitchSettle, DialogFrom } from "theme.slint";
 import { Icon, FilledIcon, IconButton, AppBar, Switch, Chip, SheetGrab, ProgressRing, ActivityIndicator, FeedBar, TipHold, ElasticPress, WavyProgress } from "widgets.slint";
 
 // `DashboardCard`: the card a widget sits on; `DashHeader` draws its header row.
@@ -2323,6 +2322,7 @@ export component Dashboard inherits Rectangle {
                                     Icon { glyph: Icons.plus; size: 16px; tint: Theme.s.on-primary; }
                                     add-ta := TouchArea {
                                         clicked => {
+                                            DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
                                             root.entering-id = h.id;
                                             entering-clear.restart();
                                             root.edit("add", h.id);

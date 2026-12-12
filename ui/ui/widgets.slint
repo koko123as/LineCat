@@ -1,5 +1,5 @@
 import { SetRow, SetSection, SideDest } from "types.slint";
-import { Type, Radius, Theme, Icons, Glyphs, NetImages, Anchor, SheetDrag, Away, Motion, PopupMotion, Lift, Tip, Haptics, SearchFrom, MenuDrag } from "theme.slint";
+import { Type, Radius, Theme, Icons, Glyphs, NetImages, Anchor, DialogFrom, SheetDrag, Away, Motion, PopupMotion, Lift, Tip, Haptics, SearchFrom, MenuDrag } from "theme.slint";
 
 // Keeps something mounted `hold` past `open` so it can fade out: a spinner leaving a
 // cross-fade, a bar item shrinking away. Timer-driven, no clock reads.
@@ -270,7 +270,10 @@ export component TextButton inherits Rectangle {
         y: min(0px, (root.height - 48px) / 2);
         height: max(root.height, 48px);
         enabled: root.enabled;
-        clicked => { root.clicked(); }
+        clicked => {
+            DialogFrom.at(root.absolute-position.x, root.absolute-position.y, root.width, root.height);
+            root.clicked();
+        }
     }
 }
 
@@ -413,6 +416,7 @@ export component IconButton inherits Rectangle {
                 SearchFrom.cy = root.absolute-position.y + root.height / 2;
                 SearchFrom.at = animation-tick();
             }
+            DialogFrom.at(root.absolute-position.x, root.absolute-position.y, root.width, root.height);
             root.clicked();
         }
     }
@@ -1121,7 +1125,13 @@ export component PopupRow inherits Rectangle {
         if root.more: VerticalLayout { alignment: center; Icon { glyph: Icons.chevron; size: 16px; tint: Theme.s.on-surface-variant; } }
         if root.checked: VerticalLayout { alignment: center; Icon { glyph: Icons.check; size: 18px; tint: Theme.s.primary; } }
     }
-    pr-ta := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+    pr-ta := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            DialogFrom.at(root.absolute-position.x, root.absolute-position.y, root.width, root.height);
+            root.clicked();
+        }
+    }
 }
 
 // M3 Expressive wavy linear indicator (`_WavyProgressPainter`): a sine wave (stroke 4,
@@ -1205,7 +1215,7 @@ export component Dialog inherits Rectangle {
     // with the card's scale frozen; the caller keeps it mounted through a `DialogGate`.
     in property <bool> closing;
     property <float> shown: 0;
-    // Opened by a tap on a row (`Anchor`, set within the last 1.5 s), the card grows out of
+    // Opened by a tap on a row (`DialogFrom`, set within the last 1.5 s), the card grows out of
     // that row as a popup menu grows out of its control (`PopupPlatter`: `PopupMotion`'s
     // spring, fading in over the first 0.1 s) and leaves shrinking halfway back toward it
     // as it fades over 200 ms; the scrim fades as before.
@@ -1220,12 +1230,12 @@ export component Dialog inherits Rectangle {
     init => {
         self.shown = root.closing ? 0 : 1;
         root.born = animation-tick();
-        if (!Away.away && Anchor.w > 0px && animation-tick() - Anchor.stamp < 1500ms) {
+        if (!Away.away && DialogFrom.w > 0px && animation-tick() - DialogFrom.stamp < 1500ms) {
             root.anchored = true;
-            root.from-x = Anchor.x - root.absolute-position.x;
-            root.from-y = Anchor.y - root.absolute-position.y;
-            root.from-w = Anchor.w;
-            root.from-h = Anchor.h;
+            root.from-x = DialogFrom.x - root.absolute-position.x;
+            root.from-y = DialogFrom.y - root.absolute-position.y;
+            root.from-w = DialogFrom.w;
+            root.from-h = DialogFrom.h;
         }
     }
     changed closing => {

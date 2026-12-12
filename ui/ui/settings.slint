@@ -1,5 +1,5 @@
 import { Scheme, Swatch, SetSection, IconTile } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, NetImages, Anchor, Reveal, Away, ScrollMemo } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, NetImages, Anchor, Reveal, Away, ScrollMemo, DialogFrom } from "theme.slint";
 import {
     Icon, Ink, IconButton, AppBar, ReorderList, NullStatus, LoadingHold, Sections, SearchBar, SegmentBar, CheckDraw, ActivityIndicator
 } from "widgets.slint";
@@ -537,7 +537,7 @@ export component AboutPage inherits Rectangle {
                         VerticalLayout { alignment: center; Icon { glyph: Icons.sync; size: 20px; tint: Theme.s.on-primary-container; } }
                         Text { text: "检查更新"; font-size: Type.body; color: Theme.s.on-primary-container; vertical-alignment: center; }
                     }
-                    uta := TouchArea { enabled: !root.checking; clicked => { root.check-update(); } }
+                    uta := TouchArea { enabled: !root.checking; clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.check-update(); } }
                 }
             }
         }

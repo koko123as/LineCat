@@ -2,7 +2,7 @@ import { ListView } from "std-widgets.slint";
 import {
     LogItem, RecordLabel, LineLayout, RecordRow, ConditionLine, DetailRow, ReqDetail, ResourceItem, AccessRow
 } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, AppIcons, ServiceGlyphs, Anchor, RecordLine, MenuAnchor, Away, Lift } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, AppIcons, ServiceGlyphs, Anchor, RecordLine, MenuAnchor, Away, Lift, DialogFrom } from "theme.slint";
 import {
     Icon, Ink, TextButton, IconButton, AppBar, Switch, NullStatus, SearchBar, SegmentBar, CheckDraw, ActivityIndicator, LiftShade, FeedBar
 } from "widgets.slint";
@@ -296,7 +296,7 @@ component ConditionBlock inherits Rectangle {
                                 TouchArea {
                                     width: parent.width - 28px;
                                     x: 0;
-                                    clicked => { root.edit(item.index); }
+                                    clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.edit(item.index); }
                                 }
                             }
                         }
@@ -924,7 +924,7 @@ component ReqHeader inherits VerticalLayout {
                 border-radius: self.width / 2;
                 background: add-ta.pressed ? Theme.s.inset : Theme.s.block;
                 Icon { glyph: Icons.plus; size: 18px; tint: Theme.s.on-surface; }
-                add-ta := TouchArea { clicked => { root.add-condition(); } }
+                add-ta := TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.add-condition(); } }
             }
         }
         if root.conditions.length > 0: ConditionBlock {
@@ -1504,7 +1504,7 @@ export component ResourcesPage inherits Rectangle {
                                 Text { text: "自动更新间隔"; font-size: Type.title; color: Theme.s.on-surface; }
                                 Text { text: root.interval; font-size: Type.body-small; color: Theme.s.on-surface-variant; }
                             }
-                            ita := TouchArea { clicked => { root.open-interval(); } }
+                            ita := TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-interval(); } }
                         }
                     }
                 }
