@@ -5,7 +5,7 @@ import {
 import {
     Type, Radius, Theme, Dock, Icons, Suspend, Away, NetImages, ServiceGlyphs, SheetDrag, SideSheet, LiveTone
 } from "theme.slint";
-import { Icon, FilledIcon, IconButton, AppBar, Switch, Chip, SheetGrab, ProgressRing, ActivityIndicator
+import { Icon, FilledIcon, IconButton, AppBar, Switch, Chip, SheetGrab, ProgressRing, ActivityIndicator, FeedBar
 } from "widgets.slint";
 
 // `DashboardCard`: the card a widget sits on; `DashHeader` draws its header row.
@@ -1771,6 +1771,7 @@ export component Dashboard inherits Rectangle {
     property <length> drag-y;
     property <length> drag-vy0;
     property <length> scroll-y;
+    property <length> scroll-h;
     property <length> drag-shift: root.drag-y - root.drag-y0 + root.drag-vy0 - root.scroll-y;
     property <int> drag-to: root.drag-from < 0 ? -1 : root.drag-target(root.drag-from, root.drag-shift, root.gap, root.widgets.length);
     callback layout(bool, int, bool);
@@ -1865,8 +1866,12 @@ export component Dashboard inherits Rectangle {
         if !root.wide: mflick := Flickable {
             content-height: mobile.preferred-height + Dock.pad;
             interactive: root.drag-from < 0;
-            init => { root.scroll-y = self.content-y; }
+            init => {
+                root.scroll-y = self.content-y;
+                root.scroll-h = self.content-height - Dock.pad;
+            }
             changed content-y => { root.scroll-y = self.content-y; }
+            changed content-height => { root.scroll-h = self.content-height - Dock.pad; }
             // Scrolls while the lifted card is held near the top or above the dock.
             Timer {
                 interval: 16ms;
@@ -2014,6 +2019,13 @@ export component Dashboard inherits Rectangle {
                     }
                 }
             }
+        }
+        if !root.wide: FeedBar {
+            y: 0;
+            height: parent.height - Dock.pad;
+            content-height: root.scroll-h;
+            content-y: root.scroll-y;
+            draggable: false;
         }
         // The wide dashboard (`_DesktopDashboard`): rows of fixed height across 2 or 4
         // columns, then the summaries.

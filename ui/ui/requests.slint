@@ -4,7 +4,7 @@ import {
 } from "types.slint";
 import { Type, Radius, Theme, Dock, Icons, AppIcons, ServiceGlyphs, Anchor, RecordLine, MenuAnchor, Away, Lift } from "theme.slint";
 import {
-    Icon, Ink, TextButton, IconButton, AppBar, Switch, NullStatus, SearchBar, SegmentBar, CheckDraw, ActivityIndicator, LiftShade
+    Icon, Ink, TextButton, IconButton, AppBar, Switch, NullStatus, SearchBar, SegmentBar, CheckDraw, ActivityIndicator, LiftShade, FeedBar
 } from "widgets.slint";
 
 // `RecordLabel`: the level as a tonal chip; a tap filters by it.
@@ -82,103 +82,6 @@ component LogRow inherits Rectangle {
                 }
                 Text { text: root.log.source; font-size: Type.body-small; color: Theme.s.on-surface-variant; wrap: word-wrap; }
             }
-        }
-    }
-}
-
-// `FloatingScrollbar` over a list: a thumb that fades 1.2s after the last scroll and drags
-// the list, slowed by moving the finger sideways, with the hint at that point beside it.
-component FeedBar inherits Rectangle {
-    in property <length> content-height;
-    in property <string> hint;
-    in property <length> bottom-gap;
-    in-out property <length> content-y;
-    out property <length> range: max(0px, root.content-height - root.height);
-    out property <float> fraction: root.range > 0 ? clamp(-root.content-y / root.range, 0, 1) : 0;
-    out property <bool> scrubbing: bar-ta.pressed && root.range > 0;
-    callback dragged();
-    property <length> track: root.height - 4px;
-    property <length> thumb: clamp(root.range > 0 ? root.track * root.height / root.content-height : root.track, min(48px, root.track), root.track);
-    property <length> thumb-y: 2px + root.fraction * (root.track - root.thumb);
-    property <bool> shown;
-    property <int> idle;
-    property <float> rate: 1;
-    property <length> last-y;
-    property <length> origin-x;
-    public function poke() {
-        root.shown = true;
-        root.idle = 0;
-    }
-    changed scrubbing => {
-        if (!self.scrubbing) { hint-hold.running = true; }
-    }
-    Timer {
-        interval: 200ms;
-        running: root.shown && !root.scrubbing;
-        triggered => {
-            root.idle += 1;
-            if (root.idle >= 6) { root.shown = false; }
-        }
-    }
-    hint-hold := Timer {
-        interval: 500ms;
-        running: false;
-        triggered => { self.running = false; }
-    }
-    if root.range > 0: Rectangle {
-        property <float> t: root.scrubbing ? 1 : 0;
-        x: parent.width - self.width - 2px;
-        y: root.thumb-y;
-        width: 6px + 4px * self.t;
-        height: root.thumb;
-        border-radius: self.width / 2;
-        opacity: root.shown || root.scrubbing ? 1 : 0;
-        background: Theme.s.on-surface.with-alpha(Theme.is-dark ? 0.35 + 0.3 * self.t : 0.25 + 0.25 * self.t);
-        animate width, background { duration: 120ms; easing: ease-out; }
-        animate opacity { duration: 250ms; }
-    }
-    bar-ta := TouchArea {
-        x: parent.width - 24px;
-        y: root.thumb-y - 8px;
-        width: 24px;
-        height: root.thumb + 16px;
-        enabled: root.range > 0 && (root.shown || self.pressed);
-        changed pressed => {
-            if (self.pressed) {
-                root.last-y = self.mouse-y;
-                root.origin-x = self.mouse-x;
-                root.rate = 1;
-                root.poke();
-            } else {
-                root.dragged();
-            }
-        }
-        moved => {
-            // `_scrubRateFor`: each 48px sideways halves the speed, down to 1/8.
-            root.rate = abs(self.mouse-x - root.origin-x) >= 144px ? 0.125 : abs(self.mouse-x - root.origin-x) >= 96px ? 0.25 : abs(self.mouse-x - root.origin-x) >= 48px ? 0.5 : 1;
-            if (root.track > root.thumb) {
-                root.content-y = clamp(root.content-y - (self.mouse-y - root.last-y) * root.rate * root.range / (root.track - root.thumb), -root.range, 0px);
-            }
-            root.last-y = self.mouse-y;
-            root.dragged();
-        }
-    }
-    if root.range > 0 && (root.scrubbing || hint-hold.running) && root.hint != "": Rectangle {
-        x: parent.width - 40px - self.width;
-        y: clamp(root.thumb-y + root.thumb / 2 - self.height / 2, 0px, max(0px, parent.height - root.bottom-gap - 8px - self.height));
-        width: pill.preferred-width + 24px;
-        height: pill.preferred-height + 12px;
-        border-radius: self.height / 2;
-        background: Theme.s.card;
-        drop-shadow-offset-y: 4px;
-        drop-shadow-blur: 16px;
-        drop-shadow-color: #0000001f;
-        pill := HorizontalLayout {
-            x: 12px;
-            y: 6px;
-            spacing: 6px;
-            Text { text: root.hint; font-size: Type.body-small; font-weight: 600; color: Theme.s.on-surface; }
-            if root.scrubbing && root.rate < 1: Text { text: root.rate + "×"; font-size: Type.body-small; font-weight: 600; color: Theme.s.on-surface-variant; }
         }
     }
 }
