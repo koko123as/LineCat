@@ -1465,7 +1465,19 @@ export component NavItem inherits Rectangle {
     in property <string> label;
     in property <bool> active;
     in property <string> glyph;
+    // A glyph of open strokes only, which a fill would close into stray shapes.
+    in property <bool> open-glyph;
     callback clicked();
+    // prism's `AnimatedGlyph`: chosen, the glyph fills over 350 ms (cubic in out) and pops by
+    // 0.1 on a half sine. The fill is tonal, as LineCat's glyphs draw their inner lines in the
+    // same ink and a solid fill would hide them.
+    property <float> fill: root.active ? 1 : 0;
+    animate fill { duration: Away.away ? 0ms : 350ms; easing: ease-in-out; }
+    property <duration> pop-at: -10s;
+    changed active => {
+        if (root.active) { root.pop-at = animation-tick(); }
+    }
+    property <float> pop-t: clamp((animation-tick() - root.pop-at) / 350ms, 0, 1);
     VerticalLayout {
         alignment: center;
         spacing: 2px;
@@ -1476,6 +1488,8 @@ export component NavItem inherits Rectangle {
                 size: 26px;
                 tint: root.active ? Theme.s.primary : Theme.s.on-surface-variant;
                 animate tint { duration: 200ms; easing: ease-out; }
+                fill: root.open-glyph ? transparent : self.tint.with-alpha(0.28 * root.fill);
+                transform-scale: 1 + (root.pop-t < 1 ? 0.1 * Math.sin(180deg * root.pop-t) : 0);
             }
         }
         Text {
