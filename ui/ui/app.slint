@@ -998,6 +998,16 @@ export component AppWindow inherits Window {
     // The page left stays drawn only until the switch ends: faded out it would still sit
     // over the new page and take its touches.
     property <int> tab-leaving: root.tab-t < 1 ? root.tab-prev : -1;
+    // FlClash's `RepaintBoundary` around the dock and its snapshot of a page off its resting
+    // place (home.dart `_FadeTabPage`): while a finger holds the dock or a switch runs, each
+    // page is drawn from a cached layer, so a frame that only moves the lens or slides the
+    // pages repaints neither page's cards, charts and shadows. Off at rest, so scrolling and
+    // live updates draw straight to the window as before.
+    property <bool> dock-held;
+    // Held only while the dock is drawn, so a dock taken away mid-press (the keyboard, a
+    // modal) never leaves the pages cached.
+    property <bool> dock-shown: !root.wide && root.keyboard == 0 && root.floating-bar && !root.po-modal;
+    property <bool> pg-snapshot: (root.dock-held && root.dock-shown) || root.tab-prev >= 0;
     pure function tab-x(t: int) -> length {
         if (root.tab-prev < 0 || root.tab-fade) { return 0px; }
         if (t == root.tab) { return root.tab-dir * root.width * (1 - root.tab-eased); }
@@ -1466,6 +1476,7 @@ export component AppWindow inherits Window {
                 vertical-stretch: 1;
                 clip: root.tab-prev >= 0 || Motion.mode != 0;
                 if root.tab == 0 || root.tab-leaving == 0: Dashboard {
+                    cache-rendering-hint: root.pg-snapshot;
                     x: root.tab-x(0);
                     opacity: root.tab-opacity(0);
                     width: parent.width;
@@ -1547,6 +1558,7 @@ export component AppWindow inherits Window {
                 // Kept in the tree so its measures stay readable and its scroll stays put.
                 proxies-page := Proxies {
                     visible: root.tab == 1 || root.tab-leaving == 1;
+                    cache-rendering-hint: root.pg-snapshot;
                     x: root.tab-x(1);
                     opacity: root.tab-opacity(1);
                     width: parent.width;
@@ -1600,6 +1612,7 @@ export component AppWindow inherits Window {
                 }
                 if (root.tab == 2 && (root.profiles-page == "" || root.profiles-page == "sort" || root.pg-hold == 2 || (root.db-active && root.pg-depth == 1))) || root.tab-leaving == 2: Profiles {
                     memo-at: root.tab == 2 && (root.profiles-page == "" || root.profiles-page == "sort") ? root.pg-key : "";
+                    cache-rendering-hint: root.pg-snapshot;
                     x: root.tab-x(2);
                     opacity: root.tab-opacity(2);
                     width: parent.width;
@@ -1961,6 +1974,7 @@ export component AppWindow inherits Window {
                     }
                 }
                 if (root.tab == 3 && (root.tools-page == "" || root.pg-hold == 3 || (root.db-active && root.pg-depth == 1))) || root.tab-leaving == 3: Tools {
+                    cache-rendering-hint: root.pg-snapshot;
                     x: root.tab-x(3);
                     opacity: root.tab-opacity(3);
                     width: parent.width;
@@ -2413,6 +2427,7 @@ export component AppWindow inherits Window {
                     property <length> finger: dk-ta.mouse-x;
                     property <int> hover: clamp(floor((self.finger - 4px) / self.slot-w), 0, root.dk-n - 1);
                     property <bool> dragged;
+                    changed held => { root.dock-held = self.held; }
                     changed hover => {
                         if (self.held && self.dragged) { Haptics.tick(); }
                     }
