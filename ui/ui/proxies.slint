@@ -278,6 +278,31 @@ export component Proxies inherits Rectangle {
     in property <[ProxyGroup]> groups;
     in property <ProxyStyle> style;
     in-out property <string> current-group;
+    // prism's `TabBarView` for the tab style: the chosen tab's index, its indicator's place,
+    // and the pages' sideways motion (following a swipe, or sliding the next group in from
+    // the side it lies on over 300 ms).
+    property <int> tab-i;
+    property <length> ind-x;
+    property <length> ind-w;
+    property <bool> ind-ready;
+    property <length> sw-dx;
+    property <length> enter-from;
+    property <duration> enter-at: -10s;
+    property <float> enter-t: Away.away ? 1 : clamp((animation-tick() - root.enter-at) / 300ms, 0, 1);
+    property <length> page-x: tab-swipe.swiping ? root.sw-dx : root.enter-t >= 1 ? 0px : root.enter-from * Math.pow(1 - root.enter-t, 3);
+    function tab-moved(i: int) {
+        if (i != root.tab-i) {
+            root.enter-from = (i > root.tab-i ? 1 : -1) * min(120px, root.width * 0.3);
+            root.enter-at = animation-tick();
+        }
+        root.tab-i = i;
+    }
+    function swipe-to(i: int) {
+        if (i < 0 || i >= root.groups.length) { return; }
+        root.current-group = root.groups[i].name;
+        flick.content-y = 0;
+        root.open-group(root.groups[i].name);
+    }
     // Each tab opens at its top, however it was chosen (tab, ▾ menu, restore).
     changed current-group => {
         if (root.style.kind == 0) { flick.content-y = 0; }
@@ -406,17 +431,28 @@ export component Proxies inherits Rectangle {
                 tabs := HorizontalLayout {
                     padding-left: 8px;
                     padding-right: 8px;
-                    for g in root.groups: Rectangle {
+                    for g[gi] in root.groups: Rectangle {
                         property <bool> active: g.name == root.current-group;
-                        // `isScrollable`: the chosen tab scrolls into view.
+                        // `isScrollable`: the chosen tab scrolls into view, and the indicator
+                        // slides under it.
                         changed active => {
                             if (self.active) {
                                 tab-flick.content-x = clamp(tab-flick.width / 2 - self.x - self.width / 2, min(0px, tab-flick.width - tab-flick.content-width), 0px);
+                                root.tab-moved(gi);
+                                root.ind-x = self.x + 12px;
+                                root.ind-w = label.preferred-width;
                             }
+                        }
+                        changed x => {
+                            if (self.active) { root.ind-x = self.x + 12px; }
                         }
                         init => {
                             if (self.active) {
                                 tab-flick.content-x = clamp(tab-flick.width / 2 - self.x - self.width / 2, min(0px, tab-flick.width - tab-flick.content-width), 0px);
+                                root.tab-i = gi;
+                                root.ind-x = self.x + 12px;
+                                root.ind-w = label.preferred-width;
+                                root.ind-ready = true;
                             }
                         }
                         width: label.preferred-width + 24px;
@@ -427,13 +463,6 @@ export component Proxies inherits Rectangle {
                             color: parent.active ? Theme.s.primary : Theme.s.on-surface-variant;
                             vertical-alignment: center;
                         }
-                        Rectangle {
-                            y: parent.height - 3px;
-                            width: label.preferred-width;
-                            height: 3px;
-                            border-radius: 1.5px;
-                            background: parent.active ? Theme.s.primary : transparent;
-                        }
                         TouchArea {
                             clicked => {
                                 root.current-group = g.name;
@@ -442,6 +471,17 @@ export component Proxies inherits Rectangle {
                             }
                         }
                     }
+                }
+                // The one indicator, under the chosen tab.
+                Rectangle {
+                    x: root.ind-x;
+                    y: tabbar.height - 3px;
+                    width: root.ind-w;
+                    height: 3px;
+                    border-radius: 1.5px;
+                    background: Theme.s.primary;
+                    visible: root.ind-ready;
+                    animate x, width { duration: 300ms; easing: cubic-bezier(0.2, 0, 0, 1); }
                 }
             }
             if tabbar.overflow: IconButton {
@@ -453,9 +493,36 @@ export component Proxies inherits Rectangle {
             Rectangle { y: parent.height - 1px; height: 1px; background: Theme.s.outline-variant; }
         }
 
+        tab-swipe := SwipeGestureHandler {
+            vertical-stretch: 1;
+            enabled: root.style.kind == 0 && root.groups.length > 1;
+            handle-swipe-left: root.tab-i < root.groups.length - 1;
+            handle-swipe-right: root.tab-i > 0;
+            moved => { root.sw-dx = self.current-position.x - self.pressed-position.x; }
+            swiped => {
+                let dx = self.current-position.x - self.pressed-position.x;
+                root.enter-from = dx;
+                root.enter-at = animation-tick();
+                if (dx < -self.width * 0.25) {
+                    root.tab-i = root.tab-i + 1;
+                    root.enter-from = dx + self.width;
+                    root.swipe-to(root.tab-i);
+                } else if (dx > self.width * 0.25) {
+                    root.tab-i = root.tab-i - 1;
+                    root.enter-from = dx - self.width;
+                    root.swipe-to(root.tab-i);
+                }
+                root.sw-dx = 0px;
+            }
+            cancelled => {
+                root.enter-from = root.sw-dx;
+                root.enter-at = animation-tick();
+                root.sw-dx = 0px;
+            }
         Rectangle {
+            clip: true;
             flick := Flickable {
-                x: 0;
+                x: root.page-x;
                 y: 0;
                 width: parent.width;
                 height: parent.height;
@@ -539,6 +606,7 @@ export component Proxies inherits Rectangle {
                 }
             }
             if root.groups.length == 0: NullStatus { label: root.searching && root.query != "" ? "没有匹配的代理" : root.hint; }
+        }
         }
     }
 
