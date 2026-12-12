@@ -2093,15 +2093,16 @@ fn main() {
         ("info", "Start initial configuration in progress"),
         ("debug", "[UDP] 192.168.1.5:5353 --> 224.0.0.251:5353 doesn't match any rule using DIRECT"),
     ];
-    let logs = VecModel::<LogItem>::default();
+    let mut items = Vec::new();
     for (i, (level, text)) in records.iter().enumerate().rev() {
         let r = logs::Record {
             level: (*level).into(),
-            date_time: "2026-11-25 03:41:07".into(),
+            date_time: format!("2026-11-25 03:{:02}:{:02}", 40 + i / 2, 5 + i * 11),
             payload: (*text).into(),
         };
-        logs.push(log_item(i, &r));
+        items.push(log_item(i, &r));
     }
+    let logs = VecModel::from(log_heads(items));
     ui.set_log_offered(ModelRc::new(VecModel::from(vec![
         "debug".into(),
         "info".into(),

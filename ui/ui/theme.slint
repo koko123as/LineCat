@@ -7,6 +7,25 @@ export global Type {
     in property <string> family;
     // The fixed-width face, for the hex dump's columns.
     in property <string> mono;
+    // The type scale, each step already at the text scale. Sizes the user picks (the editor's,
+    // the text-size preview) stay outside it.
+    out property <length> caption: 12px * Type.scale;
+    out property <length> body-small: 13px * Type.scale;
+    out property <length> body: 14px * Type.scale;
+    out property <length> title: 16px * Type.scale;
+    out property <length> headline: 22px * Type.scale;
+    out property <length> display: 28px * Type.scale;
+}
+
+// Corner radii. A pill takes half its own height instead; `full` is for a pill whose height
+// is not known where its radius is set.
+export global Radius {
+    out property <length> xs: 4px;
+    out property <length> sm: 8px;
+    out property <length> md: 12px;
+    out property <length> lg: 16px;
+    out property <length> xl: 20px;
+    out property <length> full: 999px;
 }
 
 export global Theme {
@@ -331,15 +350,15 @@ export global LiveTone {
     }
 }
 
-// `getItemHeight`: two name lines of subheadline (one compact), a footnote row, 16 of
-// padding, 8 between and 4 spare; loose adds a caption row and 6. Lines are the font's
+// `getItemHeight`, tightened: two name lines of subheadline (one compact), a footnote row,
+// 16 of padding and 4 between; loose adds a caption row and 6. Lines are the font's
 // 1.45 em, so the card grows with the font scale instead of cutting its last row.
 export global ProxyCardMetrics {
-    out property <length> name-line: 14px * Type.scale * 1.45;
-    out property <length> foot-line: max(18px, 12px * Type.scale * 1.45);
-    out property <length> caption-line: max(18px, 11px * Type.scale * 1.45);
+    out property <length> name-line: Type.body * 1.45;
+    out property <length> foot-line: max(18px, Type.caption * 1.45);
+    out property <length> caption-line: max(18px, Type.caption * 1.45);
     public pure function height(size: int) -> length {
-        return 16px + (size == 0 ? 1 : 2) * ProxyCardMetrics.name-line + 8px + ProxyCardMetrics.foot-line + 4px + (size == 2 ? ProxyCardMetrics.caption-line + 6px : 0px);
+        return 16px + (size == 0 ? 1 : 2) * ProxyCardMetrics.name-line + 4px + ProxyCardMetrics.foot-line + (size == 2 ? ProxyCardMetrics.caption-line + 6px : 0px);
     }
     // The pinned header's offset in its group: none until the group's top leaves the
     // viewport, then following it down, at most to the group's last row.
