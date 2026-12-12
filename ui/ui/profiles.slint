@@ -879,6 +879,13 @@ export component MemberPickerPage inherits Rectangle {
     // The section whose header was tapped last, and when, for its fold motion.
     property <string> fold-label;
     property <duration> fold-at: -10s;
+    // True only for the fold's 260 ms, so a resting list reads no clock.
+    property <bool> folding;
+    fold-timer := Timer {
+        interval: 260ms;
+        running: root.folding;
+        triggered => { root.folding = false; }
+    }
     in property <bool> searchable;
     in property <string> empty;
     in-out property <bool> searching;
@@ -914,7 +921,7 @@ export component MemberPickerPage inherits Rectangle {
                     // its chevron turning down, the rows nearest the middle fading in first, and
                     // folds away the same way. Other sections stand still as the list rebuilds.
                     for sec in root.sections: sec-box := VerticalLayout {
-                        property <bool> moving: sec.label == root.fold-label && animation-tick() - root.fold-at < 260ms && !Away.away;
+                        property <bool> moving: root.folding && sec.label == root.fold-label && animation-tick() - root.fold-at < 260ms && !Away.away;
                         property <float> ft: self.moving ? clamp((animation-tick() - root.fold-at) / 240ms, 0, 1) : 1;
                         property <float> fe: 1 - (1 - self.ft) * (1 - self.ft) * (1 - self.ft);
                         // How far the section is unfolded.
@@ -942,6 +949,8 @@ export component MemberPickerPage inherits Rectangle {
                                 clicked => {
                                     root.fold-label = sec.label;
                                     root.fold-at = animation-tick();
+                                    root.folding = true;
+                                    fold-timer.restart();
                                     root.pick("expand:" + sec.label);
                                 }
                             }

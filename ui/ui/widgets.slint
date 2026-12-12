@@ -1597,10 +1597,21 @@ export component NavItem inherits Rectangle {
     property <float> fill: root.active ? 1 : 0;
     animate fill { duration: Away.away ? 0ms : 350ms; easing: ease-in-out; }
     property <duration> pop-at: -10s;
+    // True only for the pop's 350 ms, so a resting dock reads no clock.
+    property <bool> popping;
     changed active => {
-        if (root.active) { root.pop-at = animation-tick(); }
+        if (root.active) {
+            root.pop-at = animation-tick();
+            root.popping = true;
+            pop-timer.restart();
+        }
     }
-    property <float> pop-t: clamp((animation-tick() - root.pop-at) / 350ms, 0, 1);
+    pop-timer := Timer {
+        interval: 350ms;
+        running: root.popping;
+        triggered => { root.popping = false; }
+    }
+    property <float> pop-t: root.popping ? clamp((animation-tick() - root.pop-at) / 350ms, 0, 1) : 1;
     VerticalLayout {
         alignment: center;
         spacing: 2px;

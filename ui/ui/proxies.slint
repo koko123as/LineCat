@@ -29,8 +29,17 @@ component DelayBadge inherits Rectangle {
         root.last = root.was;
         root.was = root.delay;
         root.swapped-at = animation-tick();
+        root.swapping = true;
+        swap-timer.restart();
     }
-    property <float> swap: Away.away ? 1 : clamp((animation-tick() - root.swapped-at) / 300ms, 0, 1);
+    // True only for the swap's 300 ms, so a resting badge reads no clock.
+    property <bool> swapping;
+    swap-timer := Timer {
+        interval: 300ms;
+        running: root.swapping;
+        triggered => { root.swapping = false; }
+    }
+    property <float> swap: !root.swapping || Away.away ? 1 : clamp((animation-tick() - root.swapped-at) / 300ms, 0, 1);
     property <float> fade-in: 1 - (1 - root.swap) * (1 - root.swap);
     property <bool> last-valued: root.last > 0 || root.last == -1 || root.last == -2;
     if root.swap < 1 && root.last-valued: Text {
@@ -312,12 +321,21 @@ export component Proxies inherits Rectangle {
     property <length> sw-dx;
     property <length> enter-from;
     property <duration> enter-at: -10s;
-    property <float> enter-t: Away.away ? 1 : clamp((animation-tick() - root.enter-at) / 300ms, 0, 1);
+    // True only for the slide's 300 ms, so a resting page reads no clock.
+    property <bool> tab-entering;
+    tab-enter-timer := Timer {
+        interval: 300ms;
+        running: root.tab-entering;
+        triggered => { root.tab-entering = false; }
+    }
+    property <float> enter-t: !root.tab-entering || Away.away ? 1 : clamp((animation-tick() - root.enter-at) / 300ms, 0, 1);
     property <length> page-x: tab-swipe.swiping ? root.sw-dx : root.enter-t >= 1 ? 0px : root.enter-from * Math.pow(1 - root.enter-t, 3);
     function tab-moved(i: int) {
         if (i != root.tab-i) {
             root.enter-from = (i > root.tab-i ? 1 : -1) * min(120px, root.width * 0.3);
             root.enter-at = animation-tick();
+            root.tab-entering = true;
+            tab-enter-timer.restart();
         }
         root.tab-i = i;
     }
@@ -527,6 +545,8 @@ export component Proxies inherits Rectangle {
                 let dx = self.current-position.x - self.pressed-position.x;
                 root.enter-from = dx;
                 root.enter-at = animation-tick();
+                root.tab-entering = true;
+                tab-enter-timer.restart();
                 if (dx < -self.width * 0.25) {
                     root.tab-i = root.tab-i + 1;
                     root.enter-from = dx + self.width;
@@ -541,6 +561,8 @@ export component Proxies inherits Rectangle {
             cancelled => {
                 root.enter-from = root.sw-dx;
                 root.enter-at = animation-tick();
+                root.tab-entering = true;
+                tab-enter-timer.restart();
                 root.sw-dx = 0px;
             }
         Rectangle {
