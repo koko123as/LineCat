@@ -415,7 +415,7 @@ component VpnCard inherits DashCard {
         }
         VerticalLayout {
             alignment: center;
-            Switch { checked: root.on; toggled => { root.toggle(); } }
+            Switch { awaits: true; checked: root.on; toggled => { root.toggle(); } }
         }
     }
 }
@@ -642,7 +642,7 @@ component IpDashCard inherits DashCard {
                     Text { text: "局域网代理"; font-size: Type.body; color: Theme.s.on-surface; overflow: elide; }
                     Text { text: root.allow-lan ? "端口 " + root.port : "已关闭"; font-size: Type.caption; color: Theme.s.on-surface-variant; overflow: elide; }
                 }
-                VerticalLayout { alignment: center; Switch { checked: root.allow-lan; toggled(v) => { root.set-lan(v); } } }
+                VerticalLayout { alignment: center; Switch { awaits: true; checked: root.allow-lan; toggled(v) => { root.set-lan(v); } } }
             }
         }
     }
@@ -2538,7 +2538,7 @@ export component IpQualitySheet inherits Rectangle {
                                 height: 52px;
                                 spacing: 12px;
                                 Text { text: "隐藏 IP"; font-size: Type.body; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; }
-                                VerticalLayout { alignment: center; Switch { checked: root.hide-ip; toggled(v) => { root.set-hide-ip(v); } } }
+                                VerticalLayout { alignment: center; Switch { awaits: true; checked: root.hide-ip; toggled(v) => { root.set-hide-ip(v); } } }
                             }
                         }
                     }
