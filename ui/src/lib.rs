@@ -3773,7 +3773,10 @@ impl App {
                 Some(model) => proxies::patch(model, list),
                 None => ui.set_proxy_groups(ModelRc::new(VecModel::from(list))),
             }
-            ui.set_groups_loaded(true);
+            // `navigationItemsState`: the core's groups arrive on a feed that can land after
+            // init, and an empty listing is not one yet, so the saved profiles keep the
+            // 代理 item until the first groups do (FlClash 2abb4c0).
+            ui.set_groups_loaded(!groups.groups.is_empty());
             ui.set_proxy_style(ProxyStyle {
                 kind: style.kind,
                 sort: style.sort,
