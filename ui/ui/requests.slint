@@ -51,7 +51,7 @@ component LogRow inherits Rectangle {
             background: Theme.s.on-surface.with-alpha(lr-ta.pressed ? 0.08 : 0);
             animate background { duration: 120ms; easing: ease-out; }
         }
-        lr-ta := TouchArea { clicked => { root.open(root.log.id); } }
+        lr-ta := TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open(root.log.id); } }
         lr-col := VerticalLayout {
             padding-left: 16px;
             padding-right: 16px;
@@ -150,7 +150,7 @@ export component Logs inherits Rectangle {
                         Rectangle {
                             width: 26px;
                             Icon { glyph: Icons.close; size: 16px; tint: Theme.s.on-surface-variant; }
-                            TouchArea { clicked => { root.unfilter(f); } }
+                            TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.unfilter(f); } }
                         }
                     }
                 }
@@ -290,7 +290,7 @@ component ConditionBlock inherits Rectangle {
                                     Rectangle {
                                         width: 24px;
                                         Icon { glyph: Icons.close; size: 14px; tint: Theme.s.on-surface-variant; }
-                                        TouchArea { clicked => { root.remove(item.index); } }
+                                        TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.remove(item.index); } }
                                     }
                                 }
                                 TouchArea {
@@ -319,7 +319,7 @@ component ConditionBlock inherits Rectangle {
             Rectangle {
                 width: clear-text.preferred-width * 1.1 + 16px;
                 clear-text := Text { text: "清除全部"; font-size: Type.body-small; color: Theme.s.primary; vertical-alignment: center; }
-                TouchArea { clicked => { root.clear(); } }
+                TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.clear(); } }
             }
         }
     }

@@ -88,7 +88,7 @@ component CatButton inherits Rectangle {
             }
         }
     }
-    ta := TouchArea { clicked => { if (!cat-tip.fired) { root.clicked(); } } }
+    ta := TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); if (!cat-tip.fired) { root.clicked(); } } }
     cat-tip := TipHold { pressed: ta.pressed; tip: Suspend.suspended ? "挂起中…" : root.on ? "暂停" : "启动"; }
 }
 
@@ -222,7 +222,7 @@ component StatusCard inherits DashCard {
                         overflow: elide;
                         ip-ta := TouchArea {
                             enabled: root.status.ip != "" && !root.status.failed && !root.status.refreshing;
-                            clicked => { if (!ip-tip.fired) { root.open-ip(); } }
+                            clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); if (!ip-tip.fired) { root.open-ip(); } }
                         }
                         ip-tip := TipHold { pressed: ip-ta.pressed; tip: "出站 IP详情"; }
                     }
@@ -395,7 +395,7 @@ component ModeTile inherits Rectangle {
         VerticalLayout { alignment: center; Icon { glyph: root.glyph; size: 16px; tint: root.active ? Theme.s.on-primary : Theme.s.on-surface-variant; } }
         Text { text: root.label; font-size: Type.body; font-weight: 600; vertical-alignment: center; color: root.active ? Theme.s.on-primary : Theme.s.on-surface; animate color { duration: 200ms; easing: ease-out; } }
     }
-    TouchArea { clicked => { root.clicked(); } }
+    TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.clicked(); } }
 }
 
 // `OutboundModeCard` on a phone: three tiles under the header.
@@ -591,7 +591,7 @@ component GroupsDashCard inherits DashCard {
                 height: root.tile-h;
                 border-radius: Radius.lg;
                 background: ta.pressed ? Theme.s.inset : Theme.s.block;
-                ta := TouchArea { clicked => { root.open(g.name); } }
+                ta := TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open(g.name); } }
                 HorizontalLayout {
                     padding-left: 8px;
                     padding-right: 10px;
@@ -848,7 +848,7 @@ component StatsDashCard inherits DashCard {
                 Text { text: cell.n == "" ? "0" : cell.n; font-size: Type.headline; font-weight: 700; color: Theme.s.on-surface; horizontal-alignment: center; overflow: elide; }
                 Text { text: cell.l; font-size: Type.caption; color: Theme.s.on-surface-variant; horizontal-alignment: center; overflow: elide; }
             }
-            st-ta := TouchArea { clicked => { root.open(ci); } }
+            st-ta := TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open(ci); } }
         }
     }
 }
@@ -1659,7 +1659,7 @@ component LiveStatusButton inherits Rectangle {
         }
         if root.pill.text != "": Text { text: root.pill.text; font-size: Type.body-small; font-weight: 700; color: root.fg; vertical-alignment: center; }
     }
-    ta := TouchArea { clicked => { root.open(); } }
+    ta := TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open(); } }
 }
 
 // `_Node`: the app or the core as a round glyph over its label.
@@ -1932,7 +1932,7 @@ component LiveCardView inherits Rectangle {
                         font-weight: 600;
                         color: root.card.action-tone == 0 ? Theme.s.on-surface : Theme.s.card;
                     }
-                    act := TouchArea { enabled: !root.asking; clicked => { root.action(); } }
+                    act := TouchArea { enabled: !root.asking; clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.action(); } }
                 }
                 if root.ask-t > 0: Rectangle {
                     opacity: root.ask-t;
@@ -1942,13 +1942,13 @@ component LiveCardView inherits Rectangle {
                             border-radius: self.height / 2;
                             background: no.pressed ? Theme.s.block.darker(0.12) : Theme.s.block;
                             Text { text: "取消"; font-size: Type.body; font-weight: 600; color: Theme.s.on-surface; }
-                            no := TouchArea { enabled: root.asking; clicked => { root.unask(); } }
+                            no := TouchArea { enabled: root.asking; clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.unask(); } }
                         }
                         Rectangle {
                             border-radius: self.height / 2;
                             background: yes.pressed ? Theme.s.error.darker(0.12) : Theme.s.error;
                             Text { text: root.card.ask-label; font-size: Type.body; font-weight: 600; color: Theme.s.card; }
-                            yes := TouchArea { enabled: root.asking; clicked => { root.confirm(); } }
+                            yes := TouchArea { enabled: root.asking; clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.confirm(); } }
                         }
                     }
                 }
@@ -2169,7 +2169,7 @@ export component Dashboard inherits Rectangle {
                         VerticalLayout { alignment: center; Icon { glyph: Icons.error; size: 16px; tint: Theme.s.error; } }
                         Text { text: root.fault-count; font-size: Type.body-small; font-weight: 700; color: Theme.s.error; vertical-alignment: center; }
                     }
-                    fault-ta := TouchArea { clicked => { root.open-faults(); } }
+                    fault-ta := TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-faults(); } }
                 }
             }
             if !root.editing && root.live-pill.kind != "": VerticalLayout {
@@ -2585,7 +2585,7 @@ export component ServiceManageList inherits Rectangle {
                     if (from != to) { root.moved(from, to); }
                 }
             }
-            clicked => {
+            clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
                 if (!root.fired && !r.locked) { root.toggled(r.id, !r.enabled); }
             }
             moved => {

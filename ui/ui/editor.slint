@@ -1,5 +1,5 @@
 import { ActionItem, EditorMatch, EditorEdit, EditorCompletion } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, Glyphs, EditorKit, Reveal, MenuAnchor, MenuPlace, MenuMotion, Away, Lift } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, Glyphs, EditorKit, Reveal, MenuAnchor, MenuPlace, MenuMotion, Away, Lift, DialogFrom } from "theme.slint";
 import { Icon, TextButton, IconButton, AppBar, SheetGrab, NullStatus, LoadingHold, PopupRow, PopupPlatter, ActivityIndicator
 } from "widgets.slint";
 
@@ -114,7 +114,7 @@ export component ActionSheet inherits Rectangle {
                         }
                         ata := TouchArea {
                             enabled: a.enabled;
-                            clicked => { root.picked(a.id); }
+                            clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.picked(a.id); }
                         }
                         property <bool> live: !hold.shown;
                         function reveal() {
@@ -442,7 +442,7 @@ component FindField inherits Rectangle {
                     color: root.match-case ? Theme.s.on-primary : Theme.s.on-surface-variant;
                 }
                 case-ta := TouchArea {
-                    clicked => {
+                    clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
                         root.match-case = !root.match-case;
                         root.case-changed();
                     }
@@ -858,7 +858,7 @@ export component EditorPage inherits Rectangle {
                                         overflow: elide;
                                     }
                                 }
-                                sug-ta := TouchArea { clicked => { root.pick(i); } }
+                                sug-ta := TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.pick(i); } }
                             }
                         }
                     }

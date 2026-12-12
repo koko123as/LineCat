@@ -264,7 +264,7 @@ component CustomRowView inherits Rectangle {
         height: 1px;
         background: Theme.s.outline-variant.with-alpha(0.6);
     }
-    crv-ta := TouchArea { clicked => { root.clicked(); } }
+    crv-ta := TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.clicked(); } }
 }
 
 // `_ProxyGroupItem`: the icon or monogram, name and type, the issue mark and the circle
@@ -346,7 +346,7 @@ component GroupRowView inherits Rectangle {
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) { root.long-fired = false; }
         }
-        clicked => {
+        clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
             if (root.long-fired) { return; }
             root.clicked((root.selecting ? "select:" : "open:") + root.item.id);
         }
@@ -373,7 +373,7 @@ component GroupRowView inherits Rectangle {
             background: root.item.selected ? Theme.s.primary : transparent;
             CheckDraw { on: root.item.selected; size: 16px; }
         }
-        TouchArea { clicked => { root.clicked("select:" + root.item.id); } }
+        TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.clicked("select:" + root.item.id); } }
     }
 }
 
@@ -433,7 +433,7 @@ export component CustomProfilePage inherits Rectangle {
                 TouchArea {
                     width: min(parent.width, cpp-title.width + 24px);
                     x: 0;
-                    clicked => { root.title-menu(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
+                    clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.title-menu(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
                 }
             }
             // The button and its spinner cross-fade over 300 ms (`FadeBox`); the spinner is
@@ -712,7 +712,7 @@ export component EditProfilePage inherits Rectangle {
                         pointer-event(e) => {
                             if (e.kind == PointerEventKind.down) { root.file-long = false; }
                         }
-                        clicked => {
+                        clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
                             if (!root.file-long) { root.edit-file(); }
                         }
                     }
@@ -841,7 +841,7 @@ component MemberList inherits VerticalLayout {
                         background: Theme.s.error;
                         Rectangle { width: 10px; height: 2px; border-radius: 1px; background: Theme.s.on-error; }
                     }
-                    mr-ta := TouchArea { enabled: root.drag-from < 0; clicked => { root.clicked("remove:" + i); } }
+                    mr-ta := TouchArea { enabled: root.drag-from < 0; clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.clicked("remove:" + i); } }
                 }
                 if it.invalid: IconButton {
                     x: parent.width - 44px - self.width;
@@ -1018,7 +1018,7 @@ export component MemberPickerPage inherits Rectangle {
                             }
                             TouchArea {
                                 enabled: sec.collapsible;
-                                clicked => {
+                                clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
                                     root.fold-label = sec.label;
                                     root.fold-at = animation-tick();
                                     root.folding = true;
@@ -1062,7 +1062,7 @@ export component MemberPickerPage inherits Rectangle {
                                         height: 1px;
                                         background: Theme.s.outline-variant.with-alpha(0.6);
                                     }
-                                    pr-ta := TouchArea { clicked => { root.pick("toggle:" + r.id); } }
+                                    pr-ta := TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.pick("toggle:" + r.id); } }
                                 }
                             }
                         }
@@ -1114,7 +1114,7 @@ component IconGrid inherits Rectangle {
                 pointer-event(e) => {
                     if (e.kind == PointerEventKind.down) { tile.long-fired = false; }
                 }
-                clicked => { if (!tile.long-fired) { root.picked(i); } }
+                clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); if (!tile.long-fired) { root.picked(i); } }
             }
             Timer {
                 interval: 500ms;
@@ -1220,7 +1220,7 @@ export component IconPickerPage inherits Rectangle {
                                         background: Theme.s.error;
                                         Rectangle { width: 10px; height: 2px; border-radius: 1px; background: Theme.s.on-error; }
                                     }
-                                    cr-ta := TouchArea { clicked => { root.pick("remove"); } }
+                                    cr-ta := TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.pick("remove"); } }
                                 }
                             }
                         }
@@ -1244,7 +1244,7 @@ export component IconPickerPage inherits Rectangle {
                             border-radius: self.height / 2;
                             background: i == root.chip ? Theme.s.primary : chip-ta.pressed ? Theme.s.inset : Theme.s.card;
                             chip-label := Text { text: c; font-size: Type.body; color: i == root.chip ? Theme.s.on-primary : Theme.s.on-surface; }
-                            chip-ta := TouchArea { clicked => { root.pick("source:" + i); } }
+                            chip-ta := TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.pick("source:" + i); } }
                         }
                     }
                 }
@@ -1330,7 +1330,7 @@ component RuleRowView inherits Rectangle {
             pointer-event(e) => {
                 if (e.kind == PointerEventKind.down) { root.long-fired = false; }
             }
-            clicked => {
+            clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
                 if (root.long-fired) { return; }
                 root.clicked((root.selecting ? "select:" : "open:") + root.item.id);
             }
@@ -1410,7 +1410,7 @@ component RuleRowView inherits Rectangle {
                 background: root.item.selected ? Theme.s.primary : transparent;
                 CheckDraw { on: root.item.selected; size: 16px; }
             }
-            TouchArea { clicked => { root.clicked("select:" + root.item.id); } }
+            TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.clicked("select:" + root.item.id); } }
         }
     }
 }

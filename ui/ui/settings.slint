@@ -22,7 +22,7 @@ component AuthorizeButton inherits Rectangle {
         horizontal-alignment: center;
         vertical-alignment: center;
     }
-    ab-ta := TouchArea { clicked => { root.clicked(); } }
+    ab-ta := TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.clicked(); } }
 }
 
 // `OnDemandView` below the bar: the prerequisites, then the excluded SSIDs with their
@@ -182,7 +182,7 @@ export component OnDemandBody inherits VerticalLayout {
                     background: (i < root.selected.length && root.selected[i]) ? Theme.s.primary : transparent;
                     CheckDraw { on: (i < root.selected.length && root.selected[i]); size: 16px; }
                 }
-                TouchArea { clicked => { root.clicked("select:" + i); } }
+                TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.clicked("select:" + i); } }
             }
         }
     }
@@ -490,7 +490,7 @@ export component AboutPage inherits Rectangle {
                     border-radius: Radius.xl;
                     background: Theme.s.primary-container;
                     Image { source: root.icon; width: 96px; height: 96px; }
-                    TouchArea { clicked => { root.logo-tapped(); } }
+                    TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.logo-tapped(); } }
                 }
             }
             Rectangle { height: 20px; }
@@ -886,7 +886,7 @@ component PreviewRow inherits Rectangle {
         height: 1px;
         background: Theme.s.outline-variant.with-alpha(0.6);
     }
-    ta := TouchArea { clicked => { root.clicked(); } }
+    ta := TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.clicked(); } }
 }
 
 component Group inherits Rectangle {
@@ -938,7 +938,7 @@ component SwatchView inherits Rectangle {
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) { root.long-fired = false; }
         }
-        clicked => {
+        clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
             if (!root.long-fired) { root.clicked(); }
         }
     }
@@ -988,7 +988,7 @@ component SwatchGrid inherits Rectangle {
             background: add-ta.pressed ? Theme.s.inset : Theme.s.block;
             Icon { glyph: Icons.plus; size: 20px; tint: Theme.s.on-surface-variant; }
         }
-        add-ta := TouchArea { clicked => { root.add(); } }
+        add-ta := TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.add(); } }
     }
 }
 
@@ -1023,7 +1023,7 @@ component ResetButton inherits Rectangle {
     border-radius: self.width / 2;
     background: rb-ta.pressed ? Theme.s.inset : Theme.s.card;
     Icon { glyph: Icons.reset; size: 18px; tint: Theme.s.on-surface-variant; }
-    rb-ta := TouchArea { clicked => { root.clicked(); } }
+    rb-ta := TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.clicked(); } }
 }
 
 // `ThemeLivePreview`: the home page as the settings draw it, in a phone 168 wide at 9:17;
@@ -1272,7 +1272,7 @@ component FontSection inherits VerticalLayout {
                 }
                 VerticalLayout { alignment: center; Icon { glyph: Icons.chevron; size: 20px; tint: Theme.s.on-surface-variant; } }
             }
-            fs-ta := TouchArea { clicked => { root.open(); } }
+            fs-ta := TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open(); } }
         }
     }
 }
@@ -1304,7 +1304,7 @@ component PickRow inherits Rectangle {
         height: 1px;
         background: Theme.s.outline-variant.with-alpha(0.6);
     }
-    pr-ta := TouchArea { clicked => { root.clicked(); } }
+    pr-ta := TouchArea { clicked => { DialogFrom.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.clicked(); } }
 }
 
 // `SelectionSheet` (FlClash: lib/views/font_family.dart): 默认, then 已安装字体 with each name in
