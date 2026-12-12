@@ -901,8 +901,17 @@ export component AppWindow inherits Window {
     changed tf-dark => {
         root.tf-from = root.tf-dark ? Theme.light.page : Theme.dark.page;
         root.tf-at = animation-tick();
+        root.tf-running = true;
+        tf-timer.restart();
     }
-    property <bool> tf-live: root.page-motion && !Away.away && animation-tick() - root.tf-at < 220ms;
+    // True only for the fade's 220 ms, so the window reads the clock only while it runs.
+    property <bool> tf-running;
+    tf-timer := Timer {
+        interval: 220ms;
+        running: root.tf-running;
+        triggered => { root.tf-running = false; }
+    }
+    property <bool> tf-live: root.tf-running && root.page-motion && !Away.away && animation-tick() - root.tf-at < 220ms;
     property <string> bn-text;
     property <int> bn-level;
     property <duration> bn-at;
