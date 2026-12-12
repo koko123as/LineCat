@@ -503,6 +503,7 @@ component RecordRowView inherits Rectangle {
         x: 16px;
         width: parent.width - 32px;
         background: (root.rec.selected && root.marks) || ta.pressed ? Theme.s.block : Theme.s.card;
+        animate background { duration: 120ms; easing: ease-out; }
         border-top-left-radius: root.rec.first ? Radius.lg : 0;
         border-top-right-radius: root.rec.first ? Radius.lg : 0;
         border-bottom-left-radius: root.rec.last ? Radius.lg : 0;

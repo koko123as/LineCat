@@ -11,9 +11,19 @@ import { Icon, FilledIcon, IconButton, AppBar, Switch, Chip, SheetGrab, Progress
 // `DashboardCard`: the card a widget sits on; `DashHeader` draws its header row.
 component DashCard inherits Rectangle {
     callback tapped();
+    // A card that opens or toggles something sinks under a state layer while held.
+    in property <bool> tappable;
+    property <bool> held: root.tappable && dc-ta.pressed;
     background: Theme.s.card;
     border-radius: Radius.xl;
-    TouchArea { clicked => { root.tapped(); } }
+    transform-scale: root.held ? 0.97 : 1;
+    animate transform-scale { duration: 120ms; easing: ease-out; }
+    dc-ta := TouchArea { clicked => { root.tapped(); } }
+    Rectangle {
+        border-radius: root.border-radius;
+        background: Theme.s.on-surface.with-alpha(root.held ? 0.08 : 0);
+        animate background { duration: 120ms; easing: ease-out; }
+    }
     @children
 }
 
@@ -358,6 +368,7 @@ component ModeBar inherits DashCard {
 
 // `VpnCard` / `VpnTile`: the switch that starts and stops the VPN.
 component VpnCard inherits DashCard {
+    tappable: true;
     in property <bool> on;
     in property <bool> slim;
     callback toggle();
@@ -393,6 +404,7 @@ component VpnCard inherits DashCard {
 
 // `ProfilesCard`: the current profile, when it runs out and how much it has used.
 component ProfileDashCard inherits DashCard {
+    tappable: true;
     in property <DashProfile> profile;
     // More than one profile: a swap button beside the name opens the picker.
     in property <bool> switchable;
@@ -469,6 +481,7 @@ component ProfileDashCard inherits DashCard {
 
 // `ProxyGroupsCard`: the groups with the proxy each one picks; a tap opens it.
 component GroupsDashCard inherits DashCard {
+    tappable: true;
     in property <[ProxyGroup]> groups;
     in property <int> timed-out;
     in property <bool> running;
@@ -674,6 +687,7 @@ export component ServiceBadge inherits Rectangle {
 // `ServiceStatusCard`: the first enabled services in a grid of badges and statuses with a
 // verdict chip. A tap opens the sheet on a phone; wider, ⚡ checks them and › opens it.
 component ServiceDashCard inherits DashCard {
+    tappable: root.mobile;
     in property <[DashService]> services;
     in property <string> verdict;
     in property <bool> warn;
@@ -773,6 +787,7 @@ component StatsDashCard inherits DashCard {
 // `_MemorySummary`: the total as a figure and its unit, the `ProportionBar` and a dot,
 // label and size per part; a phone stacks them at fixed gaps, a wide card spaces them.
 component MemoryDashCard inherits DashCard {
+    tappable: true;
     in property <DashMemory> memory;
     in property <bool> wide;
     in property <bool> compact;

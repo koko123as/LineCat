@@ -37,8 +37,18 @@ export component FilledIcon inherits Path {
 
 export component Card inherits Rectangle {
     in property <bool> selected;
+    // Held down: the card sinks a little under a state layer.
+    in property <bool> pressed;
     background: selected ? Theme.s.primary-container : Theme.s.card;
     border-radius: Radius.md;
+    transform-scale: root.pressed ? 0.97 : 1;
+    animate transform-scale { duration: 120ms; easing: ease-out; }
+    animate background { duration: 200ms; easing: ease-out; }
+    Rectangle {
+        border-radius: root.border-radius;
+        background: Theme.s.on-surface.with-alpha(root.pressed ? 0.08 : 0);
+        animate background { duration: 120ms; easing: ease-out; }
+    }
 }
 
 
@@ -624,7 +634,8 @@ component SetRowView inherits Rectangle {
     // A row follows the text size down to a 44 tap target as it follows it up (FlClash: lib/ui/list_item.dart);
     // a 16 title adds about 19 a line, a 13 subtitle about 16.
     height: root.grow ? max(64px, row-lay.preferred-height) : max(44px, root.item.subtitle != "" ? 64px + 35px * (Type.scale - 1) : 52px + 19px * (Type.scale - 1));
-    background: ta.pressed && root.item.kind != "person" ? Theme.s.inset : transparent;
+    background: ta.pressed && root.item.kind != "person" ? Theme.s.on-surface.with-alpha(0.08) : Theme.s.on-surface.with-alpha(0);
+    animate background { duration: 120ms; easing: ease-out; }
     opacity: root.item.enabled ? 1 : 0.45;
     row-lay := HorizontalLayout {
         padding-left: root.item.lead != "" && !root.dotted ? 52px : 16px;

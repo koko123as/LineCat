@@ -19,6 +19,7 @@ component ProfileCard inherits Card {
     // updates.
     callback menu(length, length, length, length);
     selected: item.active;
+    pressed: pc-ta.pressed && !root.item.busy;
     height: 72px;
     property <color> fg: item.active ? Theme.s.on-primary-container : Theme.s.on-surface;
     property <color> fg2: item.active ? Theme.s.on-primary-container : Theme.s.on-surface-variant;
