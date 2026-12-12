@@ -539,11 +539,11 @@ component RecordRowView inherits Rectangle {
     property <color> muted: Theme.s.on-surface-variant;
     height: root.rec.header ? 40px : 64px;
     // Raised while a touch hold's menu shows on it (`ContextMenu`).
-    property <bool> lifted: Lift.on && Math.abs((Lift.top - self.absolute-position.y) / 1px) < 1;
-    transform-scale: self.lifted ? 1.03 : 1;
+    property <bool> menu-lifted: Lift.on && Math.abs((Lift.top - self.absolute-position.y) / 1px) < 1;
+    transform-scale: self.menu-lifted ? 1.03 : 1;
     animate transform-scale { duration: 250ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
-    z: self.lifted ? 1 : 0;
-    LiftShade { lifted: root.lifted; }
+    z: self.menu-lifted ? 1 : 0;
+    LiftShade { lifted: root.menu-lifted; }
     if root.rec.header: HorizontalLayout {
         padding-left: 28px;
         padding-right: 16px;
@@ -1403,11 +1403,11 @@ component ResourceRow inherits Rectangle {
     property <bool> fired;
     height: 64px;
     // Raised while a touch hold's menu shows on it (`ContextMenu`).
-    property <bool> lifted: Lift.on && Math.abs((Lift.top - self.absolute-position.y) / 1px) < 1;
-    transform-scale: self.lifted ? 1.03 : 1;
+    property <bool> menu-lifted: Lift.on && Math.abs((Lift.top - self.absolute-position.y) / 1px) < 1;
+    transform-scale: self.menu-lifted ? 1.03 : 1;
     animate transform-scale { duration: 250ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
-    z: self.lifted ? 1 : 0;
-    LiftShade { lifted: root.lifted; }
+    z: self.menu-lifted ? 1 : 0;
+    LiftShade { lifted: root.menu-lifted; }
     Ink { pressed: rta.pressed; press-x: rta.x + rta.pressed-x; press-y: rta.y + rta.pressed-y; }
     HorizontalLayout {
         padding-left: 16px;

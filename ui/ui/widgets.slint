@@ -1021,11 +1021,11 @@ component SetRowView inherits Rectangle {
     animate background { duration: 120ms; easing: ease-out; }
     opacity: root.item.enabled ? 1 : 0.45;
     // Raised while a touch hold's menu shows on it (`ContextMenu`).
-    property <bool> lifted: Lift.on && Math.abs((Lift.top - self.absolute-position.y) / 1px) < 1;
-    transform-scale: self.lifted ? 1.03 : 1;
+    property <bool> menu-lifted: Lift.on && Math.abs((Lift.top - self.absolute-position.y) / 1px) < 1;
+    transform-scale: self.menu-lifted ? 1.03 : 1;
     animate transform-scale { duration: 250ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
-    z: self.lifted ? 1 : 0;
-    LiftShade { lifted: root.lifted; }
+    z: self.menu-lifted ? 1 : 0;
+    LiftShade { lifted: root.menu-lifted; }
     Ink {
         pressed: ta.pressed && root.item.kind != "person";
         press-x: ta.x + ta.pressed-x;
