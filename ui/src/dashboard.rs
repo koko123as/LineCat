@@ -1088,7 +1088,7 @@ pub fn stop_resets_traffic(previous: &str) -> bool {
     matches!(previous, "STARTED" | "STOPPING")
 }
 
-/// The profile card's usage line: "42%" and "42.0 GB / 100.0 GB" with the share used.
+/// The profile card's usage line: "42%" and "42 GB / 100 GB" with the share used.
 pub fn usage(used: i64, total: i64) -> Option<(String, String, f32)> {
     if total <= 0 {
         return None;

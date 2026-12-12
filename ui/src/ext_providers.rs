@@ -201,7 +201,7 @@ mod tests {
         };
         let t = subscription_text(s, "2026-12-01");
         assert!(
-            t.contains("已用流量：1.0 KB") && t.ends_with("长期有效"),
+            t.contains("已用流量：1 KB") && t.ends_with("长期有效"),
             "{t}"
         );
         assert!(

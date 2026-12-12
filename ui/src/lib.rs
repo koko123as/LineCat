@@ -648,18 +648,22 @@ fn date(secs: i64) -> String {
 }
 
 pub fn speed(bytes: i64) -> String {
-    let b = bytes.max(0) as f64;
-    match b {
-        b if b < 1024.0 => format!("{} B/s", b as i64),
-        b if b < 1024.0 * 1024.0 => format!("{:.1} KB/s", b / 1024.0),
-        b if b < 1024.0 * 1024.0 * 1024.0 => format!("{:.1} MB/s", b / 1048576.0),
-        b => format!("{:.2} GB/s", b / 1073741824.0),
-    }
+    format!("{}/s", size(bytes))
 }
 
+/// `TrafficShow` (`NumExt.traffic`): B to TB, one decimal with trailing zeros dropped. The
+/// space between figure and unit is LineCat's, which `dashboard::split_unit` parts them by.
 pub fn size(bytes: i64) -> String {
-    let s = speed(bytes);
-    s.trim_end_matches("/s").to_string()
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut value = bytes.max(0) as f64;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    let fixed = format!("{value:.1}");
+    let fixed = fixed.trim_end_matches('0').trim_end_matches('.');
+    format!("{fixed} {}", UNITS[unit])
 }
 
 /// `ServiceStartFailure.label`, by the code the service stopped with.
@@ -4708,6 +4712,10 @@ mod tests {
     fn speeds_read_like_flclash() {
         assert_eq!(speed(512), "512 B/s");
         assert_eq!(speed(1536), "1.5 KB/s");
-        assert_eq!(size(3 * 1048576), "3.0 MB");
+        assert_eq!(speed(0), "0 B/s");
+        assert_eq!(size(3 * 1048576), "3 MB");
+        assert_eq!(size(2048), "2 KB");
+        assert_eq!(size(1 << 40), "1 TB");
+        assert_eq!(size(1024 * 1024 - 1), "1024 KB");
     }
 }

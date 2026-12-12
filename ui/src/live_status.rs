@@ -693,10 +693,7 @@ mod tests {
         let c = card(&Status::Ready { tag: "v2.0".into() }, None, "v1.0");
         assert_eq!(c.chips, ["1.0", "2.0"]);
         let c = card(&preview()[3], None, "");
-        assert_eq!(
-            (c.big.as_str(), c.body.as_str()),
-            ("41%", "18.0 MB / 43.0 MB")
-        );
+        assert_eq!((c.big.as_str(), c.body.as_str()), ("41%", "18 MB / 43 MB"));
         assert_eq!(preview().len(), 12);
         assert_eq!(kind(&preview()[11]), "running");
         let c = card(&preview()[6], None, "");
