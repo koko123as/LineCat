@@ -1101,6 +1101,37 @@ export component AppWindow inherits Window {
     property <bool> fd-shown;
     property <length> fd-scroll-y;
     property <length> fd-room;
+    property <length> fd-natural;
+    // prism's `DragBack` over the pushed detail: from its leading edge the page trails the
+    // finger, the list coming back under it; let go it goes once the way dragged and 0.35 s
+    // of the drag's speed reach 0.4665 of the width, else it springs back over 250 ms.
+    property <length> fd-drag;
+    property <bool> fd-dragging;
+    animate fd-drag { duration: root.fd-dragging || Away.away ? 0ms : 250ms; easing: ease-out; }
+    property <length> fd-w: 1px;
+    property <float> fd-fling;
+    property <length> fd-last-x;
+    property <duration> fd-last-t;
+    // How far in the detail stands, the drag back included.
+    property <float> fd-q: root.fd-p * (1 - clamp(root.fd-drag / max(1px, root.fd-w), 0, 1));
+    function fd-release(up: bool) {
+        if (!root.fd-dragging) { return; }
+        let d = root.fd-drag;
+        let v = animation-tick() - root.fd-last-t > 100ms ? 0 : root.fd-fling;
+        if (up && d > 0px && d + v * 0.35px >= root.fd-w * 0.4665) {
+            // Pushed out from where the finger left it.
+            root.fd-from = root.fd-q;
+            root.fd-drag = 0px;
+            root.fd-dragging = false;
+            root.fd-back = true;
+            root.fd-at = animation-tick();
+            root.fd-moving = true;
+            fd-timer.restart();
+        } else {
+            root.fd-dragging = false;
+            root.fd-drag = 0px;
+        }
+    }
     property <bool> fd-back;
     property <bool> fd-moving;
     property <duration> fd-at;
@@ -1112,6 +1143,8 @@ export component AppWindow inherits Window {
         if (root.req-sheet-open && root.feed-open && root.tab == 0) {
             root.fd-shown = true;
             root.fd-scroll-y = 0px;
+            root.fd-drag = 0px;
+            root.fd-dragging = false;
             root.fd-back = false;
             root.fd-at = animation-tick();
             root.fd-moving = true;
@@ -1122,7 +1155,7 @@ export component AppWindow inherits Window {
     }
     function feed-detail-pop() {
         if (!root.fd-shown || root.fd-back) { return; }
-        root.fd-from = root.fd-p;
+        root.fd-from = root.fd-q;
         root.fd-back = true;
         root.fd-at = animation-tick();
         root.fd-moving = true;
@@ -2619,6 +2652,9 @@ export component AppWindow inherits Window {
             top-inset: root.top-inset;
             tall <=> root.feed-tall;
             content-at-top: root.fd-shown ? root.fd-scroll-y >= -0.5px : root.feed-at-top;
+            // `NavigatorResizable`: the sheet moves between the list's height and the
+            // detail's with the push.
+            fit-h: root.fd-shown ? self.height + (68px + root.fd-natural - self.height) * root.fd-q : 0px;
             close => { root.close-feed(); }
             overflow(d) => {
                 if (root.fd-shown) {
@@ -2631,7 +2667,7 @@ export component AppWindow inherits Window {
             vertical-stretch: 1;
             clip: true;
             RequestsPage {
-                x: -0.3 * parent.width * root.fd-p;
+                x: -0.3 * parent.width * root.fd-q;
                 width: parent.width;
                 height: parent.height;
                 mobile: true;
@@ -2676,15 +2712,17 @@ export component AppWindow inherits Window {
                 detail-row(a) => { root.req-detail-row(a); }
             }
             if root.fd-shown: Rectangle {
-                background: #000000.with-alpha(0.1 * root.fd-p);
+                background: #000000.with-alpha(0.1 * root.fd-q);
                 TouchArea { }
             }
             if root.fd-shown: Rectangle {
-                x: parent.width * (1 - root.fd-p);
+                x: parent.width * (1 - root.fd-q);
                 width: parent.width;
                 height: parent.height;
+                init => { root.fd-w = self.width; }
+                changed width => { root.fd-w = self.width; }
                 background: Theme.s.card;
-                drop-shadow-blur: 16px * root.fd-p;
+                drop-shadow-blur: 16px * root.fd-q;
                 drop-shadow-color: #0000001f;
                 TouchArea { }
                 VerticalLayout {
@@ -2702,6 +2740,7 @@ export component AppWindow inherits Window {
                         scroll-y <=> root.fd-scroll-y;
                         init => { root.fd-room = self.scroll-room; }
                         changed scroll-room => { root.fd-room = self.scroll-room; }
+                        changed natural-h => { root.fd-natural = self.natural-h; }
                         detail: root.req-detail;
                         stretch-tabs: !root.wide;
                         top-gap: 8px;
@@ -2710,6 +2749,28 @@ export component AppWindow inherits Window {
                         close => { root.req-detail-close(); }
                         menu => { root.req-detail-menu(); }
                         open-row(a) => { root.req-detail-row(a); }
+                    }
+                }
+                if !root.fd-back: Rectangle {
+                    x: 0;
+                    width: 14px;
+                    TouchArea {
+                        moved => {
+                            let d = max(0px, self.mouse-x - self.pressed-x);
+                            root.fd-fling = SheetDrag.speed(self.absolute-position.x + self.mouse-x, animation-tick(), root.fd-last-x, root.fd-last-t, root.fd-fling);
+                            root.fd-last-x = self.absolute-position.x + self.mouse-x;
+                            root.fd-last-t = animation-tick();
+                            if (d > 10px) { root.fd-dragging = true; }
+                            if (root.fd-dragging) { root.fd-drag = d; }
+                        }
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.down) {
+                                root.fd-fling = 0;
+                                root.fd-last-x = self.absolute-position.x + self.mouse-x;
+                                root.fd-last-t = animation-tick();
+                            }
+                            if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { root.fd-release(e.kind == PointerEventKind.up); }
+                        }
                     }
                 }
             }
@@ -3582,6 +3643,7 @@ export component AppWindow inherits Window {
             panel: Theme.s.card;
             grab-zone: 68px;
             content-at-top: rq-detail.scroll-y >= -0.5px;
+            fit-h: 68px + rq-detail.natural-h;
             overflow(d) => { rq-detail.scroll-y = clamp(rq-detail.scroll-y - d, -rq-detail.scroll-room, 0px); }
             close => { root.req-sheet-open = false; root.req-sheet-closed(); }
                     HorizontalLayout {

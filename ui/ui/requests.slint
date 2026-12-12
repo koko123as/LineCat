@@ -777,6 +777,9 @@ export component DetailView inherits Rectangle {
     // sheet, and how far a pull up past the sheet's tall detent may scroll them on.
     in-out property <length> scroll-y;
     out property <length> scroll-room;
+    // The height the view would take to show all of its tab unscrolled, for a sheet that
+    // sizes itself to its page (`fitsContent`, `NavigatorResizable`).
+    out property <length> natural-h;
     callback tab(int);
     callback close();
     callback menu();
@@ -822,10 +825,17 @@ export component DetailView inherits Rectangle {
             init => {
                 root.scroll-y = 0px;
                 root.scroll-room = max(0px, self.content-height - self.height);
+                root.natural-h = root.height - self.height + secs.preferred-height + Dock.pad;
             }
             content-y <=> root.scroll-y;
-            changed content-height => { root.scroll-room = max(0px, self.content-height - self.height); }
-            changed height => { root.scroll-room = max(0px, self.content-height - self.height); }
+            changed content-height => {
+                root.scroll-room = max(0px, self.content-height - self.height);
+                root.natural-h = root.height - self.height + secs.preferred-height + Dock.pad;
+            }
+            changed height => {
+                root.scroll-room = max(0px, self.content-height - self.height);
+                root.natural-h = root.height - self.height + secs.preferred-height + Dock.pad;
+            }
             secs := VerticalLayout {
                 alignment: start;
                 padding-left: 16px;
