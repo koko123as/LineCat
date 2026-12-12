@@ -246,7 +246,18 @@ component GroupRowView inherits Rectangle {
     height: 64px;
     background: root.item.selected ? Theme.s.primary.with-alpha(0.08) : transparent;
     // Raised while a touch hold's menu shows on it (`ContextMenu`).
-    property <bool> menu-lifted: Lift.on && Math.abs((Lift.top - self.absolute-position.y) / 1px) < 1;
+    // Marked by this row's own hold rather than matched against its window position: a
+    // binding on `absolute-position` here reads back through the row's lift scale and
+    // panicked with "Recursion detected".
+    property <bool> armed;
+    property <bool> menu-lifted: Lift.on && self.armed;
+    property <bool> lift-on: Lift.on;
+    changed lift-on => { if (!self.lift-on) { self.armed = false; } }
+    Timer {
+        interval: 1500ms;
+        running: root.armed && !Lift.on;
+        triggered => { root.armed = false; }
+    }
     transform-scale: self.menu-lifted ? 1.03 : 1;
     animate transform-scale { duration: 250ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
     z: self.menu-lifted ? 1 : 0;
@@ -313,6 +324,7 @@ component GroupRowView inherits Rectangle {
         triggered => {
             root.long-fired = true;
             Anchor.press(gr-ta.absolute-position.x + gr-ta.pressed-x, gr-ta.absolute-position.y + gr-ta.pressed-y, root.absolute-position.y, root.absolute-position.y + root.height);
+            root.armed = true;
             root.clicked("long:" + root.item.id);
         }
     }
@@ -1224,7 +1236,18 @@ component RuleRowView inherits Rectangle {
     property <length> bottom-r: root.last || root.lifted ? 16px : 0px;
     height: 56px;
     // Raised while a touch hold's menu shows on it (`ContextMenu`).
-    property <bool> menu-lifted: Lift.on && Math.abs((Lift.top - self.absolute-position.y) / 1px) < 1;
+    // Marked by this row's own hold rather than matched against its window position: a
+    // binding on `absolute-position` here reads back through the row's lift scale and
+    // panicked with "Recursion detected".
+    property <bool> armed;
+    property <bool> menu-lifted: Lift.on && self.armed;
+    property <bool> lift-on: Lift.on;
+    changed lift-on => { if (!self.lift-on) { self.armed = false; } }
+    Timer {
+        interval: 1500ms;
+        running: root.armed && !Lift.on;
+        triggered => { root.armed = false; }
+    }
     transform-scale: self.menu-lifted ? 1.03 : 1;
     animate transform-scale { duration: 250ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
     z: self.menu-lifted ? 1 : 0;
@@ -1311,6 +1334,7 @@ component RuleRowView inherits Rectangle {
                     return;
                 }
                 Anchor.press(rr-ta.absolute-position.x + rr-ta.pressed-x, rr-ta.absolute-position.y + rr-ta.pressed-y, root.absolute-position.y, root.absolute-position.y + root.height);
+                root.armed = true;
                 root.clicked("long:" + root.item.id);
             }
         }
