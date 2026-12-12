@@ -454,6 +454,18 @@ Handoff items 2–7:
     resource, group, rule and settings rows.
   - Proxy group tabs: one indicator slides between tabs (300 ms), the pages follow a sideways swipe
     (`SwipeGestureHandler`, past a quarter of the width to change) and slide the next group in from its side.
+- FlClash batch 3 (2026-12-12, owner: "按flclash来"):
+  - Dock glyph fills (tonal, 28% ink, as LineCat glyphs draw inner lines) and pops 0.1 over 350 ms (`AnimatedGlyph`);
+    the requests glyph is open strokes and only pops.
+  - Proxy card delay cross-fades between states over 300 ms (`FadeBox`; FlClash uses it only there).
+  - Dialog already grew in from 1.2; its spring now runs 404 ms.
+  - `FeedBar` moved to widgets, shows on any scroll; added over the proxies list and (read-only) the phone dashboard.
+  - `Tip`/`TipHold`: prism `Tooltip` on long press (500 ms) of the power cat ("启动"/"暂停"/"挂起中…"), the flag
+    ("重试") and the IP ("出站 IP详情"); a long press that showed a tip skips that press's click.
+  - Custom profile sheet springs to its detent on release (critically damped, ω 18.26, `SnapSheet`).
+  - `Field`: border and label colour ease into focus over 167 ms, hint fades 20 ms.
+  - `StepSlider`: the bar thins 4→2 and the bubble scales out of it over 100 ms (prism thins, not grows).
+  - Sidebar expand (250 ms) and stretching indicator (320 ms) were already in.
 - Drag back (2026-12-12, owner: "都按flclash改"): as prism_ui's `DragBack`, a drag from the leading 14 dp of a
   pushed page (not a sheet, not over a dialog, phone width) pulls the page with the finger over the tab's own page
   (kept drawn under a first-level page); let go, it goes back once the way dragged plus 0.35 s of its speed
