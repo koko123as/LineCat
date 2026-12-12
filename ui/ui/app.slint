@@ -1982,6 +1982,14 @@ export component AppWindow inherits Window {
             // clear of the screen's sides and bottom, with the pages scrolling under it.
             if !root.wide && root.keyboard == 0 && root.floating-bar && !root.po-modal: Rectangle {
                 height: 0px;
+                // The page's own colour rising behind the dock, so the row scrolled under it
+                // never shows through the gaps beside and below the bar.
+                Rectangle {
+                    y: -self.height;
+                    width: parent.width;
+                    height: Dock.pad;
+                    background: @linear-gradient(180deg, Theme.s.page.with-alpha(0) 0%, Theme.s.page.with-alpha(0.85) 40%, Theme.s.page 62%);
+                }
                 Rectangle {
                     x: 12px;
                     width: parent.width - 24px;
