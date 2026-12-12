@@ -175,5 +175,5 @@ hand from the release page. Push the tag by name: `--follow-tags` skips a lightw
 
 ```bash
 bash tool/worktrees.sh list       # every worktree with owner tool and dirty/clean state
-bash tool/worktrees.sh prune      # remove clean worktrees; add --force to drop dirty ones too
+bash tool/worktrees.sh prune      # remove clean agent worktrees; add --force to drop dirty ones too
 ```

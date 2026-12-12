@@ -7,8 +7,9 @@ usage() {
 usage: tool/worktrees.sh list | prune [--force]
 
 list   Show every worktree with its owner tool and whether it has uncommitted changes.
-prune  Remove worktrees that are clean, detached or locked-by-nobody, and not the main checkout.
-       Dirty worktrees are listed and kept; pass --force to remove them as well.
+prune  Remove agent worktrees (claude, codex, gemini) that are clean and not locked. Other
+       worktrees, such as your own, are never touched. Dirty agent worktrees are listed and
+       kept; pass --force to remove them as well.
 USAGE
 }
 
@@ -57,6 +58,10 @@ case "$cmd" in
     git -C "$root" worktree prune
     while IFS= read -r path; do
       [ "$path" = "$root" ] && continue
+      if [ "$(owner_of "$path")" = other ]; then
+        echo "keep (not an agent's): $path"
+        continue
+      fi
       if is_locked "$path"; then
         echo "keep (locked): $path"
         continue
