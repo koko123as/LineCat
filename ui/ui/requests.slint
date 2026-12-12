@@ -18,17 +18,37 @@ component LevelLabel inherits Rectangle {
     ll-ta := TouchArea { clicked => { root.tapped(); } }
 }
 
-// `LogItem` in a `RecordListItem`: the time and level, then `_LogBody`.
+// `LogItem` in a `RecordListItem`, under its minute's header when it is the newest of that
+// minute: the level as a stripe down the card's left edge, the time of day and the level,
+// then `_LogBody`.
 component LogRow inherits Rectangle {
     in property <LogItem> log;
     callback open(int);
     callback filter(string);
-    height: lr-col.preferred-height + 8px;
-    Rectangle {
+    property <color> tone: root.log.level == "error" ? Theme.s.error : root.log.level == "warning" ? Theme.warning
+        : root.log.level == "info" ? Theme.s.primary : Theme.s.on-surface-variant.with-alpha(0.5);
+    property <length> head-h: root.log.head ? 40px : 0px;
+    height: root.head-h + lr-col.preferred-height + 8px;
+    if root.log.head: HorizontalLayout {
         y: 0;
-        height: parent.height - 8px;
+        height: 40px;
+        padding-left: 12px;
+        padding-top: 14px;
+        Text { text: root.log.group; font-size: Type.body-small; font-weight: 600; color: Theme.s.on-surface-variant; vertical-alignment: center; }
+    }
+    Rectangle {
+        y: root.head-h;
+        height: lr-col.preferred-height;
         border-radius: Radius.xl;
-        background: lr-ta.pressed ? Theme.s.inset : Theme.s.card;
+        background: Theme.s.card;
+        clip: true;
+        transform-scale: lr-ta.pressed ? 0.97 : 1;
+        animate transform-scale { duration: 120ms; easing: ease-out; }
+        Rectangle { x: 0; width: 4px; background: root.tone; }
+        Rectangle {
+            background: Theme.s.on-surface.with-alpha(lr-ta.pressed ? 0.08 : 0);
+            animate background { duration: 120ms; easing: ease-out; }
+        }
         lr-ta := TouchArea { clicked => { root.open(root.log.id); } }
         lr-col := VerticalLayout {
             padding-left: 16px;
@@ -38,7 +58,7 @@ component LogRow inherits Rectangle {
             spacing: 6px;
             HorizontalLayout {
                 spacing: 8px;
-                Text { text: root.log.time; font-size: Type.caption; color: Theme.s.on-surface-variant; vertical-alignment: center; overflow: elide; }
+                Text { text: root.log.clock; font-size: Type.caption; color: Theme.s.on-surface-variant; vertical-alignment: center; overflow: elide; }
                 LevelLabel { level: root.log.level; tapped => { root.filter(root.log.level); } }
                 Rectangle { horizontal-stretch: 1; }
             }

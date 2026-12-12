@@ -56,7 +56,7 @@ pub mod logs;
 mod logs_app;
 pub mod net_images;
 pub use items_app::sections as items_sections;
-pub use logs_app::log_item;
+pub use logs_app::{log_heads, log_item};
 pub mod on_demand;
 mod on_demand_app;
 pub mod override_yaml;

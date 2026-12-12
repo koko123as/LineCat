@@ -95,8 +95,8 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/link_receiver.rs` [M] F: LAN one-page form so a phone can send a link to a TV | R: profile, qr_import | A: TITLE, LinkReceiver, lan_address
 - `ui/src/live_app.rs` [M] F: Live status deck wiring | R: live_status, requests_app | A: Live, card_model
 - `ui/src/live_status.rs` [L] F: Live status button/deck ordering of what needs the user | R: tailscale | A: Warning, warnings_of, Core, Status, Tailnet, Sources
-- `ui/src/logs.rs` [L] F: Logs: routing line, search, level filters, export | A: LEVELS, MAX_LOGS, Record, Route, Payload, visible
-- `ui/src/logs_app.rs` [L] F: Logs page wiring; each record parsed once, the list patched only while the page shows | R: logs, settings_app | A: LogsState, log_item, logs_page_shown
+- `ui/src/logs.rs` [L] F: Logs: routing line, search, level filters, export, minute groups | A: LEVELS, MAX_LOGS, Record, Route, Payload, visible, minute_heads
+- `ui/src/logs_app.rs` [L] F: Logs page wiring; each record parsed once, the list patched only while the page shows, minute headers kept in step | R: logs, settings_app | A: LogsState, log_item, log_heads, logs_page_shown
 - `ui/src/mitm.rs` [L] F: MITM config: CA, hostnames, modules (mitm.readModule), resources | R: http_capture, icon_sets, mitm_network, proxies, rule_sets, store | A: LISTS, CERT_FILE, MODULE_INVALID, list_label, MitmModule, MAX_RESOURCE_SIZE
 - `ui/src/mitm_app.rs` [L] F: MITM pages: options, hostnames, modules, module page | R: ca_trust, custom_profile, http_export, mitm, mitm_network, profile | A: PAGES, LoadingJob, release_editor, Trust, certificate_rows, options_sections
 - `ui/src/mitm_network.rs` [L] F: DNS/TUN/system-proxy changes from enabled MITM modules | A: Key, ListEdit, Network, Change, UserNetwork, change_states
