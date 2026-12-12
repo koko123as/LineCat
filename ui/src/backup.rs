@@ -236,7 +236,8 @@ pub fn unzip(b: &[u8]) -> Option<Vec<(String, Vec<u8>)>> {
         let data = match method {
             0 => raw.to_vec(),
             8 => {
-                let mut v = Vec::with_capacity(size);
+                // The size is only the archive's word: reserve no more than the read is held to.
+                let mut v = Vec::with_capacity(size.min(MAX_ARCHIVE_BYTES as usize));
                 flate2::read::DeflateDecoder::new(raw)
                     .take(MAX_ARCHIVE_BYTES)
                     .read_to_end(&mut v)
