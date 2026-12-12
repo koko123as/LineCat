@@ -841,6 +841,27 @@ export component AppWindow inherits Window {
         let last = root.pg-last;
         root.pg-last = root.pg-key;
         root.pg-last-depth = depth;
+        let back = depth < last-depth || (depth == last-depth && now - Motion.back-at < 600ms);
+        // Scroll memory, kept by page key whether or not the page moves: a push files the
+        // page left under its key and opens the new one at its top; a step back hands the
+        // page returned to its own offset. A tab switch restores nothing.
+        if (root.tab != root.pg-tab) {
+            ScrollMemo.target = "";
+            ScrollMemo.pending = 0px;
+            ScrollMemo.live = 0px;
+        } else if (back) {
+            ScrollMemo.pending = ScrollMemo.recall(root.pg-key);
+            ScrollMemo.target = root.pg-key;
+            ScrollMemo.live = ScrollMemo.pending;
+            ScrollMemo.pass += 1;
+        } else {
+            ScrollMemo.keep(last, ScrollMemo.live);
+            ScrollMemo.pending = 0px;
+            ScrollMemo.target = root.pg-key;
+            ScrollMemo.live = 0px;
+            ScrollMemo.pass += 1;
+        }
+        memo-clear.restart();
         if (root.tab != root.pg-tab || !root.page-motion || root.profiles-over) {
             root.pg-tab = root.tab;
             Motion.mode = 0;
@@ -1616,6 +1637,7 @@ export component AppWindow inherits Window {
                     }
                 }
                 if (root.tab == 2 && (root.profiles-page == "" || root.profiles-page == "sort" || root.pg-hold == 2 || (root.db-active && root.pg-depth == 1))) || root.tab-leaving == 2: Profiles {
+                    memo-at: root.tab == 2 && (root.profiles-page == "" || root.profiles-page == "sort") ? root.pg-key : "";
                     x: root.tab-x(2);
                     opacity: root.tab-opacity(2);
                     width: parent.width;
@@ -1798,6 +1820,7 @@ export component AppWindow inherits Window {
                     width: parent.width;
                     height: parent.height;
                     ProfileRulesPage {
+                        memo-at: root.pg-key;
                         x: root.po-x(parent.width);
                         y: root.po-y(parent.height);
                         width: root.po-w(parent.width);
@@ -1854,6 +1877,7 @@ export component AppWindow inherits Window {
                     width: parent.width;
                     height: parent.height;
                     SettingsPage {
+                        memo-at: root.pg-key;
                         x: root.po-x(parent.width);
                         y: root.po-y(parent.height);
                         width: root.po-w(parent.width);
@@ -1910,6 +1934,7 @@ export component AppWindow inherits Window {
                     width: parent.width;
                     height: parent.height;
                     SettingsPage {
+                        memo-at: root.pg-key;
                         x: root.po-x(parent.width);
                         y: root.po-y(parent.height);
                         width: root.po-w(parent.width);
@@ -1994,6 +2019,7 @@ export component AppWindow inherits Window {
                     height: parent.height;
                     key: root.tools-page;
                     SettingsPage {
+                        memo-at: root.profiles-page == "" || root.profiles-page == "sort" ? root.pg-key : "";
                         locked: od-body.dragging;
                         action-glyph: Glyphs.of(root.meta.action);
                         action-empty: root.meta.action-empty;
@@ -2077,6 +2103,7 @@ export component AppWindow inherits Window {
                     width: parent.width;
                     height: parent.height;
                     IconSetPage {
+                        memo-at: root.pg-key;
                         width: parent.width;
                         height: parent.height;
                         title: root.iconset-title;
@@ -2160,6 +2187,7 @@ export component AppWindow inherits Window {
                     width: parent.width;
                     height: parent.height;
                     AboutPage {
+                        memo-at: root.pg-key;
                         width: parent.width;
                         height: parent.height;
                         icon: root.app-icon;

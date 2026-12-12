@@ -210,18 +210,42 @@ export component SettingsPage inherits Rectangle {
     in property <bool> action-empty;
     in property <bool> selecting;
     // "tools" for the tools tab's own page, which keeps its scroll in its own slot; any
-    // other page follows the push and the step back (`ScrollMemo`).
+    // other page follows the push and the step back (`ScrollMemo`) for its page key,
+    // `memo-at`, and a page with neither keeps no memory.
     in property <string> memo-key;
+    in property <string> memo-at;
     property <bool> is-empty: root.empty != "" && root.sections.length == 0;
+    // The offset being restored, held a moment so a list measured after it is set still
+    // lands there, clamped to what the content allows.
+    property <length> memo-want;
+    property <bool> memo-holding;
+    pure function memo-fit(y: length) -> length {
+        return clamp(y, min(0px, sp-flick.height - sp-flick.content-height), 0px);
+    }
+    function memo-restore(y: length) {
+        root.memo-want = -y;
+        root.memo-holding = true;
+        sp-flick.content-y = root.memo-fit(root.memo-want);
+        memo-hold.restart();
+    }
+    memo-hold := Timer {
+        interval: 400ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.memo-holding = false;
+        }
+    }
     property <int> memo-pass: ScrollMemo.pass;
     changed memo-pass => {
-        if (root.memo-key == "") { sp-flick.viewport-y = -ScrollMemo.pending; }
+        // Only the page this move shows: a page mounted elsewhere keeps where it is.
+        if (root.memo-key == "" && ScrollMemo.wants(root.memo-at)) { root.memo-restore(ScrollMemo.pending); }
     }
     init => {
         if (root.memo-key == "tools") {
-            sp-flick.viewport-y = -ScrollMemo.tools;
-        } else {
-            sp-flick.viewport-y = -ScrollMemo.pending;
+            root.memo-restore(ScrollMemo.tools);
+        } else if (root.memo-key == "" && ScrollMemo.wants(root.memo-at)) {
+            root.memo-restore(ScrollMemo.pending);
         }
     }
     // The Scaffold's sort mode: the rows below as a reorderable list, ✓ to leave.
@@ -272,14 +296,17 @@ export component SettingsPage inherits Rectangle {
             sp-flick := Flickable {
                 visible: !root.is-empty && !root.sorting;
                 interactive: !root.locked;
-                changed viewport-y => {
+                changed content-y => {
                     if (root.memo-key == "tools") {
-                        ScrollMemo.tools = -self.viewport-y;
-                    } else {
-                        ScrollMemo.live = -self.viewport-y;
+                        ScrollMemo.tools = -self.content-y;
+                    } else if (root.memo-at != "") {
+                        ScrollMemo.live = -self.content-y;
                     }
                 }
                 content-height: page-col.preferred-height + Dock.pad;
+                changed content-height => {
+                    if (root.memo-holding) { self.content-y = root.memo-fit(root.memo-want); }
+                }
                 page-col := VerticalLayout {
                     alignment: start;
                     padding-bottom: root.bottom-gap;
@@ -341,6 +368,19 @@ export component IconSetPage inherits Rectangle {
     property <length> label-h: 16px * Type.scale;
     property <length> cell-h: 56px + 6px + root.label-h;
     property <int> rows: ceil(root.tiles.length / root.columns);
+    // Scroll memory for this page's key (`ScrollMemo`): the offset handed over by a step
+    // back, held a moment so a list measured late still lands there, clamped to the content.
+    in property <string> memo-at;
+    property <length> memo-want;
+    property <bool> memo-holding;
+    memo-hold := Timer {
+        interval: 400ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.memo-holding = false;
+        }
+    }
     VerticalLayout {
         if !root.searching: AppBar {
             title: root.title;
@@ -358,6 +398,24 @@ export component IconSetPage inherits Rectangle {
             grid := Flickable {
                 visible: root.tiles.length > 0;
                 content-height: 8px + max(0px, root.rows * (root.cell-h + root.gap) - root.gap) + 20px + Dock.pad;
+                // A step back while this page stays mounted (a drag back, a reused page).
+                property <int> memo-pass: ScrollMemo.pass;
+                changed memo-pass => { self.memo-apply(); }
+                function memo-apply() {
+                    if (ScrollMemo.wants(root.memo-at)) {
+                        root.memo-want = -ScrollMemo.pending;
+                        root.memo-holding = true;
+                        self.content-y = clamp(root.memo-want, min(0px, self.height - self.content-height), 0px);
+                        memo-hold.restart();
+                    }
+                }
+                init => { self.memo-apply(); }
+                changed content-y => {
+                    if (root.memo-at != "") { ScrollMemo.live = -self.content-y; }
+                }
+                changed content-height => {
+                    if (root.memo-holding) { self.content-y = clamp(root.memo-want, min(0px, self.height - self.content-height), 0px); }
+                }
                 for t[i] in root.tiles: tile := Rectangle {
                     property <int> line: floor(i / root.columns);
                     x: 16px + mod(i, root.columns) * (root.cell-w + root.gap);
@@ -409,7 +467,10 @@ export component AboutPage inherits Rectangle {
     callback toggled(string, bool);
     callback check-update();
     callback logo-tapped();
+    // The page key its scroll memory answers to (`SettingsPage.memo-at`).
+    in property <string> memo-at;
     SettingsPage {
+        memo-at: root.memo-at;
         title: "关于";
         sections: root.sections;
         back => { root.back(); }

@@ -2,7 +2,7 @@ import { ListView } from "std-widgets.slint";
 import {
     ProfileItem, CustomRow, GroupRow, SetSection, IconTile, IconSection, RuleRow, MemberItem, MemberPickSection
 } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, Glyphs, NetImages, Anchor, Away, Lift } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, Glyphs, NetImages, Anchor, Away, Lift, ScrollMemo } from "theme.slint";
 import {
     Icon, Ink, Card, TextButton, IconButton, AppBar, Switch, ReorderList, NullStatus, Sections,
     SearchBar, CheckDraw, ActivityIndicator, LiftShade
@@ -132,6 +132,19 @@ export component Profiles inherits Rectangle {
     property <int> columns: max(1, min(3, floor((self.width - 32px + root.gap) / (300px + root.gap))));
     property <length> cell-w: (self.width - 32px - (root.columns - 1) * root.gap) / root.columns;
     property <bool> revealed;
+    // Scroll memory for this page's key (`ScrollMemo`): the offset handed over by a step
+    // back, held a moment so a list measured late still lands there, clamped to the content.
+    in property <string> memo-at;
+    property <length> memo-want;
+    property <bool> memo-holding;
+    memo-hold := Timer {
+        interval: 400ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.memo-holding = false;
+        }
+    }
 
     VerticalLayout {
         AppBar {
@@ -163,6 +176,26 @@ export component Profiles inherits Rectangle {
         }
         if root.profiles.length > 0: pf-flick := Flickable {
             content-height: grid.height + 16px + Dock.pad;
+            // A step back while this page stays mounted (a drag back, a reused page).
+            property <int> memo-pass: ScrollMemo.pass;
+            changed memo-pass => { self.memo-apply(); }
+            // Back from a page pushed over the list: where it was left, not the reveal.
+            function memo-apply() {
+                if (ScrollMemo.wants(root.memo-at)) {
+                    root.revealed = true;
+                    root.memo-want = -ScrollMemo.pending;
+                    root.memo-holding = true;
+                    self.content-y = clamp(root.memo-want, min(0px, self.height - self.content-height), 0px);
+                    memo-hold.restart();
+                }
+            }
+            init => { self.memo-apply(); }
+            changed content-y => {
+                if (root.memo-at != "") { ScrollMemo.live = -self.content-y; }
+            }
+            changed content-height => {
+                if (root.memo-holding) { self.content-y = clamp(root.memo-want, min(0px, self.height - self.content-height), 0px); }
+            }
             grid := Rectangle {
                 x: 16px;
                 y: 4px;
@@ -1495,6 +1528,19 @@ export component ProfileRulesPage inherits Rectangle {
     in property <bool> sorting;
     in-out property <bool> searching;
     in-out property <string> query;
+    // Scroll memory for this page's key (`ScrollMemo`): the offset handed over by a step
+    // back, held a moment so a list measured late still lands there, clamped to the content.
+    in property <string> memo-at;
+    property <length> memo-want;
+    property <bool> memo-holding;
+    memo-hold := Timer {
+        interval: 400ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.memo-holding = false;
+        }
+    }
     callback act(string);
     changed query => { root.act("search:" + root.query); }
     background: Theme.s.page;
@@ -1535,6 +1581,24 @@ export component ProfileRulesPage inherits Rectangle {
             if !root.sorting && root.rows.length > 0: ListView {
                 y: 8px;
                 height: parent.height - 8px;
+                // A step back while this page stays mounted (a drag back, a reused page).
+                property <int> memo-pass: ScrollMemo.pass;
+                changed memo-pass => { self.memo-apply(); }
+                function memo-apply() {
+                    if (ScrollMemo.wants(root.memo-at)) {
+                        root.memo-want = -ScrollMemo.pending;
+                        root.memo-holding = true;
+                        self.content-y = clamp(root.memo-want, min(0px, self.visible-height - self.content-height), 0px);
+                        memo-hold.restart();
+                    }
+                }
+                init => { self.memo-apply(); }
+                changed content-y => {
+                    if (root.memo-at != "") { ScrollMemo.live = -self.content-y; }
+                }
+                changed content-height => {
+                    if (root.memo-holding) { self.content-y = clamp(root.memo-want, min(0px, self.visible-height - self.content-height), 0px); }
+                }
                 // The last row carries the dock's room, so the list runs on under the dock.
                 for r[i] in root.rows: VerticalLayout {
                     padding-bottom: i == root.rows.length - 1 ? Dock.pad : 0px;

@@ -486,9 +486,7 @@ export global RecordLine {
 // opened it), in window coordinates.
 // prism's `ContextMenu` lift: the row a touch hold opened a menu on, by its top in window
 // coordinates, raised over the page while its menu shows.
-// Where a page's list stood, so a step back lands where the page was left. A tab's own page
-// keeps its own slot; a sub page reports `live` while shown, the push from it files that
-// under `sub`, and the step back to it hands it over as `pending` with a new `pass`.
+
 // Where the search button let go stood, in window coordinates, for the field to grow from.
 export global SearchFrom {
     in-out property <length> cx;
@@ -496,12 +494,64 @@ export global SearchFrom {
     in-out property <duration> at: -10s;
 }
 
+// Where a page's list stood, so a step back lands where the page was left. A tab's own page
+// keeps its own slot (`tools`); any other page reports `live` while shown, the push
+// from it files that under its page key (`keep`, the last eight pages kept), and the step back
+// to a key hands its offset over as `pending` for the page at `target` with a new `pass`.
+// The window clears `target` shortly after, so a page shown later by another way opens at
+// its top rather than at a stale offset.
 export global ScrollMemo {
     in-out property <length> tools;
     in-out property <length> live;
-    in-out property <length> sub;
     in-out property <length> pending;
+    in-out property <string> target;
     in-out property <int> pass;
+    in-out property <int> next;
+    in-out property <string> k0;
+    in-out property <length> v0;
+    in-out property <string> k1;
+    in-out property <length> v1;
+    in-out property <string> k2;
+    in-out property <length> v2;
+    in-out property <string> k3;
+    in-out property <length> v3;
+    in-out property <string> k4;
+    in-out property <length> v4;
+    in-out property <string> k5;
+    in-out property <length> v5;
+    in-out property <string> k6;
+    in-out property <length> v6;
+    in-out property <string> k7;
+    in-out property <length> v7;
+    public function keep(key: string, y: length) {
+        if (key == "") { return; }
+        if (ScrollMemo.k0 == key) { ScrollMemo.v0 = y; return; }
+        if (ScrollMemo.k1 == key) { ScrollMemo.v1 = y; return; }
+        if (ScrollMemo.k2 == key) { ScrollMemo.v2 = y; return; }
+        if (ScrollMemo.k3 == key) { ScrollMemo.v3 = y; return; }
+        if (ScrollMemo.k4 == key) { ScrollMemo.v4 = y; return; }
+        if (ScrollMemo.k5 == key) { ScrollMemo.v5 = y; return; }
+        if (ScrollMemo.k6 == key) { ScrollMemo.v6 = y; return; }
+        if (ScrollMemo.k7 == key) { ScrollMemo.v7 = y; return; }
+        if (ScrollMemo.next == 0) { ScrollMemo.k0 = key; ScrollMemo.v0 = y; } else if (ScrollMemo.next == 1) { ScrollMemo.k1 = key; ScrollMemo.v1 = y; } else if (ScrollMemo.next == 2) { ScrollMemo.k2 = key; ScrollMemo.v2 = y; } else if (ScrollMemo.next == 3) { ScrollMemo.k3 = key; ScrollMemo.v3 = y; } else if (ScrollMemo.next == 4) { ScrollMemo.k4 = key; ScrollMemo.v4 = y; } else if (ScrollMemo.next == 5) { ScrollMemo.k5 = key; ScrollMemo.v5 = y; } else if (ScrollMemo.next == 6) { ScrollMemo.k6 = key; ScrollMemo.v6 = y; } else if (ScrollMemo.next == 7) { ScrollMemo.k7 = key; ScrollMemo.v7 = y; }
+        ScrollMemo.next = Math.mod(ScrollMemo.next + 1, 8);
+    }
+    public pure function recall(key: string) -> length {
+        if (key == "") { return 0px; }
+        if (ScrollMemo.k0 == key) { return ScrollMemo.v0; }
+        if (ScrollMemo.k1 == key) { return ScrollMemo.v1; }
+        if (ScrollMemo.k2 == key) { return ScrollMemo.v2; }
+        if (ScrollMemo.k3 == key) { return ScrollMemo.v3; }
+        if (ScrollMemo.k4 == key) { return ScrollMemo.v4; }
+        if (ScrollMemo.k5 == key) { return ScrollMemo.v5; }
+        if (ScrollMemo.k6 == key) { return ScrollMemo.v6; }
+        if (ScrollMemo.k7 == key) { return ScrollMemo.v7; }
+        return 0px;
+    }
+    // The offset to restore for the page at `key`, or none.
+    public pure function wants(key: string) -> bool {
+        return key != "" && ScrollMemo.target == key;
+    }
 }
 
 export global Lift {
