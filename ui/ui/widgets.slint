@@ -521,7 +521,7 @@ export component Switch inherits Rectangle {
         x: 16px + 20px * root.on - self.width / 2;
         y: (parent.height - self.height) / 2;
         border-radius: self.height / 2;
-        background: #ffffff;
+        background: Theme.s.on-primary.mix(Theme.s.on-surface-variant, root.on-c);
     }
     sw-ta := TouchArea {
         enabled: root.enabled;

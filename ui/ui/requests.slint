@@ -836,6 +836,8 @@ export component DetailView inherits Rectangle {
                 root.scroll-room = max(0px, self.content-height - self.height);
                 root.natural-h = root.height - self.height + secs.preferred-height + Dock.pad;
             }
+            property <length> secs-h: secs.preferred-height;
+            changed secs-h => { root.natural-h = root.height - self.height + self.secs-h + Dock.pad; }
             secs := VerticalLayout {
                 alignment: start;
                 padding-left: 16px;

@@ -2530,6 +2530,7 @@ export component AppWindow inherits Window {
                     // passes each destination, and let go it settles on the one under it.
                     property <length> slot-w: (self.width - 8px) / root.dk-n;
                     property <bool> held: dk-ta.pressed;
+                    init => { root.dock-held = false; }
                     property <length> finger: dk-ta.mouse-x;
                     property <int> hover: clamp(floor((self.finger - 4px) / self.slot-w), 0, root.dk-n - 1);
                     property <bool> dragged;
@@ -2617,7 +2618,7 @@ export component AppWindow inherits Window {
             // level, 80 high above the bottom inset, its pages ending at its top.
             if !root.wide && root.keyboard == 0 && !root.floating-bar && !root.po-modal: nav-bar := Rectangle {
                 // Equal destinations whatever their labels' widths, as in the dock.
-                property <length> slot-w: self.width / root.dk-n;
+                property <length> slot-w: (root.width - (root.insets-known ? root.inset-left + root.inset-right : 0px)) / root.dk-n;
                 height: 80px + root.bottom-inset;
                 background: Theme.is-dark ? Theme.s.block : Theme.s.card;
                 TouchArea { }
@@ -2742,7 +2743,9 @@ export component AppWindow inherits Window {
                 }
                 if !root.fd-back: Rectangle {
                     x: 0;
+                    y: 44px;
                     width: 14px;
+                    height: parent.height - 44px;
                     TouchArea {
                         moved => {
                             let d = max(0px, self.mouse-x - self.pressed-x);
