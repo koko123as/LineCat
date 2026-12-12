@@ -432,20 +432,27 @@ pub fn preview() -> Vec<Status> {
             total: 43 * MB,
         },
         Status::Consent(vec!["Ads".into(), "Scripts".into()]),
+        // `configWarningStatusPreviews`: warnings that still change behaviour (FlClash 64ab6b9).
         Status::Warnings(vec![
             w(
                 "proxies[12]",
-                "masque is not supported, the proxy was removed",
+                "relay-1: proxy type 'easytier' is not supported by this core",
             ),
-            w("sniffer.override", "unknown key"),
+            w(
+                "proxy-groups.Streaming",
+                "every member is unsupported, connections through this group are refused",
+            ),
             w(
                 "rules[48]",
-                "the rule names a missing group and goes to DIRECT instead",
+                "rule script [pick] not found, so the rule never matches",
             ),
-            w("tun.stack", "mixed runs as the userspace stack"),
             w(
-                "external-ui",
-                "key is not supported by this core and is ignored",
+                "tun.exclude-uid-range",
+                "key is not supported by this core and is ignored, so the TUN captures other traffic than the profile says",
+            ),
+            w(
+                "dns.nameserver[0]",
+                "dns.nameserver[0] is ignored: easytier DNS is not supported by this core",
             ),
         ]),
     ]
