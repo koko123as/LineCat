@@ -926,6 +926,16 @@ component ReqList inherits Rectangle {
     callback menu(int);
     callback following-changed(bool);
     property <bool> following: true;
+    // The part of a pull on the sheet above that went on past its tall detent, as a running
+    // total: each step scrolls the list on by its own length (`_SheetContentDrag`).
+    in property <length> pull;
+    property <length> pulled;
+    init => { root.pulled = root.pull; }
+    changed pull => {
+        lv.content-y = clamp(lv.content-y - (root.pull - root.pulled), min(0px, lv.height - lv.content-height), 0px);
+        root.pulled = root.pull;
+        root.following = lv.content-y >= -0.5px;
+    }
     // `KeyedAnimatedList`: rows that come in while the list follows the newest grow in from
     // nothing and fade up over 300 ms (cubic ease out) as the rows under them slide down.
     // Records count up, so a row newer than the newest shown before is new.
@@ -1173,6 +1183,8 @@ export component RequestsPage inherits Rectangle {
     in property <length> bottom-gap;
     in property <bool> mobile;
     in property <bool> can-back;
+    // A pull on the sheet this page sits in that went on past the sheet's tall detent.
+    in property <length> pull;
     in property <int> segment;
     in property <bool> shows-http;
     in property <[RecordRow]> rows;
@@ -1246,6 +1258,7 @@ export component RequestsPage inherits Rectangle {
             clear-conditions => { root.clear-conditions(); }
         }
         if !root.split: ReqList {
+            pull: root.pull;
             vertical-stretch: 1;
             bottom-gap: root.bottom-gap;
             rows: root.rows;
@@ -1279,6 +1292,7 @@ export component RequestsPage inherits Rectangle {
                 }
                 ReqList {
                     vertical-stretch: 1;
+                    pull: root.pull;
                     rows: root.rows;
                     segment: root.segment;
                     shift: root.shift;
