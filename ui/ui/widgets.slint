@@ -674,6 +674,15 @@ export component ReorderList inherits Rectangle {
     in property <[string]> titles;
     in property <[string]> subtitles;
     out property <bool> dragging: root.drag-from >= 0;
+    // `SortableTrailing`: the handles spring in from the rows' end (350 ms spring, bounce
+    // 0.55, run out to 650 ms) as the list fades up, and draw back over 420 ms while
+    // `leaving`, the caller keeping the list mounted that long (`FadeHold`). Animate-driven.
+    in property <bool> leaving;
+    property <float> handle-t: 0;
+    init => { root.handle-t = root.leaving ? 0 : 1; }
+    changed leaving => { root.handle-t = root.leaving ? 0 : 1; }
+    animate handle-t { duration: Away.away ? 0ms : root.leaving ? 420ms : 650ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+    opacity: clamp(root.handle-t * 5, 0, 1);
     callback moved(int, int);
     property <length> row-h: root.subtitles.length > 0 ? 64px : 52px;
     property <int> drag-from: -1;
@@ -725,7 +734,16 @@ export component ReorderList inherits Rectangle {
                     Text { text: t; font-size: Type.title; color: Theme.s.on-surface; overflow: elide; }
                     if i < root.subtitles.length && root.subtitles[i] != "": Text { text: root.subtitles[i]; font-size: Type.body-small; color: Theme.s.on-surface-variant; overflow: elide; }
                 }
-                VerticalLayout { alignment: center; Icon { glyph: "M5 9h14 M5 15h14"; size: 20px; tint: Theme.s.on-surface-variant; } }
+                Rectangle {
+                    width: 20px * clamp(root.handle-t, 0, 1);
+                    Icon {
+                        x: (1 - root.handle-t) * 28px;
+                        glyph: "M5 9h14 M5 15h14";
+                        size: 20px;
+                        tint: Theme.s.on-surface-variant;
+                        opacity: clamp(root.handle-t, 0, 1);
+                    }
+                }
             }
             if !parent.lifted && i < root.titles.length - 1: Rectangle {
                 x: 16px;

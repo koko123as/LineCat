@@ -399,6 +399,8 @@ export component CustomProfilePage inherits Rectangle {
     background: Theme.s.page;
     // Keeps a bar item mounted while it shrinks away (`BarItemPresence`).
     cpp-add-hold := FadeHold { open: !root.selecting && !root.sorting; hold: 200ms; }
+    // The reorder list stays while its handles draw back (`SortableTrailing`, 420 ms).
+    cpp-sort-hold := FadeHold { open: root.sorting; hold: 420ms; }
     VerticalLayout {
         HorizontalLayout {
             height: 56px;
@@ -525,7 +527,7 @@ export component CustomProfilePage inherits Rectangle {
                         clicked => { root.group("add"); }
                     }
                 }
-                if root.group-count > 0 && !root.sorting: Rectangle {
+                if root.group-count > 0 && !cpp-sort-hold.mounted: Rectangle {
                     background: Theme.s.card;
                     border-radius: Radius.lg;
                     clip: true;
@@ -539,8 +541,9 @@ export component CustomProfilePage inherits Rectangle {
                     }
                 }
                 cpp-sort := ReorderList {
-                    visible: root.sorting;
-                    titles: root.sorting ? root.group-titles : [];
+                    visible: cpp-sort-hold.mounted;
+                    leaving: !root.sorting;
+                    titles: cpp-sort-hold.mounted ? root.group-titles : [];
                     subtitles: root.group-kinds;
                     moved(f, t) => { root.group("move:" + f + ":" + t); }
                 }
@@ -1570,6 +1573,7 @@ export component ProfileRulesPage inherits Rectangle {
     // Bar items stay mounted while they shrink away (`BarItemPresence`).
     rules-search-hold := FadeHold { open: !root.selecting && !root.sorting && root.total > 0; hold: 200ms; }
     rules-add-hold := FadeHold { open: !root.selecting && !root.sorting; hold: 200ms; }
+    rules-sort-hold := FadeHold { open: root.sorting; hold: 420ms; }
     background: Theme.s.page;
     VerticalLayout {
         if root.searching && !root.selecting && !root.sorting: SearchBar {
@@ -1608,7 +1612,7 @@ export component ProfileRulesPage inherits Rectangle {
         }
         Rectangle {
             vertical-stretch: 1;
-            if !root.sorting && root.rows.length > 0: ListView {
+            if !rules-sort-hold.mounted && root.rows.length > 0: ListView {
                 y: 8px;
                 height: parent.height - 8px;
                 // A step back while this page stays mounted (a drag back, a reused page).
@@ -1641,7 +1645,7 @@ export component ProfileRulesPage inherits Rectangle {
                     }
                 }
             }
-            if root.sorting: Flickable {
+            if rules-sort-hold.mounted: Flickable {
                 interactive: !pr-sort.dragging;
                 content-height: pr-sort-col.preferred-height;
                 pr-sort-col := VerticalLayout {
@@ -1650,13 +1654,14 @@ export component ProfileRulesPage inherits Rectangle {
                     padding-top: 8px;
                     padding-bottom: 16px + Dock.pad;
                     pr-sort := ReorderList {
+                        leaving: !root.sorting;
                         titles: root.sort-titles;
                         subtitles: root.sort-subtitles;
                         moved(f, t) => { root.act("move:" + f + ":" + t); }
                     }
                 }
             }
-            if !root.sorting && root.rows.length == 0: NullStatus {
+            if !rules-sort-hold.mounted && root.rows.length == 0: NullStatus {
                 label: root.total == 0 ? "规则为空" : "没有匹配的结果";
             }
         }
