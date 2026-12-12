@@ -521,6 +521,8 @@ export component AppWindow inherits Window {
     // search, filters and selection (`req-feed`).
     in-out property <bool> feed-open;
     in-out property <bool> feed-tall;
+    // The open requests list stands at its top, so a pull down moves its sheet.
+    property <bool> feed-at-top: true;
     in-out property <bool> feed-searching;
     in-out property <string> feed-query;
     callback req-feed(bool, int);
@@ -1024,6 +1026,7 @@ export component AppWindow inherits Window {
     // `DashboardFeed`: 0 live connections (on the active ones), 1 recent requests, 2 DNS.
     public function open-feed(feed: int) {
         root.feed-tall = false;
+        root.feed-at-top = true;
         root.feed-searching = false;
         root.feed-query = "";
         root.req-sheet-open = false;
@@ -2450,6 +2453,7 @@ export component AppWindow inherits Window {
             side: root.wide;
             top-inset: root.top-inset;
             tall <=> root.feed-tall;
+            content-at-top: root.feed-at-top;
             close => { root.close-feed(); }
             RequestsPage {
                 mobile: true;
@@ -2483,7 +2487,10 @@ export component AppWindow inherits Window {
                     root.req-select(id, false);
                 }
                 row-menu(id) => { root.req-row-menu(id); }
-                following(on) => { root.req-following(on); }
+                following(on) => {
+                    root.feed-at-top = on;
+                    root.req-following(on);
+                }
                 detail-tab(i) => { root.req-detail-tab(i); }
                 detail-close => { root.req-detail-close(); }
                 detail-menu => { root.req-detail-menu(); }
@@ -2496,8 +2503,9 @@ export component AppWindow inherits Window {
             side: root.wide;
             top-inset: root.top-inset;
             tall <=> root.group-sheet-tall;
+            content-at-top: sheet-proxies.at-top;
             close => { root.close-group-sheet(); }
-            Proxies {
+            sheet-proxies := Proxies {
                 picker: true;
                 groups: root.proxy-groups;
                 style: root.proxy-style;

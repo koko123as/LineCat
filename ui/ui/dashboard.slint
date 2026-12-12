@@ -1129,17 +1129,36 @@ export component SnapSheet inherits Rectangle {
     property <length> last-y;
     property <duration> last-t;
     property <length> sheet-h: clamp((root.tall ? root.tall-h : root.short-h) - root.drag, 0px, root.tall-h);
+    // Whether the sheet's content stands at its top, so a pull down moves the sheet rather
+    // than the content (`_SheetScrollPosition`).
+    in property <bool> content-at-top: true;
+    property <length> grab-y;
+    property <bool> grabbing;
+    // `_SheetModel._dragEnd`: the release is projected on UIKit's fast deceleration (0.99 s
+    // per ms, so 0.099 s of its speed) and the sheet goes to the nearest of closed, the
+    // medium detent and the large one.
     function settle() {
         let d = root.drag;
         let v = animation-tick() - root.last-t > 100ms ? 0 : root.fling;
         root.drag = 0px;
-        if (d > (root.tall ? root.tall-h - root.short-h / 2 : root.short-h / 2) || (!root.tall && SheetDrag.closes(d, root.short-h, v))) {
+        root.grabbing = false;
+        let at = (root.tall ? root.tall-h : root.short-h) - d;
+        let projected = at - v * 0.099 * 1px;
+        let to-close = abs(projected / 1px);
+        let to-short = abs((root.short-h - projected) / 1px);
+        let to-tall = abs((root.tall-h - projected) / 1px);
+        if (to-close < to-short && to-close < to-tall) {
             root.dismiss(d);
-        } else if (root.tall && d > 48px) {
-            root.tall = false;
-        } else if (!root.tall && d < -48px) {
-            root.tall = true;
+        } else {
+            root.tall = to-tall < to-short;
         }
+    }
+    function follow(finger: length) {
+        if (!root.grabbing) { return; }
+        root.drag = finger - root.grab-y;
+        root.fling = SheetDrag.speed(finger, animation-tick(), root.last-y, root.last-t, root.fling);
+        root.last-y = finger;
+        root.last-t = animation-tick();
     }
     background: #000000.with-alpha(0.4 * (root.leaving ? 1 - root.fall : root.rise));
     TouchArea { clicked => { root.dismiss(0px); } }
@@ -1153,28 +1172,36 @@ export component SnapSheet inherits Rectangle {
         border-top-right-radius: root.side ? 0 : Radius.xl;
         clip: true;
         TouchArea { }
-        VerticalLayout {
-            Rectangle {
-                height: root.side ? root.top-inset : 24px;
-                if !root.side: Rectangle { y: 10px; width: 36px; height: 4px; border-radius: 2px; background: Theme.s.outline-variant; }
-                if !root.side: TouchArea {
-                    moved => {
-                        root.drag += self.mouse-y - self.pressed-y;
-                        root.fling = SheetDrag.speed(self.absolute-position.y + self.mouse-y, animation-tick(), root.last-y, root.last-t, root.fling);
-                        root.last-y = self.absolute-position.y + self.mouse-y;
-                        root.last-t = animation-tick();
-                    }
-                    pointer-event(e) => {
-                        if (e.kind == PointerEventKind.down) {
-                            root.fling = 0;
-                            root.last-y = self.absolute-position.y + self.mouse-y;
-                            root.last-t = animation-tick();
-                        }
-                        if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { root.settle(); }
-                    }
+        // The whole sheet drags, as FlClash's: a pull up at the medium detent lifts it to the
+        // large one before the content scrolls, and a pull down with the content at its top
+        // (or on the grabber) lowers it or, past the medium detent, closes it.
+        sheet-swipe := SwipeGestureHandler {
+            enabled: !root.side && !root.leaving;
+            handle-swipe-up: !root.tall;
+            handle-swipe-down: root.content-at-top || self.pressed-position.y < 24px;
+            moved => {
+                if (!root.grabbing) {
+                    // The sheet has not moved since the press, so this is where the finger went down.
+                    root.grab-y = self.absolute-position.y + self.pressed-position.y;
+                    root.last-y = root.grab-y;
+                    root.last-t = animation-tick();
+                    root.fling = 0;
+                    root.grabbing = true;
                 }
+                root.follow(self.absolute-position.y + self.current-position.y);
             }
-            @children
+            swiped => { root.settle(); }
+            cancelled => {
+                root.drag = 0px;
+                root.grabbing = false;
+            }
+            VerticalLayout {
+                Rectangle {
+                    height: root.side ? root.top-inset : 24px;
+                    if !root.side: Rectangle { y: 10px; width: 36px; height: 4px; border-radius: 2px; background: Theme.s.outline-variant; }
+                }
+                @children
+            }
         }
     }
 }

@@ -533,3 +533,8 @@ Handoff items 2–7:
   list's end, blank until the next scroll; the list now pulls its scroll back within the new extent as it shrinks,
   as Flutter's `applyContentDimensions` does. A list shorter than the view no longer scrolls by the dock's room
   (it ran the only group off the top); the dock's room is added to the groups before the view's height is taken.
+  Snap sheets (requests, proxies picker): the whole sheet now drags, not just the grabber, as FlClash's
+  `_SheetScrollPosition`: a pull up at the medium detent lifts it to the large one before the content scrolls, a pull
+  down with the content at its top (or on the grabber) lowers it, and a release goes to the nearest of closed / medium /
+  large after projecting the finger's speed over 0.099 s (UIKit's fast deceleration). Not covered: the rubber band past
+  the large detent, and handing a pull that reaches the top mid-gesture from the content to the sheet.

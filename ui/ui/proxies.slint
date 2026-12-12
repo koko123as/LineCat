@@ -350,6 +350,8 @@ export component Proxies inherits Rectangle {
         if (root.style.kind == 0) { flick.content-y = 0; }
     }
     in property <bool> testing;
+    // The list stands at its top, for the sheet it sits in.
+    out property <bool> at-top: flick.content-y >= -0.5px;
     in property <string> hint;
     in-out property <bool> searching;
     in-out property <string> query;
