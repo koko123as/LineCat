@@ -1043,15 +1043,17 @@ component EditFrame inherits Rectangle {
             if (root.lifted) { root.drag(root.absolute-position.y + self.mouse-y); }
         }
     }
+    // `_RoundButton` on the card's corner: 28 px, errorContainer with its remove glyph,
+    // pushed out past the corner so it clears the card's own header buttons.
     if root.removable && !root.dragging && !root.pr-leaving: Rectangle {
-        x: parent.width - 34px;
-        y: 6px;
+        x: parent.width - 20px;
+        y: -8px;
         width: 28px;
         height: 28px;
         border-radius: self.width / 2;
-        background: Theme.s.error;
+        background: Theme.error-container;
         opacity: root.appear;
-        Icon { glyph: "M7 12h10"; size: 16px; tint: Theme.s.on-primary; }
+        Icon { glyph: "M5 12h14"; size: 16px; tint: Theme.on-error-container; }
         TouchArea { clicked => { root.presence(true); } }
     }
 }
