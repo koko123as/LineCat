@@ -1774,6 +1774,7 @@ export component Dashboard inherits Rectangle {
     property <length> drag-vy0;
     property <length> scroll-y;
     property <length> scroll-h;
+    property <length> scroll-view-h;
     property <length> drag-shift: root.drag-y - root.drag-y0 + root.drag-vy0 - root.scroll-y;
     property <int> drag-to: root.drag-from < 0 ? -1 : root.drag-target(root.drag-from, root.drag-shift, root.gap, root.widgets.length);
     callback layout(bool, int, bool);
@@ -1871,9 +1872,11 @@ export component Dashboard inherits Rectangle {
             init => {
                 root.scroll-y = self.content-y;
                 root.scroll-h = self.content-height - Dock.pad;
+                root.scroll-view-h = self.height;
             }
             changed content-y => { root.scroll-y = self.content-y; }
             changed content-height => { root.scroll-h = self.content-height - Dock.pad; }
+            changed height => { root.scroll-view-h = self.height; }
             // Scrolls while the lifted card is held near the top or above the dock.
             Timer {
                 interval: 16ms;
@@ -2021,13 +2024,6 @@ export component Dashboard inherits Rectangle {
                     }
                 }
             }
-        }
-        if !root.wide: FeedBar {
-            y: 0;
-            height: parent.height - Dock.pad;
-            content-height: root.scroll-h;
-            content-y: root.scroll-y;
-            draggable: false;
         }
         // The wide dashboard (`_DesktopDashboard`): rows of fixed height across 2 or 4
         // columns, then the summaries.
@@ -2180,6 +2176,14 @@ export component Dashboard inherits Rectangle {
                 }
             }
         }
+    }
+    // Over the phone list, below the app bar, as the layout places no free child.
+    if !root.wide: FeedBar {
+        y: root.height - root.scroll-view-h;
+        height: root.scroll-view-h - Dock.pad;
+        content-height: root.scroll-h;
+        content-y: root.scroll-y;
+        draggable: false;
     }
 }
 
