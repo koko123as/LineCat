@@ -7,8 +7,8 @@ description: Use when changing the Slint UI in ui/: pages, sheets, menus, rows, 
 
 ## When To Use
 
-Use this for user-facing changes in `ui/`: `ui/ui/app.slint`, the page logic in `ui/src/<name>.rs` and its wiring in
-`ui/src/<name>_app.rs`.
+Use this for user-facing changes in `ui/`: the Slint markup in `ui/ui/` (`app.slint` and its page files), the page
+logic in `ui/src/<name>.rs` and its wiring in `ui/src/<name>_app.rs`.
 
 ## Read First
 

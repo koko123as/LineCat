@@ -15,7 +15,8 @@ Keeping it current (required in every commit that touches mapped files):
 
 ## Architecture in brief
 
-- `ui/` is the Slint UI crate, built into `libseasoncat_ui.so`. `ui/ui/app.slint` is the whole UI markup;
+- `ui/` is the Slint UI crate, built into `libseasoncat_ui.so`. `ui/ui/app.slint` holds AppWindow and imports
+  the rest of the markup (`theme`, `types`, `widgets` and one file per page);
   `ui/src/lib.rs` owns `App` and wires each `*_app.rs` module (page behaviour) to the window. A plain `x.rs` holds the
   model or logic and `x_app.rs` its page wiring.
 - The UI makes no JNI calls (except `activity.rs` for back). It talks to the Kotlin shell over one local socket
@@ -145,7 +146,16 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/update_app.rs` [L] F: Self-update download/install flow | R: live_status, mitm, settings_app, store, update | A: Download, agent, get
 ## Slint markup
 
-- `ui/ui/app.slint` [L] F: Entire Slint UI: theme, components, all pages and their properties/callbacks | A: Scheme, Type, Theme, ProfileItem, CustomRow, GroupRow | S: 14k lines; property/callback names must match lib.rs bindings; UI text Chinese only
+- `ui/ui/app.slint` [L] F: AppWindow only: window properties and callbacks, page routing, back handling | R: editor, requests, settings, profiles, proxies, dashboard, widgets, theme, types | A: AppWindow, re-exports the Rust-facing structs and globals | S: Entry file build.rs compiles; property/callback names must match lib.rs bindings; UI text Chinese only
+- `ui/ui/dashboard.slint` [L] F: Dashboard page, its cards and edit frame, live deck, dash/snap sheets, IP quality sheet, service list | R: widgets, theme, types | A: Dashboard, LiveDeck, DashSheet, SnapSheet, IpQualitySheet, ServiceManageList, ServiceBadge
+- `ui/ui/editor.slint` [L] F: Text editor page with find bar, anchored menu and action sheet | R: widgets, theme, types | A: EditorPage, AnchorMenu, ActionSheet
+- `ui/ui/profiles.slint` [L] F: Profiles page, custom profile and proxy-group editors, member/icon pickers, extend and rule pages | R: widgets, theme, types | A: Profiles, CustomProfilePage, EditProfilePage, EditProxyGroupPage, MemberPickerPage, IconPickerPage, ExtendPage, ProfileRulesPage, ProfileFormPage, Field
+- `ui/ui/proxies.slint` [L] F: Proxies page: group headers, node grid, node cards and delay badges | R: widgets, theme, types | A: Proxies
+- `ui/ui/requests.slint` [L] F: Requests page with header, list, detail and hex views; access, resources and logs pages | R: widgets, theme, types | A: RequestsPage, DetailView, HexPage, AccessPage, ResourcesPage, Logs
+- `ui/ui/settings.slint` [L] F: Tools and settings pages, on-demand body, about, icon sets, theme/colour/font pages and their previews | R: widgets, theme, types | A: SettingsPage, Tools, AboutPage, OnDemandBody, IconSetPage, ThemePage, ColorPage, FontPage
+- `ui/ui/theme.slint` [L] F: Every Slint global: type scale, theme colours, icon paths, sheet/menu/anchor state, editor and image hooks | R: types | A: Type, Theme, Icons, Glyphs, Dock, Anchor, MenuAnchor, MenuPlace, EditorKit, Suspend | S: Each global is declared only here; Rust-facing ones are re-exported from app.slint
+- `ui/ui/types.slint` [L] F: Every Slint struct: rows, dashboard cards, requests, settings, editor and picker models | A: Scheme, ProfileItem, NodeItem, ProxyGroup, DashStatus, RecordRow, SetRow, SetSection, PageMeta, ActionItem | S: Imports nothing; Rust-facing structs are re-exported from app.slint, field names must match the Rust code
+- `ui/ui/widgets.slint` [L] F: Shared building blocks: icons, buttons, AppBar, Switch, Chip, settings rows, search and segment bars, reorder list, dialogs, sheet grab, nav items | R: theme, types | A: Icon, TextButton, IconButton, AppBar, Switch, Chip, NullStatus, Sections, SearchBar, SegmentBar, ReorderList, Dialog, NavSidebar | S: Imports only theme and types
 ## UI build, examples and tests
 
 - `ui/build.rs` [T] F: Compiles app.slint; embeds concord submodule commit/time as bundled kernel id
