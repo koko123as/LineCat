@@ -140,22 +140,9 @@ class SlintActivity : NativeActivity() {
         super.surfaceChanged(holder, surfaceFormat, frame.width(), frame.height())
     }
 
-    /**
-     * Flutter's `HapticFeedback.selectionClick`, which Android plays as a clock tick.
-     *
-     * Played on its own thread, never the main one: `performHapticFeedback` is a binder call
-     * into the window manager (synchronous before Android 14 and on some vendor builds), and
-     * this NativeActivity's touches reach the native queue through the main thread. Played
-     * there, every tick of a drag across the dock held the touch stream for 100-400 ms. A tick
-     * asked for while the last one is still out is dropped rather than queued.
-     */
+    /** Flutter's `HapticFeedback.selectionClick`, which Android plays as a clock tick. */
     fun haptic() {
-        if (!hapticPending.compareAndSet(false, true)) return
-        val view = window.decorView
-        hapticHandler.post {
-            runCatching { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
-            hapticPending.set(false)
-        }
+        runOnUiThread { window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
     }
 
     /** `SystemUiOverlayStyle`'s icon brightness: dark icons over a light page. */
@@ -371,13 +358,6 @@ class SlintActivity : NativeActivity() {
     }
 
     private companion object {
-        /** One thread for the haptic ticks, kept for the process. */
-        val hapticHandler: android.os.Handler by lazy {
-            val thread = android.os.HandlerThread("seasoncat-haptic")
-            thread.start()
-            android.os.Handler(thread.looper)
-        }
-        val hapticPending = java.util.concurrent.atomic.AtomicBoolean(false)
         const val VPN_REQUEST = 0x5643
         const val DOCUMENT_REQUEST = 0x4443
         const val PERMISSION_REQUEST = 0x5052
