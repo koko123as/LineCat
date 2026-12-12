@@ -420,3 +420,9 @@ Handoff items 2–7:
   the phone's title actions (⋯, ✕). FlClash's prism sheet bar has no ✕ on either layout. The detail tabs already
   stretch only on phones (FlClash: lib/features/connection/detail_tabs.dart). Not aligned yet: `DetailHeader` on wide
   uses a 48 well, title3 and a 16 gap (phone 40, headline, 14); LineCat uses one size.
+- Dock see-through (2026-12-12, owner: "这种底栏能不能不完全遮挡内容，像flclash那样，让用户不能通过空隙点击就行"): the
+  page-coloured scrim behind the floating dock (2d3b0ad) is gone; the `Dock.pad` strip is clear, so rows scrolled
+  under the dock show beside and below it, and an empty `TouchArea` over the strip takes taps in the gaps so they
+  never reach the row behind. A drag starting in the strip no longer scrolls the page. Pages built on `ListView`
+  (应用访问控制, 请求, 日志, raw text) still end above the dock: `ListView` has no bottom padding, so they would need
+  a spacer row in their models to scroll under it.
