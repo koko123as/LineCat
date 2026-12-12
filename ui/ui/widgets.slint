@@ -1329,17 +1329,20 @@ export component PageMotion inherits Rectangle {
     property <float> t: root.live ? clamp((animation-tick() - Motion.started) / 340ms, 0, 1) : 1;
     property <float> e: 1 - (1 - root.t) * (1 - root.t) * (1 - root.t);
     property <bool> zoom: root.live && Motion.mode == 1;
+    // A drag back's pull, springing back over 250 ms when let go short.
+    property <length> dg: Motion.drag;
+    animate dg { duration: Motion.dragging ? 0ms : 250ms; easing: ease-out; }
     clip-box := Rectangle {
-        x: root.zoom ? Motion.from-x * (1 - root.e) : root.live ? root.width * (1 - root.e) : 0px;
+        x: root.zoom ? Motion.from-x * (1 - root.e) : root.live ? root.width * (1 - root.e) : root.dg;
         y: root.zoom ? Motion.from-y * (1 - root.e) : 0px;
         width: root.zoom ? Motion.from-w + (root.width - Motion.from-w) * root.e : root.width;
         height: root.zoom ? Motion.from-h + (root.height - Motion.from-h) * root.e : root.height;
         clip: root.live;
         border-radius: root.zoom ? Motion.from-r * (1 - root.e) : 0px;
-        background: root.live ? Theme.s.page : transparent;
-        drop-shadow-blur: root.live ? (root.zoom ? 3px + 37px * root.e : 24px) : 0px;
+        background: root.live || root.dg > 0px ? Theme.s.page : transparent;
+        drop-shadow-blur: root.live ? (root.zoom ? 3px + 37px * root.e : 24px) : root.dg > 0px ? 24px : 0px;
         drop-shadow-offset-y: root.zoom ? 10px * root.e : 0px;
-        drop-shadow-color: root.live ? #00000066 : transparent;
+        drop-shadow-color: root.live || root.dg > 0px ? #00000066 : transparent;
         Rectangle {
             x: 0;
             y: 0;

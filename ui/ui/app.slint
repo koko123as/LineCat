@@ -810,9 +810,13 @@ export component AppWindow inherits Window {
             root.pg-hold = -1;
             return;
         }
+        let dragged = Motion.drag-from > 0px && now - Motion.back-at < 600ms;
+        if (!dragged) { Motion.drag-from = 0px; }
         if (depth < last-depth || (depth == last-depth && now - Motion.back-at < 600ms)) {
             Motion.mode = 4;
-            if (root.pg-key == root.pg-root-key && root.pg-root-w > 0px) {
+            if (dragged) {
+                // A page let go by a drag slides on out from where it stood.
+            } else if (root.pg-key == root.pg-root-key && root.pg-root-w > 0px) {
                 Motion.mode = 3;
                 Motion.from-x = root.pg-root-x;
                 Motion.from-y = root.pg-root-y;
@@ -856,6 +860,25 @@ export component AppWindow inherits Window {
             root.pg-hold = last-depth == 0 ? root.tab : -1;
         }
         Motion.started = now;
+    }
+    // The drag back: open over a pushed page that is not a sheet, a search or a selection.
+    property <bool> db-can: root.page-motion && !root.wide && root.pg-depth > 0 && !root.profiles-over && !root.dialog-open && Motion.mode == 0;
+    property <bool> db-active;
+    property <float> db-fling;
+    property <length> db-last-x;
+    property <duration> db-last-t;
+    function db-release(up: bool) {
+        let d = Motion.drag;
+        let v = animation-tick() - root.db-last-t > 100ms ? 0 : root.db-fling;
+        root.db-active = false;
+        Motion.dragging = false;
+        if (up && d > 0px && d + v * 0.35px >= pg-area.width * 0.4665) {
+            Motion.drag-from = d;
+            Motion.drag = 0px;
+            root.system-back();
+        } else {
+            Motion.drag = 0px;
+        }
     }
     // Ends the motion; the clock is read only while one runs.
     property <bool> pg-done: Motion.mode != 0 && animation-tick() - Motion.started > 360ms;
@@ -1459,7 +1482,7 @@ export component AppWindow inherits Window {
                         root.ctx-h = h;
                     }
                 }
-                if (root.tab == 2 && (root.profiles-page == "" || root.profiles-page == "sort" || root.pg-hold == 2)) || root.tab-leaving == 2: Profiles {
+                if (root.tab == 2 && (root.profiles-page == "" || root.profiles-page == "sort" || root.pg-hold == 2 || (root.db-active && root.pg-depth == 1))) || root.tab-leaving == 2: Profiles {
                     x: root.tab-x(2);
                     opacity: root.tab-opacity(2);
                     width: parent.width;
@@ -1817,7 +1840,7 @@ export component AppWindow inherits Window {
                         pick(a) => { root.icon-pick(a); }
                     }
                 }
-                if (root.tab == 3 && (root.tools-page == "" || root.pg-hold == 3)) || root.tab-leaving == 3: Tools {
+                if (root.tab == 3 && (root.tools-page == "" || root.pg-hold == 3 || (root.db-active && root.pg-depth == 1))) || root.tab-leaving == 3: Tools {
                     x: root.tab-x(3);
                     opacity: root.tab-opacity(3);
                     width: parent.width;
@@ -1830,7 +1853,7 @@ export component AppWindow inherits Window {
                     width: parent.width;
                     height: parent.height;
                     // Clear while the page pushed over it moves, so the page under shows.
-                    background: Motion.mode == 1 || Motion.mode == 2 ? transparent : Theme.s.page;
+                    background: Motion.mode == 1 || Motion.mode == 2 || Motion.drag > 0px ? transparent : Theme.s.page;
                     TouchArea { }
                 }
                 if root.tools-shown && root.meta.known: PageMotion {
@@ -2198,12 +2221,40 @@ export component AppWindow inherits Window {
                         back => { root.tools-page = "theme"; }
                     }
                 }
+                // prism's `DragBack` from the leading edge, over a pushed page: the page trails the
+                // finger, and let go it goes back once the way dragged and 0.35 s of the drag's
+                // speed reach 0.4665 of the width, else it springs back over 250 ms.
+                if root.db-can: Rectangle {
+                    x: 0;
+                    width: 14px;
+                    db-ta := TouchArea {
+                        moved => {
+                            let d = max(0px, self.mouse-x - self.pressed-x);
+                            root.db-fling = SheetDrag.speed(self.absolute-position.x + self.mouse-x, animation-tick(), root.db-last-x, root.db-last-t, root.db-fling);
+                            root.db-last-x = self.absolute-position.x + self.mouse-x;
+                            root.db-last-t = animation-tick();
+                            if (d > 10px) {
+                                root.db-active = true;
+                                Motion.dragging = true;
+                            }
+                            if (root.db-active) { Motion.drag = d; }
+                        }
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.down) {
+                                root.db-fling = 0;
+                                root.db-last-x = self.absolute-position.x + self.mouse-x;
+                                root.db-last-t = animation-tick();
+                            }
+                            if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { root.db-release(e.kind == PointerEventKind.up); }
+                        }
+                    }
+                }
                 // The page stepped back from, as a card over the page it returns to: it shrinks
                 // back into its tile while it fades over the last 65% of the way, or slides out
                 // to the end (0.34 s).
                 if Motion.mode >= 3 && !Away.away: Rectangle {
                     property <bool> into: Motion.mode == 3;
-                    x: self.into ? Motion.from-x * root.pg-e : parent.width * root.pg-e;
+                    x: self.into ? Motion.from-x * root.pg-e : Motion.drag-from + (parent.width - Motion.drag-from) * root.pg-e;
                     y: self.into ? Motion.from-y * root.pg-e : 0px;
                     width: self.into ? parent.width + (Motion.from-w - parent.width) * root.pg-e : parent.width;
                     height: self.into ? parent.height + (Motion.from-h - parent.height) * root.pg-e : parent.height;

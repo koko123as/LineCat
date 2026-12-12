@@ -253,6 +253,11 @@ export global Motion {
     in-out property <length> from-w;
     in-out property <length> from-h;
     in-out property <length> from-r;
+    // How far a drag from the leading edge has pulled the open page (prism's `DragBack`), and
+    // where the page stood when the drag let it go back, for the slide out to set off from.
+    in-out property <length> drag;
+    in-out property <length> drag-from;
+    in-out property <bool> dragging;
     public function tapped(x: length, y: length, w: length, h: length, r: length) {
         Motion.tap-x = x;
         Motion.tap-y = y;

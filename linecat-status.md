@@ -437,6 +437,11 @@ Handoff items 2–7:
   (its own highlight stays), CustomRowView, GroupRowView, ResourceRow, PreviewRow, OptionsRow and PickRow, whose
   instant pressed colours are gone. The dock's and the bar's indicator pills open out from the icon's centre
   (width 50% → 100% over 250 ms, M3 standard easing) and carry a ripple; the dock's labels ease their colour.
+- Drag back (2026-12-12, owner: "都按flclash改"): as prism_ui's `DragBack`, a drag from the leading 14 dp of a
+  pushed page (not a sheet, not over a dialog, phone width) pulls the page with the finger over the tab's own page
+  (kept drawn under a first-level page); let go, it goes back once the way dragged plus 0.35 s of its speed
+  reaches 0.4665 of the width and slides on out from where it stood, else it springs back over 250 ms. It may meet
+  the system's own edge back gesture, which goes back the same way.
 - Record list entries (2026-12-12, owner: "都按flclash改"): as prism_ui's `KeyedAnimatedList` under FlClash's
   connections list, records that come in while the list follows the newest grow in from nothing and fade up over
   300 ms (cubic ease out), pushing the rows under them down. A record newer than the newest shown before is new
