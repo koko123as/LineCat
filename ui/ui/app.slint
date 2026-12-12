@@ -1059,8 +1059,21 @@ export component AppWindow inherits Window {
     property <float> po-fling;
     property <length> po-last-y;
     property <duration> po-last-t;
+    // prism's `SnapSheet` settle: let go between its detents (9/16 and 0.9), the sheet runs from
+    // where it was to the detent on UIKit's critically damped presentation spring (stiffness
+    // 1000 over mass 3, about 0.5 s).
+    property <length> po-off;
+    property <duration> po-off-at: -10s;
+    property <bool> po-springing;
+    property <float> po-spring-t: (animation-tick() - root.po-off-at) / 1s;
+    property <float> po-rest: !root.po-springing || Away.away ? 0 : (1 + 18.26 * root.po-spring-t) * Math.exp(-18.26 * root.po-spring-t);
+    Timer {
+        interval: 600ms;
+        running: root.po-springing;
+        triggered => { root.po-springing = false; }
+    }
     pure function po-sheet-h(ph: length) -> length {
-        return clamp((root.po-tall ? min(root.height * 0.9, ph) : root.height * 9 / 16) - root.po-drag, 0px, ph);
+        return clamp((root.po-tall ? min(root.height * 0.9, ph) : root.height * 9 / 16) - root.po-drag + root.po-off * root.po-rest, 0px, ph);
     }
     pure function po-w(pw: length) -> length {
         return !root.profiles-over ? pw : root.wide ? min(pw, SideSheet.width(root.width)) : min(pw, 640px);
@@ -1078,6 +1091,7 @@ export component AppWindow inherits Window {
         let short = root.height * 9 / 16;
         let d = root.po-drag;
         let v = animation-tick() - root.po-last-t > 100ms ? 0 : root.po-fling;
+        let was-h = (root.po-tall ? root.height * 0.9 : short) - d;
         root.po-drag = 0px;
         if (d > (root.po-tall ? root.height * 0.9 - short / 2 : short / 2) || (!root.po-tall && SheetDrag.closes(d, short, v))) {
             if (root.profiles-page == "group" || root.profiles-page == "group-members" || root.profiles-page == "group-icon") {
@@ -1087,10 +1101,15 @@ export component AppWindow inherits Window {
             } else {
                 root.custom-back();
             }
-        } else if (root.po-tall && d > 48px) {
-            root.po-tall = false;
-        } else if (!root.po-tall && d < -48px) {
-            root.po-tall = true;
+        } else {
+            if (root.po-tall && d > 48px) {
+                root.po-tall = false;
+            } else if (!root.po-tall && d < -48px) {
+                root.po-tall = true;
+            }
+            root.po-off = was-h - (root.po-tall ? root.height * 0.9 : short);
+            root.po-off-at = animation-tick();
+            root.po-springing = true;
         }
     }
     public function open-tools(page: string) {
