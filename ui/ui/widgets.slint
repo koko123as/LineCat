@@ -540,6 +540,9 @@ export component Switch inherits Rectangle {
     changed checked => { root.shown = root.checked; }
     // The owner reports its final state (e.g. a failed toggle that left `checked` as it was).
     public function settle() { root.shown = root.checked; }
+    // The owner's settle signal from Rust (a `SwitchSettle` counter): each bump settles.
+    in property <int> settle-on;
+    changed settle-on => { root.settle(); }
     property <float> on: root.shown ? 1 : 0;
     animate on { duration: 300ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
     Timer {

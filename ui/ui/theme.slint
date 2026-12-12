@@ -557,6 +557,15 @@ export global Tip {
     }
 }
 
+// Bumped by Rust when an async switch's action failed (or came back without changing the
+// value), so the switch shows its real `checked` again at once instead of after its 20 s
+// safety net: the dashboard's VPN, allow-LAN and hide-IP switches.
+export global SwitchSettle {
+    in-out property <int> vpn;
+    in-out property <int> lan;
+    in-out property <int> hide-ip;
+}
+
 // prism's `_CarriedPress`: the finger that opened a menu by a long press slides over its rows
 // without lifting. The holder writes where the finger is, in window coordinates; a row under
 // it shows pressed and ticks as it is entered, and lifting over a row picks it (`released`

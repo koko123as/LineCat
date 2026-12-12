@@ -997,6 +997,8 @@ impl App {
                         app.forget_applied();
                     }
                     app.toast(e);
+                    // A live setting such as allow-LAN did not reach the Core.
+                    app.settle_switch(crate::dash_app::SettleSwitch::Lan);
                 }
             }
         });

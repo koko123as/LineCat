@@ -1963,6 +1963,7 @@ impl App {
             };
             if let Err(e) = result {
                 app.toast_error(e);
+                app.settle_switch(dash_app::SettleSwitch::Vpn);
             }
         });
     }
@@ -2082,6 +2083,10 @@ impl App {
         self.vpn_start_sent.store(false, Ordering::SeqCst);
         self.vpn_starting.store(false, Ordering::SeqCst);
         let given_up = started?.get("cancelled").and_then(Value::as_bool) == Some(true);
+        if given_up {
+            // The VpnService consent was refused (or the start withdrawn).
+            self.settle_switch(dash_app::SettleSwitch::Vpn);
+        }
         if !given_up && cancelled() {
             let _ = bridge.shell("vpn.stop", json!({}), APPLY);
             if let Some(apply) = apply {

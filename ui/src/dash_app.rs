@@ -13,7 +13,7 @@ use crate::{
     DashStatus, MemoryDetail, MemoryRow, ProviderRow, ServiceManageRow,
 };
 use serde_json::{json, Value};
-use slint::{ModelRc, VecModel};
+use slint::{ComponentHandle, ModelRc, VecModel};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -204,6 +204,14 @@ pub(crate) struct DashTable {
     pub live: Option<BTreeMap<String, f32>>,
 }
 
+/// The dashboard's async switches, for [`App::settle_switch`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SettleSwitch {
+    Vpn,
+    Lan,
+    HideIp,
+}
+
 impl Default for DashTable {
     fn default() -> Self {
         DashTable {
@@ -375,16 +383,20 @@ impl App {
         ui.on_dash_set_lan(move |on| {
             a.update_general(Effect::Patch, |g| g.allow_lan = on);
             a.publish_dash_flags();
+            // Queued after the flags, so a value that did not change settles at once.
+            a.settle_switch(SettleSwitch::Lan);
         });
         let a = self.clone();
         ui.on_dash_set_vpn(move |on| {
             a.update_settings(Effect::None, |s| s.network.vpn = on);
             a.publish_dash_flags();
+            a.settle_switch(SettleSwitch::Vpn);
         });
         let a = self.clone();
         ui.on_dash_set_hide_ip(move |on| {
             a.update_settings(Effect::None, |s| s.hide_ip = on);
             a.publish_dash_flags();
+            a.settle_switch(SettleSwitch::HideIp);
         });
         let a = self.clone();
         ui.on_release_memory(move || a.release_memory());
@@ -707,6 +719,19 @@ impl App {
                 desc: dashboard::widget_description(w).into(),
             })
             .collect()
+    }
+
+    /// Tells the dashboard switch for `which` that its action is over, failed or not, so it
+    /// shows the real value at once rather than after its 20 s safety net.
+    pub(crate) fn settle_switch(self: &Arc<Self>, which: SettleSwitch) {
+        self.ui(move |ui| {
+            let g = ui.global::<crate::SwitchSettle>();
+            match which {
+                SettleSwitch::Vpn => g.set_vpn(g.get_vpn().wrapping_add(1)),
+                SettleSwitch::Lan => g.set_lan(g.get_lan().wrapping_add(1)),
+                SettleSwitch::HideIp => g.set_hide_ip(g.get_hide_ip().wrapping_add(1)),
+            }
+        });
     }
 
     pub(crate) fn publish_dash_flags(self: &Arc<Self>) {
