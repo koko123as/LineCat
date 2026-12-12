@@ -486,6 +486,7 @@ component ProfileDashCard inherits DashCard {
                 Rectangle {
                     x: 0;
                     width: parent.width * root.profile.ratio;
+                    animate width { duration: 300ms; easing: ease-out; }
                     border-radius: 3px;
                     background: root.profile.ratio >= 0.9 ? Theme.warning : Theme.s.primary;
                 }

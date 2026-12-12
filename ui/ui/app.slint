@@ -3012,7 +3012,7 @@ export component AppWindow inherits Window {
                             height: 4px;
                             border-radius: 2px;
                             background: Theme.s.block;
-                            Rectangle { x: 0; width: parent.width * r.ratio; border-radius: 2px; background: Theme.s.tertiary; }
+                            Rectangle { x: 0; width: parent.width * r.ratio; border-radius: 2px; background: Theme.s.tertiary; animate width { duration: 300ms; easing: ease-out; } }
                         }
                     }
                 }
@@ -3065,7 +3065,7 @@ export component AppWindow inherits Window {
                             height: 6px;
                             border-radius: 3px;
                             background: Theme.s.block;
-                            Rectangle { x: 0; width: parent.width * root.dash-profile.ratio; border-radius: 3px; background: root.dash-profile.ratio >= 0.9 ? Theme.warning : Theme.s.primary; }
+                            Rectangle { x: 0; width: parent.width * root.dash-profile.ratio; border-radius: 3px; background: root.dash-profile.ratio >= 0.9 ? Theme.warning : Theme.s.primary; animate width { duration: 300ms; easing: ease-out; } }
                         }
                     }
                 }
@@ -3144,7 +3144,7 @@ export component AppWindow inherits Window {
                                             height: 4px;
                                             border-radius: 2px;
                                             background: Theme.s.primary.with-alpha(0.15);
-                                            Rectangle { x: 0; width: parent.width * pr.ratio; border-radius: 2px; background: Theme.s.primary; }
+                                            Rectangle { x: 0; width: parent.width * pr.ratio; border-radius: 2px; background: Theme.s.primary; animate width { duration: 300ms; easing: ease-out; } }
                                         }
                                     }
                                 }
