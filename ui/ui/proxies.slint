@@ -5,7 +5,7 @@ import { Icon, FilledIcon, Card, IconButton, AppBar, NullStatus, SearchBar } fro
 // ---------------------------------------------------------------- Proxies
 
 // The delay on a card (`_DelayText`): a bolt to test while untested, a clock while queued,
-// dots while running, then the value; a tap tests the card again.
+// pulsing dots while running, then the value in a pill of its tone; a tap tests the card again.
 component DelayBadge inherits Rectangle {
     in property <int> delay;
     in property <color> idle: Theme.s.on-surface-variant;
@@ -13,19 +13,39 @@ component DelayBadge inherits Rectangle {
     in property <bool> at-end: true;
     callback test();
     property <bool> busy: delay == -3 || delay == -4;
-    width: delay > 0 || delay == -1 || delay == -2 ? label.preferred-width + 4px : 18px;
+    property <bool> valued: delay > 0 || delay == -1 || delay == -2;
+    property <color> tone: root.delay > 0 && root.delay < 800 ? Theme.success : root.delay > 0 && root.delay < 1500 ? Theme.warning : Theme.s.error;
+    width: root.valued ? label.preferred-width + 12px : 18px;
     height: 18px;
+    border-radius: self.height / 2;
+    background: root.valued ? root.tone.with-alpha(Theme.is-dark ? 0.2 : 0.14) : transparent;
+    animate background { duration: 200ms; easing: ease-out; }
     if root.delay == 0: Icon { glyph: Icons.bolt; size: 15px; tint: root.idle; }
     if root.delay == -4: Icon { glyph: Icons.clock; size: 15px; tint: root.idle.with-alpha(0.5); }
-    if root.delay == -3: Text { text: "···"; font-size: Type.body-small; font-weight: 700; color: Theme.s.primary; horizontal-alignment: center; vertical-alignment: center; }
+    // One wave across the three dots a second, drawn only while the test runs.
+    if root.delay == -3: HorizontalLayout {
+        alignment: center;
+        spacing: 3px;
+        for d in 3: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 4px;
+                height: 4px;
+                border-radius: self.height / 2;
+                background: Theme.s.primary;
+                opacity: 0.25 + 0.75 * max(0, Math.sin((animation-tick() / 1ms - d * 160) * 0.36deg));
+            }
+        }
+    }
     label := Text {
-        visible: root.delay > 0 || root.delay == -1 || root.delay == -2;
+        visible: root.valued;
         text: root.delay == -1 ? "超时" : root.delay == -2 ? "失败" : root.delay + " ms";
         font-size: Type.caption;
         font-weight: 600;
-        horizontal-alignment: right;
+        horizontal-alignment: center;
         vertical-alignment: center;
-        color: root.delay > 0 && root.delay < 800 ? Theme.success : root.delay > 0 && root.delay < 1500 ? Theme.warning : Theme.s.error;
+        color: root.tone;
+        animate color { duration: 200ms; easing: ease-out; }
     }
     // A 48px target that stays inside NodeCard: its padding is 12 left, 10 right, 8 below.
     TouchArea {
@@ -52,7 +72,7 @@ component NodeCard inherits Card {
     // The card's top left and size in window coordinates, where the menu anchors.
     callback menu(length, length, length, length);
     selected: item.selected;
-    background: item.selected ? Theme.s.primary-container : (ta.pressed ? Theme.s.block : Theme.s.card);
+    pressed: ta.pressed;
     property <color> fg: item.selected ? Theme.s.on-primary-container : Theme.s.on-surface;
     property <color> fg2: item.selected ? Theme.s.on-primary-container : Theme.s.on-surface-variant;
     ta := TouchArea {
@@ -81,6 +101,7 @@ component NodeCard inherits Card {
                 text: root.item.name;
                 font-size: Type.body;
                 color: root.fg;
+                animate color { duration: 200ms; easing: ease-out; }
                 wrap: root.size == 0 ? no-wrap : word-wrap;
                 overflow: elide;
                 vertical-alignment: top;
@@ -103,7 +124,7 @@ component NodeCard inherits Card {
             }
         }
         // The spare height goes above the type and delay, which stay on the card's bottom.
-        Rectangle { vertical-stretch: 1; min-height: 8px; }
+        Rectangle { vertical-stretch: 1; min-height: 4px; }
         if root.size == 2: Text { height: ProxyCardMetrics.foot-line; text: root.item.kind; font-size: Type.caption; color: root.fg2; overflow: elide; vertical-alignment: center; }
         if root.size == 2: Rectangle { height: 6px; }
         if root.size == 2: HorizontalLayout {

@@ -344,15 +344,15 @@ export global LiveTone {
     }
 }
 
-// `getItemHeight`: two name lines of subheadline (one compact), a footnote row, 16 of
-// padding, 8 between and 4 spare; loose adds a caption row and 6. Lines are the font's
+// `getItemHeight`, tightened: two name lines of subheadline (one compact), a footnote row,
+// 16 of padding and 4 between; loose adds a caption row and 6. Lines are the font's
 // 1.45 em, so the card grows with the font scale instead of cutting its last row.
 export global ProxyCardMetrics {
     out property <length> name-line: Type.body * 1.45;
     out property <length> foot-line: max(18px, Type.caption * 1.45);
     out property <length> caption-line: max(18px, Type.caption * 1.45);
     public pure function height(size: int) -> length {
-        return 16px + (size == 0 ? 1 : 2) * ProxyCardMetrics.name-line + 8px + ProxyCardMetrics.foot-line + 4px + (size == 2 ? ProxyCardMetrics.caption-line + 6px : 0px);
+        return 16px + (size == 0 ? 1 : 2) * ProxyCardMetrics.name-line + 4px + ProxyCardMetrics.foot-line + (size == 2 ? ProxyCardMetrics.caption-line + 6px : 0px);
     }
     // The pinned header's offset in its group: none until the group's top leaves the
     // viewport, then following it down, at most to the group's last row.
