@@ -698,7 +698,7 @@ impl App {
                 true
             });
             store.state.settings.dashboard = Some(list);
-            store.save();
+            store.save_later();
         }
         self.publish_dashboard_widgets();
     }

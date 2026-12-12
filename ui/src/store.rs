@@ -642,6 +642,20 @@ pub struct Store {
 /// A serialized state and its generation, taken while the store was locked.
 type Snapshot = (u64, Vec<u8>);
 
+/// A state taken while the store was locked, for [`PendingWrite::write`] once it is let go.
+#[must_use]
+pub struct PendingWrite {
+    dir: PathBuf,
+    written: Arc<Mutex<u64>>,
+    snapshot: Snapshot,
+}
+
+impl PendingWrite {
+    pub fn write(self) {
+        write_state(&self.dir, &self.written, self.snapshot);
+    }
+}
+
 fn newest(waiting: impl IntoIterator<Item = Snapshot>) -> Option<Snapshot> {
     waiting
         .into_iter()
@@ -859,6 +873,17 @@ impl Store {
         if let Some(snapshot) = self.snapshot() {
             write_state(&self.dir, &self.written, snapshot);
         }
+    }
+
+    /// `save` for a worker that holds the store's lock: the snapshot is taken now and the
+    /// file written after the lock is let go, so no one waits on the disk for the lock.
+    pub fn save_outside(&self) -> Option<PendingWrite> {
+        let snapshot = self.snapshot()?;
+        Some(PendingWrite {
+            dir: self.dir.clone(),
+            written: self.written.clone(),
+            snapshot,
+        })
     }
 
     /// `save` with the file written on the store's writer thread, for callers on the UI thread.

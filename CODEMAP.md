@@ -39,7 +39,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/lib.rs` [L] F: App root: module list, App struct, window bindings wiring every *_app module, bridge setup | R: requests_app, streams_app | S: No JNI/Android calls; everything via bridge
 - `ui/src/panics.rs` [S] F: Panic catching and crash file | A: LockExt, set_crash_file, catch, Busy, keep_running, message | S: Core and VPN share the process; a panic drops the tunnel
 - `ui/src/state_sync.rs` [L] F: Orders Core stateChanged vs config.general baseline and local writes by seq; adopts nothing while the Core runs its fallback | R: logs, store | A: Write, ApplyOutcome, StateEvent, StateSync, Adopted, adopt_general
-- `ui/src/store.rs` [L] F: Settings and profiles persisted as one JSON file; profile YAML under ui/profiles | R: access, backup, colors, custom_profile, custom_proxies, icon_picker | A: Settings, TextScale, Network, TUN_MTU, CONGESTION_CONTROLLERS, General | S: config.apply only reads files inside Core home
+- `ui/src/store.rs` [L] F: Settings and profiles persisted as one JSON file; profile YAML under ui/profiles | R: access, backup, colors, custom_profile, custom_proxies, icon_picker | A: Settings, TextScale, Network, TUN_MTU, CONGESTION_CONTROLLERS, General | S: config.apply only reads files inside Core home; UI-thread callers save_later, workers holding the lock save_outside
 - `ui/src/streams_app.rs` [L] F: Page streams and ticker; paused/resumed with shell pause/resume | R: bridge, dashboard, requests_app | A: Stale, resumes, start_ticker
 ## Rust UI: pages and models (ui/src)
 

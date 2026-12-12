@@ -276,8 +276,11 @@ impl App {
         } else {
             p.selection.insert(group.to_string(), proxy.to_string());
         }
-        store.save();
+        let write = store.save_outside();
         drop(store);
+        if let Some(write) = write {
+            write.write();
+        }
         if active {
             if let Some(params) = self.last_apply.locked().as_mut() {
                 if !proxy.is_empty() {
@@ -292,14 +295,15 @@ impl App {
 
     /// `adoptCoreGeneral`: kept so the next apply does not undo it.
     fn adopt_core_general(self: &Arc<Self>, change: &Value) {
-        let adopted = {
+        let (adopted, write) = {
             let mut store = self.store.locked();
             let adopted = state_sync::adopt_general(&mut store.state.settings, change);
-            if adopted.changed {
-                store.save();
-            }
-            adopted
+            let write = adopted.changed.then(|| store.save_outside()).flatten();
+            (adopted, write)
         };
+        if let Some(write) = write {
+            write.write();
+        }
         if let Some(value) = &adopted.refused_port {
             let port = self.store.locked().state.settings.general.mixed_port;
             self.app_log("warning", format!("mixed-port {value} reset to {port}"));

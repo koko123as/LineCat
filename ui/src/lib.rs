@@ -2892,7 +2892,7 @@ impl App {
         }
         let outcome = match result {
             Ok((name, sub)) => {
-                let active = {
+                let (active, write) = {
                     let mut store = self.store.locked();
                     let mut renamed = None;
                     let mut label = String::new();
@@ -2921,13 +2921,17 @@ impl App {
                     if let Some((old, new)) = renamed {
                         providers::rename_provider(&mut store.state, &old, &new);
                     }
-                    store.save();
-                    if store.state.active.as_deref() == Some(id) {
+                    let write = store.save_outside();
+                    let active = if store.state.active.as_deref() == Some(id) {
                         Some(Applies::Current)
                     } else {
                         providers::active_uses(&store.state, &label).then_some(Applies::Referenced)
-                    }
+                    };
+                    (active, write)
                 };
+                if let Some(write) = write {
+                    write.write();
+                }
                 Ok(active)
             }
             Err(e) => Err(e.text()),
@@ -3069,7 +3073,7 @@ impl App {
                 return;
             }
             store.state.active = Some(id);
-            store.save();
+            store.save_later();
         }
         self.refresh_profiles();
         self.full_setup();
