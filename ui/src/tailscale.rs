@@ -136,7 +136,8 @@ impl Peer {
 #[serde(default, rename_all = "camelCase")]
 pub struct Status {
     pub state: String,
-    pub login_url: String,
+    /// `MeshLogin`: where an interactive login stands.
+    pub login: Login,
     pub error: String,
     /// The tailnet's name.
     pub name: String,
@@ -146,9 +147,36 @@ pub struct Status {
     pub peers: Vec<Peer>,
 }
 
+/// `MeshLogin`: `idle`, `fetching`, `ready` with the link, or `failed` with why.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Login {
+    pub state: String,
+    pub url: String,
+    pub error: String,
+}
+
 impl Status {
     pub fn parse(v: &Value) -> Option<Status> {
         serde_json::from_value(v.clone()).ok()
+    }
+
+    /// `MeshStatus.loginUrl`: the link once the login is ready.
+    pub fn login_url(&self) -> &str {
+        if self.login.state == "ready" {
+            &self.login.url
+        } else {
+            ""
+        }
+    }
+
+    /// `MeshStatus.loginError`: why the last asked-for link did not come.
+    pub fn login_error(&self) -> &str {
+        if self.login.state == "failed" {
+            &self.login.error
+        } else {
+            ""
+        }
     }
 
     pub fn online_count(&self) -> usize {
@@ -371,8 +399,11 @@ pub struct View<'a> {
     pub default_name: &'a str,
     /// `mesh.setExitNode` is under way.
     pub exit_busy: bool,
+    /// `tailnetSignInProvider`: a sign-in was asked for and its link has not arrived.
+    pub signing_in: bool,
 }
 
+const SIGN_IN_PENDING: &str = "正在获取登录链接…";
 const TUN_OFF_NOTE: &str = "未开启 TUN 时，只有支持代理的应用能访问此网络。";
 const EXIT_NODE_NOTE: &str = "出口节点只用于规则或代理组中指向 TAILSCALE 的流量。";
 const SUBNET_BYPASS_NOTE: &str =
@@ -394,10 +425,28 @@ fn status_rows(v: &View) -> Vec<SetRow> {
     if let Some(address) = address {
         rows.push(row("ts-address", "copy", "本机地址", address));
     }
-    let login = status.map(|s| s.login_url.as_str()).unwrap_or_default();
-    if v.phase == Phase::NeedsLogin && !login.is_empty() {
-        rows.push(row("ts-sign-in", "link", "登录", ""));
-        rows.push(row("ts-copy-link", "copy", "复制链接", ""));
+    if v.phase == Phase::NeedsLogin {
+        let login = status.map(Status::login_url).unwrap_or_default();
+        let error = status.map(Status::login_error).unwrap_or_default();
+        // `TailscaleView`: the request's error first, then the wait for its link.
+        let note = if !error.is_empty() {
+            error
+        } else if v.signing_in {
+            SIGN_IN_PENDING
+        } else {
+            ""
+        };
+        let mut sign_in = row(
+            "ts-sign-in",
+            if v.signing_in { "busy" } else { "link" },
+            "登录",
+            note,
+        );
+        sign_in.enabled = !v.signing_in;
+        rows.push(sign_in);
+        if !login.is_empty() {
+            rows.push(row("ts-copy-link", "copy", "复制链接", ""));
+        }
     }
     rows
 }
@@ -682,6 +731,22 @@ mod tests {
     }
 
     #[test]
+    fn login_reads_the_link_and_the_error() {
+        let ready = Status::parse(&json!({"state": "needsLogin",
+            "login": {"state": "ready", "url": "https://login.example/a"}}))
+        .unwrap();
+        assert_eq!(ready.login_url(), "https://login.example/a");
+        assert_eq!(ready.login_error(), "");
+        let failed = Status::parse(&json!({"state": "needsLogin",
+            "login": {"state": "failed", "error": "refused"}}))
+        .unwrap();
+        assert_eq!(failed.login_url(), "");
+        assert_eq!(failed.login_error(), "refused");
+        let idle = Status::parse(&json!({"state": "needsLogin", "login": {"state": "idle"}}));
+        assert_eq!(idle.unwrap().login_url(), "");
+    }
+
+    #[test]
     fn status_parses_the_cores_reply() {
         let v = json!({"state": "running", "name": "t", "exitNode": "", "peers": [
             {"id": "a", "name": "b", "dnsName": "b.t.", "addrs": ["100.1.1.1"], "os": "linux",
@@ -743,6 +808,7 @@ mod tests {
             bypass_private: true,
             default_name: "pixel",
             exit_busy: false,
+            signing_in: false,
         };
         let sections_off = sections(&view);
         assert_eq!(sections_off[0].footer.as_str(), TUN_OFF_NOTE);

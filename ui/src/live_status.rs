@@ -85,9 +85,9 @@ impl Tailnet {
                 .to_string(),
             online: s.online_count(),
             total: s.peers.len(),
+            login_url: s.login_url().to_string(),
             name: s.name,
             error: s.error,
-            login_url: s.login_url,
         })
     }
 }

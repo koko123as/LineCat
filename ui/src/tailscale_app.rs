@@ -23,6 +23,10 @@ const PING_TIMEOUT_MS: u64 = 5000;
 const WATCH_RETRY: Duration = Duration::from_secs(3);
 const WATCH_RETRIES: u32 = 5;
 
+/// `_linkTimeout`: the Core's own limit on a login request (`loginTimeout` in Concord's
+/// crates/tsnet/go/login.go).
+const SIGN_IN_WAIT: Duration = Duration::from_secs(30);
+
 const SIGN_OUT_TIP: &str = "退出后本机将离开 tailnet，需重新登录才能连接。";
 
 #[derive(Default)]
@@ -48,6 +52,8 @@ struct State {
     ping_seq: u64,
     /// `mesh.setExitNode` is under way.
     exit_busy: bool,
+    /// `tailnetSignInProvider`: a sign-in was asked for and its link has not arrived.
+    signing_in: bool,
 }
 
 fn state() -> &'static Mutex<State> {
@@ -62,6 +68,7 @@ fn state() -> &'static Mutex<State> {
         pings: BTreeMap::new(),
         ping_seq: 0,
         exit_busy: false,
+        signing_in: false,
     });
     &S
 }
@@ -152,6 +159,7 @@ impl App {
                 bypass_private: settings.network.bypass_private_route,
                 default_name: &tailscale::device_hostname(),
                 exit_busy: st.exit_busy,
+                signing_in: st.signing_in,
             })),
             "tailscale-advanced" => Some(tailscale::advanced_sections(&settings.tailscale)),
             "tailscale-devices" => Some(tailscale::devices_sections(status)),
@@ -363,11 +371,67 @@ impl App {
             }
             _ => return,
         }
-        if t.phase == Phase::NeedsLogin && !t.login_url.is_empty() {
-            self.open_tailnet_url(t.login_url.clone());
+        if t.phase == Phase::NeedsLogin {
+            self.tailnet_sign_in();
         } else {
             self.ui(|ui| ui.invoke_open_tools("tailscale".into()));
         }
+    }
+
+    /// `TailnetSignIn.signIn`: `mesh.login` asks the Core for a fresh link, which is opened
+    /// once the status carries it. A refused auth key can report the request as failed and
+    /// the link still follows, so only the Core's own 30 s limit ends the wait.
+    pub(crate) fn tailnet_sign_in(self: &Arc<Self>) {
+        {
+            let mut st = state().locked();
+            if st.signing_in {
+                return;
+            }
+            st.signing_in = true;
+        }
+        self.publish_tailnet_page();
+        self.spawn(|app| {
+            let asked = app
+                .bridge()
+                .and_then(|b| b.call("mesh.login", tailscale::params(), CALL));
+            let url = match asked {
+                Ok(_) => {
+                    let until = std::time::Instant::now() + SIGN_IN_WAIT;
+                    loop {
+                        let status = app.tailnet_status();
+                        let settled = status
+                            .as_ref()
+                            .filter(|s| s.state != "needsLogin" || !s.login_url().is_empty());
+                        if let Some(s) = settled {
+                            break s.login_url().to_string();
+                        }
+                        if std::time::Instant::now() >= until {
+                            break String::new();
+                        }
+                        std::thread::sleep(Duration::from_millis(200));
+                    }
+                }
+                Err(e) => {
+                    // `_loginIsOver`: the status can still ask for a login the Core has just
+                    // finished, and the Core then refuses a request for another.
+                    let idle = app
+                        .tailnet_status()
+                        .is_some_and(|s| s.login.state.is_empty() || s.login.state == "idle");
+                    if !(idle && e.contains("unavailable")) {
+                        app.toast_error(e);
+                    }
+                    String::new()
+                }
+            };
+            state().locked().signing_in = false;
+            app.publish_tailnet_page();
+            // The control server chooses the link, so only a web page opens unasked.
+            if url.starts_with("https://") || url.starts_with("http://") {
+                app.open_tailnet_url(url);
+            } else if !url.is_empty() {
+                app.copy_to_clipboard(url);
+            }
+        });
     }
 
     fn open_tailnet_url(self: &Arc<Self>, url: String) {
@@ -541,8 +605,8 @@ impl App {
                     self.copy_to_clipboard(address.to_string());
                 }
             }
-            "ts-sign-in" => self.open_tailnet_url(status.login_url),
-            "ts-copy-link" => self.copy_to_clipboard(status.login_url),
+            "ts-sign-in" => self.tailnet_sign_in(),
+            "ts-copy-link" => self.copy_to_clipboard(status.login_url().to_string()),
             "ts-exit" => self.open_exit_picker(),
             "ts-devices" => self.open_page("tailscale-devices"),
             "ts-advanced" => self.open_page("tailscale-advanced"),
