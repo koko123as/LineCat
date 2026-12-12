@@ -248,6 +248,8 @@ export global Motion {
 }
 
 export global Anchor {
+    // When the rect was last set, so a dialog opened from it soon after grows out of it.
+    in-out property <duration> stamp: -10s;
     in-out property <length> x;
     in-out property <length> y;
     in-out property <length> w;
@@ -257,6 +259,7 @@ export global Anchor {
     in-out property <length> row-top;
     in-out property <length> row-bottom;
     public function at(x: length, y: length, w: length, h: length) {
+        Anchor.stamp = animation-tick();
         Anchor.x = x;
         Anchor.y = y;
         Anchor.w = w;

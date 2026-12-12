@@ -1205,19 +1205,58 @@ export component Dialog inherits Rectangle {
     // with the card's scale frozen; the caller keeps it mounted through a `DialogGate`.
     in property <bool> closing;
     property <float> shown: 0;
-    init => { self.shown = root.closing ? 0 : 1; }
-    changed closing => { self.shown = root.closing ? 0 : 1; }
+    // Opened by a tap on a row (`Anchor`, set within the last 1.5 s), the card grows out of
+    // that row as a popup menu grows out of its control (`PopupPlatter`: `PopupMotion`'s
+    // spring, fading in over the first 0.1 s) and leaves shrinking halfway back toward it
+    // as it fades over 200 ms; the scrim fades as before.
+    property <bool> anchored;
+    property <length> from-x;
+    property <length> from-y;
+    property <length> from-w;
+    property <length> from-h;
+    property <duration> born;
+    property <duration> close-at;
+    property <bool> settled;
+    init => {
+        self.shown = root.closing ? 0 : 1;
+        root.born = animation-tick();
+        if (!Away.away && Anchor.w > 0px && animation-tick() - Anchor.stamp < 1500ms) {
+            root.anchored = true;
+            root.from-x = Anchor.x - root.absolute-position.x;
+            root.from-y = Anchor.y - root.absolute-position.y;
+            root.from-w = Anchor.w;
+            root.from-h = Anchor.h;
+        }
+    }
+    changed closing => {
+        self.shown = root.closing ? 0 : 1;
+        root.close-at = animation-tick();
+    }
+    Timer {
+        interval: 600ms;
+        running: root.anchored && !root.settled && !root.closing;
+        triggered => { root.settled = true; }
+    }
+    property <bool> still: !root.anchored || Away.away || (root.settled && !root.closing);
+    property <float> c: root.anchored && root.closing && !Away.away ? clamp((animation-tick() - root.close-at) / 200ms, 0, 1) : 0;
+    property <float> g: root.still ? 1 : root.closing ? 1 - 0.5 * root.c * (2 - root.c) : PopupMotion.open((animation-tick() - root.born) / 1s);
+    property <float> fade: root.still ? 1 : root.closing ? 1 - root.c : clamp((animation-tick() - root.born) / 100ms, 0, 1);
     animate shown { duration: Away.away ? 0ms : 404ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
-    opacity: root.shown;
-    background: #00000066;
+    opacity: root.anchored ? 1 : root.shown;
+    background: #000000.with-alpha(0.4 * (root.anchored ? root.shown : 1));
     TouchArea { clicked => { if (root.dismissable) { root.dismiss(); } } }
-    Rectangle {
-        x: 24px;
+    card := Rectangle {
+        property <length> to-x: 24px;
+        property <length> to-y: max(root.top + 24px, (parent.height - root.keyboard - self.height) / 2);
+        animate to-y { duration: 220ms; easing: ease-out; }
+        x: root.anchored ? root.from-x + (self.to-x - root.from-x) * root.g : self.to-x;
+        y: root.anchored ? root.from-y + (self.to-y - root.from-y) * root.g : self.to-y;
         width: parent.width - 48px;
         height: min(body.preferred-height, root.card-max);
-        y: max(root.top + 24px, (parent.height - root.keyboard - self.height) / 2);
-        animate y { duration: 220ms; easing: ease-out; }
-        transform-scale: root.closing ? 1 : 1.2 - 0.2 * root.shown;
+        transform-origin: { x: root.anchored ? 0px : self.width / 2, y: root.anchored ? 0px : self.height / 2 };
+        transform-scale-x: root.anchored ? (root.from-w + (self.width - root.from-w) * root.g) / max(1px, self.width) : root.closing ? 1 : 1.2 - 0.2 * root.shown;
+        transform-scale-y: root.anchored ? (root.from-h + (self.height - root.from-h) * root.g) / max(1px, self.height) : root.closing ? 1 : 1.2 - 0.2 * root.shown;
+        opacity: root.anchored ? root.fade : 1;
         background: Theme.s.card;
         border-radius: Radius.xl;
         clip: true;

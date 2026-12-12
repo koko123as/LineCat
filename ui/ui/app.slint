@@ -3050,7 +3050,6 @@ export component AppWindow inherits Window {
                     root.add-custom();
                 } else {
                     root.link-open = true;
-                    link-url.focus-input();
                 }
             }
             dismiss => { root.add-menu-open = false; }
@@ -3733,7 +3732,6 @@ export component AppWindow inherits Window {
                     label: "值";
                     text <=> root.cond-value;
                     accepted => { if (root.cond-ready) { root.cond-submit(); } }
-                    init => { self.focus-input(); }
                 }
                 if root.cond-suggestions.length > 0: VerticalLayout {
                     spacing: 6px;
@@ -3798,7 +3796,6 @@ export component AppWindow inherits Window {
                         horizontal-stretch: 1;
                         text <=> root.res-dialog-value;
                         input-type: root.res-dialog == "interval" ? InputType.number : InputType.text;
-                        init => { self.focus-input(); }
                     }
                     if root.res-dialog == "interval": Text { text: "小时"; font-size: Type.body; color: Theme.s.on-surface-variant; vertical-alignment: center; }
                 }
@@ -3991,7 +3988,6 @@ export component AppWindow inherits Window {
                     min-lines: root.input-lines;
                     text <=> root.input-value;
                     input-type: root.input-number ? InputType.number : root.input-secret ? InputType.password : InputType.text;
-                    init => { self.focus-input(); }
                 }
                 if root.input-label2 != "": Field { label: root.input-label2; min-lines: root.input-lines2; text <=> root.input-value2; }
                 if root.input-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.input-error; font-size: Type.body-small; color: Theme.s.error; wrap: word-wrap; max-height: 3 * Type.body-small * 1.4; overflow: elide; } }
@@ -4028,7 +4024,7 @@ export component AppWindow inherits Window {
             bottom: root.bottom-inset;
             DialogBody {
                 limit: ports-dlg.body-max;
-                Field { label: "混合端口"; text <=> root.port-mixed; input-type: InputType.number; init => { self.focus-input(); } }
+                Field { label: "混合端口"; text <=> root.port-mixed; input-type: InputType.number; }
                 Field { label: "端口"; text <=> root.port-http; input-type: InputType.number; }
                 Field { label: "Socks端口"; text <=> root.port-socks; input-type: InputType.number; }
                 Field { label: "Redir端口"; text <=> root.port-redir; input-type: InputType.number; }
@@ -4060,7 +4056,7 @@ export component AppWindow inherits Window {
             bottom: root.bottom-inset;
             DialogBody {
                 limit: dav-dlg.body-max;
-                Field { label: "地址"; text <=> root.dav-uri; init => { self.focus-input(); } }
+                Field { label: "地址"; text <=> root.dav-uri; }
                 Field { label: "账号"; text <=> root.dav-user; }
                 Field { label: "密码"; text <=> root.dav-pass; input-type: InputType.password; }
                 if root.dav-error != "": HorizontalLayout { padding-left: 14px; Text { text: root.dav-error; font-size: Type.body-small; color: Theme.s.error; wrap: word-wrap; } }
