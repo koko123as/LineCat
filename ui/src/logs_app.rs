@@ -68,6 +68,7 @@ pub fn log_item(id: usize, r: &Record) -> LogItem {
         clock: logs::clock_of(&r.date_time).into(),
         minute: logs::minute_of(&r.date_time).into(),
         group: logs::clock_of(logs::minute_of(&r.date_time)).into(),
+        head: false,
         text: r.payload.as_str().into(),
         tag: p.tag.into(),
         message: p.message.into(),
