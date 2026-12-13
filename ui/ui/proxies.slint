@@ -1,5 +1,5 @@
 import { NodeItem, ProxyGroup, ProxyStyle } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, NetImages, UnfoldMotion, ProxyCardMetrics, Away, MenuDrag } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, NetImages, UnfoldMotion, ProxyCardMetrics, Away, MenuDrag, Paper } from "theme.slint";
 import { Icon, FilledIcon, Card, IconButton, AppBar, NullStatus, SearchBar, FeedBar, ElasticPress, ScrollWatch } from "widgets.slint";
 
 // ---------------------------------------------------------------- Proxies
@@ -249,6 +249,8 @@ component GroupHeader inherits Card {
                 height: 42px;
                 border-radius: Radius.md;
                 background: Theme.s.block;
+                border-width: 1px;
+                border-color: Paper.line-soft;
                 clip: true;
                 if root.pictured: Image {
                     x: 6px;
@@ -283,6 +285,8 @@ component GroupHeader inherits Card {
                 height: 36px;
                 border-radius: self.height / 2;
                 background: Theme.s.block;
+                border-width: 1px;
+                border-color: Paper.line-soft;
                 HorizontalLayout {
                     if !root.picker: IconButton { width: 42px; height: 36px; glyph: Icons.locate; clicked => { root.locate(); } }
                     IconButton {
