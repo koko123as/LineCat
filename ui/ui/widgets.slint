@@ -1,5 +1,5 @@
 import { SetRow, SetSection, SideDest } from "types.slint";
-import { Type, Radius, Theme, Icons, Glyphs, NetImages, Anchor, DialogFrom, SheetDrag, Away, Motion, PopupMotion, Lift, Tip, Haptics, SearchFrom, SearchMotion, MenuDrag } from "theme.slint";
+import { Type, Radius, Theme, Paper, Icons, Glyphs, NetImages, Anchor, DialogFrom, SheetDrag, Away, Motion, PopupMotion, Lift, Tip, Haptics, SearchFrom, SearchMotion, MenuDrag } from "theme.slint";
 
 // Keeps something mounted `hold` past `open` so it can fade out: a spinner leaving a
 // cross-fade, a bar item shrinking away. Timer-driven, no clock reads.
@@ -209,9 +209,9 @@ export component LiftShade inherits Rectangle {
     in property <bool> lifted;
     border-radius: Radius.lg;
     background: root.lifted ? Theme.s.card : Theme.s.card.with-alpha(0);
-    drop-shadow-blur: root.lifted ? 16px : 0px;
-    drop-shadow-offset-y: root.lifted ? 6px : 0px;
-    drop-shadow-color: root.lifted ? #00000033 : #00000000;
+    drop-shadow-blur: root.lifted ? 24px : 0px;
+    drop-shadow-offset-y: root.lifted ? 8px : 0px;
+    drop-shadow-color: root.lifted ? Paper.shadow : #00000000;
     animate background, drop-shadow-blur, drop-shadow-offset-y, drop-shadow-color { duration: 200ms; easing: ease-out; }
 }
 
@@ -223,6 +223,11 @@ export component Card inherits Rectangle {
     in property <length> press-y: self.height / 2;
     background: selected ? Theme.s.primary-container : Theme.s.card;
     border-radius: Radius.md;
+    border-width: 1px;
+    border-color: Paper.line-soft;
+    drop-shadow-blur: 14px;
+    drop-shadow-offset-y: 5px;
+    drop-shadow-color: Paper.shadow-soft;
     transform-scale: root.pressed ? 0.97 : 1;
     animate transform-scale { duration: 120ms; easing: ease-out; }
     animate background { duration: 200ms; easing: ease-out; }
@@ -233,6 +238,13 @@ export component Card inherits Rectangle {
         press-y: root.press-y;
         tint: root.selected ? Theme.s.on-primary-container : Theme.s.on-surface;
         highlight: false;
+    }
+    Rectangle {
+        x: 14px;
+        y: 1px;
+        width: parent.width - 28px;
+        height: 1px;
+        background: Paper.highlight;
     }
     Rectangle {
         border-radius: root.border-radius;
@@ -546,6 +558,8 @@ export component Switch inherits Rectangle {
     // the switch or on its row.
     property <float> stretch: Math.sin(180deg * root.on-c);
     background: Theme.s.primary.mix(Theme.s.inset, root.on-c);
+    border-width: 1px;
+    border-color: Paper.line-soft;
     Rectangle {
         width: 24px + 10px * root.stretch;
         height: 24px - 2px * root.stretch;
@@ -553,6 +567,9 @@ export component Switch inherits Rectangle {
         y: (parent.height - self.height) / 2;
         border-radius: self.height / 2;
         background: Theme.s.on-primary.mix(Theme.s.on-surface-variant, root.on-c);
+        drop-shadow-blur: 6px;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-color: Paper.shadow-soft;
     }
     sw-ta := TouchArea {
         enabled: root.enabled;
@@ -574,6 +591,8 @@ export component Chip inherits Rectangle {
     width: Math.ceil(row.preferred-width * root.slack / 1px) * 1px;
     border-radius: self.height / 2;
     background: tone.with-alpha(0.14);
+    border-width: 1px;
+    border-color: tone.with-alpha(0.22);
     row := HorizontalLayout {
         padding-left: 8px;
         padding-right: 8px;
@@ -1283,6 +1302,11 @@ export component Dialog inherits Rectangle {
         opacity: root.anchored ? root.fade : 1;
         background: Theme.s.card;
         border-radius: Radius.xl;
+        border-width: 1px;
+        border-color: Paper.line;
+        drop-shadow-blur: 52px;
+        drop-shadow-offset-y: 24px;
+        drop-shadow-color: Paper.shadow;
         clip: true;
         TouchArea { }
         card-fl := Flickable {

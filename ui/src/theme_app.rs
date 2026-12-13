@@ -4,7 +4,7 @@
 use crate::colors::{self, STYLES};
 use crate::panics::LockExt;
 use crate::theme::Palette;
-use crate::{fonts, store, ActionItem, App, AppWindow, Scheme, Swatch, Theme, Type, CALL};
+use crate::{fonts, store, ActionItem, App, AppWindow, Paper, Scheme, Swatch, Theme, Type, CALL};
 use serde_json::json;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -49,23 +49,71 @@ fn rgb(v: u32) -> slint::Color {
     slint::Color::from_argb_encoded(0xff00_0000 | v)
 }
 
-fn scheme(p: &Palette) -> Scheme {
+/// Warm Paper neutrals: the accent roles keep the seed's colours (every accent and
+/// style still applies), the surfaces become matte cream paper in light and warm
+/// dark paper in dark. Pure black keeps the palette's own neutrals.
+fn scheme(p: &Palette, dark: bool, black: bool) -> Scheme {
+    let (page, card, block, inset, on_surface, on_surface_variant, outline_variant) =
+        if black {
+            (
+                p.page,
+                p.card,
+                p.block,
+                p.inset,
+                p.on_surface,
+                p.on_surface_variant,
+                p.outline_variant,
+            )
+        } else if dark {
+            (
+                0x211c16, 0x2a241c, 0x332b21, 0x3d3428, 0xf0e8da, 0xb8ab94, 0x4d4232,
+            )
+        } else {
+            (
+                0xf2ebe0, 0xfbf8f2, 0xf8f3ec, 0xf6f0e6, 0x3f3a30, 0x857b68, 0xe7ddcd,
+            )
+        };
     Scheme {
         primary: rgb(p.primary),
         on_primary: rgb(p.on_primary),
         primary_container: rgb(p.primary_container),
         on_primary_container: rgb(p.on_primary_container),
         tertiary: rgb(p.tertiary),
-        page: rgb(p.page),
-        card: rgb(p.card),
-        block: rgb(p.block),
-        inset: rgb(p.inset),
-        on_surface: rgb(p.on_surface),
-        on_surface_variant: rgb(p.on_surface_variant),
-        outline_variant: rgb(p.outline_variant),
+        page: rgb(page),
+        card: rgb(card),
+        block: rgb(block),
+        inset: rgb(inset),
+        on_surface: rgb(on_surface),
+        on_surface_variant: rgb(on_surface_variant),
+        outline_variant: rgb(outline_variant),
         error: rgb(p.error),
         on_error: rgb(p.on_error),
     }
+}
+
+/// The paper grain tile: pale cream and taupe flecks with short fibres, alpha
+/// peaking at 83/255, laid over every surface by the window's topmost layer.
+fn grain() -> slint::Image {
+    const SIDE: u32 = 512;
+    let mut pixels = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(SIDE, SIDE);
+    let mut seed = 0x9e37_79b9u32;
+    let mut next = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        seed
+    };
+    for px in pixels.make_mut_slice() {
+        let r = next() % 100;
+        *px = if r < 22 {
+            slint::Rgba8Pixel::new(196, 178, 148, (4 + next() % 80) as u8)
+        } else if r < 40 {
+            slint::Rgba8Pixel::new(255, 252, 242, (4 + next() % 66) as u8)
+        } else {
+            slint::Rgba8Pixel::new(0, 0, 0, 0)
+        };
+    }
+    slint::Image::from_rgba8(pixels)
 }
 
 /// The dark scheme as the theme sets it, for pages drawn outside the window.
@@ -93,9 +141,10 @@ pub fn apply(ui: &AppWindow, settings: &store::Settings) {
     let seeds = colors::seeds(settings.primary_color, system);
     let style = settings.color_style;
     let (light, dark) = colors::schemes(seeds, style, settings.pure_black);
+    ui.global::<Paper>().set_grain(grain());
     let theme = ui.global::<Theme>();
-    theme.set_light(scheme(&light));
-    theme.set_dark(scheme(&dark));
+    theme.set_light(scheme(&light, false, false));
+    theme.set_dark(scheme(&dark, true, settings.pure_black));
     theme.set_mode(settings.theme_mode);
     ui.set_theme_mode(settings.theme_mode);
     ui.set_pure_black(settings.pure_black);
@@ -103,8 +152,8 @@ pub fn apply(ui: &AppWindow, settings: &store::Settings) {
     ui.set_sidebar_expanded(settings.sidebar_expanded);
     ui.set_tab_fade(settings.tab_animation == 1);
     let standard = colors::palette(seeds.1, style, true);
-    ui.set_scheme_dark_standard(scheme(&standard));
-    ui.set_scheme_dark_black(scheme(&colors::pure_black(standard, standard.page)));
+    ui.set_scheme_dark_standard(scheme(&standard, true, false));
+    ui.set_scheme_dark_black(scheme(&colors::pure_black(standard, standard.page), true, true));
     let (system_light, system_dark) = colors::seeds(None, system);
     let swatches: Vec<Swatch> = std::iter::once(None)
         .chain(settings.primary_colors.iter().map(|c| Some(*c)))
@@ -146,8 +195,8 @@ fn show_draft(ui: &AppWindow, settings: &store::Settings, draft: &Draft, grid: &
     };
     let (h, s, v) = draft.hsv;
     ui.set_color_draft(rgb(color));
-    ui.set_color_light(scheme(&light));
-    ui.set_color_dark(scheme(&dark));
+    ui.set_color_light(scheme(&light, false, false));
+    ui.set_color_dark(scheme(&dark, true, settings.pure_black));
     if from != From::Hex {
         ui.set_color_hex(colors::hex(color)[1..].into());
     }
