@@ -72,7 +72,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/editor_app.rs` [M] F: Editor wiring and per-page history | R: editor, editor_complete, editor_history, settings_app, store | A: show_style
 - `ui/src/editor_complete.rs` [L] F: YAML-path completion against editor_schema | R: editor_schema | A: Suggestion, Completion, Source, source_of, words, score
 - `ui/src/editor_history.rs` [M] F: Editor undo/redo stack | A: History
-- `ui/src/editor_schema.rs` [S] F: Clash config schema tree for completion | A: Kind, Scalar, Fields, Node, NODES, CONFIG
+- `ui/src/editor_schema.rs` [M] F: Clash config schema tree for completion, generated from FlClash pre clash_schema.dart at Concord t0/t1 | A: Kind, Scalar, Fields, Node, NODES, CONFIG
 - `ui/src/ext_providers.rs` [M] F: Profile sheet external providers from provider.list | R: icon_sets | A: Subscription, is_rule, ExtProvider, ProviderFile, PROBE_LENGTH, probe, menu
 - `ui/src/ext_providers_app.rs` [L] F: External providers rows, update, upload, preview | R: ext_providers, icon_sets, items_app
 - `ui/src/extend.rs` [L] F: Profile extensions: own rules, disabled global rules, custom exit targets | R: custom_profile, profile_rules, rules, store | A: to_rule, own_rules, set_own_rules, disabled_ids, set_disabled, enabled_global
