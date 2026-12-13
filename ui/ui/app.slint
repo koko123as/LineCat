@@ -2531,7 +2531,7 @@ export component AppWindow inherits Window {
                     height: parent.height;
                     background: Theme.s.page;
                     drop-shadow-blur: 24px;
-                    drop-shadow-color: #00000066;
+                    drop-shadow-color: Paper.shadow;
                 }
             }
             // The floating dock (an approved departure from FlClash's bar): a rounded bar
@@ -2690,7 +2690,7 @@ export component AppWindow inherits Window {
                 // The page's edge shadow is drawn only while it slides: at rest it would repaint
                 // a full-page blur under every scroll.
                 drop-shadow-blur: root.fd-moving || root.fd-dragging ? 16px * root.fd-q : 0px;
-                drop-shadow-color: #0000001f;
+                drop-shadow-color: Paper.shadow;
                 TouchArea { }
                 VerticalLayout {
                     HorizontalLayout {
@@ -2941,7 +2941,7 @@ export component AppWindow inherits Window {
                 border-width: 1px;
                 border-color: Theme.s.outline-variant.with-alpha(0.5 * clamp(self.u * 3, 0, 1));
                 drop-shadow-blur: 24px * clamp(self.u, 0, 1);
-                drop-shadow-color: #00000033;
+                drop-shadow-color: Paper.shadow;
                 clip: true;
                 // Fades and shrinks toward the ⋯ button with the menu under it.
                 opacity: root.proxy-options-closing ? 0 : 1;
