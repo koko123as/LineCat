@@ -1225,7 +1225,7 @@ export component SnapSheet inherits Rectangle {
     // `_SheetModel._dragBy`: what of `delta` (up positive) the sheet took; down past the shorter
     // detent goes to the presentation, up past the tall one to the content or, on the grabber,
     // the rubber band.
-    function drag-by(delta: length) -> length {
+    function drag-by(delta: length, grab: bool) -> length {
         if (root.mode != 1) { root.hold(); }
         if (delta < 0px) {
             let relax = max(delta, -root.hold-over);
@@ -1247,7 +1247,7 @@ export component SnapSheet inherits Rectangle {
         let left = up-rest - grown;
         root.pres-held += restored;
         root.hold-h = up-base + grown;
-        if (root.grab-press && root.stretch-extent > 0px) {
+        if (grab && root.stretch-extent > 0px) {
             root.hold-over += left;
             return 0px;
         }
@@ -1280,25 +1280,39 @@ export component SnapSheet inherits Rectangle {
     // `_SheetContentDrag`: a drag up grows the sheet and then scrolls the content in the same
     // gesture; a drag down takes the sheet only when it began with the content at its top, and
     // otherwise scrolls the content all the way, even past its top.
+    // Slint cannot wrap the content's own drag, so the gesture's owner is fixed at the press:
+    // the handler below is enabled only while the sheet may take a drag, read as a pure binding
+    // when the press arrives (its `pressed-position` is set only after `enabled` is read).
+    // Otherwise the content's Flickable gets the press undelayed and flings natively.
+    property <bool> claimable: root.content-at-top || !root.opened || root.mode == 2 || root.pr-mode == 1 || root.cf-on || root.caught || root.stopped;
     property <bool> grabbing;
     property <bool> sheet-held;
     property <bool> started-top: true;
-    property <bool> grab-press;
-    property <bool> edge-press;
+    property <bool> grab-press: sheet-swipe.pressed-position.y < root.grab-zone;
+    property <bool> edge-press: !root.grab-press && root.scrub-edge > 0px && sheet-swipe.pressed-position.x > sheet-swipe.width - root.scrub-edge;
     // Pressed while the sheet settled: it stops where it is and the gesture is the sheet's.
     property <bool> caught;
+    // Pressed while the content still ran from a release: it stops, and the press stays the
+    // handler's so the enable binding cannot drop mid-gesture.
+    property <bool> stopped;
+    property <bool> ta-dragging;
     property <float> fling;
     property <length> last-y;
     property <duration> last-t;
-    function press(x: length, y: length) {
-        root.grabbing = false;
+    function catch-motion() {
+        if (root.cf-on) {
+            root.cf-on = false;
+            root.stopped = true;
+        }
+        if (!root.caught && (root.mode == 2 || root.pr-mode == 1)) {
+            root.caught = true;
+            root.hold();
+        }
+    }
+    function press() {
         root.sheet-held = false;
-        root.cf-on = false;
-        root.grab-press = y < root.grab-zone;
-        root.edge-press = !root.grab-press && root.scrub-edge > 0px && x > sheet-swipe.width - root.scrub-edge;
+        root.catch-motion();
         root.started-top = root.content-at-top;
-        root.caught = root.mode == 2 || root.pr-mode == 1;
-        if (root.caught) { root.hold(); }
     }
     function apply(grow: length) {
         if (grow > 0px) {
@@ -1307,7 +1321,7 @@ export component SnapSheet inherits Rectangle {
                 return;
             }
             root.sheet-held = true;
-            let rest = root.drag-by(grow);
+            let rest = root.drag-by(grow, root.grab-press);
             if (rest > 0.01px) {
                 root.sheet-held = false;
                 root.overflow(rest);
@@ -1319,7 +1333,7 @@ export component SnapSheet inherits Rectangle {
             return;
         }
         root.sheet-held = true;
-        root.drag-by(grow);
+        root.drag-by(grow, root.grab-press);
     }
     function release() {
         let v = !root.grabbing || animation-tick() - root.last-t > 100ms ? 0 : root.fling;
@@ -1327,6 +1341,7 @@ export component SnapSheet inherits Rectangle {
         let was-grabbing = root.grabbing;
         root.grabbing = false;
         root.caught = false;
+        root.stopped = false;
         root.sheet-held = false;
         if (root.mode == 1) {
             if (held) {
@@ -1338,6 +1353,14 @@ export component SnapSheet inherits Rectangle {
         } else if (was-grabbing) {
             root.fling-content(-v);
         }
+    }
+    function ta-release() {
+        let v = animation-tick() - root.last-t > 100ms ? 0 : root.fling;
+        root.ta-dragging = false;
+        root.caught = false;
+        root.stopped = false;
+        root.sheet-held = false;
+        if (root.mode == 1) { root.drag-end(-v); }
     }
     // A release that left the content moving: it decelerates as UIScrollView's normal rate
     // (0.998 a millisecond), fed to the content step by step.
@@ -1366,7 +1389,7 @@ export component SnapSheet inherits Rectangle {
     // A press caught mid-settle that never moved lets go where it stands.
     Timer {
         interval: 600ms;
-        running: root.mode == 1 && !root.grabbing;
+        running: (root.mode == 1 || root.stopped) && !root.grabbing && !root.ta-dragging;
         triggered => { root.release(); }
     }
 
@@ -1382,22 +1405,57 @@ export component SnapSheet inherits Rectangle {
         border-top-right-radius: root.side ? 0 : Radius.xl;
         clip: true;
         TouchArea { }
+        // prism's outer `GestureDetector` on the grabber and title: what the content above it
+        // does not take drags the sheet at once, while the handler below stands aside.
+        TouchArea {
+            y: 0;
+            height: root.grab-zone;
+            enabled: !root.side && root.pr-mode != 2 && !root.locked;
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down) {
+                    root.ta-dragging = false;
+                    root.fling = 0;
+                    root.catch-motion();
+                } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                    if (root.ta-dragging || root.caught || root.stopped) { root.ta-release(); }
+                }
+            }
+            moved => {
+                let finger = self.absolute-position.y + self.mouse-y;
+                if (!root.ta-dragging) {
+                    let start = self.absolute-position.y + self.pressed-y;
+                    if (abs(finger - start) < 8px) { return; }
+                    root.ta-dragging = true;
+                    root.sheet-held = true;
+                    root.last-y = start + clamp(finger - start, -8px, 8px);
+                    root.last-t = animation-tick();
+                }
+                root.fling = SheetDrag.speed(finger, animation-tick(), root.last-y, root.last-t, root.fling);
+                let grow = root.last-y - finger;
+                root.last-y = finger;
+                root.last-t = animation-tick();
+                if (grow != 0px) { root.drag-by(grow, true); }
+            }
+        }
         sheet-swipe := SwipeGestureHandler {
             y: 0;
             height: root.side ? parent.height : root.layout-h;
-            enabled: !root.side && root.pr-mode != 2 && !root.locked && !SheetDrag.thumb-held;
-            // Decided by where the press began, never by where the content scrolls to after it.
-            handle-swipe-up: self.swiping || root.caught || root.grab-press || (!root.edge-press && root.started-top && !root.tall && root.two-stops);
-            handle-swipe-down: self.swiping || root.caught || root.grab-press || (!root.edge-press && root.started-top);
-            changed pressed-position => { root.press(self.pressed-position.x, self.pressed-position.y); }
+            // Locked by `swiping` / `grabbing` once a gesture runs, so it never flips mid-drag.
+            enabled: !root.side && root.pr-mode != 2 && !root.locked && !SheetDrag.thumb-held && !root.ta-dragging && (self.swiping || root.grabbing || root.claimable);
+            handle-swipe-up: self.swiping || root.grabbing || !root.edge-press;
+            handle-swipe-down: self.swiping || root.grabbing || !root.edge-press;
+            changed pressed-position => { root.catch-motion(); }
             moved => {
+                if (!self.swiping) { return; }
                 let finger = self.absolute-position.y + self.current-position.y;
                 if (!root.grabbing) {
+                    // `DragStartBehavior.start`: the slop is not replayed, the drag runs from it.
+                    let start = self.absolute-position.y + self.pressed-position.y;
                     root.grabbing = true;
+                    root.press();
                     root.fling = 0;
-                    root.last-y = finger;
+                    root.last-y = start + clamp(finger - start, -8px, 8px);
                     root.last-t = animation-tick();
-                    return;
                 }
                 root.fling = SheetDrag.speed(finger, animation-tick(), root.last-y, root.last-t, root.fling);
                 let grow = root.last-y - finger;
@@ -1417,10 +1475,10 @@ export component SnapSheet inherits Rectangle {
             }
             // `_SettlingScrollActivity`: the rows take no tap while the sheet settles, and a tap
             // on a list still running from a release only stops it.
-            if root.mode == 2 || root.caught || root.cf-on: TouchArea {
+            if root.mode == 2 || root.caught || root.cf-on || root.stopped: TouchArea {
                 pointer-event(e) => {
-                    if (e.kind == PointerEventKind.down) { root.cf-on = false; }
-                    if (e.kind == PointerEventKind.up && root.caught && !sheet-swipe.swiping) { root.release(); }
+                    if (e.kind == PointerEventKind.down) { root.catch-motion(); }
+                    if (e.kind == PointerEventKind.up && (root.caught || root.stopped) && !sheet-swipe.swiping) { root.release(); }
                 }
             }
         }

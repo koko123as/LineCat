@@ -544,3 +544,7 @@ Handoff items 2–7:
 - Tab switch without layers (2026-12-13, owner: "快速切换点击卡顿问题也修复一下"): the phone's pages no longer turn on
   `cache-rendering-hint` while they slide, which rendered both full pages into layers in the switch's first frame. A
   tap while a switch is still running lands at once instead of restarting the slide, which jumped both pages.
+- Sheet gesture owner (2026-12-13, owner: "全部按照flclash逻辑处理"): as prism `_SheetContentDrag`, a snap sheet's
+  content handler is enabled only while the sheet may take the drag (content at its top, sheet below its detent,
+  settling or coasting), read at the press and locked for the gesture; otherwise the list gets the press undelayed and
+  flings natively. The grabber and title drag the sheet through their own area; the slop is not replayed.

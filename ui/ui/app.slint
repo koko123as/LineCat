@@ -1017,8 +1017,6 @@ export component AppWindow inherits Window {
     }
     // `_toPage` (FlClash: lib/views/home.dart) on a phone: the page slides in from the side it lies on, or
     // cross-fades in place, with the page it leaves drawn until the switch ends.
-    // A pull on the dashboard's requests sheet that went on into the list, as a running total.
-    property <length> feed-pull;
     property <int> tab-prev: -1;
     property <duration> tab-started;
     property <duration> tab-span: root.tab-fade ? 220ms : 300ms;
@@ -2602,7 +2600,7 @@ export component AppWindow inherits Window {
                 if (root.fd-shown) {
                     root.fd-scroll-y = clamp(root.fd-scroll-y - d, -root.fd-room, 0px);
                 } else {
-                    root.feed-pull += d;
+                    feed-req.scroll-by(d);
                 }
             }
             Rectangle {
@@ -2613,7 +2611,6 @@ export component AppWindow inherits Window {
                 width: parent.width;
                 height: parent.height;
                 mobile: true;
-                pull: root.feed-pull;
                 can-back: false;
                 segment: root.req-segment;
                 shows-http: root.req-shows-http;
