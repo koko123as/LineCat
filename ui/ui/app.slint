@@ -2667,7 +2667,9 @@ export component AppWindow inherits Window {
                 init => { root.fd-w = self.width; }
                 changed width => { root.fd-w = self.width; }
                 background: Theme.s.card;
-                drop-shadow-blur: 16px * root.fd-q;
+                // The page's edge shadow is drawn only while it slides: at rest it would repaint
+                // a full-page blur under every scroll.
+                drop-shadow-blur: root.fd-moving || root.fd-dragging ? 16px * root.fd-q : 0px;
                 drop-shadow-color: #0000001f;
                 TouchArea { }
                 VerticalLayout {

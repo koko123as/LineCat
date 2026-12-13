@@ -554,7 +554,7 @@ Handoff items 2–7:
   scroll and group tab glide step per frame the same way.
 - Held pushes (2026-12-13): as FlClash's `_scheduleRefresh` (300 ms `throttler`) and prism's `updateWhenRouteSettled` /
   `whenNothingAnimates`, the requests page's poll lands 300 ms after the tick through the UI hold; the hold now has two
-  sources or-ed in Slint (tab switch, sheet, pushed detail slide or drag back; and a moving list via `ScrollWatch` or a
+  sources or-ed in Slint (tab switch, sheet, pushed detail popping or dragged back, not its push; and a moving list via `ScrollWatch` or a
   sheet's coasting content, capped at 500 ms), so one ending never releases the other, and a tick skipped under the
   hold runs once it lands. The request list defers the offset fix-up for rows that came in above (and the follow
   reset) until it stands still, so a fling is never cut short. The logs and proxies lists hold pushes the same way.
@@ -564,3 +564,8 @@ Handoff items 2–7:
   reset only past 128 changes or a reorder. The header's statuses, counts and conditions and the detail (rows patched
   in place, set whole only when its head or layout changed) are not republished unchanged. Logs and the proxies page
   (groups and nodes by name) use the same patch; the dashboard's connections table keeps rows whose cells read the same.
+- Row cost (2026-12-13): request rows share one long-press timer kept by the list (a row no longer carries its own hold
+  and lift timers); app icons are handed to Slint as one image per package, box-filtered to the drawn size (44 lp,
+  FlClash's `ResizeImage`) and dropped with the icon cache; the pushed connection detail draws its edge shadow only
+  while it slides in or is dragged back. Not done: the chip measurement texts of `RecordLabelLine` stay, as Slint
+  cannot read the size of an element instantiated on demand and Rust has no access to the renderer's fonts.

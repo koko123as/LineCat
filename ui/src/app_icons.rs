@@ -1,7 +1,9 @@
 //! Installed apps' icons (`getPackageIcon`): the shell writes each as a PNG, kept here
 //! decoded by package name, `None` once a package turned out to have none.
 
+use crate::panics::LockExt;
 use slint::{Rgba8Pixel, SharedPixelBuffer};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Mutex;
 
@@ -9,6 +11,9 @@ pub type Pixels = SharedPixelBuffer<Rgba8Pixel>;
 
 /// `_maxCachedIconBytes`, of decoded pixels; the least recently drawn go first.
 pub const MAX_BYTES: usize = 16 << 20;
+/// The largest size an icon is drawn at, in logical pixels (`ResizeImage` at 48 lp in FlClash).
+pub const DRAWN_SIDE: f32 = 44.0;
+const MAX_IMAGES: usize = 256;
 
 #[derive(Default)]
 pub struct Cache {
@@ -16,6 +21,7 @@ pub struct Cache {
     pending: HashSet<String>,
     order: VecDeque<String>,
     bytes: usize,
+    generation: u64,
 }
 
 fn size(icon: &Option<Pixels>) -> usize {
@@ -63,7 +69,10 @@ impl Cache {
 
     /// Everything, allocations included, so the pixels go back to the system.
     pub fn clear(&mut self) {
-        *self = Cache::default();
+        *self = Cache {
+            generation: self.generation + 1,
+            ..Cache::default()
+        };
     }
 
     pub fn put(&mut self, name: String, icon: Option<Pixels>) {
@@ -92,6 +101,85 @@ impl Cache {
 pub fn cache() -> &'static Mutex<Cache> {
     static CACHE: std::sync::OnceLock<Mutex<Cache>> = std::sync::OnceLock::new();
     CACHE.get_or_init(Default::default)
+}
+
+#[derive(Default)]
+struct Images {
+    generation: u64,
+    by_name: HashMap<String, ((usize, u32), slint::Image)>,
+}
+
+thread_local! {
+    static IMAGES: RefCell<Images> = RefCell::new(Images::default());
+}
+
+/// The icon as Slint draws it: one image per package at `side` pixels, so the rows that show
+/// one app share a buffer instead of each wrapping the pixels anew.
+pub fn image(name: &str, side: u32) -> slint::Image {
+    let (pixels, generation) = {
+        let mut cache = cache().locked();
+        (cache.lookup(name), cache.generation)
+    };
+    let Some(pixels) = pixels else {
+        return slint::Image::default();
+    };
+    IMAGES.with(|images| {
+        let mut images = images.borrow_mut();
+        if images.generation != generation || images.by_name.len() >= MAX_IMAGES {
+            images.by_name.clear();
+            images.generation = generation;
+        }
+        let key = (pixels.as_bytes().as_ptr() as usize, side);
+        if let Some((k, image)) = images.by_name.get(name) {
+            if *k == key {
+                return image.clone();
+            }
+        }
+        let image = slint::Image::from_rgba8(scaled(&pixels, side));
+        images.by_name.insert(name.to_string(), (key, image.clone()));
+        image
+    })
+}
+
+/// `ResizeImage`: a picture larger than `side` square is box-filtered down to it, colours
+/// weighted by their alpha so transparent edges do not darken.
+pub fn scaled(pixels: &Pixels, side: u32) -> Pixels {
+    let (w, h) = (pixels.width(), pixels.height());
+    if side == 0 || (w <= side && h <= side) {
+        return pixels.clone();
+    }
+    let ratio = side as f32 / w.max(h) as f32;
+    let nw = ((w as f32 * ratio).round() as u32).max(1);
+    let nh = ((h as f32 * ratio).round() as u32).max(1);
+    let src = pixels.as_slice();
+    let mut out = Pixels::new(nw, nh);
+    let dst = out.make_mut_slice();
+    for y in 0..nh {
+        let (y0, y1) = (y * h / nh, ((y + 1) * h / nh).max(y * h / nh + 1));
+        for x in 0..nw {
+            let (x0, x1) = (x * w / nw, ((x + 1) * w / nw).max(x * w / nw + 1));
+            let mut sum = [0u64; 4];
+            for sy in y0..y1 {
+                for sx in x0..x1 {
+                    let p = src[(sy * w + sx) as usize];
+                    let a = p.a as u64;
+                    sum[0] += p.r as u64 * a;
+                    sum[1] += p.g as u64 * a;
+                    sum[2] += p.b as u64 * a;
+                    sum[3] += a;
+                }
+            }
+            let n = ((y1 - y0) * (x1 - x0)) as u64;
+            let colour = |c: u64| if sum[3] == 0 { 0 } else { (c / sum[3]) as u8 };
+            dst[(y * nw + x) as usize] = Rgba8Pixel::new(
+                colour(sum[0]),
+                colour(sum[1]),
+                colour(sum[2]),
+                (sum[3] / n) as u8,
+            );
+        }
+    }
+    out
 }
 
 /// A process the Core names by its package: dotted, no path.
@@ -181,6 +269,23 @@ mod tests {
         assert!(decode_png(b"not a png").is_none());
         assert!(decode_png_within(&rgba, 2).is_some());
         assert!(decode_png_within(&rgba, 1).is_none());
+    }
+
+    #[test]
+    fn a_large_icon_is_scaled_to_its_drawn_size() {
+        let mut big = Pixels::new(4, 4);
+        for (i, p) in big.make_mut_slice().iter_mut().enumerate() {
+            *p = if i % 2 == 0 {
+                Rgba8Pixel::new(200, 0, 0, 255)
+            } else {
+                Rgba8Pixel::new(0, 0, 0, 0)
+            };
+        }
+        let small = scaled(&big, 2);
+        assert_eq!((small.width(), small.height()), (2, 2));
+        assert_eq!(small.as_slice()[0], Rgba8Pixel::new(200, 0, 0, 127));
+        let kept = scaled(&big, 8);
+        assert_eq!(kept.as_bytes().as_ptr(), big.as_bytes().as_ptr());
     }
 
     #[test]

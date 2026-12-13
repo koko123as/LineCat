@@ -442,26 +442,20 @@ component Well inherits Rectangle {
 component RecordRowView inherits Rectangle {
     in property <RecordRow> rec;
     in property <bool> marks;
+    // The record whose hold or right click opened the menu, kept by the list: one long-press
+    // timer serves every row (`hold` starts it, `unhold` stops it, `fire` opens at once).
+    in property <int> fired-id: -1;
     callback select(int);
-    callback menu(int);
-    property <bool> fired;
+    callback hold(int);
+    callback unhold();
+    callback fire(int);
+    property <bool> fired: root.fired-id == root.rec.id;
     property <color> muted: Theme.s.on-surface-variant;
     height: root.rec.header ? 40px : 64px;
-    // Raised while a touch hold's menu shows on it (`ContextMenu`).
-    // Marked by this row's own hold rather than matched against its window position: a
-    // binding on `absolute-position` here reads back through the row's lift scale and
-    // panicked with "Recursion detected".
-    // The record the menu was opened for: a row given another record meanwhile does not lift.
-    property <bool> armed;
-    property <int> armed-id;
-    property <bool> menu-lifted: Lift.on && self.armed && self.armed-id == root.rec.id;
-    property <bool> lift-on: Lift.on;
-    changed lift-on => { if (!self.lift-on) { self.armed = false; } }
-    Timer {
-        interval: 1500ms;
-        running: root.armed && !Lift.on;
-        triggered => { root.armed = false; }
-    }
+    // Raised while a touch hold's menu shows on it (`ContextMenu`), matched by record rather
+    // than window position: a binding on `absolute-position` here reads back through the
+    // row's lift scale and panicked with "Recursion detected".
+    property <bool> menu-lifted: Lift.on && !root.rec.header && root.fired;
     transform-scale: self.menu-lifted ? 1.03 : 1;
     animate transform-scale { duration: 250ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
     z: self.menu-lifted ? 1 : 0;
@@ -534,36 +528,21 @@ component RecordRowView inherits Rectangle {
                 if (e.kind == PointerEventKind.down) {
                     MenuAnchor.press(root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y, root.absolute-position.y, root.absolute-position.y + root.height, e.button != PointerEventButton.right);
                     if (e.button == PointerEventButton.right) {
-                        root.fired = true;
-                        root.armed = true;
-                        root.armed-id = root.rec.id;
-                        root.menu(root.rec.id);
+                        root.fire(root.rec.id);
                     } else {
-                        root.fired = false;
-                        hold.running = true;
+                        root.hold(root.rec.id);
                     }
                 } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
-                    hold.running = false;
+                    root.unhold();
                 }
             }
             moved => {
                 if (abs(self.mouse-x - self.pressed-x) > 8px || abs(self.mouse-y - self.pressed-y) > 8px) {
-                    hold.running = false;
+                    root.unhold();
                 }
             }
             clicked => {
                 if (!root.fired) { root.select(root.rec.id); }
-            }
-        }
-        hold := Timer {
-            interval: 450ms;
-            running: false;
-            triggered => {
-                self.running = false;
-                root.fired = true;
-                root.armed = true;
-                root.armed-id = root.rec.id;
-                root.menu(root.rec.id);
             }
         }
     }
@@ -991,6 +970,27 @@ component ReqList inherits Rectangle {
         triggered => { root.entering = false; }
     }
 
+    property <int> hold-id: -1;
+    property <int> fired-id: -1;
+    function fire(id: int) {
+        hold-timer.running = false;
+        root.fired-id = id;
+        root.menu(id);
+    }
+    hold-timer := Timer {
+        interval: 450ms;
+        running: false;
+        triggered => { root.fire(root.hold-id); }
+    }
+    // The menu a hold opened lifts its row while it shows; one never shown lets go after 1.5 s.
+    Timer {
+        interval: 1500ms;
+        running: root.fired-id >= 0 && !Lift.on;
+        triggered => { root.fired-id = -1; }
+    }
+    property <bool> lift-on: Lift.on;
+    changed lift-on => { if (!self.lift-on) { root.fired-id = -1; } }
+
     changed following => { root.following-changed(root.following); }
     changed segment => {
         root.following = true;
@@ -1046,8 +1046,15 @@ component ReqList inherits Rectangle {
                     opacity: rec-box.grow;
                     rec: r;
                     marks: root.marks;
+                    fired-id: root.fired-id;
                     select(id) => { root.select(id); }
-                    menu(id) => { root.menu(id); }
+                    hold(id) => {
+                        root.fired-id = -1;
+                        root.hold-id = id;
+                        hold-timer.running = true;
+                    }
+                    unhold => { hold-timer.running = false; }
+                    fire(id) => { root.fire(id); }
                 }
             }
         }

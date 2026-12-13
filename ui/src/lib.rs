@@ -1014,12 +1014,10 @@ impl App {
             a.schedule_icons();
             found
         });
-        icons.on_icon(|name, _| {
-            app_icons::cache()
-                .locked()
-                .lookup(&name)
-                .map(slint::Image::from_rgba8)
-                .unwrap_or_default()
+        let w = ui.as_weak();
+        icons.on_icon(move |name, _| {
+            let scale = w.upgrade().map_or(3.0, |ui| ui.window().scale_factor());
+            app_icons::image(&name, (app_icons::DRAWN_SIDE * scale).ceil() as u32)
         });
     }
 

@@ -45,7 +45,7 @@ Keeping it current (required in every commit that touches mapped files):
 
 - `ui/src/access.rs` [M] F: Per-app proxy (access control) model | A: Mode, Sort, AccessControl, Package, matches, parse_package_names
 - `ui/src/access_app.rs` [L] F: Access control page: installed apps, draft selection, save to vpnOptions | R: access, app_icons, core_feeds_app, streams_app | A: menu_items
-- `ui/src/app_icons.rs` [S] F: Installed app icon PNG cache | A: Pixels, MAX_BYTES, Cache, cache, is_package, decode_png_within | S: Must be cleared when leaving the page (memory)
+- `ui/src/app_icons.rs` [S] F: Installed app icon PNG cache and the per-package images Slint draws, scaled to their drawn size | A: Pixels, MAX_BYTES, DRAWN_SIDE, Cache, cache, image, scaled, is_package, decode_png_within | S: Must be cleared when leaving the page (memory)
 - `ui/src/backup.rs` [L] F: Backup/restore zip locally or WebDAV | R: custom_profile, dav_auth, flclash_config, flclash_db, icon_picker, items | A: DAV_ROOT, DAV_FILE_NAME, SCRIPTS_DIR, RULE_SETS_DIR, Dav, encode_password, base64, unbase64 | S: base64/unbase64 are the crate's one Base64 pair
 - `ui/src/backup_app.rs` [L] F: Backup page and WebDAV form | R: backup, editor_app, store | A: sections, check_dav
 - `ui/src/boot_guard.rs` [L] F: Launch guard: skips auto setup after failed launches | A: CLEAR_THRESHOLD, ExitReason, ExitInfo, Stage, Record, Recovery
