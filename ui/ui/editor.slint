@@ -1,5 +1,5 @@
 import { ActionItem, EditorMatch, EditorEdit, EditorCompletion } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, Glyphs, EditorKit, Reveal, MenuAnchor, MenuPlace, MenuMotion, Away, Lift, DialogFrom } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, Glyphs, EditorKit, Reveal, MenuAnchor, MenuPlace, MenuMotion, Away, Lift, DialogFrom, Paper } from "theme.slint";
 import { Icon, TextButton, IconButton, AppBar, SheetGrab, NullStatus, LoadingHold, PopupRow, PopupPlatter, ActivityIndicator
 } from "widgets.slint";
 
@@ -25,6 +25,8 @@ export component ActionSheet inherits Rectangle {
         y: parent.height - self.height + max(as-grab.drag, 0px);
         height: min((root.error != "" ? 12px + 40px + 280px : hold.shown ? 12px + (root.title != "" ? 40px : 0px) + 160px : sheet-col.preferred-height) + root.bottom-inset, parent.height - 48px);
         background: Theme.s.card;
+        border-width: 1px;
+        border-color: Paper.line-soft;
         border-top-left-radius: Radius.xl;
         border-top-right-radius: Radius.xl;
         TouchArea { }
@@ -241,7 +243,7 @@ export component AnchorMenu inherits Rectangle {
         border-width: 1px;
         border-color: Theme.s.outline-variant.with-alpha(0.5);
         drop-shadow-blur: 16px;
-        drop-shadow-color: #00000030;
+        drop-shadow-color: Paper.shadow;
         drop-shadow-offset-y: 4px;
         Rectangle {
         property <float> sunk: root.lv-row < 0 ? 0 : clamp(root.lv-u, 0, 1);
@@ -318,7 +320,7 @@ export component AnchorMenu inherits Rectangle {
         border-width: 1px;
         border-color: Theme.s.outline-variant.with-alpha(0.5 * clamp(self.u * 3, 0, 1));
         drop-shadow-blur: 24px * clamp(self.u, 0, 1);
-        drop-shadow-color: #00000033;
+        drop-shadow-color: Paper.shadow;
         clip: true;
         // Leaves with the menu, shrinking toward it as it fades.
         opacity: root.closing ? 0 : 1;
@@ -383,6 +385,8 @@ component FindField inherits Rectangle {
     height: 40px;
     border-radius: self.height / 2;
     background: Theme.s.block;
+    border-width: 1px;
+    border-color: Paper.line-soft;
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 4px;
@@ -775,6 +779,8 @@ export component EditorPage inherits Rectangle {
             Rectangle {
                 visible: root.ready;
                 background: Theme.s.card;
+                border-width: 1px;
+                border-color: Paper.line-soft;
                 flick := Flickable {
                     content-height: max(editor.preferred-height + 24px, self.height) + Dock.pad;
                     content-width: EditorKit.wrap ? self.width : max(self.width, editor.preferred-width + 24px);
@@ -822,7 +828,7 @@ export component EditorPage inherits Rectangle {
                         border-width: 1px;
                         border-color: Theme.s.outline-variant.with-alpha(0.5);
                         drop-shadow-blur: 16px;
-                        drop-shadow-color: #00000030;
+                        drop-shadow-color: Paper.shadow;
                         drop-shadow-offset-y: 4px;
                         clip: true;
                         TouchArea { }
