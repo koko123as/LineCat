@@ -19,11 +19,23 @@ export global Type {
 
 // Corner radii. A pill takes half its own height instead.
 export global Radius {
-    out property <length> xs: 4px;
-    out property <length> sm: 8px;
-    out property <length> md: 12px;
-    out property <length> lg: 16px;
-    out property <length> xl: 20px;
+    out property <length> xs: 6px;
+    out property <length> sm: 10px;
+    out property <length> md: 14px;
+    out property <length> lg: 18px;
+    out property <length> xl: 22px;
+}
+
+// Warm Paper: matte paper surfaces in every accent colour. The neutrals come from
+// `theme_app::scheme`; these are the shadows, edge highlight and grain that sit on them.
+// Grain is a 512 tile generated in Rust (`theme_app::grain`), alpha peaking at 83/255.
+export global Paper {
+    in property <image> grain;
+    out property <color> shadow: Theme.is-dark ? #00000059 : #a68a6038;
+    out property <color> shadow-soft: Theme.is-dark ? #00000040 : #a88c601f;
+    out property <color> highlight: Theme.is-dark ? #ffffff14 : #ffffffd9;
+    out property <color> line: Theme.s.outline-variant;
+    out property <color> line-soft: Theme.s.outline-variant.with-alpha(0.55);
 }
 
 export global Theme {
