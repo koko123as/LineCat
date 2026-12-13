@@ -381,7 +381,14 @@ method it calls is one the Flutter UI's `rpc_core_api.dart` calls too. 修前 is
 - v0.9.5-rs.34 (2026-12-12, owner asked to merge and release): versionCode 2026122127: fix/dock-see-through merged to
   main: FlClash/prism motion batches 1–3 (dock lens, OpenContainer, ripples, banner, popups, tooltips and the rest).
   Not tested on a device.
-- Next release: bump `appVersionName` and `appVersionCode` (above 2026122127) in `android/app/build.gradle.kts`, add
+- v0.9.5-rs.35 to rs.37 (2026-12-12/13): versionCodes 2026122128, 2026123301, 2026123302: rs.34 regressions, more
+  FlClash/prism motion, Android service and Tailscale fixes, Concord b7828ab, and the shared snap sheet. Not tested on
+  a device.
+- v0.9.5-rs.38 (2026-12-13): versionCode 2026123303: dock lens and press-and-drag removed, a slide across the dock
+  switches nothing, fast tab taps no longer stall, snap sheet drag has one owner from the press, per-frame fling
+  inertia, list updates throttled and held while things move, keyed incremental rows, shared row timers and cached
+  icons, plus CI fixes (rustfmt; ScrollWatch input renamed off the built-in `y`). Not tested on a device.
+- Next release: bump `appVersionName` and `appVersionCode` (above 2026123303) in `android/app/build.gradle.kts`, add
   `release-notes/<tag>.md`, push, wait for green, tag.
 
 ## Background power (2026-12-12)
