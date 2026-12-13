@@ -157,7 +157,7 @@ fn field_row(d: &Draft, f: &cp::Field, lead: &str) -> SetRow {
             row.kind = "toggle".into();
             row.on = p.value_of(f) == Some(&Value::Bool(true));
         }
-        Kind::List | Kind::Map => row.kind = "open".into(),
+        Kind::List | Kind::Map | Kind::Certificate | Kind::PrivateKey => row.kind = "open".into(),
         Kind::Secret if p.value_of(f).is_some() => {
             row.glyph = if revealed { "eye-off" } else { "eye" }.into();
         }
@@ -873,6 +873,10 @@ impl App {
             }
             Kind::List => self.open_field_editor(f, &p.strings_of(f.path).join("\n")),
             Kind::Map => self.open_field_editor(f, &cp::map_text(&p.string_map_of(f))),
+            Kind::Certificate | Kind::PrivateKey => {
+                let pem: &str = if text.trim().is_empty() { "" } else { &text };
+                self.open_field_editor(f, pem);
+            }
             Kind::Toggle => {}
         }
     }
@@ -893,12 +897,16 @@ impl App {
         });
     }
 
-    /// The tools editor's save for a list (an item per line or comma) or a map (`key: value`).
+    /// The tools editor's save for a list (an item per line or comma), a map (`key: value`), or a
+    /// certificate or key.
     pub(crate) fn custom_proxy_editor_save(self: &Arc<Self>, text: &str) -> bool {
         let Some(f) = state().locked().editing.and_then(cp::field) else {
             return false;
         };
-        if f.kind == Kind::Map {
+        if matches!(f.kind, Kind::Certificate | Kind::PrivateKey) {
+            let value = cp::pem_value(text);
+            self.edit_draft(move |d| d.proxy = d.proxy.with_field(f, value));
+        } else if f.kind == Kind::Map {
             match cp::parse_map(text) {
                 Ok(entries) => {
                     let next_of = move |d: &mut Draft| {
@@ -1225,6 +1233,14 @@ mod tests {
         assert_eq!(ids[0], "cp-f:networkName");
         assert_eq!(s[1].rows.row_data(2).unwrap().kind, "open");
         assert!(!s[0].rows.iter().any(|r| r.id == "cp-f:server"));
+    }
+
+    #[test]
+    fn an_openvpn_proxy_opens_its_ca_on_a_page() {
+        let d = Draft::open(p("1", json!({"name": "o", "type": "openvpn"})), false);
+        let s = editor_sections(&d);
+        let ca = s[0].rows.iter().find(|r| r.id == "cp-f:ca").unwrap();
+        assert_eq!((ca.kind.as_str(), ca.subtitle.as_str()), ("open", "必填"));
     }
 
     #[test]

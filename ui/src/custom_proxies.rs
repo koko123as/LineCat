@@ -1,6 +1,7 @@
 //! The app's own proxies of 进阶配置 → 自定义 → 代理: each one kept as the raw mapping the Core
-//! parses, since every type reads its own keys. FlClash: lib/views/profiles/custom/custom_proxies.dart,
-//! lib/models/clash_config.dart (`CustomProxy`), lib/enum/enum.dart (`ProxyField`).
+//! parses, since every type reads its own keys. FlClash: lib/views/profiles/custom/
+//! custom_proxy_edit.dart and custom_proxy_fields.dart, lib/models/clash_config.dart
+//! (`CustomProxy`), lib/enum/enum.dart (`ProxyField`).
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -26,6 +27,9 @@ pub enum Kind {
     Choice,
     List,
     Map,
+    /// PEM text, or a file path the Core reads, edited on a page of its own.
+    Certificate,
+    PrivateKey,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -55,6 +59,8 @@ pub struct Field {
     pub path: &'static [&'static str],
     pub kind: Kind,
     pub label: &'static str,
+    /// `onDemand`: left for the user to add even when a choice makes it available.
+    pub on_demand: bool,
 }
 
 const fn f(
@@ -68,10 +74,24 @@ const fn f(
         path,
         kind,
         label,
+        on_demand: false,
     }
 }
 
-use Kind::{Choice, List, Map as MapKind, Number, Secret, Text, Toggle};
+/// `ProxyField.extra`.
+const fn e(
+    name: &'static str,
+    path: &'static [&'static str],
+    kind: Kind,
+    label: &'static str,
+) -> Field {
+    Field {
+        on_demand: true,
+        ..f(name, path, kind, label)
+    }
+}
+
+use Kind::{Certificate, Choice, List, Map as MapKind, Number, PrivateKey, Secret, Text, Toggle};
 
 /// `ProxyField.values` in order, with `label`.
 pub static FIELDS: &[Field] = &[
@@ -81,7 +101,14 @@ pub static FIELDS: &[Field] = &[
     f("psk", &["psk"], Secret, "预共享密钥"),
     f("key", &["key"], Secret, "密钥"),
     f("privateKey", &["private-key"], Secret, "私钥"),
+    f("sshPrivateKey", &["private-key"], PrivateKey, "私钥"),
     f("publicKey", &["public-key"], Text, "公钥"),
+    f("ca", &["ca"], Certificate, "CA 证书"),
+    e("openVpnCert", &["cert"], Certificate, "客户端证书"),
+    e("openVpnKey", &["key"], PrivateKey, "客户端私钥"),
+    e("tlsAuth", &["tls-auth"], PrivateKey, "TLS Auth"),
+    e("tlsCrypt", &["tls-crypt"], PrivateKey, "TLS Crypt"),
+    e("tlsCryptV2", &["tls-crypt-v2"], PrivateKey, "TLS Crypt v2"),
     f(
         "privateKeyPassphrase",
         &["private-key-passphrase"],
@@ -90,15 +117,38 @@ pub static FIELDS: &[Field] = &[
     ),
     f("preSharedKey", &["pre-shared-key"], Secret, "预共享密钥"),
     f("authStr", &["auth-str"], Secret, "密码"),
+    e("token", &["token"], Secret, "令牌"),
+    e("hysteriaAuth", &["auth"], Secret, "Auth (Base64)"),
+    e("userkey", &["userkey"], Secret, "用户密钥"),
     f("cipher", &["cipher"], Choice, "加密方式"),
     f("alterId", &["alterId"], Number, "Alter ID"),
+    e("openVpnProto", &["proto"], Choice, "协议"),
+    e("openVpnAuth", &["auth"], Choice, "HMAC Auth"),
     f("protocol", &["protocol"], Choice, "协议"),
     f("obfs", &["obfs"], Choice, "混淆"),
     f("transport", &["transport"], Choice, "传输协议"),
     f("up", &["up"], Text, "上行带宽"),
     f("down", &["down"], Text, "下行带宽"),
+    e("upSpeed", &["up-speed"], Number, "上行带宽 (Mbps)"),
+    e("downSpeed", &["down-speed"], Number, "下行带宽 (Mbps)"),
     f("network", &["network"], Choice, "网络"),
     f("flow", &["flow"], Choice, "Flow"),
+    e("encryption", &["encryption"], Text, "加密"),
+    e("packetEncoding", &["packet-encoding"], Choice, "数据包编码"),
+    e("xudp", &["xudp"], Toggle, "XUDP"),
+    e("packetAddr", &["packet-addr"], Toggle, "PacketAddr"),
+    e(
+        "globalPadding",
+        &["global-padding"],
+        Toggle,
+        "Global Padding",
+    ),
+    e(
+        "authenticatedLength",
+        &["authenticated-length"],
+        Toggle,
+        "Authenticated Length",
+    ),
     f("wsPath", &["ws-opts", "path"], Text, "WebSocket Path"),
     f(
         "wsHost",
@@ -158,8 +208,160 @@ pub static FIELDS: &[Field] = &[
         Text,
         "gRPC Service Name",
     ),
+    e(
+        "grpcUserAgent",
+        &["grpc-opts", "grpc-user-agent"],
+        Text,
+        "gRPC: 用户代理",
+    ),
+    e(
+        "grpcPingInterval",
+        &["grpc-opts", "ping-interval"],
+        Number,
+        "gRPC: Ping 间隔（秒）",
+    ),
+    e(
+        "grpcMaxConnections",
+        &["grpc-opts", "max-connections"],
+        Number,
+        "gRPC: 最大连接数",
+    ),
+    e(
+        "grpcMinStreams",
+        &["grpc-opts", "min-streams"],
+        Number,
+        "gRPC: 最少流数",
+    ),
+    e(
+        "grpcMaxStreams",
+        &["grpc-opts", "max-streams"],
+        Number,
+        "gRPC: 最大流数",
+    ),
     f("xhttpPath", &["xhttp-opts", "path"], Text, "XHTTP Path"),
     f("xhttpHost", &["xhttp-opts", "host"], Text, "XHTTP Host"),
+    e("xhttpMode", &["xhttp-opts", "mode"], Choice, "XHTTP Mode"),
+    e(
+        "xhttpHeaders",
+        &["xhttp-opts", "headers"],
+        MapKind,
+        "XHTTP 请求头",
+    ),
+    e(
+        "xhttpNoGrpcHeader",
+        &["xhttp-opts", "no-grpc-header"],
+        Toggle,
+        "XHTTP No gRPC Header",
+    ),
+    e(
+        "xhttpPaddingBytes",
+        &["xhttp-opts", "x-padding-bytes"],
+        Text,
+        "X-Padding Bytes",
+    ),
+    e(
+        "xhttpPaddingObfsMode",
+        &["xhttp-opts", "x-padding-obfs-mode"],
+        Toggle,
+        "X-Padding Obfs Mode",
+    ),
+    e(
+        "xhttpPaddingKey",
+        &["xhttp-opts", "x-padding-key"],
+        Text,
+        "X-Padding Key",
+    ),
+    e(
+        "xhttpPaddingHeader",
+        &["xhttp-opts", "x-padding-header"],
+        Text,
+        "X-Padding Header",
+    ),
+    e(
+        "xhttpPaddingPlacement",
+        &["xhttp-opts", "x-padding-placement"],
+        Text,
+        "X-Padding Placement",
+    ),
+    e(
+        "xhttpPaddingMethod",
+        &["xhttp-opts", "x-padding-method"],
+        Text,
+        "X-Padding Method",
+    ),
+    e(
+        "xhttpUplinkMethod",
+        &["xhttp-opts", "uplink-http-method"],
+        Text,
+        "Uplink HTTP Method",
+    ),
+    e(
+        "xhttpSessionPlacement",
+        &["xhttp-opts", "session-placement"],
+        Text,
+        "Session Placement",
+    ),
+    e(
+        "xhttpSessionKey",
+        &["xhttp-opts", "session-key"],
+        Text,
+        "Session Key",
+    ),
+    e(
+        "xhttpSessionTable",
+        &["xhttp-opts", "session-table"],
+        Text,
+        "Session Table",
+    ),
+    e(
+        "xhttpSessionLength",
+        &["xhttp-opts", "session-length"],
+        Text,
+        "Session Length",
+    ),
+    e(
+        "xhttpSeqPlacement",
+        &["xhttp-opts", "seq-placement"],
+        Text,
+        "Seq Placement",
+    ),
+    e("xhttpSeqKey", &["xhttp-opts", "seq-key"], Text, "Seq Key"),
+    e(
+        "xhttpUplinkDataPlacement",
+        &["xhttp-opts", "uplink-data-placement"],
+        Text,
+        "Uplink Data Placement",
+    ),
+    e(
+        "xhttpUplinkDataKey",
+        &["xhttp-opts", "uplink-data-key"],
+        Text,
+        "Uplink Data Key",
+    ),
+    e(
+        "xhttpUplinkChunkSize",
+        &["xhttp-opts", "uplink-chunk-size"],
+        Text,
+        "Uplink Chunk Size",
+    ),
+    e(
+        "xhttpMaxPostBytes",
+        &["xhttp-opts", "sc-max-each-post-bytes"],
+        Text,
+        "单次 POST 最大字节数",
+    ),
+    e(
+        "xhttpMinPostsInterval",
+        &["xhttp-opts", "sc-min-posts-interval-ms"],
+        Text,
+        "POST 最小间隔（毫秒）",
+    ),
+    e(
+        "xhttpReuse",
+        &["xhttp-opts", "reuse-settings"],
+        MapKind,
+        "XHTTP Reuse Settings",
+    ),
     f("mkcpSeed", &["mkcp-opts", "seed"], Secret, "mKCP Seed"),
     f(
         "mkcpHeader",
@@ -168,6 +370,8 @@ pub static FIELDS: &[Field] = &[
         "mKCP Header",
     ),
     f("mekyaUrl", &["mekya-opts", "url"], Text, "Mekya URL"),
+    e("masqueNetwork", &["network"], Choice, "网络"),
+    e("masqueUri", &["uri"], Text, "URI"),
     f("headers", &["headers"], MapKind, "请求头"),
     f("tls", &["tls"], Toggle, "TLS"),
     f("sni", &["sni"], Text, "SNI"),
@@ -178,6 +382,21 @@ pub static FIELDS: &[Field] = &[
         &["skip-cert-verify"],
         Toggle,
         "跳过证书验证",
+    ),
+    e("disableSni", &["disable-sni"], Toggle, "禁用 SNI"),
+    e("fingerprint", &["fingerprint"], Text, "证书指纹"),
+    e("certificate", &["certificate"], Certificate, "客户端证书"),
+    e(
+        "clientPrivateKey",
+        &["private-key"],
+        PrivateKey,
+        "客户端私钥",
+    ),
+    e(
+        "nameCertVerify",
+        &["name-cert-verify"],
+        Text,
+        "证书校验名称",
     ),
     f(
         "clientFingerprint",
@@ -197,8 +416,46 @@ pub static FIELDS: &[Field] = &[
         Text,
         "Reality Short ID",
     ),
+    e(
+        "realityMlkem",
+        &["reality-opts", "support-x25519mlkem768"],
+        Toggle,
+        "Reality X25519MLKEM768",
+    ),
+    e("ech", &["ech-opts", "enable"], Toggle, "ECH"),
+    e("echConfig", &["ech-opts", "config"], Text, "ECH Config"),
+    e(
+        "echQueryServerName",
+        &["ech-opts", "query-server-name"],
+        Text,
+        "ECH Query Server Name",
+    ),
+    e(
+        "shadowTlsPassword",
+        &["shadow-tls-opts", "password"],
+        Secret,
+        "ShadowTLS: 密码",
+    ),
+    e(
+        "shadowTlsVersion",
+        &["shadow-tls-opts", "version"],
+        Number,
+        "ShadowTLS: 协议版本",
+    ),
+    e(
+        "jlsUsername",
+        &["jls-opts", "username"],
+        Text,
+        "JLS: 用户名",
+    ),
+    e(
+        "jlsPassword",
+        &["jls-opts", "password"],
+        Secret,
+        "JLS: 密码",
+    ),
     f("plugin", &["plugin"], Choice, "插件"),
-    f("pluginMode", &["plugin-opts", "mode"], Text, "插件模式"),
+    f("pluginMode", &["plugin-opts", "mode"], Choice, "插件模式"),
     f("pluginHost", &["plugin-opts", "host"], Text, "插件主机"),
     f("pluginPath", &["plugin-opts", "path"], Text, "插件路径"),
     f(
@@ -246,16 +503,165 @@ pub static FIELDS: &[Field] = &[
         Toggle,
         "跳过证书验证",
     ),
+    e(
+        "pluginFingerprint",
+        &["plugin-opts", "fingerprint"],
+        Text,
+        "证书指纹",
+    ),
+    e(
+        "pluginCertificate",
+        &["plugin-opts", "certificate"],
+        Certificate,
+        "客户端证书",
+    ),
+    e(
+        "pluginPrivateKey",
+        &["plugin-opts", "private-key"],
+        PrivateKey,
+        "客户端私钥",
+    ),
+    e(
+        "pluginNameCertVerify",
+        &["plugin-opts", "name-cert-verify"],
+        Text,
+        "证书校验名称",
+    ),
+    e("pluginAlpn", &["plugin-opts", "alpn"], List, "ALPN"),
+    e(
+        "pluginHeaders",
+        &["plugin-opts", "headers"],
+        MapKind,
+        "请求头",
+    ),
+    e(
+        "pluginHttpUpgrade",
+        &["plugin-opts", "v2ray-http-upgrade"],
+        Toggle,
+        "HTTPUpgrade",
+    ),
+    e(
+        "pluginHttpUpgradeFastOpen",
+        &["plugin-opts", "v2ray-http-upgrade-fast-open"],
+        Toggle,
+        "HTTPUpgrade Fast Open",
+    ),
+    e(
+        "pluginEch",
+        &["plugin-opts", "ech-opts", "enable"],
+        Toggle,
+        "ECH",
+    ),
+    e(
+        "pluginEchConfig",
+        &["plugin-opts", "ech-opts", "config"],
+        Text,
+        "ECH Config",
+    ),
+    e(
+        "pluginEchQueryServerName",
+        &["plugin-opts", "ech-opts", "query-server-name"],
+        Text,
+        "ECH Query Server Name",
+    ),
     f("udpOverTcp", &["udp-over-tcp"], Toggle, "UDP over TCP"),
+    e(
+        "udpOverTcpVersion",
+        &["udp-over-tcp-version"],
+        Number,
+        "UDP over TCP: 协议版本",
+    ),
+    e(
+        "trojanSs",
+        &["ss-opts", "enabled"],
+        Toggle,
+        "Shadowsocks AEAD",
+    ),
+    f(
+        "trojanSsMethod",
+        &["ss-opts", "method"],
+        Choice,
+        "Shadowsocks: 加密方式",
+    ),
+    f(
+        "trojanSsPassword",
+        &["ss-opts", "password"],
+        Secret,
+        "Shadowsocks: 密码",
+    ),
     f("protocolParam", &["protocol-param"], Text, "协议参数"),
     f("obfsParam", &["obfs-param"], Text, "混淆参数"),
     f("obfsPassword", &["obfs-password"], Secret, "混淆密码"),
     f("obfsSecret", &["obfs"], Secret, "混淆密码"),
     f("obfsMode", &["obfs-opts", "mode"], Choice, "混淆模式"),
     f("obfsHost", &["obfs-opts", "host"], Text, "混淆主机"),
+    f(
+        "obfsOptsUsername",
+        &["obfs-opts", "username"],
+        Text,
+        "混淆: 用户名",
+    ),
+    f(
+        "obfsOptsPassword",
+        &["obfs-opts", "password"],
+        Secret,
+        "混淆密码",
+    ),
+    f(
+        "obfsOptsVersion",
+        &["obfs-opts", "version"],
+        Number,
+        "混淆: 协议版本",
+    ),
+    e("obfsOptsAlpn", &["obfs-opts", "alpn"], List, "ALPN"),
+    e(
+        "obfsOptsFingerprint",
+        &["obfs-opts", "fingerprint"],
+        Text,
+        "证书指纹",
+    ),
+    e(
+        "obfsOptsCertificate",
+        &["obfs-opts", "certificate"],
+        Certificate,
+        "客户端证书",
+    ),
+    e(
+        "obfsOptsPrivateKey",
+        &["obfs-opts", "private-key"],
+        PrivateKey,
+        "客户端私钥",
+    ),
+    e(
+        "obfsOptsNameCertVerify",
+        &["obfs-opts", "name-cert-verify"],
+        Text,
+        "证书校验名称",
+    ),
+    e(
+        "obfsOptsSkipCertVerify",
+        &["obfs-opts", "skip-cert-verify"],
+        Toggle,
+        "跳过证书验证",
+    ),
     f("version", &["version"], Number, "协议版本"),
+    e("reuse", &["reuse"], Toggle, "连接复用"),
+    e("snellMode", &["mode"], Choice, "模式"),
+    e(
+        "obfsMinPacketSize",
+        &["obfs-min-packet-size"],
+        Number,
+        "混淆: 最小数据包大小",
+    ),
+    e(
+        "obfsMaxPacketSize",
+        &["obfs-max-packet-size"],
+        Number,
+        "混淆: 最大数据包大小",
+    ),
     f("ports", &["ports"], Text, "端口跳跃"),
     f("hopInterval", &["hop-interval"], Text, "跳跃间隔"),
+    e("obfsProtocol", &["obfs-protocol"], Text, "混淆: 协议"),
     f(
         "congestionController",
         &["congestion-controller"],
@@ -263,6 +669,220 @@ pub static FIELDS: &[Field] = &[
         "拥塞控制",
     ),
     f("udpRelayMode", &["udp-relay-mode"], Choice, "UDP 中继模式"),
+    e("cwnd", &["cwnd"], Number, "CWND"),
+    e("bbrProfile", &["bbr-profile"], Choice, "BBR Profile"),
+    e(
+        "udpOverStream",
+        &["udp-over-stream"],
+        Toggle,
+        "UDP over Stream",
+    ),
+    e(
+        "udpOverStreamVersion",
+        &["udp-over-stream-version"],
+        Number,
+        "UDP over Stream: 协议版本",
+    ),
+    e("fastOpen", &["fast-open"], Toggle, "Fast Open"),
+    e("serverIp", &["ip"], Text, "服务器 IP"),
+    e(
+        "heartbeatInterval",
+        &["heartbeat-interval"],
+        Number,
+        "心跳间隔（毫秒）",
+    ),
+    e(
+        "requestTimeout",
+        &["request-timeout"],
+        Number,
+        "请求超时（毫秒）",
+    ),
+    e(
+        "handshakeTimeout",
+        &["handshake-timeout"],
+        Number,
+        "握手超时（秒）",
+    ),
+    e(
+        "keepAliveInterval",
+        &["keep-alive-interval"],
+        Number,
+        "保活间隔（毫秒）",
+    ),
+    e("quicVersions", &["quic-versions"], List, "QUIC 版本"),
+    e(
+        "maxUdpRelayPacketSize",
+        &["max-udp-relay-packet-size"],
+        Number,
+        "UDP 中继数据包上限",
+    ),
+    e(
+        "maxOpenStreams",
+        &["max-open-streams"],
+        Number,
+        "最大并发流数",
+    ),
+    e(
+        "maxDatagramFrameSize",
+        &["max-datagram-frame-size"],
+        Number,
+        "数据报帧大小上限",
+    ),
+    e(
+        "recvWindowConn",
+        &["recv-window-conn"],
+        Number,
+        "流接收窗口",
+    ),
+    e("recvWindow", &["recv-window"], Number, "连接接收窗口"),
+    e(
+        "initialStreamWindow",
+        &["initial-stream-receive-window"],
+        Number,
+        "流初始接收窗口",
+    ),
+    e(
+        "maxStreamWindow",
+        &["max-stream-receive-window"],
+        Number,
+        "流最大接收窗口",
+    ),
+    f("quic", &["quic"], Toggle, "QUIC"),
+    f(
+        "quicCongestionControl",
+        &["quic-congestion-control"],
+        Choice,
+        "QUIC: 拥塞控制",
+    ),
+    e(
+        "quicSessionReceiveWindow",
+        &["quic-session-receive-window"],
+        Number,
+        "QUIC: 连接接收窗口",
+    ),
+    e(
+        "streamReceiveWindow",
+        &["stream-receive-window"],
+        Number,
+        "流接收窗口",
+    ),
+    e(
+        "insecureConcurrency",
+        &["insecure-concurrency"],
+        Number,
+        "不安全并发数",
+    ),
+    e(
+        "initialConnectionWindow",
+        &["initial-connection-receive-window"],
+        Number,
+        "连接初始接收窗口",
+    ),
+    e(
+        "maxConnectionWindow",
+        &["max-connection-receive-window"],
+        Number,
+        "连接最大接收窗口",
+    ),
+    e(
+        "disableMtuDiscovery",
+        &["disable-mtu-discovery"],
+        Toggle,
+        "禁用 MTU 探测",
+    ),
+    e("udpMtu", &["udp-mtu"], Number, "UDP MTU"),
+    e("realm", &["realm-opts", "enable"], Toggle, "Realm"),
+    f(
+        "realmServerUrl",
+        &["realm-opts", "server-url"],
+        Text,
+        "Realm Server URL",
+    ),
+    f(
+        "realmToken",
+        &["realm-opts", "token"],
+        Secret,
+        "Realm: 令牌",
+    ),
+    f("realmId", &["realm-opts", "realm-id"], Text, "Realm ID"),
+    e(
+        "realmStunServers",
+        &["realm-opts", "stun-servers"],
+        List,
+        "Realm STUN Servers",
+    ),
+    e("realmSni", &["realm-opts", "sni"], Text, "Realm SNI"),
+    e("realmAlpn", &["realm-opts", "alpn"], List, "Realm ALPN"),
+    e(
+        "realmSkipCertVerify",
+        &["realm-opts", "skip-cert-verify"],
+        Toggle,
+        "Realm: 跳过证书验证",
+    ),
+    e(
+        "realmFingerprint",
+        &["realm-opts", "fingerprint"],
+        Text,
+        "Realm: 证书指纹",
+    ),
+    e(
+        "realmCertificate",
+        &["realm-opts", "certificate"],
+        Certificate,
+        "Realm: 客户端证书",
+    ),
+    e(
+        "realmPrivateKey",
+        &["realm-opts", "private-key"],
+        PrivateKey,
+        "Realm: 客户端私钥",
+    ),
+    e(
+        "realmNameCertVerify",
+        &["realm-opts", "name-cert-verify"],
+        Text,
+        "Realm: 证书校验名称",
+    ),
+    e(
+        "idleSessionCheckInterval",
+        &["idle-session-check-interval"],
+        Number,
+        "空闲会话检查间隔（秒）",
+    ),
+    e(
+        "idleSessionTimeout",
+        &["idle-session-timeout"],
+        Number,
+        "空闲会话超时（秒）",
+    ),
+    e(
+        "minIdleSession",
+        &["min-idle-session"],
+        Number,
+        "最少空闲会话数",
+    ),
+    e("clientMetadata", &["client-metadata"], Text, "客户端元数据"),
+    e("disableReuse", &["disable-reuse"], Toggle, "禁用连接复用"),
+    e("portRange", &["port-range"], Text, "端口范围"),
+    e("multiplexing", &["multiplexing"], Choice, "多路复用"),
+    e("handshakeMode", &["handshake-mode"], Choice, "握手模式"),
+    e("trafficPattern", &["traffic-pattern"], Text, "流量模式"),
+    e("hostKey", &["host-key"], List, "主机密钥"),
+    e(
+        "hostKeyAlgorithms",
+        &["host-key-algorithms"],
+        List,
+        "主机密钥算法",
+    ),
+    e("gostForward", &["forward"], Toggle, "转发"),
+    e("gostMux", &["mux"], Toggle, "Mux"),
+    e(
+        "targetRematchName",
+        &["target-rematch-name"],
+        Text,
+        "重匹配名称",
+    ),
+    e("targetSubRule", &["target-sub-rule"], Text, "子规则"),
     f("ip", &["ip"], Text, "IPv4"),
     f("ipv6", &["ipv6"], Text, "IPv6"),
     f("dns", &["dns"], List, "DNS"),
@@ -273,11 +893,94 @@ pub static FIELDS: &[Field] = &[
         "远程 DNS 解析",
     ),
     f("mtu", &["mtu"], Number, "MTU"),
+    e(
+        "persistentKeepalive",
+        &["persistent-keepalive"],
+        Number,
+        "持久保活（秒）",
+    ),
+    e(
+        "refreshServerIpInterval",
+        &["refresh-server-ip-interval"],
+        Number,
+        "服务器 IP 刷新间隔（秒）",
+    ),
+    e(
+        "ipStackCongestion",
+        &["ip-stack", "congestion-controller"],
+        Choice,
+        "IP Stack: 拥塞控制",
+    ),
+    e("amneziaWg", &["amnezia-wg-option"], MapKind, "AmneziaWG"),
+    e("keyDirection", &["key-direction"], Choice, "密钥方向"),
+    e("compLzo", &["comp-lzo"], Choice, "Comp-LZO"),
+    e("dataCiphers", &["data-ciphers"], List, "数据加密算法"),
+    e(
+        "dataCiphersFallback",
+        &["data-ciphers-fallback"],
+        Choice,
+        "备用数据加密算法",
+    ),
+    e("ping", &["ping"], Number, "Ping 间隔（秒）"),
+    e(
+        "pingRestart",
+        &["ping-restart"],
+        Number,
+        "Ping 超时重启（秒）",
+    ),
+    e("tranWindow", &["tran-window"], Number, "密钥过渡时间（秒）"),
+    e("peerInfo", &["peer-info"], MapKind, "对端信息"),
     f("tfo", &["tfo"], Toggle, "TCP Fast Open"),
     f("mptcp", &["mptcp"], Toggle, "MPTCP"),
     f("interfaceName", &["interface-name"], Text, "网卡名称"),
     f("routingMark", &["routing-mark"], Number, "路由标记"),
     f("ipVersion", &["ip-version"], Choice, "IP 版本"),
+    e("smux", &["smux", "enabled"], Toggle, "smux"),
+    e("smuxProtocol", &["smux", "protocol"], Choice, "smux: 协议"),
+    e(
+        "smuxMaxConnections",
+        &["smux", "max-connections"],
+        Number,
+        "smux: 最大连接数",
+    ),
+    e(
+        "smuxMinStreams",
+        &["smux", "min-streams"],
+        Number,
+        "smux: 最少流数",
+    ),
+    e(
+        "smuxMaxStreams",
+        &["smux", "max-streams"],
+        Number,
+        "smux: 最大流数",
+    ),
+    e("smuxPadding", &["smux", "padding"], Toggle, "smux: 填充"),
+    e("smuxOnlyTcp", &["smux", "only-tcp"], Toggle, "smux: 仅 TCP"),
+    e(
+        "smuxStatistic",
+        &["smux", "statistic"],
+        Toggle,
+        "smux: 统计",
+    ),
+    e(
+        "smuxBrutal",
+        &["smux", "brutal-opts", "enabled"],
+        Toggle,
+        "Brutal",
+    ),
+    f(
+        "smuxBrutalUp",
+        &["smux", "brutal-opts", "up"],
+        Text,
+        "Brutal: 上行带宽",
+    ),
+    f(
+        "smuxBrutalDown",
+        &["smux", "brutal-opts", "down"],
+        Text,
+        "Brutal: 下行带宽",
+    ),
 ];
 
 /// `_buildEasyTierSection`: the 网络 section an easytier proxy shows in place of 服务器 / 端口.
@@ -321,6 +1024,7 @@ pub const TYPES: &[&str] = &[
     "ssh",
     "mieru",
     "anytls",
+    "naive",
     "sudoku",
     "masque",
     "trusttunnel",
@@ -363,6 +1067,74 @@ const SSR_CIPHERS: &[&str] = &[
     "xchacha20",
     "chacha20",
     "none",
+];
+
+const OPENVPN_CIPHERS: &[&str] = &[
+    "AES-128-GCM",
+    "AES-192-GCM",
+    "AES-256-GCM",
+    "AES-128-CBC",
+    "AES-192-CBC",
+    "AES-256-CBC",
+    "CHACHA20-POLY1305",
+];
+
+const MULTIPLEXING_LEVELS: &[&str] = &[
+    "MULTIPLEXING_DEFAULT",
+    "MULTIPLEXING_OFF",
+    "MULTIPLEXING_LOW",
+    "MULTIPLEXING_MIDDLE",
+    "MULTIPLEXING_HIGH",
+];
+
+const HANDSHAKE_MODES: &[&str] = &[
+    "HANDSHAKE_DEFAULT",
+    "HANDSHAKE_STANDARD",
+    "HANDSHAKE_NO_WAIT",
+];
+
+const CERT_PINNING_TYPES: &[&str] = &[
+    "socks5",
+    "http",
+    "vmess",
+    "vless",
+    "trojan",
+    "anytls",
+    "hysteria",
+    "hysteria2",
+    "tuic",
+    "gost-relay",
+];
+
+const ECH_TYPES: &[&str] = &[
+    "vmess",
+    "vless",
+    "trojan",
+    "anytls",
+    "hysteria",
+    "hysteria2",
+    "tuic",
+    "naive",
+];
+
+const TLS_COVER_TYPES: &[&str] = &["vmess", "vless", "trojan", "anytls"];
+
+/// The Core takes `smux` on any type; only these have servers that speak it.
+const SMUX_TYPES: &[&str] = &["ss", "vmess", "vless", "trojan"];
+
+const WEBSOCKET_PLUGIN_KEYS: &[&str] = &[
+    "mode",
+    "host",
+    "path",
+    "tls",
+    "mux",
+    "skip-cert-verify",
+    "fingerprint",
+    "certificate",
+    "private-key",
+    "name-cert-verify",
+    "headers",
+    "ech-opts",
 ];
 
 /// `reservedCustomProxyNames`.
@@ -512,7 +1284,7 @@ impl CustomProxy {
             "masque" => &["server", "port", "private-key", "public-key"],
             "openvpn" => &["server", "port", "ca"],
             "zerotier" => &["network"],
-            "socks5" | "http" | "tuic" | "shadowquic" | "gost-relay" | "trusttunnel" => {
+            "socks5" | "http" | "tuic" | "shadowquic" | "gost-relay" | "naive" | "trusttunnel" => {
                 &["server", "port"]
             }
             _ => &[],
@@ -537,9 +1309,10 @@ impl CustomProxy {
             "sudoku" => &["key"],
             "wireguard" | "masque" => &["privateKey", "publicKey"],
             "mieru" => &["transport", "username", "password"],
-            "socks5" | "http" | "ssh" | "shadowquic" | "trusttunnel" | "gost-relay" | "openvpn" => {
+            "socks5" | "http" | "ssh" | "shadowquic" | "trusttunnel" | "gost-relay" | "naive" => {
                 &["username", "password"]
             }
+            "openvpn" => &["ca", "username", "password"],
             _ => &[],
         })
     }
@@ -558,17 +1331,49 @@ impl CustomProxy {
         self.value_text(net).as_deref() == Some(network) && self.choices(net).contains(&network)
     }
 
+    fn is_on(&self, name: &str) -> bool {
+        self.value_of(field_ref(name)) == Some(&Value::Bool(true))
+    }
+
+    fn has(&self, name: &str) -> bool {
+        self.value_of(field_ref(name)).is_some()
+    }
+
+    fn text_at(&self, name: &str) -> Option<String> {
+        self.value_text(field_ref(name))
+    }
+
+    fn uses_obfs(&self, t: &str, modes: &[&str]) -> bool {
+        t == "snell" && self.text_at("obfsMode").is_some_and(|m| modes.contains(&m.as_str()))
+    }
+
+    fn uses_smux(&self, t: &str) -> bool {
+        SMUX_TYPES.contains(&t) && self.is_on("smux")
+    }
+
+    fn reads_plugin_option(&self, field: &Field, t: &str) -> bool {
+        t == "ss" && self.plugin_reads(field.path[1])
+    }
+
     fn plugin_reads(&self, key: &str) -> bool {
-        let plugin = self
-            .value_text(field("plugin").unwrap())
-            .unwrap_or_default();
+        let plugin = self.text_at("plugin").unwrap_or_default();
         let keys: &[&str] = match plugin.as_str() {
             "obfs" => &["mode", "host"],
-            "v2ray-plugin" | "gost-plugin" => {
-                &["mode", "host", "path", "tls", "mux", "skip-cert-verify"]
-            }
+            "v2ray-plugin" if key.starts_with("v2ray-http-upgrade") => return true,
+            "gost-plugin" if key == "ech-opts" => return self.is_on("pluginTls"),
+            "v2ray-plugin" | "gost-plugin" => WEBSOCKET_PLUGIN_KEYS,
             "kcptun" => &["mode", "key", "crypt"],
-            "shadow-tls" => &["host", "password", "version", "skip-cert-verify"],
+            "shadow-tls" => &[
+                "host",
+                "password",
+                "version",
+                "skip-cert-verify",
+                "fingerprint",
+                "certificate",
+                "private-key",
+                "name-cert-verify",
+                "alpn",
+            ],
             "restls" => &[
                 "host",
                 "password",
@@ -576,7 +1381,7 @@ impl CustomProxy {
                 "restls-script",
                 "skip-cert-verify",
             ],
-            "jls" => &["host", "username", "password"],
+            "jls" => &["host", "username", "password", "alpn"],
             _ => &[],
         };
         keys.contains(&key)
@@ -585,36 +1390,95 @@ impl CustomProxy {
     fn offers(&self, field: &Field) -> bool {
         let t = self.kind();
         let t = t.as_str();
-        let any = |types: &[&str]| types.contains(&t);
-        match field.name {
-            "username" | "password" | "uuid" | "psk" | "key" | "publicKey" | "authStr"
-            | "cipher" | "alterId" | "transport" => false,
-            "privateKey" | "privateKeyPassphrase" => t == "ssh",
+        self.offers_protocol_key(field, t)
+            .or_else(|| self.offers_transport_key(field, t))
+            .or_else(|| self.offers_tls_key(field, t))
+            .or_else(|| self.offers_obfuscation_key(field, t))
+            .or_else(|| self.offers_quic_key(field, t))
+            .or_else(|| self.offers_connection_key(field, t))
+            .unwrap_or(false)
+    }
+
+    /// `_offersProtocolKey`: what one type reads of its own.
+    fn offers_protocol_key(&self, field: &Field, t: &str) -> Option<bool> {
+        Some(match field.name {
+            "cipher"
+            | "openVpnProto"
+            | "openVpnAuth"
+            | "keyDirection"
+            | "compLzo"
+            | "dataCiphers"
+            | "dataCiphersFallback"
+            | "ping"
+            | "pingRestart"
+            | "tranWindow"
+            | "openVpnCert"
+            | "openVpnKey"
+            | "tlsAuth"
+            | "tlsCrypt"
+            | "tlsCryptV2"
+            | "peerInfo" => t == "openvpn",
+            "token"
+            | "serverIp"
+            | "disableSni"
+            | "heartbeatInterval"
+            | "requestTimeout"
+            | "maxUdpRelayPacketSize" => t == "tuic",
+            "hysteriaAuth" | "upSpeed" | "downSpeed" | "obfsProtocol" => t == "hysteria",
+            "userkey" | "reuse" | "snellMode" => t == "snell",
+            "sshPrivateKey" | "privateKeyPassphrase" => t == "ssh",
             "preSharedKey" => t == "wireguard",
-            "obfs" | "up" | "down" => t == "hysteria2",
-            "obfsPassword" => t == "hysteria2" && self.value_of(field_ref("obfs")).is_some(),
+            "obfs" => t == "hysteria2",
+            "up" | "down" => t == "hysteria2" || t == "shadowquic",
+            "obfsPassword" => t == "hysteria2" && self.has("obfs"),
+            "obfsMinPacketSize" | "obfsMaxPacketSize" => {
+                t == "hysteria2" && self.text_at("obfs").as_deref() == Some("gecko")
+            }
             "protocol" | "obfsSecret" => t == "hysteria",
+            "flow" | "encryption" => t == "vless",
+            "packetEncoding" | "xudp" | "packetAddr" => t == "vmess" || t == "vless",
+            "globalPadding" | "authenticatedLength" => t == "vmess",
+            "idleSessionCheckInterval"
+            | "idleSessionTimeout"
+            | "minIdleSession"
+            | "clientMetadata"
+            | "disableReuse" => t == "anytls",
+            "portRange" | "multiplexing" | "handshakeMode" | "trafficPattern" => t == "mieru",
+            "hostKey" | "hostKeyAlgorithms" => t == "ssh",
+            "gostForward" | "gostMux" => t == "gost-relay",
+            "targetRematchName" | "targetSubRule" => t == "rematch",
+            _ => return None,
+        })
+    }
+
+    fn offers_transport_key(&self, field: &Field, t: &str) -> Option<bool> {
+        Some(match field.name {
             "network" => !self.choices(field).is_empty(),
-            "flow" => t == "vless",
             "wsPath"
             | "wsHost"
             | "wsHeaders"
             | "wsMaxEarlyData"
             | "wsEarlyDataHeaderName"
             | "wsHttpUpgrade" => self.uses_network("ws"),
-            "wsHttpUpgradeFastOpen" => {
-                self.uses_network("ws")
-                    && self.value_of(field_ref("wsHttpUpgrade")) == Some(&Value::Bool(true))
-            }
+            "wsHttpUpgradeFastOpen" => self.uses_network("ws") && self.is_on("wsHttpUpgrade"),
             "httpMethod" | "httpPath" | "httpHost" | "httpHeaders" => self.uses_network("http"),
             "h2Host" | "h2Path" => self.uses_network("h2"),
-            "grpcServiceName" => self.uses_network("grpc"),
-            "xhttpPath" | "xhttpHost" => self.uses_network("xhttp"),
+            _ if field.path[0] == "grpc-opts" => self.uses_network("grpc"),
+            _ if field.path[0] == "xhttp-opts" => self.uses_network("xhttp"),
+            "masqueNetwork" | "masqueUri" => t == "masque",
             "mkcpSeed" | "mkcpHeader" => self.uses_network("mkcp"),
             "mekyaUrl" => self.uses_network("mekya"),
-            "headers" => t == "http",
+            "headers" => t == "http" || t == "naive",
+            _ => return None,
+        })
+    }
+
+    fn offers_tls_key(&self, field: &Field, t: &str) -> Option<bool> {
+        let any = |types: &[&str]| types.contains(&t);
+        Some(match field.name {
             "tls" => any(&["socks5", "http", "vmess", "vless", "gost-relay"]),
             "sni" => any(&[
+                "naive",
                 "http",
                 "trojan",
                 "hysteria",
@@ -639,6 +1503,7 @@ impl CustomProxy {
                 "trusttunnel",
             ]),
             "skipCertVerify" => any(&[
+                "naive",
                 "socks5",
                 "http",
                 "vmess",
@@ -652,6 +1517,13 @@ impl CustomProxy {
                 "masque",
                 "trusttunnel",
             ]),
+            "fingerprint" | "nameCertVerify" => t == "naive" || any(CERT_PINNING_TYPES),
+            "certificate" | "clientPrivateKey" => any(CERT_PINNING_TYPES),
+            "ech" => any(ECH_TYPES),
+            "echConfig" | "echQueryServerName" => any(ECH_TYPES) && self.is_on("ech"),
+            "shadowTlsPassword" | "shadowTlsVersion" | "jlsUsername" | "jlsPassword" => {
+                any(TLS_COVER_TYPES)
+            }
             "clientFingerprint" => any(&[
                 "ss",
                 "vmess",
@@ -662,29 +1534,84 @@ impl CustomProxy {
                 "anytls",
                 "trusttunnel",
             ]),
-            "realityPublicKey" | "realityShortId" => any(&["vmess", "vless", "trojan"]),
-            "plugin" | "udpOverTcp" => t == "ss",
-            "pluginMode"
-            | "pluginHost"
-            | "pluginPath"
-            | "pluginUsername"
-            | "pluginPassword"
-            | "pluginVersion"
-            | "pluginVersionHint"
-            | "pluginRestlsScript"
-            | "pluginKey"
-            | "pluginCrypt"
-            | "pluginTls"
-            | "pluginMux"
-            | "pluginSkipCertVerify" => {
-                t == "ss" && self.plugin_reads(field.path[field.path.len() - 1])
+            "realityPublicKey" | "realityShortId" | "realityMlkem" => {
+                any(&["vmess", "vless", "trojan"])
             }
+            _ => return None,
+        })
+    }
+
+    fn offers_obfuscation_key(&self, field: &Field, t: &str) -> Option<bool> {
+        Some(match field.name {
+            "plugin" => t == "ss",
+            "udpOverTcp" => t == "ss" || t == "naive",
+            "udpOverTcpVersion" => (t == "ss" || t == "naive") && self.is_on("udpOverTcp"),
+            "trojanSs" => t == "trojan",
+            "trojanSsMethod" | "trojanSsPassword" => t == "trojan" && self.is_on("trojanSs"),
+            "pluginHttpUpgradeFastOpen" => {
+                self.reads_plugin_option(field, t) && self.is_on("pluginHttpUpgrade")
+            }
+            "pluginEchConfig" | "pluginEchQueryServerName" => {
+                self.reads_plugin_option(field, t) && self.is_on("pluginEch")
+            }
+            _ if field.path[0] == "plugin-opts" => self.reads_plugin_option(field, t),
             "protocolParam" | "obfsParam" => t == "ssr",
             "obfsMode" | "obfsHost" | "version" => t == "snell",
+            "obfsOptsUsername" => self.uses_obfs(t, &["jls"]),
+            "obfsOptsPassword" | "obfsOptsAlpn" => self.uses_obfs(t, &["shadow-tls", "jls"]),
+            "obfsOptsVersion"
+            | "obfsOptsFingerprint"
+            | "obfsOptsCertificate"
+            | "obfsOptsPrivateKey"
+            | "obfsOptsNameCertVerify"
+            | "obfsOptsSkipCertVerify" => self.uses_obfs(t, &["shadow-tls"]),
+            _ => return None,
+        })
+    }
+
+    fn offers_quic_key(&self, field: &Field, t: &str) -> Option<bool> {
+        let any = |types: &[&str]| types.contains(&t);
+        Some(match field.name {
+            "quic" | "streamReceiveWindow" | "insecureConcurrency" => t == "naive",
+            "quicCongestionControl" | "quicSessionReceiveWindow" => {
+                t == "naive" && self.is_on("quic")
+            }
             "ports" | "hopInterval" => t == "hysteria" || t == "hysteria2",
             "congestionController" => any(&["tuic", "shadowquic", "masque", "trusttunnel"]),
             "udpRelayMode" => t == "tuic",
-            "ip" | "ipv6" | "dns" | "remoteDnsResolve" | "mtu" => t == "wireguard" || t == "masque",
+            "cwnd" | "bbrProfile" => any(&["hysteria2", "tuic", "shadowquic", "masque"]),
+            "udpOverStream" | "maxOpenStreams" | "maxDatagramFrameSize" => {
+                t == "tuic" || t == "shadowquic"
+            }
+            "udpOverStreamVersion" => t == "tuic" && self.is_on("udpOverStream"),
+            "fastOpen" => t == "tuic" || t == "hysteria",
+            "recvWindowConn" | "recvWindow" | "disableMtuDiscovery" => {
+                any(&["hysteria", "tuic", "shadowquic"])
+            }
+            "handshakeTimeout" => any(&["hysteria2", "masque", "openvpn"]),
+            "keepAliveInterval" | "quicVersions" => t == "shadowquic",
+            "initialStreamWindow"
+            | "maxStreamWindow"
+            | "initialConnectionWindow"
+            | "maxConnectionWindow"
+            | "udpMtu"
+            | "realm" => t == "hysteria2",
+            _ if field.path[0] == "realm-opts" => t == "hysteria2" && self.is_on("realm"),
+            _ => return None,
+        })
+    }
+
+    fn offers_connection_key(&self, field: &Field, t: &str) -> Option<bool> {
+        let any = |types: &[&str]| types.contains(&t);
+        Some(match field.name {
+            "ip" | "ipv6" => t == "wireguard" || t == "masque",
+            "dns" | "remoteDnsResolve" | "mtu" | "ipStackCongestion" => {
+                any(&["wireguard", "masque", "openvpn"])
+            }
+            "persistentKeepalive" | "refreshServerIpInterval" | "amneziaWg" => t == "wireguard",
+            "smux" => SMUX_TYPES.contains(&t),
+            "smuxBrutalUp" | "smuxBrutalDown" => self.uses_smux(t) && self.is_on("smuxBrutal"),
+            _ if field.path[0] == "smux" => self.uses_smux(t),
             "tfo" | "mptcp" => !any(&[
                 "dns",
                 "reject",
@@ -699,8 +1626,8 @@ impl CustomProxy {
                 "easytier",
             ]),
             "interfaceName" | "routingMark" | "ipVersion" => !any(&["dns", "reject", "rematch"]),
-            _ => false,
-        }
+            _ => return None,
+        })
     }
 
     /// `choicesOf`: the values the Core accepts, in the form's order.
@@ -717,6 +1644,7 @@ impl CustomProxy {
                 "none",
                 "zero",
             ],
+            ("cipher", "openvpn") => OPENVPN_CIPHERS,
             ("protocol", "ssr") => &[
                 "origin",
                 "auth_sha1_v4",
@@ -740,6 +1668,7 @@ impl CustomProxy {
             ("network", "vless") => &["tcp", "ws", "http", "h2", "grpc", "xhttp"],
             ("network", "trojan") => &["tcp", "ws", "grpc"],
             ("flow", _) => &["xtls-rprx-vision"],
+            ("quicCongestionControl", _) => &["cubic", "bbr", "reno"],
             ("clientFingerprint", _) => &[
                 "chrome",
                 "firefox",
@@ -764,6 +1693,7 @@ impl CustomProxy {
                 "jls",
                 "kcptun",
             ],
+            ("pluginMode", _) => self.plugin_modes(),
             ("pluginVersionHint", _) => &["tls13", "tls12"],
             ("pluginCrypt", _) => &[
                 "aes",
@@ -787,10 +1717,34 @@ impl CustomProxy {
                 &["cubic", "new_reno", "bbr", "bbr_meta_v1", "bbr_meta_v2"]
             }
             ("udpRelayMode", _) => &["native", "quic"],
+            ("packetEncoding", _) => &["xudp", "packetaddr"],
+            ("xhttpMode", _) => &["auto", "stream-one", "stream-up", "packet-up"],
+            ("masqueNetwork", _) => &["h2", "h3-l4proxy"],
+            ("trojanSsMethod", _) => &["aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305"],
+            ("snellMode", _) => &["default", "unshaped", "unsafe-raw"],
+            ("bbrProfile", _) => &["standard", "conservative", "aggressive"],
+            ("multiplexing", _) => MULTIPLEXING_LEVELS,
+            ("handshakeMode", _) => HANDSHAKE_MODES,
+            ("ipStackCongestion", _) => &["cubic", "reno", "bbr"],
+            ("openVpnProto", _) => &["udp", "tcp"],
+            ("openVpnAuth", _) => &["SHA256", "SHA1", "SHA384", "SHA512", "MD5"],
+            ("keyDirection", _) => &["0", "1"],
+            ("compLzo", _) => &["no", "yes", "adaptive"],
+            ("dataCiphersFallback", _) => OPENVPN_CIPHERS,
+            ("smuxProtocol", _) => &["h2mux", "smux", "yamux"],
             ("ipVersion", _) => &["dual", "ipv4", "ipv6", "ipv4-prefer", "ipv6-prefer"],
             _ => &[],
         };
         list.to_vec()
+    }
+
+    fn plugin_modes(&self) -> &'static [&'static str] {
+        match self.text_at("plugin").as_deref() {
+            Some("obfs") => &["http", "tls"],
+            Some("v2ray-plugin" | "gost-plugin") => &["websocket"],
+            Some("kcptun") => &["fast", "fast2", "fast3", "normal", "manual"],
+            _ => &[],
+        }
     }
 
     pub fn with_value_at(&self, path: &[&str], value: Option<Value>) -> CustomProxy {
@@ -815,7 +1769,28 @@ impl CustomProxy {
                 next = next.with_value_at(option.path, None);
             }
         }
-        next
+        if field.name == "plugin" {
+            next.with_plugin_mode()
+        } else {
+            next
+        }
+    }
+
+    /// The Core refuses obfs, v2ray-plugin and gost-plugin without a known mode.
+    fn with_plugin_mode(self) -> CustomProxy {
+        let mode = field_ref("pluginMode");
+        let modes = self.choices(mode);
+        let known = self.value_text(mode).is_some_and(|m| modes.contains(&m.as_str()));
+        match modes.first() {
+            Some(first) if !known => self.with_field(mode, Some((*first).into())),
+            _ => self,
+        }
+    }
+
+    fn readers(&self) -> Vec<&'static Field> {
+        let mut all = self.fields();
+        all.extend(self.options());
+        all
     }
 
     /// `withType`: keeps the values the new type reads alike, fills the usual defaults.
@@ -824,10 +1799,14 @@ impl CustomProxy {
             return self.clone();
         }
         let mut next = self.with_value("type", Some(kind.into()));
+        let readers = [self.readers(), next.readers()];
         for field in FIELDS {
             let Some(value) = next.value_of(field).cloned() else {
                 continue;
             };
+            if !judges_key(field, &readers) {
+                continue;
+            }
             let choices = next.choices(field);
             let read = next.fields().contains(&field) || next.options().contains(&field);
             let alike = self.choices(field) == choices
@@ -909,6 +1888,16 @@ fn field_ref(name: &str) -> &'static Field {
     field(name).expect("known field")
 }
 
+/// `_judgesKey`: of the fields that name one key, the first reader's own judges its value.
+fn judges_key(field: &Field, readers: &[Vec<&'static Field>]) -> bool {
+    for reader in readers {
+        if reader.iter().any(|o| o.path == field.path) {
+            return reader.iter().any(|o| o.name == field.name);
+        }
+    }
+    true
+}
+
 /// `ownedKeysOf`, lowercased: the keys of the field's map that fields of their own edit.
 pub fn owned_keys_of(field: &Field) -> HashSet<String> {
     let n = field.path.len();
@@ -932,12 +1921,27 @@ pub fn is_credential(field: &Field) -> bool {
             | "privateKeyPassphrase"
             | "preSharedKey"
             | "authStr"
+            | "sshPrivateKey"
+            | "token"
+            | "hysteriaAuth"
+            | "userkey"
+            | "openVpnCert"
+            | "openVpnKey"
+            | "tlsAuth"
+            | "tlsCrypt"
+            | "tlsCryptV2"
     )
 }
 
 pub fn section_of(field: &Field) -> Section {
     if is_credential(field) {
         return Section::Authentication;
+    }
+    match field.path[0] {
+        "grpc-opts" | "xhttp-opts" => return Section::Transport,
+        "ech-opts" | "shadow-tls-opts" | "jls-opts" => return Section::Tls,
+        "smux" => return Section::Connection,
+        _ => {}
     }
     match field.name {
         "network"
@@ -955,14 +1959,14 @@ pub fn section_of(field: &Field) -> Section {
         | "httpHeaders"
         | "h2Host"
         | "h2Path"
-        | "grpcServiceName"
-        | "xhttpPath"
-        | "xhttpHost"
+        | "masqueNetwork"
+        | "masqueUri"
         | "mkcpSeed"
         | "mkcpHeader"
         | "mekyaUrl" => Section::Transport,
-        "tls" | "sni" | "servername" | "alpn" | "skipCertVerify" | "clientFingerprint"
-        | "realityPublicKey" | "realityShortId" => Section::Tls,
+        "tls" | "sni" | "servername" | "alpn" | "skipCertVerify" | "disableSni" | "fingerprint"
+        | "certificate" | "clientPrivateKey" | "nameCertVerify" | "clientFingerprint"
+        | "realityPublicKey" | "realityShortId" | "realityMlkem" => Section::Tls,
         "tfo" | "mptcp" | "interfaceName" | "routingMark" | "ipVersion" => Section::Connection,
         _ => Section::Other,
     }
@@ -1100,6 +2104,18 @@ pub fn parse_map(text: &str) -> Result<Vec<(String, String)>, String> {
     Ok(out)
 }
 
+/// What a certificate or key page saves; a single line can be a file path the Core reads.
+pub fn pem_value(text: &str) -> Option<Value> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        None
+    } else if trimmed.contains('\n') {
+        Some(text.into())
+    } else {
+        Some(trimmed.into())
+    }
+}
+
 pub fn map_text(entries: &[(String, String)]) -> String {
     entries
         .iter()
@@ -1204,6 +2220,7 @@ impl Draft {
         let unlocked: Vec<_> = next
             .options()
             .iter()
+            .filter(|f| !f.on_demand)
             .map(|f| f.name)
             .filter(|n| !offered.contains(n))
             .collect();
@@ -1294,6 +2311,10 @@ pub fn shown_value(proxy: &CustomProxy, field: &Field, revealed: bool) -> String
         Kind::List => count(proxy.strings_of(field.path).len()),
         Kind::Map => count(proxy.string_map_of(field).len()),
         Kind::Toggle => String::new(),
+        Kind::Certificate | Kind::PrivateKey => match proxy.value_of(field).map(text_of) {
+            Some(v) if !v.trim().is_empty() => "已设置".into(),
+            _ => hint_of(field).unwrap_or_else(required).to_string(),
+        },
         _ => match proxy.value_of(field).map(text_of) {
             Some(v) if field.kind == Kind::Secret && !revealed => {
                 "•".repeat(v.chars().count().clamp(6, 12))
@@ -1381,13 +2402,85 @@ mod tests {
     fn the_table_names_each_field_once() {
         let mut seen = HashSet::new();
         assert!(FIELDS.iter().all(|f| seen.insert(f.name)));
-        assert_eq!(FIELDS.len(), 83);
-        assert_eq!(TYPES.len(), 27);
+        assert_eq!(FIELDS.len(), 251);
+        assert_eq!(TYPES.len(), 28);
         assert_eq!(section_of(field_ref("wsHost")), Section::Transport);
         assert_eq!(section_of(field_ref("privateKey")), Section::Authentication);
         assert_eq!(section_of(field_ref("alpn")), Section::Tls);
         assert_eq!(section_of(field_ref("tfo")), Section::Connection);
         assert_eq!(section_of(field_ref("plugin")), Section::Other);
+        assert_eq!(section_of(field_ref("xhttpReuse")), Section::Transport);
+        assert_eq!(section_of(field_ref("echConfig")), Section::Tls);
+        assert_eq!(section_of(field_ref("smuxProtocol")), Section::Connection);
+        assert_eq!(section_of(field_ref("tlsCrypt")), Section::Authentication);
+        assert!(field_ref("grpcUserAgent").on_demand && !field_ref("realmToken").on_demand);
+    }
+
+    #[test]
+    fn extra_options_wait_to_be_added() {
+        let mut d = Draft::open(proxy(json!({"name": "a", "type": "vless"})), false);
+        d.add_option(field_ref("network"));
+        d.set_option(field_ref("network"), Some("grpc".into()));
+        assert!(d.shown.contains(&"grpcServiceName"));
+        assert!(!d.shown.contains(&"grpcUserAgent"));
+        let agent = (Section::Transport, field_ref("grpcUserAgent"));
+        assert!(d.addable().contains(&agent));
+        let mut h = Draft::open(proxy(json!({"name": "h", "type": "hysteria2"})), false);
+        h.add_option(field_ref("realm"));
+        assert!(h.shown.contains(&"realmServerUrl") && !h.shown.contains(&"realmSni"));
+    }
+
+    #[test]
+    fn a_plugin_takes_a_mode_it_reads() {
+        let ss = proxy(json!({"name": "s", "type": "ss"}));
+        let obfs = ss.with_field(field_ref("plugin"), Some("obfs".into()));
+        assert_eq!(obfs.definition["plugin-opts"]["mode"], "http");
+        let kcp = obfs.with_field(field_ref("plugin"), Some("kcptun".into()));
+        assert_eq!(kcp.definition["plugin-opts"]["mode"], "fast");
+        let gost = ss.with_field(field_ref("plugin"), Some("gost-plugin".into()));
+        assert_eq!(gost.definition["plugin-opts"]["mode"], "websocket");
+        assert!(!names(&gost.options()).contains(&"pluginEch"));
+        let tls = gost.with_field(field_ref("pluginTls"), Some(true.into()));
+        assert!(names(&tls.options()).contains(&"pluginEch"));
+        let v2 = ss.with_field(field_ref("plugin"), Some("v2ray-plugin".into()));
+        assert!(names(&v2.options()).contains(&"pluginHttpUpgrade"));
+        let jls = ss.with_field(field_ref("plugin"), Some("jls".into()));
+        assert!(jls.definition.get("plugin-opts").is_none());
+        assert!(names(&jls.options()).contains(&"pluginAlpn"));
+    }
+
+    #[test]
+    fn a_shared_key_is_judged_by_the_field_that_reads_it() {
+        let v = proxy(json!({"name": "a", "type": "vless", "network": "h2"}));
+        assert_eq!(v.with_type("vmess").definition["network"], "h2");
+        let m = proxy(json!({"name": "m", "type": "masque", "network": "h2"}));
+        assert!(m.with_type("vless").definition.get("network").is_none());
+        let s = proxy(json!({"name": "s", "type": "ssh", "private-key": "k"}));
+        assert!(names(&s.options()).contains(&"sshPrivateKey"));
+        assert!(!names(&s.options()).contains(&"privateKey"));
+        let tuic = proxy(json!({"type": "tuic", "ip": "192.0.2.1"}));
+        assert!(tuic.with_type("wireguard").definition.get("ip").is_none());
+        let vless = proxy(json!({"type": "vless", "ip": "10.0.0.2"}));
+        assert_eq!(vless.with_type("wireguard").definition["ip"], "10.0.0.2");
+    }
+
+    #[test]
+    fn openvpn_and_naive_read_their_own_keys() {
+        let o = proxy(json!({"name": "o", "type": "openvpn"}));
+        assert_eq!(names(&o.fields()), ["ca", "username", "password"]);
+        assert!(o.is_required("ca"));
+        assert_eq!(shown_value(&o, field_ref("ca"), false), "必填");
+        let o = o.with_field(field_ref("ca"), pem_value("-----BEGIN-----\nx\n"));
+        assert_eq!(shown_value(&o, field_ref("ca"), false), "已设置");
+        assert_eq!(pem_value("  /etc/ca.pem \n"), Some("/etc/ca.pem".into()));
+        assert_eq!(pem_value(" \n "), None);
+        assert_eq!(o.choices(field_ref("cipher"))[0], "AES-128-GCM");
+        assert!(names(&o.options()).contains(&"tlsCrypt"));
+        let n = proxy(json!({"name": "n", "type": "naive"}));
+        assert!(n.is_required("server") && names(&n.options()).contains(&"quic"));
+        assert!(!names(&n.options()).contains(&"quicCongestionControl"));
+        let q = n.with_field(field_ref("quic"), Some(true.into()));
+        assert!(names(&q.options()).contains(&"quicCongestionControl"));
     }
 
     #[test]
