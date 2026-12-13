@@ -21,6 +21,7 @@ class FilesProviderTest {
         assertTrue(isProtectedFilesProviderPath(root, File(root, "kernel")))
         assertTrue(isProtectedFilesProviderPath(root, File(root, "kernel/active/libconcord.so")))
         assertTrue(isProtectedFilesProviderPath(root, File(root, "kernel/pending/libconcord.so")))
+        assertTrue(isProtectedFilesProviderPath(root, File(root, "ui/host_credential")))
     }
 
     @Test
@@ -32,5 +33,7 @@ class FilesProviderTest {
         assertFalse(isProtectedFilesProviderPath(root, File(root, "mitm/resources")))
         assertFalse(isProtectedFilesProviderPath(root, File(root, "mitm/resources/script.js")))
         assertFalse(isProtectedFilesProviderPath(root, File(root, "profiles/1.yaml")))
+        assertFalse(isProtectedFilesProviderPath(root, File(root, "ui")))
+        assertFalse(isProtectedFilesProviderPath(root, File(root, "ui/profiles/1.yaml")))
     }
 }

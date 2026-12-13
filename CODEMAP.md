@@ -19,7 +19,8 @@ Keeping it current (required in every commit that touches mapped files):
   the rest of the markup (`theme`, `types`, `widgets` and one file per page);
   `ui/src/lib.rs` owns `App` and wires each `*_app.rs` module (page behaviour) to the window. A plain `x.rs` holds the
   model or logic and `x_app.rs` its page wiring.
-- The UI makes no JNI calls (except `activity.rs` for back). It talks to the Kotlin shell over one local socket
+- The UI makes no JNI calls (except `activity.rs` for back, a missed surface, leaving the screen and the selection
+  haptic). It talks to the Kotlin shell over one local socket
   (`ui/src/bridge.rs` <-> `UiBridge.kt`): channel 0 carries Core JSON-RPC, channel 1 the shell's own ops.
 - `android/app` is the Kotlin shell: `SlintActivity` hosts the UI; `ServiceStateMachine` alone arbitrates VPN start and
   stop. `android/service` runs the VPN/proxy services; `android/core` loads `libconcord.so` (bundled or in-app updated
@@ -29,7 +30,7 @@ Keeping it current (required in every commit that touches mapped files):
 
 ## Rust UI: core plumbing (ui/src)
 
-- `ui/src/activity.rs` [M] F: JNI to SlintActivity for system back only | A: set_ui, leave | S: The single allowed JNI exception
+- `ui/src/activity.rs` [M] F: JNI to SlintActivity for system back, a missed surface, leaving the screen (finish when moveTaskToBack refuses) and the selection haptic | A: set_ui, leave, haptic, resurface | S: The single allowed JNI exception
 - `ui/src/bridge.rs` [L] F: Local socket to UiBridge.kt: length-prefixed frames, ch0 Core JSON-RPC, ch1 shell ops | A: CH_CORE, CH_SHELL, Handler, Resynced, Dropped, Ended, CoreError | S: Must match UiBridge.kt framing
 - `ui/src/core_caps.rs` [S] F: Core capabilities and rule table; everything allowed until read | A: Capabilities, RuleTable, set_capabilities, set_rules, supports, standing_rule
 - `ui/src/core_feeds_app.rs` [M] F: Connection-lifetime Core feeds and debounce | R: bridge, proxies, state_sync, streams_app | A: Debounce, debounce, warnings_soon, SEARCH_DEBOUNCE, PatchRun
@@ -222,10 +223,10 @@ Keeping it current (required in every commit that touches mapped files):
 - `android/core/src/main/java/com/follow/clash/core/mobile/Mobile.kt` [T] F: JNI declarations for the native Core library | R: FrameReceiver, KernelLoader, PlatformHost | A: Mobile, touch
 ## Android services (android/service)
 
-- `android/service/src/main/java/com/follow/clash/service/FilesProvider.kt` [S] F: DocumentsProvider exposing app files, hiding the MITM CA, host state and kernel/ | A: FilesProvider, canonicalMode, includeFile, filesRoot, resolveFile, isProtectedFilesProviderPath
+- `android/service/src/main/java/com/follow/clash/service/FilesProvider.kt` [S] F: DocumentsProvider exposing app files, hiding the MITM CA, host state, kernel/ and ui/host_credential | A: FilesProvider, canonicalMode, includeFile, filesRoot, resolveFile, isProtectedFilesProviderPath
 - `android/service/src/main/java/com/follow/clash/service/ManagedService.kt` [T] F: Base for VPN/proxy services: start a RunId with options, holds, stop, revoke broadcast, memory trim to Core | R: BroadcastAction, Core, GlobalState, RunId, VpnOptions | A: ManagedService, start, holds, stop, Service, Service
 - `android/service/src/main/java/com/follow/clash/service/ManagedRuns.kt` [T] F: A service's current run: modules and tunnel taken under a lock, released only by what took them | R: RunId, VpnOptions | A: RunResources, Tunnel, ManagedRuns, start, holds, end | S: end never waits for a start in flight; a tunnel the run lost before handover is discarded
-- `android/service/src/main/java/com/follow/clash/service/MitmPressure.kt` [T] F: Maps Android memory signals to Core mitm.SetPressure levels | R: Core | A: MitmPressure, onTrimMemory, onLowMemory, onMemoryInfo, report
+- `android/service/src/main/java/com/follow/clash/service/MitmPressure.kt` [T] F: Maps Android memory signals to Core core.setPressure levels | R: Core | A: MitmPressure, onTrimMemory, onLowMemory, onMemoryInfo, report
 - `android/service/src/main/java/com/follow/clash/service/NetworkObserver.kt` [S] F: Tracks networks and pushes system DNS to the Core; the physical network and its dialable addresses for listeners | R: Core, GlobalState | A: NetworkInfo, PhysicalNetwork, AssignedAddress, dialableAddresses, NetworkObserver, addListener, removeListener, scheduleUpdateDns, start, networkPriority, updateDns | S: Outlives service runs; system nameserver needs DNS from here
 - `android/service/src/main/java/com/follow/clash/service/ProxyService.kt` [T] F: Non-VPN proxy foreground service | R: ManagedRuns, ServiceModules | A: ProxyService, start, holds, stop
 - `android/service/src/main/java/com/follow/clash/service/ServiceConfig.kt` [T] F: Holds notification params and MITM config for services | R: NotificationParams | A: ServiceConfig, updateNotificationParams, updateMitm

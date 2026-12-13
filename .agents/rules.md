@@ -69,8 +69,9 @@ leaving a repo-wide policy as a comment reaches only the reader of that one file
   `android/app/src/main/kotlin/com/follow/clash/UiBridge.kt`). A new capability is a new shell command there.
 - The one exception is `ui/src/activity.rs`, which reaches `SlintActivity` over JNI for what must work with no shell
   connection or whatever holds the focus: the system back (`nativeBack`), the surface a waiting UI missed
-  (`resurface`) and leaving the screen (`moveTaskToBack` / `finish`). Keep the Kotlin side of those to what JNI cannot
-  do alone.
+  (`resurface`), leaving the screen (`moveTaskToBack` / `finish`) and the selection tick (`haptic`), which fires as a
+  selection moves under the finger and cannot wait for a socket round trip. Keep the Kotlin side of those to what JNI
+  cannot do alone.
 - The UI reaches the Core only through the JSON-RPC session the shell opens for its connection (channel 0 of the
   bridge). It never loads `libconcord.so` itself.
 - Do not expose direct filesystem deletion through the Core, the bridge or the Helper; use a scope-specific cleanup

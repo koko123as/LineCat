@@ -152,6 +152,9 @@ internal fun isProtectedFilesProviderPath(root: File, file: File): Boolean {
     if (firstSegment == "kernel") {
         return true
     }
+    if (firstSegment == "ui") {
+        return segments.size == 2 && segments[1] == "host_credential"
+    }
     return firstSegment.startsWith("database.sqlite") ||
         firstSegment == "shared_preferences.json" ||
         firstSegment == "FlClash.lock"

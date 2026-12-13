@@ -1,5 +1,6 @@
 //! What the UI asks of its `SlintActivity` over JNI, where the shell's socket cannot serve:
-//! the system back, which must reach the UI whatever holds its focus.
+//! the system back, which must reach the UI whatever holds its focus, the surface a waiting UI
+//! missed, leaving the screen, and the selection tick, which cannot wait for a socket round trip.
 
 use crate::panics::LockExt;
 use crate::AppWindow;
@@ -108,11 +109,10 @@ mod jni {
         };
         let activity = host.activity as Object;
         let done = with_env(host, |env| unsafe {
-            if minimize {
-                call_bool(env, activity, c"moveTaskToBack", c"(Z)Z", &[1])
-            } else {
-                call_void(env, activity, c"finish", c"()V", &[])
+            if minimize && call_bool(env, activity, c"moveTaskToBack", c"(Z)Z", &[1]) {
+                return true;
             }
+            call_void(env, activity, c"finish", c"()V", &[])
         });
         done.unwrap_or(false)
     }
@@ -221,8 +221,8 @@ mod jni {
             };
             let call: unsafe extern "system" fn(Env, Object, *mut c_void, *const u64) -> u8 =
                 slot(env, CALL_BOOLEAN_METHOD_A);
-            call(env, object, id, args.as_ptr());
-            !exception_cleared(env)
+            let answer = call(env, object, id, args.as_ptr());
+            !exception_cleared(env) && answer != 0
         }
     }
 

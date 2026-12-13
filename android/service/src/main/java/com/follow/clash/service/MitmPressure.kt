@@ -4,7 +4,7 @@ import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import com.follow.clash.core.Core
 
-// The levels of mitm.SetPressure in the Core.
+// The levels of the Core's core.setPressure.
 internal object MitmPressure {
     private const val NONE = 0
     private const val NO_SCRIPTS = 1
