@@ -459,6 +459,8 @@ export component AppWindow inherits Window {
     callback select-node(string, string);
     callback test-group(string);
     callback tab-changed(int);
+    // A phone tab switch started (true) or ended: Rust holds its pushes in between.
+    callback tab-motion(bool);
     // Logs
     in property <[LogItem]> logs;
     in property <[string]> log-offered;
@@ -1019,16 +1021,12 @@ export component AppWindow inherits Window {
     // The page left stays drawn only until the switch ends: faded out it would still sit
     // over the new page and take its touches.
     property <int> tab-leaving: root.tab-t < 1 ? root.tab-prev : -1;
-    // FlClash's `RepaintBoundary` around the dock and its snapshot of a page off its resting
-    // place (home.dart `_FadeTabPage`): while a finger holds the dock or a switch runs, each
-    // page is drawn from a cached layer, so a frame that only moves the lens or slides the
-    // pages repaints neither page's cards, charts and shadows. Off at rest, so scrolling and
-    // live updates draw straight to the window as before.
-    property <bool> dock-held;
-    // Held only while the dock is drawn, so a dock taken away mid-press (the keyboard, a
-    // modal) never leaves the pages cached.
-    property <bool> dock-shown: !root.wide && root.keyboard == 0 && root.floating-bar && !root.po-modal;
-    property <bool> pg-snapshot: (root.dock-held && root.dock-shown) || root.tab-prev >= 0;
+    // FlClash's snapshot of a page off its resting place (home.dart `_FadeTabPage`), allowed
+    // only while `_switching`: a held dock is not a switch, and a cached page the dashboard's
+    // live updates dirty every frame costs more than drawing it straight. While the switch
+    // runs, Rust holds its pushes (`tab-motion`) and looping animations stand still
+    // (`Away.moving`, FlClash's `TickerMode`), so the layers stay valid.
+    property <bool> pg-snapshot: root.tab-prev >= 0;
     pure function tab-x(t: int) -> length {
         if (root.tab-prev < 0 || root.tab-fade) { return 0px; }
         if (t == root.tab) { return root.tab-dir * root.width * (1 - root.tab-eased); }
@@ -1044,7 +1042,11 @@ export component AppWindow inherits Window {
     tab-done := Timer {
         interval: root.tab-span;
         running: root.tab-prev >= 0;
-        triggered => { root.tab-prev = -1; }
+        triggered => {
+            root.tab-prev = -1;
+            Away.moving = false;
+            root.tab-motion(false);
+        }
     }
     // `go` drops a sub page without its leave step, so a tab tap leaves it the way the
     // back key does first; one that asks or stays keeps the tab.
@@ -1080,6 +1082,8 @@ export component AppWindow inherits Window {
             root.tab-prev = root.tab;
             root.tab-started = animation-tick();
             tab-done.restart();
+            Away.moving = true;
+            root.tab-motion(true);
         }
         root.go(t);
     }
@@ -2532,11 +2536,9 @@ export component AppWindow inherits Window {
                     // passes each destination, and let go it settles on the one under it.
                     property <length> slot-w: (self.width - 8px) / root.dk-n;
                     property <bool> held: dk-ta.pressed;
-                    init => { root.dock-held = false; }
                     property <length> finger: dk-ta.mouse-x;
                     property <int> hover: clamp(floor((self.finger - 4px) / self.slot-w), 0, root.dk-n - 1);
                     property <bool> dragged;
-                    changed held => { root.dock-held = self.held; }
                     changed hover => {
                         if (self.held && self.dragged) { Haptics.tick(); }
                     }

@@ -184,6 +184,28 @@ static UI_RUNNING: AtomicBool = AtomicBool::new(false);
 /// What a UI that waited its turn dropped meanwhile, for the app log once a shell connects.
 static TURN_WAIT: Mutex<Option<String>> = Mutex::new(None);
 
+type UiJob = Box<dyn FnOnce(AppWindow) + Send>;
+
+/// UI work held while a phone tab switch slides (`tab-motion`), landing once it ends.
+struct UiHold {
+    since: Option<std::time::Instant>,
+    jobs: Vec<UiJob>,
+}
+
+static UI_HOLD: Mutex<UiHold> = Mutex::new(UiHold {
+    since: None,
+    jobs: Vec::new(),
+});
+/// A switch never ends unseen past this, so a lost `tab-motion(false)` holds nothing for long.
+const UI_HOLD_MAX: Duration = Duration::from_millis(800);
+
+pub(crate) fn ui_held() -> bool {
+    UI_HOLD
+        .locked()
+        .since
+        .is_some_and(|at| at.elapsed() < UI_HOLD_MAX)
+}
+
 #[cfg(target_os = "android")]
 struct UiTurn {
     waited: bool,
@@ -754,9 +776,41 @@ fn profile_ref(path: &std::path::Path) -> Value {
 
 impl App {
     fn ui(&self, f: impl FnOnce(AppWindow) + Send + 'static) {
+        let late = {
+            let mut hold = UI_HOLD.locked();
+            match hold.since {
+                Some(at) if at.elapsed() < UI_HOLD_MAX => {
+                    hold.jobs.push(Box::new(f));
+                    return;
+                }
+                Some(_) => {
+                    hold.since = None;
+                    std::mem::take(&mut hold.jobs)
+                }
+                None => Vec::new(),
+            }
+        };
         let _ = self.ui.upgrade_in_event_loop(move |ui| {
+            for job in late {
+                let _ = panics::catch(|| job(ui.clone_strong()));
+            }
             let _ = panics::catch(|| f(ui));
         });
+    }
+
+    fn tab_motion(&self, ui: &AppWindow, moving: bool) {
+        let jobs = {
+            let mut hold = UI_HOLD.locked();
+            if moving {
+                hold.since = Some(std::time::Instant::now());
+                return;
+            }
+            hold.since = None;
+            std::mem::take(&mut hold.jobs)
+        };
+        for job in jobs {
+            let _ = panics::catch(|| job(ui.clone_strong()));
+        }
     }
 
     fn bridge(&self) -> Result<Bridge, String> {
@@ -4679,6 +4733,13 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
         locate_offset(&ui, &group)
     });
     let a = app.clone();
+    let w = ui.as_weak();
+    ui.on_tab_motion(move |moving| {
+        if let Some(ui) = w.upgrade() {
+            a.tab_motion(&ui, moving);
+        }
+    });
+    let a = app.clone();
     ui.on_tab_changed(move |tab| {
         // Tabs follow FlClash's mobile bar: 0 dashboard, 1 proxies, 2 profiles, 3 tools.
         if tab == 1 {
@@ -4703,11 +4764,9 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     app.bind_backup(&ui);
     streams_app::start_ticker(&app, &ui);
     let a = app.clone();
-    let w = ui.as_weak();
     ui.on_page_shown(move || {
-        if let Some(ui) = w.upgrade() {
-            a.tick_requests(&ui);
-        }
+        let app = a.clone();
+        a.ui(move |ui| app.tick_requests(&ui));
     });
 
     Ok((ui, app))

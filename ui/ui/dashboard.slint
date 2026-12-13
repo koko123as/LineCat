@@ -57,7 +57,7 @@ component CatButton inherits Rectangle {
     property <float> amp: root.busy ? 1 : 0;
     animate amp { duration: 300ms; easing: ease-in-out; }
     // Read only while moving, so a resting cat asks for no frames.
-    property <bool> moving: root.amp > 0 && !Away.away;
+    property <bool> moving: root.amp > 0 && !Away.away && !Away.moving;
     property <float> wave: root.moving ? sin(animation-tick() / 1400ms * 360deg) : 0;
     property <float> beat: root.moving ? sin(animation-tick() / 700ms * 360deg) : 0;
     // `ElasticPress` (current_outbound.dart): a press swells the cat and a drag stretches it
@@ -236,7 +236,7 @@ component StatusCard inherits DashCard {
                             width: w;
                             border-radius: self.height / 2;
                             background: Theme.s.block;
-                            opacity: Away.away ? 1 : 0.75 + 0.25 * Math.cos(360deg * mod(animation-tick() / 1ms, 1600) / 1600);
+                            opacity: Away.away || Away.moving ? 1 : 0.75 + 0.25 * Math.cos(360deg * mod(animation-tick() / 1ms, 1600) / 1600);
                         }
                     }
                     if !root.status.failed && !root.chips-loading: HorizontalLayout {
@@ -2668,7 +2668,7 @@ component IpQualityRow inherits HorizontalLayout {
                 height: 14px;
                 border-radius: self.height / 2;
                 background: Theme.s.block;
-                opacity: Away.away ? 1 : 0.75 + 0.25 * Math.cos(360deg * mod(animation-tick() / 1ms, 1600) / 1600);
+                opacity: Away.away || Away.moving ? 1 : 0.75 + 0.25 * Math.cos(360deg * mod(animation-tick() / 1ms, 1600) / 1600);
             }
         }
     }

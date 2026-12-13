@@ -42,7 +42,7 @@ export component ActivityIndicator inherits Rectangle {
     property <duration> born;
     init => { self.born = animation-tick(); }
     property <float> loop-ms: root.page ? 1200 : 3200;
-    property <float> t: Away.away ? 0 : mod(animation-tick() / 1ms, root.loop-ms) / root.loop-ms;
+    property <float> t: Away.away || Away.moving ? 0 : mod(animation-tick() / 1ms, root.loop-ms) / root.loop-ms;
     property <float> rise: Away.away ? 1 : clamp((animation-tick() - root.born) / 240ms, 0, 1);
     // The ring.
     property <float> side: min(root.width, root.height) / 1px;

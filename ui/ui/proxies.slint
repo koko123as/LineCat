@@ -65,7 +65,7 @@ component DelayBadge inherits Rectangle {
                 height: 4px;
                 border-radius: self.height / 2;
                 background: Theme.s.primary;
-                opacity: Away.away ? 1 : 0.25 + 0.75 * max(0, Math.sin((animation-tick() / 1ms - d * 160) * 0.36deg));
+                opacity: Away.away || Away.moving ? 1 : 0.25 + 0.75 * max(0, Math.sin((animation-tick() / 1ms - d * 160) * 0.36deg));
             }
         }
     }

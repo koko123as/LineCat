@@ -51,6 +51,9 @@ pub(crate) fn start_ticker(app: &Arc<App>, ui: &AppWindow) {
             slint::TimerMode::Repeated,
             Duration::from_secs(1),
             move || {
+                if crate::ui_held() {
+                    return;
+                }
                 if let Some(ui) = w.upgrade() {
                     let _ = crate::panics::catch(|| {
                         a.tick_requests(&ui);

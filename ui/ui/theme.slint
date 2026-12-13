@@ -190,6 +190,8 @@ export global Suspend {
 // (the event loop wakes every frame while any animation runs, seen or not).
 export global Away {
     in property <bool> away;
+    // A phone tab switch runs: looping animations hold still so the pages' layers stay valid.
+    in-out property <bool> moving;
 }
 
 // Pictures by http url (`net_images.rs`); `rev` bumps as downloads land.
