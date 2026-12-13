@@ -1014,7 +1014,7 @@ component ReqList inherits Rectangle {
             root.owed = 0px;
             if (lv.content-y != 0px) { lv.content-y = 0; }
         } else if (root.owed != 0px) {
-            lv.content-y = max(lv.content-y - root.owed, min(0px, lv.height - lv.content-height));
+            lv.content-y = clamp(lv.content-y - root.owed, min(0px, lv.height - lv.content-height), 0px);
             root.owed = 0px;
         }
     }
