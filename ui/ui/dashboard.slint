@@ -4,7 +4,7 @@ import {
 } from "types.slint";
 import {
     Type, Radius, Theme, Dock, Icons, Suspend, Away, NetImages, ServiceGlyphs, SheetDrag, SideSheet, LiveTone,
-    SheetMotion, SwitchSettle, DialogFrom } from "theme.slint";
+    SheetMotion, SwitchSettle, DialogFrom, Kinetic } from "theme.slint";
 import { Icon, FilledIcon, IconButton, AppBar, Switch, Chip, ProgressRing, ActivityIndicator, FeedBar, TipHold, ElasticPress, WavyProgress } from "widgets.slint";
 
 // `DashboardCard`: the card a widget sits on; `DashHeader` draws its header row.
@@ -1362,29 +1362,26 @@ export component SnapSheet inherits Rectangle {
         root.sheet-held = false;
         if (root.mode == 1) { root.drag-end(-v); }
     }
-    // A release that left the content moving: it decelerates as UIScrollView's normal rate
-    // (0.998 a millisecond), fed to the content step by step.
+    // A release that left the content moving: Flutter's `ClampingScrollSimulation`, as
+    // FlClash's `NextClampingScrollPhysics`, stepped once a frame off `animation-tick()`.
     property <bool> cf-on;
     property <float> cf-v;
-    property <float> cf-done;
+    property <length> cf-done;
     property <duration> cf-at;
+    property <float> cf-t: root.cf-on && !Away.away ? (animation-tick() - root.cf-at) / 1s : 0;
+    property <length> cf-x: root.cf-on ? Kinetic.distance(root.cf-v, root.cf-t) * 1px : 0px;
+    changed cf-x => {
+        if (!root.cf-on) { return; }
+        root.overflow(self.cf-x - root.cf-done);
+        root.cf-done = self.cf-x;
+        if (root.cf-t >= Kinetic.duration(root.cf-v) || (root.cf-v < 0 && root.content-at-top)) { root.cf-on = false; }
+    }
     function fling-content(v: float) {
-        if (abs(v) < 50) { return; }
+        if (abs(v) < 50 || Away.away) { return; }
         root.cf-v = v;
-        root.cf-done = 0;
+        root.cf-done = 0px;
         root.cf-at = animation-tick();
         root.cf-on = true;
-    }
-    Timer {
-        interval: 16ms;
-        running: root.cf-on;
-        triggered => {
-            let t = (animation-tick() - root.cf-at) / 1s;
-            let x = root.cf-v / 2 * (1 - Math.exp(-2 * t));
-            root.overflow((x - root.cf-done) * 1px);
-            root.cf-done = x;
-            if (abs(root.cf-v * Math.exp(-2 * t)) < 20) { root.cf-on = false; }
-        }
     }
     // A press caught mid-settle that never moved lets go where it stands.
     Timer {

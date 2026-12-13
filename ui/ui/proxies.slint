@@ -457,7 +457,7 @@ export component Proxies inherits Rectangle {
     }
 
     // `animateScrollTo`: locating the current node scrolls there over 300 ms easeOutCubic,
-    // a Timer stepping it only while it runs; a finger or a clamp moving the list cancels it.
+    // stepped once a frame while it runs; a finger or a clamp moving the list cancels it.
     property <length> sc-from;
     property <length> sc-to;
     property <length> sc-last;
@@ -478,20 +478,17 @@ export component Proxies inherits Rectangle {
         root.sc-at = animation-tick();
         root.sc-running = true;
     }
-    sc-timer := Timer {
-        interval: 16ms;
-        running: root.sc-running;
-        triggered => {
-            if (abs(flick.content-y - root.sc-last) > 0.5px) {
-                root.sc-running = false;
-                return;
-            }
-            let t = clamp((animation-tick() - root.sc-at) / 300ms, 0, 1);
-            let e = 1 - Math.pow(1 - t, 3);
-            flick.content-y = root.sc-from + (root.sc-to - root.sc-from) * e;
-            root.sc-last = flick.content-y;
-            if (t >= 1) { root.sc-running = false; }
+    property <float> sc-t: root.sc-running && !Away.away ? clamp((animation-tick() - root.sc-at) / 300ms, 0, 1) : 0;
+    changed sc-t => {
+        if (!root.sc-running) { return; }
+        if (abs(flick.content-y - root.sc-last) > 0.5px) {
+            root.sc-running = false;
+            return;
         }
+        let e = 1 - Math.pow(1 - self.sc-t, 3);
+        flick.content-y = root.sc-from + (root.sc-to - root.sc-from) * e;
+        root.sc-last = flick.content-y;
+        if (self.sc-t >= 1) { root.sc-running = false; }
     }
 
     VerticalLayout {
@@ -524,7 +521,7 @@ export component Proxies inherits Rectangle {
             height: 44px;
             property <bool> overflow: tabs.preferred-width > self.width;
             // `group_tabs`: the chosen tab glides to the centre over 300 ms easeOutCubic,
-            // stepped by a Timer only while it runs; a drag of the strip cancels it.
+            // stepped once a frame while it runs; a drag of the strip cancels it.
             property <length> ts-from;
             property <length> ts-to;
             property <length> ts-last;
@@ -542,20 +539,17 @@ export component Proxies inherits Rectangle {
                 tabbar.ts-at = animation-tick();
                 tabbar.ts-running = true;
             }
-            Timer {
-                interval: 16ms;
-                running: tabbar.ts-running;
-                triggered => {
-                    if (abs(tab-flick.content-x - tabbar.ts-last) > 0.5px) {
-                        tabbar.ts-running = false;
-                        return;
-                    }
-                    let t = clamp((animation-tick() - tabbar.ts-at) / 300ms, 0, 1);
-                    let e = 1 - Math.pow(1 - t, 3);
-                    tab-flick.content-x = tabbar.ts-from + (tabbar.ts-to - tabbar.ts-from) * e;
-                    tabbar.ts-last = tab-flick.content-x;
-                    if (t >= 1) { tabbar.ts-running = false; }
+            property <float> ts-t: tabbar.ts-running && !Away.away ? clamp((animation-tick() - tabbar.ts-at) / 300ms, 0, 1) : 0;
+            changed ts-t => {
+                if (!tabbar.ts-running) { return; }
+                if (abs(tab-flick.content-x - tabbar.ts-last) > 0.5px) {
+                    tabbar.ts-running = false;
+                    return;
                 }
+                let e = 1 - Math.pow(1 - self.ts-t, 3);
+                tab-flick.content-x = tabbar.ts-from + (tabbar.ts-to - tabbar.ts-from) * e;
+                tabbar.ts-last = tab-flick.content-x;
+                if (self.ts-t >= 1) { tabbar.ts-running = false; }
             }
             tab-flick := Flickable {
                 width: tabbar.overflow ? tabbar.width - 44px : tabbar.width;

@@ -344,6 +344,25 @@ export global SheetDrag {
     }
 }
 
+// Flutter's `ClampingScrollSimulation` (Android's spline fling, friction 0.015) for a release
+// at `v` px/s; `t` in seconds. Written with `pow` alone: the duration is
+// (0.35 |v| / k)^(1 / (r - 1)) and the reach k (0.35 |v| / k)^(r / (r - 1)), r = ln 0.78 / ln 0.9.
+export global Kinetic {
+    public pure function duration(v: float) -> float {
+        if (abs(v) < 1) { return 0; }
+        return Math.pow(0.35 * abs(v) / 778.353, 0.7362676);
+    }
+    public pure function reach(v: float) -> float {
+        return 778.353 * Math.pow(0.35 * abs(v) / 778.353, 1.7362676);
+    }
+    public pure function distance(v: float, t: float) -> float {
+        let d = Kinetic.duration(v);
+        if (d <= 0) { return 0; }
+        let p = clamp(t / d, 0, 1);
+        return (v < 0 ? -1 : 1) * Kinetic.reach(v) * (1 - Math.pow(1 - p, 2.3582018));
+    }
+}
+
 // `SelectionSheet._revealSelected`: the list offset that centres a row at `y` of height `h`,
 // or the current one when the row already shows whole.
 export global Reveal {

@@ -548,3 +548,7 @@ Handoff items 2–7:
   content handler is enabled only while the sheet may take the drag (content at its top, sheet below its detent,
   settling or coasting), read at the press and locked for the gesture; otherwise the list gets the press undelayed and
   flings natively. The grabber and title drag the sheet through their own area; the slop is not replayed.
+- Sheet content fling (2026-12-13): the content run from a release a snap sheet owned is Flutter's
+  `ClampingScrollSimulation` (`Kinetic`, FlClash's `NextClampingScrollPhysics`) stepped once a frame off
+  `animation-tick()`, stopping at the top; the 16 ms Timer and its 0.5 s decay are gone. The proxies page's locate
+  scroll and group tab glide step per frame the same way.
