@@ -302,6 +302,7 @@ impl App {
             ui.set_ctx_w(at.get_w());
             ui.set_ctx_h(at.get_h());
             ui.set_ctx_point(at.get_point());
+            ui.set_ctx_avoid(at.get_avoid());
             ui.set_ctx_row_top(at.get_row_top());
             ui.set_ctx_row_bottom(at.get_row_bottom());
             ui.set_ctx_a("".into());

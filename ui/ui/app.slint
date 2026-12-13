@@ -379,6 +379,7 @@ export component AppWindow inherits Window {
     in-out property <length> ctx-h;
     // `Anchor.press` placement of the row menu, set with `ctx-x` from Rust.
     in-out property <bool> ctx-point;
+    in-out property <bool> ctx-avoid;
     in-out property <length> ctx-row-top;
     in-out property <length> ctx-row-bottom;
     callback ctx-picked(string, string, string, string);
@@ -535,6 +536,7 @@ export component AppWindow inherits Window {
     in-out property <int> color-mode;
     in property <[color]> color-grid;
     in property <int> color-grid-selected: -1;
+    in property <int> color-grid-cols;
     in property <bool> color-light-ink;
     in property <float> color-spec-x;
     in property <float> color-spec-y;
@@ -2452,6 +2454,7 @@ export component AppWindow inherits Window {
                         hex <=> root.color-hex;
                         mode <=> root.color-mode;
                         grid: root.color-grid;
+                        grid-cols: root.color-grid-cols;
                         grid-selected: root.color-grid-selected;
                         grid-light-ink: root.color-light-ink;
                         spec-x: root.color-spec-x;
@@ -3794,7 +3797,7 @@ export component AppWindow inherits Window {
             aw: root.ctx-w;
             ah: root.ctx-h;
             point: root.ctx-point;
-            avoid: true;
+            avoid: root.ctx-avoid;
             row-top: root.ctx-row-top;
             row-bottom: root.ctx-row-bottom;
             picked(id) => {

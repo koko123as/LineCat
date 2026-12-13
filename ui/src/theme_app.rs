@@ -154,6 +154,7 @@ fn show_draft(ui: &AppWindow, settings: &store::Settings, draft: &Draft, grid: &
     if from == From::Open || ui.get_color_grid().row_count() == 0 {
         let model: Vec<slint::Color> = grid.iter().map(|c| rgb(*c)).collect();
         ui.set_color_grid(ModelRc::new(VecModel::from(model)));
+        ui.set_color_grid_cols(colors::GRID_COLUMNS as i32);
     }
     let selected = grid.iter().position(|c| *c == color);
     ui.set_color_grid_selected(selected.map(|i| i as i32).unwrap_or(-1));

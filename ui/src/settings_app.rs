@@ -822,6 +822,7 @@ impl App {
                         ui.set_ctx_w(anchor.get_w());
                         ui.set_ctx_h(anchor.get_h());
                         ui.set_ctx_point(anchor.get_point());
+                        ui.set_ctx_avoid(anchor.get_avoid());
                         ui.set_ctx_row_top(anchor.get_row_top());
                         ui.set_ctx_row_bottom(anchor.get_row_bottom());
                         ui.set_ctx_kind("ua".into());
