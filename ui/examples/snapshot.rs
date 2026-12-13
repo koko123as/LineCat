@@ -1708,7 +1708,7 @@ fn snapshot_rules(ui: &AppWindow, overlay: &str, w: u32) {
         ui.set_ctx_names(ModelRc::default());
         ui.set_ctx_items(menu(vec![
             ("add", "plus", "添加", false),
-            ("presets", "bolt", "快捷操作", false),
+            ("presets", "rule-presets", "快捷操作", false),
             ("quick-edit", "compose", "快速编辑", false),
         ]));
         ui.set_ctx_x(w as f32 - 48.0);
@@ -2192,7 +2192,6 @@ fn main() {
             title: (*title).into(),
             subtitle: (*sub).into(),
             chip: (*chip).into(),
-            url: resources::default_url(key).into(),
             busy: *busy,
         })
         .collect::<Vec<_>>(),
@@ -2205,7 +2204,6 @@ fn main() {
                     title: (*title).into(),
                     subtitle: (*sub).into(),
                     chip: (*chip).into(),
-                    url: "https://example.com/r".into(),
                     busy: *busy,
                 })
                 .collect::<Vec<_>>(),

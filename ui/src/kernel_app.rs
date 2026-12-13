@@ -639,7 +639,6 @@ fn manifest_json(m: &Manifest) -> String {
     json!({
         "upstream": m.upstream,
         "time": m.time,
-        "protocol": m.protocol,
         "bundled": kernel::BUNDLED_COMMIT,
         "files": files,
     })

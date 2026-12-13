@@ -589,8 +589,6 @@ export component AppWindow inherits Window {
     // search, filters and selection (`req-feed`).
     in-out property <bool> feed-open;
     in-out property <bool> feed-tall;
-    // The open requests list stands at its top, so a pull down moves its sheet.
-    property <bool> feed-at-top: true;
     in-out property <bool> feed-searching;
     in-out property <string> feed-query;
     callback req-feed(bool, int);
@@ -1103,7 +1101,6 @@ export component AppWindow inherits Window {
     // `DashboardFeed`: 0 live connections (on the active ones), 1 recent requests, 2 DNS.
     public function open-feed(feed: int) {
         root.feed-tall = false;
-        root.feed-at-top = true;
         root.feed-searching = false;
         root.feed-query = "";
         root.req-sheet-open = false;
@@ -1354,17 +1351,8 @@ export component AppWindow inherits Window {
     // 请求捕获: off, the requests page and every way to it are gone.
     in property <bool> requests-on: true;
     property <bool> phone-requests: root.captures-http && root.requests-on;
-    // The floating dock's destinations in order, and the slot of each tab.
+    // The floating dock's destinations in order, and the tab at each slot.
     property <int> dk-n: 3 + (root.has-proxies ? 1 : 0) + (root.phone-requests ? 1 : 0);
-    pure function dk-slot(t: int) -> int {
-        if (t == 0) { return 0; }
-        let p = root.has-proxies ? 1 : 0;
-        if (t == 1) { return 1; }
-        if (t == 4) { return 1 + p; }
-        let r = root.phone-requests ? 1 : 0;
-        if (t == 2) { return 1 + p + r; }
-        return 2 + p + r;
-    }
     pure function dk-tab(i: int) -> int {
         let p = root.has-proxies ? 1 : 0;
         let r = root.phone-requests ? 1 : 0;
@@ -2647,10 +2635,7 @@ export component AppWindow inherits Window {
                     root.req-select(id, false);
                 }
                 row-menu(id) => { root.req-row-menu(id); }
-                following(on) => {
-                    root.feed-at-top = on;
-                    root.req-following(on);
-                }
+                following(on) => { root.req-following(on); }
                 detail-tab(i) => { root.req-detail-tab(i); }
                 detail-close => { root.req-detail-close(); }
                 detail-menu => { root.req-detail-menu(); }

@@ -315,10 +315,9 @@ export struct LogItem {
     id: int,
     level: string,
     time: string,
-    // The time of day, the minute the record groups under, that minute's header text, and
-    // whether this record is the newest of its minute (draws the header).
+    // The time of day, the header text of the minute the record groups under, and whether
+    // this record is the newest of its minute (draws the header).
     clock: string,
-    minute: string,
     group: string,
     head: bool,
     text: string,
@@ -477,7 +476,6 @@ export struct ResourceItem {
     title: string,
     subtitle: string,
     chip: string,
-    url: string,
     busy: bool,
 }
 

@@ -32,8 +32,6 @@ internal interface ServiceStateHost {
 
     fun tile(): TileGateway?
 
-    fun app(): AppGateway?
-
     fun notifyStopped(failure: StartFailure?, stillCurrent: () -> Boolean)
 
     suspend fun quickSetup(initParams: String, setupParams: String): Result<String>
@@ -41,14 +39,6 @@ internal interface ServiceStateHost {
 
 internal fun interface TileGateway {
     fun handleStart()
-}
-
-internal interface AppGateway {
-    fun requestNotificationPermission(callback: (Boolean) -> Unit)
-
-    fun requestLocalNetworkPermission(callback: (Boolean) -> Unit)
-
-    fun prepareVpn(request: VpnConsentRequest)
 }
 
 /** One start's wait for VPN consent. It settles once; the main thread shows no dialog for it after. */
@@ -63,8 +53,6 @@ internal class VpnConsentRequest(private val answer: (Boolean) -> Unit) {
     }
 
     fun withdraw(): Boolean = settled.compareAndSet(false, true)
-
-    fun refuse() = answer(false)
 }
 
 /**
@@ -101,8 +89,6 @@ internal object AndroidServiceStateHost : ServiceStateHost {
 
     override fun tile(): TileGateway? =
         if (UiBridge.hasReadyUi) TileGateway(UiBridge::requestStart) else null
-
-    override fun app(): AppGateway? = null
 
     override fun notifyStopped(failure: StartFailure?, stillCurrent: () -> Boolean) {
         UiBridge.reportStopped(failure?.code, stillCurrent)

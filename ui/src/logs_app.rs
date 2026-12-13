@@ -66,7 +66,6 @@ pub fn log_item(id: usize, r: &Record) -> LogItem {
         level: r.level.as_str().into(),
         time: r.date_time.as_str().into(),
         clock: logs::clock_of(&r.date_time).into(),
-        minute: logs::minute_of(&r.date_time).into(),
         group: logs::clock_of(logs::minute_of(&r.date_time)).into(),
         head: false,
         text: r.payload.as_str().into(),
@@ -83,7 +82,7 @@ pub fn log_item(id: usize, r: &Record) -> LogItem {
 
 /// `items` (newest first) with the first of each minute marked to draw its header.
 pub fn log_heads(mut items: Vec<LogItem>) -> Vec<LogItem> {
-    let minutes: Vec<&str> = items.iter().map(|l| l.minute.as_str()).collect();
+    let minutes: Vec<&str> = items.iter().map(|l| logs::minute_of(&l.time)).collect();
     let heads = logs::minute_heads(&minutes);
     for (item, head) in items.iter_mut().zip(heads) {
         item.head = head;
@@ -450,7 +449,7 @@ mod tests {
     fn a_new_log_in_the_same_minute_takes_the_header_off_the_one_below() {
         let at = |id: i32, minute: &str| LogItem {
             id,
-            minute: minute.into(),
+            time: format!("2026-11-25 {minute}:00").into(),
             ..Default::default()
         };
         let model = VecModel::from(log_heads(vec![at(1, "17:30"), at(0, "17:29")]));

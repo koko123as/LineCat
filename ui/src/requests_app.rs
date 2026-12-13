@@ -1257,12 +1257,6 @@ impl App {
                         .map(|m| crate::size(m.len() as i64))
                         .unwrap_or_default()
                         .into(),
-                    url: settings
-                        .geox_url
-                        .get(*key)
-                        .cloned()
-                        .unwrap_or_default()
-                        .into(),
                     busy: busy.contains(*name),
                 }
             })
@@ -1276,7 +1270,6 @@ impl App {
                 .unwrap_or_else(|| "未知".into())
                 .into(),
             chip: chip.into(),
-            url: r.url.into(),
             busy,
         };
         let syncing = res_syncing().locked().clone();

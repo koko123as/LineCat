@@ -32,7 +32,6 @@ private class FakeCore(
     val closed = CopyOnWriteArrayList<Long>()
     var opened = 0
     var refuseOpen = false
-    var openFailure: Exception? = null
     var refuseSend = false
     var hello: String? = helloAnswer()
     var loseAfterAnswering: String? = null
@@ -43,7 +42,6 @@ private class FakeCore(
     private val receivers = ConcurrentHashMap<Long, FrameReceiver>()
 
     override fun open(receiver: FrameReceiver): Long {
-        openFailure?.let { throw it }
         if (refuseOpen) return 0
         opened++
         receivers[opened.toLong()] = receiver
@@ -156,25 +154,6 @@ class CoreClientTest {
 
         assertEquals(CoreCallException.NOT_RUNNING, error.kind)
         assertTrue(core.sent.isEmpty())
-    }
-
-    @Test
-    fun `a call for a Core that may not run passes where none is known to run and nowhere else`() {
-        val absent = FakeCore().apply { refuseOpen = true }
-        CoreClient(absent).callIfRunning("usage.stop")
-        assertTrue(absent.sent.isEmpty())
-
-        val failures =
-            listOf(
-                FakeCore().apply { openFailure = IllegalStateException("no reference to the receiver") },
-                FakeCore().apply { openFailure = RuntimeException("the core runs but opened no session") },
-                FakeCore().apply { hello = RESULT },
-                FakeCore().apply { onSend = { method -> method != "usage.stop" } },
-            )
-        failures.forEach { core ->
-            val error = assertThrows(CoreCallException::class.java) { CoreClient(core).callIfRunning("usage.stop") }
-            assertEquals("unavailable", error.kind)
-        }
     }
 
     @Test
@@ -586,16 +565,6 @@ class CoreClientTest {
         assertEquals(1, core.opened)
     }
 
-    @Test
-    fun `closing the client ends the session`() {
-        val core = FakeCore()
-        val client = CoreClient(core)
-        client.call("a")
-
-        client.close()
-
-        assertEquals(listOf(1L), core.closed)
-    }
 }
 
 class TunOptionsTest {

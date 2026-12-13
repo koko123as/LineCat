@@ -6,8 +6,6 @@ import com.follow.clash.common.RunId
 import com.follow.clash.common.extras
 import com.follow.clash.models.RunObservation
 import com.follow.clash.models.SharedState
-import com.follow.clash.plugins.VpnConsent
-import com.follow.clash.plugins.VpnPreparation
 import com.follow.clash.service.ManagedRuns
 import com.follow.clash.service.ManagedService
 import com.follow.clash.service.RunResources
@@ -29,6 +27,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -63,56 +62,6 @@ private class FakeTile : TileGateway {
 
     override fun handleStart() {
         startCount++
-    }
-}
-
-private class FakeApp(
-    private val notificationGranted: Boolean = true,
-    private val localNetworkGranted: Boolean = true,
-    private val vpnGranted: Boolean = true,
-    private val holdVpnPreparation: Boolean = false,
-) : AppGateway {
-    var beforeVpnPrepared: (() -> Unit)? = null
-    var localNetworkRequests = 0
-    var held: VpnConsentRequest? = null
-
-    override fun requestNotificationPermission(callback: (Boolean) -> Unit) =
-        callback(notificationGranted)
-
-    override fun requestLocalNetworkPermission(callback: (Boolean) -> Unit) {
-        localNetworkRequests++
-        callback(localNetworkGranted)
-    }
-
-    override fun prepareVpn(request: VpnConsentRequest) {
-        beforeVpnPrepared?.invoke()
-        if (holdVpnPreparation) {
-            held = request
-            return
-        }
-        request.settle(vpnGranted)
-    }
-}
-
-/** The app bridge's main thread: posts wait in [queue], and the production [VpnConsent] decides. */
-private class MainThreadApp : AppGateway {
-    val queue = ArrayDeque<() -> Unit>()
-    var dialogs = 0
-    val consent = VpnConsent {
-        dialogs++
-        VpnPreparation.SHOWN
-    }
-
-    override fun requestNotificationPermission(callback: (Boolean) -> Unit) = callback(true)
-
-    override fun requestLocalNetworkPermission(callback: (Boolean) -> Unit) = callback(true)
-
-    override fun prepareVpn(request: VpnConsentRequest) {
-        queue.addLast { consent.request(request) }
-    }
-
-    fun runPosted() {
-        while (queue.isNotEmpty()) queue.removeFirst()()
     }
 }
 
@@ -248,10 +197,7 @@ private class FakeHost(
     var setupResult: Result<String> = Result.success("")
     var vpnPermissionGranted = true
     var tile: TileGateway? = null
-    var app: AppGateway? = null
     var duringSetup: (suspend () -> Unit)? = null
-    var onApp: ((call: Int) -> Unit)? = null
-    private var appCalls = 0
 
     val toasts = mutableListOf<String>()
     val logs = mutableListOf<String>()
@@ -315,11 +261,6 @@ private class FakeHost(
     override fun isVpnPermissionGranted(): Boolean = vpnPermissionGranted
 
     override fun tile(): TileGateway? = tile
-
-    override fun app(): AppGateway? {
-        onApp?.invoke(++appCalls)
-        return app
-    }
 
     fun drainMainQueue() {
         while (mainQueue.isNotEmpty()) {
@@ -527,32 +468,16 @@ class ServiceStateMachineTest {
     }
 
     @Test
-    fun `a denied notification permission cancels the start`() = runTest {
-        val host = FakeHost(backgroundScope)
-        host.app = FakeApp(notificationGranted = false)
-        val machine = host.machine
-        machine.sync(configuredState())
-
-        assertFalse(machine.startAsUi().await())
-        assertEquals(0, host.startCalls)
-        assertEquals(RunState.STOPPED, machine.runState.value)
-        assertEquals(1, host.stoppedNotifications)
-    }
-
-    @Test
     fun `a start repeated on a settled run asks for nothing and keeps the service`() = runTest {
         val host = FakeHost(backgroundScope)
         val machine = host.machine
         machine.sync(configuredState())
         machine.startAsUi().await()
         val token = host.satisfiedBy
-        val app = FakeApp(notificationGranted = false)
-        host.app = app
 
         assertTrue(machine.startAsUi().await())
 
         assertTrue(host.satisfiedBy === token)
-        assertEquals(0, app.localNetworkRequests)
         assertEquals(1, host.startCalls)
         assertEquals(0, host.stopCalls)
         assertEquals(RunState.STARTED, machine.runState.value)
@@ -565,7 +490,7 @@ class ServiceStateMachineTest {
         machine.sync(configuredState(enable = false))
         machine.startAsUi().await()
         machine.sync(configuredState(enable = true))
-        host.app = FakeApp(vpnGranted = false)
+        host.vpnPermissionGranted = false
 
         assertFalse(machine.startAsUi().await())
 
@@ -577,7 +502,7 @@ class ServiceStateMachineTest {
     @Test
     fun `a denied vpn permission cancels the start`() = runTest {
         val host = FakeHost(backgroundScope)
-        host.app = FakeApp(vpnGranted = false)
+        host.vpnPermissionGranted = false
         val machine = host.machine
         machine.sync(configuredState())
 
@@ -591,7 +516,7 @@ class ServiceStateMachineTest {
     fun `a start refused before any service came up closes the core without passing STOPPING`() =
         runTest {
             val host = FakeHost(backgroundScope)
-            host.app = FakeApp(vpnGranted = false)
+            host.vpnPermissionGranted = false
             val machine = host.machine
             machine.sync(configuredState())
             val states = mutableListOf<RunState>()
@@ -607,12 +532,9 @@ class ServiceStateMachineTest {
             assertEquals(RunState.STOPPED, machine.runState.value)
         }
 
-    /**
-     * Without a foreground app there is nobody to show the system consent dialog, so the machine
-     * has to explain the refusal itself.
-     */
+    /** The UI asks for consent before it starts; any other start has to explain the refusal itself. */
     @Test
-    fun `a missing vpn permission is reported when no app is attached`() = runTest {
+    fun `a missing vpn permission is reported with a toast`() = runTest {
         val host = FakeHost(backgroundScope)
         host.vpnPermissionGranted = false
         val machine = host.machine
@@ -630,19 +552,6 @@ class ServiceStateMachineTest {
         machine.sync(configuredState(enable = false))
 
         assertTrue(machine.startAsUi().await())
-        assertEquals(1, host.startCalls)
-    }
-
-    @Test
-    fun `the local network prompt is asked once and never blocks the start`() = runTest {
-        val host = FakeHost(backgroundScope)
-        val app = FakeApp(localNetworkGranted = false)
-        host.app = app
-        val machine = host.machine
-        machine.sync(configuredState())
-
-        assertTrue(machine.startAsUi().await())
-        assertEquals(1, app.localNetworkRequests)
         assertEquals(1, host.startCalls)
     }
 
@@ -666,20 +575,6 @@ class ServiceStateMachineTest {
 
         assertTrue(machine.requestStop().await())
         assertEquals(0, host.stopCalls)
-    }
-
-    @Test
-    fun `a stop that lands mid-preparation keeps the service stopped`() = runTest {
-        val host = FakeHost(backgroundScope)
-        val machine = host.machine
-        machine.sync(configuredState())
-        val app = FakeApp()
-        host.app = app
-        app.beforeVpnPrepared = { machine.requestStop() }
-
-        assertFalse(machine.startAsUi().await())
-        assertEquals(0, host.startCalls)
-        assertEquals(RunState.STOPPED, machine.runState.value)
     }
 
     @Test
@@ -707,30 +602,6 @@ class ServiceStateMachineTest {
         assertFalse(machine.isRunRequested)
         assertEquals(1, host.stoppedNotifications)
         assertEquals(host.system.binds, host.system.unbinds)
-    }
-
-    /** Barrier: the restart waits on the consent dialog when the old run's binding is lost. */
-    @Test
-    fun `a lost binding never offers STOPPED while a newer start is on its way`() = runTest {
-        val host = FakeHost(backgroundScope)
-        val machine = host.machine
-        machine.sync(configuredState())
-        machine.startAsUi().await()
-        val app = FakeApp(holdVpnPreparation = true)
-        host.app = app
-        val states = recordStates(machine, skipCurrent = true)
-
-        val restart = machine.restartAsUi()
-        testScheduler.runCurrent()
-        host.system.lose()
-        testScheduler.runCurrent()
-
-        assertTrue(machine.isRunRequested)
-        assertFalse(states.contains(RunState.STOPPED))
-        assertEquals(0, host.stoppedNotifications)
-        requireNotNull(app.held).settle(true)
-        assertTrue(restart.await())
-        assertEquals(RunState.STARTED, machine.runState.value)
     }
 
     /** Barrier: the binding is lost, its clean-up not yet run, when the same start comes again. */
@@ -1029,7 +900,7 @@ class ServiceStateMachineTest {
         val machine = host.machine
         machine.sync(configuredState())
         host.service.beforeStart = {
-            host.app = FakeApp(vpnGranted = false)
+            host.vpnPermissionGranted = false
             machine.startAsUi()
         }
 
@@ -1055,9 +926,10 @@ class ServiceStateMachineTest {
             }
 
             assertNull(machine.requestStart(vpnOptions().copy(mtu = 1500)).await())
-            assertEquals(1400, requireNotNull(second).await()?.options?.mtu)
+            assertNotNull(requireNotNull(second).await())
             testScheduler.runCurrent()
 
+            assertEquals(1400, host.runtime?.options?.mtu)
             assertEquals(2L, host.runtime?.run?.serial)
             with(host.service) { assertEquals(listOf(1, 1, 0), listOf(attached, discarded, detached)) }
             assertEquals(RunState.STARTED, machine.runState.value)
@@ -1093,7 +965,7 @@ class ServiceStateMachineTest {
         }
 
         assertNull(machine.requestStart(vpnOptions().copy(mtu = 1500)).await())
-        assertEquals(1400, requireNotNull(second).await()?.options?.mtu)
+        assertNotNull(requireNotNull(second).await())
         testScheduler.runCurrent()
 
         assertEquals(2L, host.runtime?.run?.serial)
@@ -1138,25 +1010,6 @@ class ServiceStateMachineTest {
         assertEquals(2, host.system.binds)
         assertEquals(ServiceMode.VPN, host.runtime?.options?.let(ServiceMode::of))
         assertEquals(RunState.STARTED, machine.runState.value)
-    }
-
-    @Test
-    fun `a stop releases a start that is waiting on the vpn consent`() = runTest {
-        val host = FakeHost(backgroundScope)
-        val app = FakeApp(holdVpnPreparation = true)
-        host.app = app
-        val machine = host.machine
-        machine.sync(configuredState())
-
-        val start = machine.startAsUi()
-        testScheduler.runCurrent()
-        assertEquals(0, host.startCalls)
-
-        assertTrue(machine.requestStop().await())
-        assertFalse(start.await())
-        assertEquals(0, host.startCalls)
-        assertFalse(requireNotNull(app.held).isLive)
-        assertEquals(RunState.STOPPED, machine.runState.value)
     }
 
     @Test
@@ -1283,31 +1136,6 @@ class ServiceStateMachineTest {
         assertEquals(RunState.STARTED, states.last())
         assertEquals(1, states.count { it == RunState.STARTED })
         assertEquals(3, host.startCalls)
-    }
-
-    /** Barrier: after the start checked its token, before the consent wait registers. */
-    @Test
-    fun `a stop that lands before the consent wait registers shows no dialog`() = runTest {
-        // Eager, so the stop runs to its end inside the barrier as it does on another thread.
-        val host = FakeHost(
-            CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)),
-        )
-        val app = FakeApp(holdVpnPreparation = true)
-        var dialogs = 0
-        app.beforeVpnPrepared = { dialogs++ }
-        host.app = app
-        val machine = host.machine
-        machine.sync(configuredState())
-        host.onApp = { call -> if (call == 2) machine.requestStop() }
-
-        assertFalse(machine.startAsUi().await())
-        testScheduler.runCurrent()
-        assertEquals(0, dialogs)
-
-        host.onApp = null
-        host.app = FakeApp()
-        assertTrue(machine.startAsUi().await())
-        assertEquals(RunState.STARTED, machine.runState.value)
     }
 
     @Test
@@ -1621,95 +1449,8 @@ class ServiceStateMachineTest {
         assertEquals(0L, machine.awaitRunTime())
     }
 
-    /** Barrier: the prepare post is still queued for the main thread when a stop withdraws it. */
     @Test
-    fun `a consent request withdrawn before the main thread runs it shows no dialog`() = runTest {
-        val host = FakeHost(backgroundScope)
-        val app = MainThreadApp()
-        host.app = app
-        val machine = host.machine
-        machine.sync(configuredState())
-
-        val start = machine.startAsUi()
-        testScheduler.runCurrent()
-        machine.requestStop()
-        app.runPosted()
-
-        assertEquals(0, app.dialogs)
-        assertFalse(start.await())
-    }
-
-    /** Barrier: the stop that withdrew the dialog's request has not run yet. */
-    @Test
-    fun `a start after a withdrawn consent does not wait for the dialog to be answered`() =
-        runTest {
-            val host = FakeHost(backgroundScope)
-            val app = MainThreadApp()
-            host.app = app
-            val machine = host.machine
-            machine.sync(configuredState())
-            val first = machine.startAsUi()
-            testScheduler.runCurrent()
-            app.runPosted()
-            assertEquals(1, app.dialogs)
-
-            machine.requestStop()
-            val second = machine.requestStart(vpnOptions(enable = false)).started()
-            testScheduler.runCurrent()
-
-            assertTrue(second.isCompleted)
-            assertTrue(second.await())
-            assertFalse(first.await())
-            assertEquals(RunState.STARTED, machine.runState.value)
-        }
-
-    /** Barrier: the restart is accepted and waits for consent, not yet in a transition, when A is revoked. */
-    @Test
-    fun `a revoke of the old run while a restart waits for consent keeps the restart`() = runTest {
-        val host = FakeHost(backgroundScope)
-        val machine = host.machine
-        machine.sync(configuredState())
-        machine.startAsUi().await()
-        val app = FakeApp(holdVpnPreparation = true)
-        host.app = app
-        val restart = machine.restartAsUi()
-        testScheduler.runCurrent()
-        val consent = requireNotNull(app.held)
-
-        machine.deliverRevoke(requireNotNull(host.service.revoke()))
-
-        assertTrue(consent.isLive)
-        assertEquals(RunState.STARTING, machine.runState.value)
-        assertEquals(0, host.stoppedNotifications)
-        assertEquals(1, host.system.listenerStops)
-        consent.settle(true)
-        assertTrue(restart.await())
-        assertEquals(RunState.STARTED, machine.runState.value)
-        assertEquals(1, host.service.tunnelsHeld)
-    }
-
-    @Test
-    fun `a newer start keeps its consent wait when an older stop settles`() = runTest {
-        val host = FakeHost(backgroundScope)
-        val app = FakeApp(holdVpnPreparation = true)
-        host.app = app
-        val machine = host.machine
-        machine.sync(configuredState())
-
-        val stop = machine.requestStop()
-        val start = machine.startAsUi()
-        testScheduler.runCurrent()
-
-        assertFalse(stop.await())
-        val consent = requireNotNull(app.held)
-        assertTrue(consent.isLive)
-        consent.settle(true)
-        assertTrue(start.await())
-        assertEquals(RunState.STARTED, machine.runState.value)
-    }
-
-    @Test
-    fun `a start on a run of the same mode answers with the options the run actually uses`() =
+    fun `a start on a run of the same mode adopts the run as it is`() =
         runTest {
             val host = FakeHost(backgroundScope)
             val machine = host.machine
@@ -1717,13 +1458,13 @@ class ServiceStateMachineTest {
             val started = requireNotNull(machine.requestStart(vpnOptions().copy(mtu = 1500)).await())
             val adopted = machine.requestStart(vpnOptions().copy(mtu = 1400)).await()
 
-            assertEquals(1500, adopted?.options?.mtu)
             assertEquals(started.startedAt, adopted?.startedAt)
+            assertEquals(1500, host.runtime?.options?.mtu)
             assertEquals(1, host.startCalls)
         }
 
     @Test
-    fun `a restart answers with the options it brought the run up with`() = runTest {
+    fun `a restart answers with the run it brought up`() = runTest {
         val host = FakeHost(backgroundScope)
         val machine = host.machine
         machine.sync(configuredState())
@@ -1731,7 +1472,6 @@ class ServiceStateMachineTest {
 
         val restarted = requireNotNull(machine.requestRestart(vpnOptions().copy(mtu = 1400)).await())
 
-        assertEquals(1400, restarted.options.mtu)
         assertEquals(restarted.startedAt, machine.awaitRunTime())
         assertEquals(1400, host.runtime?.options?.mtu)
     }

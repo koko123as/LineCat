@@ -4,25 +4,19 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PendingCallbackTest {
     @Test
-    fun `starts empty`() {
-        val slot = PendingCallback<Boolean>()
-
-        assertFalse(slot.isPending)
-    }
-
-    @Test
     fun `replace leaves the new callback pending`() {
         val slot = PendingCallback<Boolean>()
+        val received = mutableListOf<Boolean>()
 
-        slot.replace({ }, supersededValue = false)
+        slot.replace({ received.add(it) }, supersededValue = false)
+        slot.resolve(true)
 
-        assertTrue(slot.isPending)
+        assertEquals(listOf(true), received)
     }
 
     @Test
@@ -35,7 +29,6 @@ class PendingCallbackTest {
         slot.resolve(true)
 
         assertEquals(listOf(true), received)
-        assertFalse(slot.isPending)
     }
 
     @Test
@@ -59,10 +52,13 @@ class PendingCallbackTest {
     @Test
     fun `resolve on an empty slot is inert`() {
         val slot = PendingCallback<Boolean>()
+        val received = mutableListOf<Boolean>()
 
         slot.resolve(true)
+        slot.replace({ received.add(it) }, supersededValue = false)
+        slot.resolve(false)
 
-        assertFalse(slot.isPending)
+        assertEquals(listOf(false), received)
     }
 
     @Test
@@ -73,8 +69,8 @@ class PendingCallbackTest {
         slot.replace(callback, supersededValue = false)
 
         slot.cancel(callback)
+        slot.resolve(true)
 
-        assertFalse(slot.isPending)
         assertTrue(received.isEmpty())
     }
 
@@ -88,9 +84,6 @@ class PendingCallbackTest {
         slot.replace({ current.add(it) }, supersededValue = false)
 
         slot.cancel(staleCallback)
-
-        assertTrue(slot.isPending)
-
         slot.resolve(true)
 
         assertEquals(listOf(false), stale)
@@ -114,7 +107,6 @@ class PendingCallbackTest {
 
         assertEquals(listOf(true), outer)
         assertTrue(inner.isEmpty())
-        assertTrue(slot.isPending)
 
         slot.resolve(false)
 
@@ -155,10 +147,10 @@ class PendingCallbackTest {
             replacer.join(TimeUnit.SECONDS.toMillis(5))
             resolver.join(TimeUnit.SECONDS.toMillis(5))
 
-            // Two callbacks were installed and at most one of them can still be
-            // pending, so every callback the slot let go of must have been called.
-            val pending = if (slot.isPending) 1 else 0
-            assertEquals(2 - pending, settled.get())
+            // Two callbacks were installed; one more resolve calls any still pending,
+            // so both have run unless the slot let one go uncalled.
+            slot.resolve(true)
+            assertEquals(2, settled.get())
         }
     }
 }

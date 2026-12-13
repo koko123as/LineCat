@@ -503,17 +503,10 @@ object UiBridge {
                 }
             }
             if (settled == null) {
-                ok {
-                    addProperty("state", ServiceState.runState.value.name)
-                    addProperty("cancelled", true)
-                }
+                ok { addProperty("cancelled", true) }
             } else {
                 val adopted = settled.await()
-                ok {
-                    addProperty("state", ServiceState.runState.value.name)
-                    addProperty("adopted", adopted != null)
-                    adopted?.let { addProperty("startedAt", it.startedAt) }
-                }
+                ok { addProperty("adopted", adopted != null) }
             }
         }
 
@@ -524,12 +517,12 @@ object UiBridge {
             val state = sharedState(request, options)
             ServiceState.syncSharedState(state)
             persistForQuickStart(state)
-            ok { addProperty("state", ServiceState.runState.value.name) }
+            ok()
         }
 
         "vpn.stop" -> {
             ServiceState.requestStop().await()
-            ok { addProperty("state", ServiceState.runState.value.name) }
+            ok()
         }
 
         "clipboard.set" -> {
@@ -649,7 +642,7 @@ object UiBridge {
 
         // With a camera: QrScanActivity's codes (`invalid` reopens its hint), else a picked
         // image written to `dest` as one luma byte per pixel for the Rust decoder.
-        "qr.capture" -> if (request.get("source")?.asString != "image" && hasCamera()) {
+        "qr.capture" -> if (hasCamera()) {
             val host = activity ?: error("界面未就绪")
             val invalid = request.get("invalid")?.takeIf { it.isJsonPrimitive }?.asString
             val colors = scanColors(request.get("colors")?.takeIf { it.isJsonObject }?.asJsonObject)

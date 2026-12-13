@@ -688,10 +688,6 @@ fn no_rows(s: &State) -> bool {
         && t.added_rules.is_empty()
 }
 
-pub fn apply(current: &mut State, restored: State, option: RestoreOption, override_all: bool) {
-    apply_with(current, restored, None, option, override_all);
-}
-
 /// `applyRestore`: FlClash's database rows join or replace under either option; `All` also
 /// brings the config, keeping a missing WebDAV binding, an empty app list and icon sets.
 pub fn apply_with(
@@ -1102,6 +1098,10 @@ impl DavClient {
 mod tests {
     use super::*;
     use crate::store::{Settings, Store};
+
+    fn apply(current: &mut State, restored: State, option: RestoreOption, override_all: bool) {
+        apply_with(current, restored, None, option, override_all);
+    }
 
     #[test]
     fn zip_round_trips() {

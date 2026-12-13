@@ -227,9 +227,6 @@ impl Bridge {
         for e in ended.values() {
             e();
         }
-        if let Some(h) = self.0.on_shell_event.locked().as_ref() {
-            h(json!({"ev": "closed"}));
-        }
     }
 
     fn dispatch(&self, channel: u8, payload: &[u8]) {
@@ -566,26 +563,21 @@ impl Bridge {
     }
 }
 
-/// `CoreMethodException`: `kind` and `reason` are empty for a failure on this side.
+/// `CoreMethodException`: `kind` is empty for a failure on this side.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CoreError {
     pub kind: String,
-    pub reason: String,
     pub message: String,
 }
 
 impl CoreError {
     pub fn of(error: &Value) -> CoreError {
-        let field = |key: &str| {
-            error
-                .pointer(&format!("/data/{key}"))
+        CoreError {
+            kind: error
+                .pointer("/data/kind")
                 .and_then(Value::as_str)
                 .unwrap_or_default()
-                .to_string()
-        };
-        CoreError {
-            kind: field("kind"),
-            reason: field("reason"),
+                .to_string(),
             message: error_text(error),
         }
     }
@@ -593,7 +585,6 @@ impl CoreError {
     pub fn local(message: impl Into<String>) -> CoreError {
         CoreError {
             kind: String::new(),
-            reason: String::new(),
             message: message.into(),
         }
     }
@@ -648,10 +639,7 @@ mod tests {
         let r = json!({"code": -32011, "message": "m", "data": {"kind": "rejected", "reason": "rule_set_empty"}});
         let r = CoreError::of(&r);
         assert!(r.is_rejected());
-        assert_eq!(
-            (r.reason.as_str(), r.message.as_str()),
-            ("rule_set_empty", "m")
-        );
+        assert_eq!(r.message, "m");
     }
 
     #[cfg(target_os = "linux")]

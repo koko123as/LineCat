@@ -27,12 +27,12 @@ pub fn release_url(tag: &str, name: &str) -> String {
     format!("https://github.com/{REPOSITORY}/releases/download/{tag}/{name}")
 }
 
-/// `kernel.json`: the upstream commit, its time, the protocol and each file's SHA-256.
+/// `kernel.json`: the upstream commit, its time and each file's SHA-256. Its `protocol` is not
+/// read: a protocol change shows as another `version` in `api.json`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Manifest {
     pub upstream: String,
     pub time: i64,
-    pub protocol: i64,
     pub library_sha256: String,
     pub api_sha256: String,
     /// The APK's own kernel when this one was downloaded, which the app adds to the copy it keeps.
@@ -46,7 +46,6 @@ impl Manifest {
         Some(Manifest {
             upstream: v.get("upstream")?.as_str()?.to_string(),
             time: v.get("time").and_then(Value::as_i64).unwrap_or(0),
-            protocol: v.get("protocol").and_then(Value::as_i64).unwrap_or(0),
             library_sha256: sha(LIBRARY)?,
             api_sha256: sha(API)?,
             bundled: v.get("bundled").and_then(Value::as_str).map(str::to_string),

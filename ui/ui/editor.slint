@@ -165,7 +165,6 @@ export component AnchorMenu inherits Rectangle {
     property <bool> chose;
     init => {
         if (root.point && root.avoid) {
-            Lift.top = root.row-top;
             Lift.on = true;
         }
     }

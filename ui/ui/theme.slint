@@ -159,12 +159,12 @@ export global Icons {
 export global Glyphs {
     pure public function of(k: string) -> string {
         return k == "requests" ? Icons.requests : k == "resources" ? Icons.resources : k == "logs" ? Icons.logs
-            : k == "palette" ? Icons.palette : k == "paintbrush" ? Icons.paintbrush : k == "apps" ? Icons.apps
+            : k == "paintbrush" ? Icons.paintbrush : k == "apps" ? Icons.apps
             : k == "cloud-sync" ? Icons.cloud-sync : k == "wrench" ? Icons.tools : k == "settings" ? Icons.settings
             : k == "cpu" ? Icons.memory : k == "info" ? Icons.info
             : k == "code" ? Icons.code : k == "key" ? Icons.key : k == "send" ? Icons.send : k == "dns" ? Icons.dns
             : k == "plus" ? Icons.plus : k == "add-circle" ? Icons.add-circle : k == "check" ? Icons.check
-            : k == "delete" ? Icons.delete : k == "select-all" ? Icons.select-all : k == "list-add" ? Icons.list-add : k == "bolt" ? Icons.bolt
+            : k == "delete" ? Icons.delete : k == "select-all" ? Icons.select-all : k == "list-add" ? Icons.list-add
             : k == "rules" ? Icons.rule : k == "filter" ? Icons.filter : k == "proxies" ? Icons.proxies
             : k == "photos" ? Icons.photos : k == "sliders" ? Icons.sliders : k == "shield" ? Icons.shield
             : k == "pin" ? Icons.pin : k == "check-circle" ? Icons.check-circle : k == "edit" ? Icons.edit
@@ -546,13 +546,10 @@ export global RecordLine {
 
 // Where the next popup menu anchors (`ContextMenuRegion`'s press point, or the ⋯ that
 // opened it), in window coordinates.
-// prism's `ContextMenu` lift: the row a touch hold opened a menu on, by its top in window
-// coordinates, raised over the page while its menu shows.
 
 // Where the search button let go stood, in window coordinates, for the field to grow from.
 export global SearchFrom {
     in-out property <length> cx;
-    in-out property <length> cy;
     in-out property <duration> at: -10s;
 }
 
@@ -616,9 +613,10 @@ export global ScrollMemo {
     }
 }
 
+// prism's `ContextMenu` lift: the row a touch hold opened a menu on is raised over the page
+// while its menu shows.
 export global Lift {
     in-out property <bool> on;
-    in-out property <length> top;
 }
 
 // prism's `Tooltip`: the message a long press on a control shows, over or under it, in window

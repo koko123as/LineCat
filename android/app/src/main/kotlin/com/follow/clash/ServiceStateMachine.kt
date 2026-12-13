@@ -16,10 +16,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.coroutines.resume
 
 enum class RunState {
     STARTED,
@@ -37,7 +35,7 @@ internal data class ServiceRuntime(
     val satisfiedBy: RunRequest,
 ) {
     val observation: RunObservation
-        get() = RunObservation(options, startedAtMillis)
+        get() = RunObservation(startedAtMillis)
 }
 
 // The UI speaks only Chinese, so the native toasts do too, whatever the system locale.
@@ -87,8 +85,6 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
 
     @Volatile
     private var sharedState = SharedState()
-
-    private var pendingConsent: VpnConsentRequest? = null
 
     @Volatile
     private var transition: RunState? = null
@@ -172,13 +168,13 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
     }
 
     /** Settles to the run adopted for this command, or null. */
-    fun requestStart(options: VpnOptions, onClaim: () -> Unit = {}): Deferred<RunObservation?> {
-        startedAs(options, onClaim)?.let { return CompletableDeferred(it) }
-        return launchStarted(createRequest(running = true, onClaim = onClaim), options, StartKind.START)
+    fun requestStart(options: VpnOptions): Deferred<RunObservation?> {
+        startedAs(options)?.let { return CompletableDeferred(it) }
+        return launchStarted(createRequest(running = true), options, StartKind.START)
     }
 
-    fun requestRestart(options: VpnOptions, onClaim: () -> Unit = {}): Deferred<RunObservation?> =
-        launchStarted(createRequest(running = true, onClaim = onClaim), options, StartKind.RESTART)
+    fun requestRestart(options: VpnOptions): Deferred<RunObservation?> =
+        launchStarted(createRequest(running = true), options, StartKind.RESTART)
 
     private fun launchStarted(
         request: RunRequest,
@@ -197,8 +193,8 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
         liveRuntime()?.takeIf { it.satisfiedBy === request }?.observation
     }
 
-    fun requestStop(onClaim: () -> Unit = {}): Deferred<Boolean> =
-        launchStop(createRequest(running = false, onClaim = onClaim))
+    fun requestStop(): Deferred<Boolean> =
+        launchStop(createRequest(running = false))
 
     private fun launchStop(request: RunRequest): Deferred<Boolean> =
         host.scope.async { stop(request) }
@@ -221,11 +217,11 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
         }
 
     // No new request for a settled run: one refused at a prompt would take the service down.
-    private fun startedAs(options: VpnOptions, onClaim: () -> Unit): RunObservation? =
+    private fun startedAs(options: VpnOptions): RunObservation? =
         synchronized(runLock) {
             val current = arbiter.current()
             val settled = current.running && runtime?.satisfiedBy === current
-            if (settled) adopt(current, options)?.also { onClaim() } else null
+            if (settled) adopt(current, options) else null
         }
 
     private fun adopt(request: RunRequest, options: VpnOptions): RunObservation? =
@@ -266,25 +262,7 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
         kind: StartKind,
     ): Deferred<StartOutcome> {
         val result = CompletableDeferred<StartOutcome>()
-        val launch: (Boolean) -> Unit = { permitted ->
-            host.scope.launch {
-                result.complete(
-                    if (permitted) start(request, options, kind) else abandon(request),
-                )
-            }
-        }
-        val app = host.app()
-        if (app != null) {
-            app.requestNotificationPermission { permitted ->
-                if (permitted) {
-                    app.requestLocalNetworkPermission { launch(true) }
-                } else {
-                    launch(false)
-                }
-            }
-        } else {
-            launch(true)
-        }
+        host.scope.launch { result.complete(start(request, options, kind)) }
         return result
     }
 
@@ -349,8 +327,8 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
         if (!isCurrent(request)) {
             return StartFailure.SERVICE
         }
-        if (!prepareVpn(request, ServiceMode.of(options))) {
-            if (host.app() == null && isCurrent(request)) {
+        if (!prepareVpn(ServiceMode.of(options))) {
+            if (isCurrent(request)) {
                 host.showToast(VPN_PERMISSION_MESSAGE)
             }
             return StartFailure.VPN_PERMISSION
@@ -442,38 +420,11 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
         }
     }
 
-    private suspend fun prepareVpn(request: RunRequest, mode: ServiceMode): Boolean {
-        if (mode == ServiceMode.PROXY) {
-            return true
-        }
-        val app = host.app() ?: return host.isVpnPermissionGranted()
-        return suspendCancellableCoroutine { continuation ->
-            val consent = VpnConsentRequest { granted ->
-                if (continuation.isActive) continuation.resume(granted)
-            }
-            val registered = synchronized(runLock) {
-                isCurrent(request).also { current ->
-                    if (current) pendingConsent = consent
-                }
-            }
-            if (!registered) {
-                consent.settle(false)
-                return@suspendCancellableCoroutine
-            }
-            continuation.invokeOnCancellation { consent.settle(false) }
-            app.prepareVpn(consent)
-        }
-    }
+    private fun prepareVpn(mode: ServiceMode): Boolean =
+        mode == ServiceMode.PROXY || host.isVpnPermissionGranted()
 
-    private fun createRequest(running: Boolean, onClaim: () -> Unit = {}): RunRequest {
-        val (request, withdrawn) = synchronized(runLock) {
-            onClaim()
-            val withdrawn = pendingConsent?.takeIf { it.withdraw() }
-            pendingConsent = null
-            arbiter.request(running).also { publish() } to withdrawn
-        }
-        withdrawn?.refuse()
-        return request
+    private fun createRequest(running: Boolean): RunRequest = synchronized(runLock) {
+        arbiter.request(running).also { publish() }
     }
 
     private fun settleStopped(request: RunRequest): RunRequest? = synchronized(runLock) {

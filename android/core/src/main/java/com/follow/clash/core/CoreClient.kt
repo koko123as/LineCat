@@ -96,15 +96,6 @@ class CoreClient(
         timeoutMillis: Long = this.timeoutMillis,
     ): JsonElement? = await(begin(method, params), method, timeoutMillis)
 
-    /** Passes a Core that is not running, and no other failure. */
-    fun callIfRunning(method: String) {
-        try {
-            call(method)
-        } catch (error: CoreCallException) {
-            if (error.kind != CoreCallException.NOT_RUNNING) throw error
-        }
-    }
-
     /** Opens a stream method for its snapshot alone and unsubscribes at once. */
     fun snapshot(
         method: String,
@@ -213,10 +204,6 @@ class CoreClient(
             live.watches.remove(sub.get())
             cancel(call)
         }
-    }
-
-    fun close() {
-        session.getAndSet(null)?.let { end(it, CoreCallException("unavailable", "the session was closed")) }
     }
 
     private fun reportFailure(

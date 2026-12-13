@@ -22,9 +22,6 @@ class PendingCallback<T> {
     private val lock = Any()
     private var callback: ((T) -> Unit)? = null
 
-    val isPending: Boolean
-        get() = synchronized(lock) { callback != null }
-
     fun replace(next: (T) -> Unit, supersededValue: T) {
         val superseded = synchronized(lock) {
             val current = callback
