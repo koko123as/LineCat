@@ -207,7 +207,12 @@ fn navigation() {
     }
     let mid = tabs.invoke_turn(3, 2, 0, -1, 1.0, 0.8);
     assert_eq!((mid.prev, mid.trail), (2, 0));
-    let mid = (mid.prev, mid.trail, mid.side, mid.start + (1.0 - mid.start) * 0.1);
+    let mid = (
+        mid.prev,
+        mid.trail,
+        mid.side,
+        mid.start + (1.0 - mid.start) * 0.1,
+    );
     for n in [0, 1, 2] {
         cases.push((3, mid, n));
     }
@@ -223,7 +228,10 @@ fn navigation() {
             let u = at(page, n, after);
             let was = [tab, before.0, trail].contains(&page) && shown(at(page, tab, before));
             if page >= 0 && shown(u) && was {
-                assert!((u - at(page, tab, before)).abs() < 1e-4, "{tab}->{n} {before:?}: {page}");
+                assert!(
+                    (u - at(page, tab, before)).abs() < 1e-4,
+                    "{tab}->{n} {before:?}: {page}"
+                );
             }
         }
         assert!(at(n, n, (turn.prev, turn.trail, turn.side, 1.0)).abs() < 1e-4);
