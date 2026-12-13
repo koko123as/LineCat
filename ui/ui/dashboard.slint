@@ -1095,8 +1095,6 @@ export component SnapSheet inherits Rectangle {
     init => {
         root.shown = 1;
         root.born = animation-tick();
-        SheetDrag.moving = true;
-        SheetDrag.motion-seq += 1;
     }
     property <duration> born;
     property <bool> rising: true;
@@ -1151,7 +1149,7 @@ export component SnapSheet inherits Rectangle {
     Timer {
         interval: 520ms;
         running: root.pr-mode == 2 && !root.gone;
-        triggered => { root.end(); }
+        triggered => { root.finish(); }
     }
     property <length> stop-h: root.tall ? root.stop-tall : root.short-h;
     property <length> settle-off: root.mode == 2 ? SheetMotion.offset(root.st-off / 1px, root.st-v, root.st-ratio, (animation-tick() - root.st-at) / 1s) * 1px : 0px;
@@ -1159,14 +1157,16 @@ export component SnapSheet inherits Rectangle {
     property <float> pr-now: root.pr-mode == 0 ? 1 : clamp(root.pr-to + SheetMotion.offset(root.pr-from - root.pr-to, root.pr-v, 1, (animation-tick() - root.pr-at) / 1s), 0, 1);
     property <float> pres: root.side ? 1 : root.pr-mode != 0 ? root.pr-now : root.rising ? root.rise : root.mode == 1 ? root.pres-held : 1;
     property <bool> opened: root.pres >= 1 && root.sheet-h >= root.stop-tall - 0.5px;
-    property <bool> moving: root.mode != 0 || root.pr-mode != 0 || root.rising;
-    changed moving => {
-        SheetDrag.moving = self.moving;
-        if (self.moving) { SheetDrag.motion-seq += 1; }
+    // Rust's pushes wait out a drag or a settle, not the rise: the content it opens on lands
+    // as the sheet comes up.
+    property <bool> held-still: root.mode != 0 || root.pr-mode != 0;
+    changed held-still => {
+        SheetDrag.moving = self.held-still;
+        if (self.held-still) { SheetDrag.motion-seq += 1; }
     }
-    property <length> layout-h: root.moving ? root.stop-tall : root.sheet-h;
+    property <length> layout-h: root.held-still || root.rising ? root.stop-tall : root.sheet-h;
 
-    function end() {
+    function finish() {
         root.gone = true;
         SheetDrag.moving = false;
         root.close();
@@ -1181,7 +1181,7 @@ export component SnapSheet inherits Rectangle {
     function leave(grow: float) {
         if (root.pr-mode == 2 || root.gone) { return; }
         if (root.side || Away.away) {
-            root.end();
+            root.finish();
             return;
         }
         let from = root.pres;
