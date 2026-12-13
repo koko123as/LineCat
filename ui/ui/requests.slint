@@ -189,7 +189,7 @@ export component Logs inherits Rectangle {
                 hint: root.logs[clamp(round(self.fraction * (root.logs.length - 1)), 0, root.logs.length - 1)].time;
                 dragged => { root.set-following(log-lv.content-y >= -0.5px); }
             }
-            ScrollWatch { y: log-lv.content-y; }
+            ScrollWatch { offset: log-lv.content-y; }
         }
         Rectangle { height: root.bottom-gap; }
     }
@@ -1015,7 +1015,7 @@ component ReqList inherits Rectangle {
             root.owed = 0px;
         }
     }
-    watch := ScrollWatch { y: lv.content-y; }
+    watch := ScrollWatch { offset: lv.content-y; }
     property <bool> still: !watch.scrolling;
     changed still => { if (self.still) { root.settle-shift(); } }
 

@@ -887,14 +887,14 @@ export component NullStatus inherits Rectangle {
     }
 }
 
-// Whether a list's offset `y` moved within the last 150 ms, a finger's drag or a fling,
-// mirrored into `SheetDrag.scrolling` for the app's hold.
+// Whether a list's `offset` (its content-y) moved within the last 150 ms, a finger's drag
+// or a fling, mirrored into `SheetDrag.scrolling` for the app's hold.
 export component ScrollWatch {
-    in property <length> y;
+    in property <length> offset;
     out property <bool> scrolling;
     width: 0px;
     height: 0px;
-    changed y => {
+    changed offset => {
         if (root.scrolling) {
             idle.restart();
         } else {

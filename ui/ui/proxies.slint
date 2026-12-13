@@ -750,7 +750,7 @@ export component Proxies inherits Rectangle {
                 content-height: flick.content-height - Dock.pad;
                 content-y <=> flick.content-y;
             }
-            ScrollWatch { y: flick.content-y; }
+            ScrollWatch { offset: flick.content-y; }
             if root.groups.length == 0: NullStatus { label: root.searching && root.query != "" ? "没有匹配的代理" : root.hint; }
         }
         }
