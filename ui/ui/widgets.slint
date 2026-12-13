@@ -1875,7 +1875,9 @@ export component SearchBar inherits HorizontalLayout {
             height: slot.fh * slot.sc;
             clip: true;
             border-radius: self.height / 2;
-            background: Theme.s.block;
+            background: Theme.s.inset;
+            border-width: 1px;
+            border-color: Paper.line-soft;
             opacity: root.field-opacity;
             Rectangle {
                 width: slot.width;
@@ -1942,7 +1944,12 @@ export component SearchBar inherits HorizontalLayout {
             visible: cancel.s > 0.001;
             transform-scale: cancel.s;
             border-radius: self.width / 2;
-            background: Theme.s.block;
+            background: Theme.s.card;
+            border-width: 1px;
+            border-color: Paper.line-soft;
+            drop-shadow-blur: 12px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: Paper.shadow-soft;
             opacity: root.flank-opacity;
             Rectangle {
                 background: cancel-ta.pressed ? Theme.s.on-surface.with-alpha(0.08) : transparent;
@@ -1977,7 +1984,9 @@ export component SegmentBar inherits Rectangle {
     height: root.bar-height;
     min-width: seg-row.min-width + 8px;
     border-radius: self.height / 2;
-    background: Theme.s.block;
+    background: Theme.s.inset;
+    border-width: 1px;
+    border-color: Paper.line-soft;
     property <length> seg-w: (self.width - 8px) / max(1, root.items.length);
     if root.value >= 0 && root.value < root.items.length: Rectangle {
         x: 4px + root.seg-w * root.value;
@@ -1987,6 +1996,9 @@ export component SegmentBar inherits Rectangle {
         height: root.height - 8px;
         border-radius: self.height / 2;
         background: Theme.s.primary;
+        drop-shadow-blur: 10px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: Theme.s.primary.with-alpha(0.35);
     }
     seg-row := HorizontalLayout {
         x: 4px;
@@ -2127,7 +2139,9 @@ export component BarItem inherits Rectangle {
                     width: root.active ? parent.width : parent.width / 2;
                     x: (parent.width - self.width) / 2;
                     border-radius: Radius.lg;
-                    background: Theme.is-dark ? Theme.s.inset : Theme.s.block;
+                    background: Theme.s.primary-container;
+                    border-width: 1px;
+                    border-color: Paper.line-soft;
                     opacity: root.active ? 1 : 0;
                     animate width, x { duration: 250ms; easing: cubic-bezier(0.2, 0, 0, 1); }
                     animate opacity { duration: 250ms; easing: ease-in-out; }
@@ -2196,7 +2210,9 @@ export component NavSidebar inherits Rectangle {
             height: root.item-h;
             border-radius: Radius.md;
             clip: true;
-            background: i == root.selected ? Theme.s.on-surface.with-alpha(0.08) : row-ta.pressed ? Theme.s.on-surface.with-alpha(0.06) : transparent;
+            background: i == root.selected ? Theme.s.primary-container : row-ta.pressed ? Theme.s.on-surface.with-alpha(0.06) : transparent;
+            border-width: 1px;
+            border-color: i == root.selected ? Paper.line-soft : transparent;
             Icon { x: 8px; glyph: d.glyph; tint: Theme.s.on-surface-variant; }
             Text {
                 x: 44px;

@@ -1608,7 +1608,7 @@ export component AppWindow inherits Window {
                     select(t) => { root.nav(t); }
                     toggle => { root.side-toggle(); }
                 }
-                Rectangle { x: parent.width - 1px; width: 1px; background: Theme.s.on-surface.with-alpha(0.14); }
+                Rectangle { x: parent.width - 1px; width: 1px; background: Paper.line; }
             }
         VerticalLayout {
             pg-area := Rectangle {
@@ -2554,6 +2554,18 @@ export component AppWindow inherits Window {
                     y: -self.height - 12px - root.bottom-inset;
                     border-radius: self.height / 2;
                     background: Theme.s.card;
+                    border-width: 1px;
+                    border-color: Paper.line;
+                    drop-shadow-blur: 24px;
+                    drop-shadow-offset-y: 8px;
+                    drop-shadow-color: Paper.shadow;
+                    Rectangle {
+                        x: 32px;
+                        y: 1px;
+                        width: parent.width - 64px;
+                        height: 1px;
+                        background: Paper.highlight;
+                    }
                     // A tap picks the destination under it; no lens and no press-and-drag.
                     property <length> slot-w: (self.width - 8px) / root.dk-n;
                     HorizontalLayout {
@@ -2584,6 +2596,8 @@ export component AppWindow inherits Window {
                 property <length> slot-w: (root.width - (root.insets-known ? root.inset-left + root.inset-right : 0px)) / root.dk-n;
                 height: 80px + root.bottom-inset;
                 background: Theme.is-dark ? Theme.s.block : Theme.s.card;
+                Rectangle { width: parent.width; height: 1px; background: Paper.line; }
+                Rectangle { y: 1px; width: parent.width; height: 1px; background: Paper.highlight; }
                 TouchArea { }
                 HorizontalLayout {
                     y: 0;
@@ -4050,8 +4064,9 @@ export component AppWindow inherits Window {
                 width: over-pane.width + 1px;
                 height: parent.height - self.y;
                 background: root.chrome;
-                drop-shadow-blur: 8px;
-                drop-shadow-color: #00000040;
+                drop-shadow-blur: 24px;
+                drop-shadow-offset-x: 8px;
+                drop-shadow-color: Paper.shadow;
                 over-pane := NavSidebar {
                     x: 0;
                     height: parent.height;
@@ -4150,9 +4165,11 @@ export component AppWindow inherits Window {
                 background: root.bn-level == 3 ? Theme.error-container : root.bn-level == 2 ? Theme.warning-container : root.bn-level == 1 ? Theme.success-container : Theme.is-dark ? Theme.s.block : Theme.s.card;
                 // `Surface(elevation: 3)` with the shadow at 0.6 alpha, which Flutter's spot
                 // shadow scales by its own 0.25.
-                drop-shadow-blur: 6px;
-                drop-shadow-offset-y: 2px;
-                drop-shadow-color: #00000026;
+                border-width: 1px;
+                border-color: Paper.line-soft;
+                drop-shadow-blur: 24px;
+                drop-shadow-offset-y: 8px;
+                drop-shadow-color: Paper.shadow;
                 animate y { duration: self.dragged && !bn-ta.pressed ? 200ms : 0ms; easing: ease-out; }
                 bn-ta := TouchArea {
                     // Pulled down, it gives a little and stops 40 past rest.
