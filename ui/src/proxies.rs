@@ -1,6 +1,7 @@
 //! The proxies page: what `proxy.groups` holds, shaped as FlClash's proxies views show it
 //! FlClash: lib/views/proxies, lib/providers/state/proxies.dart.
 
+use crate::keyed_rows::{self, Change};
 use crate::store::ProxiesStyle;
 use crate::{NodeItem, ProxyGroup};
 use serde_json::Value;
@@ -365,47 +366,30 @@ impl View<'_> {
     }
 }
 
-/// Lays `list` over the page's model. While the groups keep their rows, each keeps its
-/// node model too, and only the cards that differ are written, so a delay result repaints
-/// one card instead of the page.
+/// Lays `list` over the page's model by group name: a group that stays keeps its row and its
+/// node model (patched by node name), and only the cards that differ are written, so a delay
+/// result repaints one card instead of the page.
 pub fn patch(model: &VecModel<ProxyGroup>, list: Vec<ProxyGroup>) {
-    let same_groups = model.row_count() == list.len()
-        && list
-            .iter()
-            .enumerate()
-            .all(|(i, g)| model.row_data(i).is_some_and(|old| old.name == g.name));
-    if !same_groups {
-        model.set_vec(list);
-        return;
-    }
-    for (i, mut group) in list.into_iter().enumerate() {
-        let Some(old) = model.row_data(i) else {
-            continue;
-        };
+    let compare = |old: &ProxyGroup, group: &mut ProxyGroup| {
         if let Some(nodes) = old.nodes.as_any().downcast_ref::<VecModel<NodeItem>>() {
             patch_nodes(nodes, group.nodes.iter().collect());
             group.nodes = old.nodes.clone();
         }
-        if group != old {
-            model.set_row_data(i, group);
-        }
-    }
+        changed(old, group)
+    };
+    keyed_rows::patch(model, list, |g| g.name.clone(), compare);
 }
 
 fn patch_nodes(model: &VecModel<NodeItem>, nodes: Vec<NodeItem>) {
-    let same_members = model.row_count() == nodes.len()
-        && nodes
-            .iter()
-            .enumerate()
-            .all(|(i, n)| model.row_data(i).is_some_and(|old| old.name == n.name));
-    if !same_members {
-        model.set_vec(nodes);
-        return;
-    }
-    for (i, node) in nodes.into_iter().enumerate() {
-        if model.row_data(i).as_ref() != Some(&node) {
-            model.set_row_data(i, node);
-        }
+    let compare = |old: &NodeItem, node: &mut NodeItem| changed(old, node);
+    keyed_rows::patch(model, nodes, |n| n.name.clone(), compare);
+}
+
+fn changed<T: PartialEq>(old: &T, now: &T) -> Change {
+    if old == now {
+        Change::Same
+    } else {
+        Change::Major
     }
 }
 

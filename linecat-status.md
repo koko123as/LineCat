@@ -558,3 +558,9 @@ Handoff items 2–7:
   sheet's coasting content, capped at 500 ms), so one ending never releases the other, and a tick skipped under the
   hold runs once it lands. The request list defers the offset fix-up for rows that came in above (and the follow
   reset) until it stands still, so a fling is never cut short. The logs and proxies lists hold pushes the same way.
+- Keyed rows (2026-12-13): as FlClash's `ConnectionRows.update` and `identical(details)`, request rows are laid over
+  the list by key (`keyed_rows`): new rows inserted, gone ones removed, kept rows written only when they differ (label
+  models reused when they read the same), rows whose figures alone changed four a frame (`StaggeredNotifier`); a
+  reset only past 128 changes or a reorder. The header's statuses, counts and conditions and the detail (rows patched
+  in place, set whole only when its head or layout changed) are not republished unchanged. Logs and the proxies page
+  (groups and nodes by name) use the same patch; the dashboard's connections table keeps rows whose cells read the same.

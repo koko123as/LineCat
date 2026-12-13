@@ -1,6 +1,7 @@
 //! The logs page wired to the window: the records, search, level filters, the menu and a
 //! record's details. FlClash: lib/views/logs.dart.
 
+use crate::keyed_rows::{self, Change};
 use crate::logs::{self, Payload, Record};
 use crate::now_ms;
 use crate::panics::LockExt;
@@ -13,8 +14,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 const PAUSED_MAX_LOGS: usize = 2 * logs::MAX_LOGS;
-/// Above this many rows to add or drop, one `set_vec` costs less than row by row.
-const PATCH_MAX: usize = 64;
 
 #[derive(Default)]
 pub(crate) struct LogsState {
@@ -93,35 +92,16 @@ pub fn log_heads(mut items: Vec<LogItem>) -> Vec<LogItem> {
 }
 
 /// Newest first, as `publish_logs` lists them: new rows go on top and trimmed ones leave the
-/// bottom, so a burst moves only those rows while the rest keep theirs.
+/// bottom by key, so a burst moves only those rows while the rest keep theirs.
 fn patch_logs(model: &VecModel<LogItem>, items: Vec<LogItem>) {
-    let old = model.row_count();
-    let top = model.row_data(0).map(|l| l.id);
-    let Some(added) = top.and_then(|id| items.iter().position(|l| l.id == id)) else {
-        model.set_vec(items);
-        return;
-    };
-    let kept = items.len() - added;
-    let same_id = |i: usize| model.row_data(i).map(|l| l.id) == Some(items[added + i].id);
-    let in_place = kept <= old && added + (old - kept) <= PATCH_MAX && (0..kept).all(same_id);
-    if !in_place {
-        model.set_vec(items);
-        return;
-    }
-    for i in (kept..old).rev() {
-        model.remove(i);
-    }
-    // The row that was on top may now share its minute with a new one above it.
-    let below = items.get(added).map(|l| l.head);
-    for (i, item) in items.into_iter().take(added).enumerate() {
-        model.insert(i, item);
-    }
-    if let (Some(head), Some(mut row)) = (below, model.row_data(added)) {
-        if row.head != head {
-            row.head = head;
-            model.set_row_data(added, row);
+    let compare = |was: &LogItem, now: &mut LogItem| {
+        if was == now {
+            Change::Same
+        } else {
+            Change::Major
         }
-    }
+    };
+    keyed_rows::patch(model, items, |l| l.id, compare);
 }
 
 impl App {

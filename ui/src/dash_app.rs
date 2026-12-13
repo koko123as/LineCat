@@ -5,7 +5,7 @@ use crate::dash_table::{self, Feed};
 use crate::dashboard;
 use crate::drag;
 use crate::panics::LockExt;
-use crate::requests_app::set_rows;
+use crate::requests_app::{same_model, set_rows};
 use crate::settings_app::Effect;
 use crate::streams_app::Stale;
 use crate::{
@@ -13,7 +13,7 @@ use crate::{
     DashStatus, MemoryDetail, MemoryRow, ProviderRow, ServiceManageRow,
 };
 use serde_json::{json, Value};
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -1191,14 +1191,25 @@ impl App {
                     )),
                 })
                 .collect();
+            // A row whose cells read the same keeps the shown one, so only changed rows repaint.
+            let shown = ui.get_dash_table_rows();
+            let rows: Vec<DashRow> = rows
+                .into_iter()
+                .zip(0..)
+                .map(|(row, i)| match shown.row_data(i) {
+                    Some(old) if same_model(&old.cells, &row.cells) => old,
+                    _ => row,
+                })
+                .collect();
             ui.set_dash_table_feed(match feed {
                 Feed::Connections => 0,
                 Feed::Requests => 1,
                 Feed::Dns => 2,
             });
-            ui.set_dash_table_counts(ModelRc::new(VecModel::from(
-                counts.map(slint::SharedString::from).to_vec(),
-            )));
+            let counts = counts.map(slint::SharedString::from).to_vec();
+            if let Some(m) = set_rows(ui.get_dash_table_counts(), counts) {
+                ui.set_dash_table_counts(m);
+            }
             ui.set_dash_table_tcp(dashboard::count(tcp).into());
             ui.set_dash_table_udp(dashboard::count(udp).into());
             if let Some(m) = set_rows(ui.get_dash_table_cols(), heads) {

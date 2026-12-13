@@ -2,16 +2,18 @@
 //! they make (FlClash: lib/core/api/rpc_core_api.dart) and what they publish to the window.
 
 use crate::core_feeds_app::PatchRun;
+use crate::keyed_rows::{self, Change};
 use crate::now_ms;
 use crate::panics::LockExt;
 use crate::requests_view::{self, Ctx, ShownBody, CONNECTIONS, DNS, HTTP};
 use crate::{
-    http_body, http_capture, profile, resources, store, ActionItem, App, AppWindow, ResourceItem,
-    CALL,
+    http_body, http_capture, profile, resources, store, ActionItem, App, AppWindow, ConditionLine,
+    DetailRow, DetailSection, RecordRow, ReqDetail, ResourceItem, CALL,
 };
 use serde_json::{json, Value};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
-use std::collections::BTreeSet;
+use std::cell::RefCell;
+use std::collections::{BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
@@ -23,8 +25,15 @@ const PATCH_DEBOUNCE: Duration = Duration::from_millis(600);
 /// `renderThrottleDuration`: a poll's rows land this long after it, the polls between merged.
 const RENDER_THROTTLE: Duration = Duration::from_millis(300);
 
+/// `StaggeredNotifier(perFrame: 4)`: rows whose figures alone changed, written per frame.
+const TRAFFIC_PER_FRAME: usize = 4;
+
+type TrafficQueue = (ModelRc<RecordRow>, VecDeque<(usize, RecordRow)>);
+
 thread_local! {
     static PUBLISH_TIMER: slint::Timer = slint::Timer::default();
+    static TRAFFIC_TIMER: slint::Timer = slint::Timer::default();
+    static TRAFFIC: RefCell<Option<TrafficQueue>> = const { RefCell::new(None) };
 }
 /// The selection read failure last logged by a poll; a read that works clears it.
 static SELECTION_LOGGED: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
@@ -141,6 +150,160 @@ pub(crate) fn set_rows<T: Clone + PartialEq + 'static>(
         }
         None => Some(model(rows)),
     }
+}
+
+/// Whether two models hold equal rows, whatever model each is.
+pub(crate) fn same_model<T: Clone + PartialEq + 'static>(a: &ModelRc<T>, b: &ModelRc<T>) -> bool {
+    a.row_count() == b.row_count() && a.iter().zip(b.iter()).all(|(x, y)| x == y)
+}
+
+fn row_key(r: &RecordRow) -> (bool, i32, SharedString) {
+    if r.header {
+        (true, 0, r.label.clone())
+    } else {
+        (false, r.id, SharedString::new())
+    }
+}
+
+/// `identical(details)`: a row whose labels read the same keeps the old label model, so only
+/// rows that really changed are written; one where only the figures changed is minor.
+fn compare_record(was: &RecordRow, now: &mut RecordRow) -> Change {
+    if same_model(&was.labels, &now.labels) {
+        now.labels = was.labels.clone();
+    }
+    if was == now {
+        return Change::Same;
+    }
+    let figures = RecordRow {
+        top: was.top.clone(),
+        top_strong: was.top_strong,
+        top_tone: was.top_tone,
+        bottom: was.bottom.clone(),
+        ..now.clone()
+    };
+    if figures == *was {
+        Change::Minor
+    } else {
+        Change::Major
+    }
+}
+
+/// Lays the request rows over the list by key: new rows inserted, gone ones removed, changed
+/// ones written, figures-only changes a few a frame.
+fn set_record_rows(ui: &AppWindow, rows: Vec<RecordRow>) {
+    TRAFFIC.with(|t| t.borrow_mut().take());
+    let current = ui.get_req_rows();
+    let Some(vec) = current.as_any().downcast_ref::<VecModel<RecordRow>>() else {
+        ui.set_req_rows(model(rows));
+        return;
+    };
+    let minor = keyed_rows::patch(vec, rows, row_key, compare_record);
+    if minor.is_empty() {
+        return;
+    }
+    TRAFFIC.with(|t| *t.borrow_mut() = Some((current.clone(), minor.into())));
+    write_traffic();
+    TRAFFIC_TIMER.with(|t| {
+        if !t.running() {
+            t.start(slint::TimerMode::Repeated, Duration::from_millis(16), write_traffic);
+        }
+    });
+}
+
+fn write_traffic() {
+    let more = TRAFFIC.with(|t| {
+        let mut queue = t.borrow_mut();
+        let Some((rows, waiting)) = queue.as_mut() else {
+            return false;
+        };
+        if ROW_MENU.load(Ordering::SeqCst) {
+            *queue = None;
+            return false;
+        }
+        if let Some(vec) = rows.as_any().downcast_ref::<VecModel<RecordRow>>() {
+            for (i, row) in waiting.drain(..waiting.len().min(TRAFFIC_PER_FRAME)) {
+                if vec.row_data(i).is_some_and(|r| row_key(&r) == row_key(&row)) {
+                    vec.set_row_data(i, row);
+                }
+            }
+        }
+        let more = !waiting.is_empty();
+        if !more {
+            *queue = None;
+        }
+        more
+    });
+    if !more {
+        TRAFFIC_TIMER.with(|t| t.stop());
+    }
+}
+
+fn same_conditions(shown: &ModelRc<ConditionLine>, lines: &[ConditionLine]) -> bool {
+    shown.row_count() == lines.len()
+        && shown.iter().zip(lines).all(|(a, b)| {
+            a.label == b.label
+                && a.rows.row_count() == b.rows.row_count()
+                && a.rows.iter().zip(b.rows.iter()).all(|(x, y)| same_model(&x.items, &y.items))
+        })
+}
+
+fn same_detail_head(a: &ReqDetail, b: &ReqDetail) -> bool {
+    a.has == b.has
+        && a.loading == b.loading
+        && a.sheet_title == b.sheet_title
+        && a.well == b.well
+        && a.app == b.app
+        && a.service == b.service
+        && a.well_label == b.well_label
+        && a.title == b.title
+        && a.subtitle == b.subtitle
+        && a.closable == b.closable
+        && a.menu == b.menu
+        && a.tab == b.tab
+        && a.empty == b.empty
+        && a.hint == b.hint
+        && same_model(&a.labels, &b.labels)
+        && same_model(&a.tabs, &b.tabs)
+        && a.sections.row_count() == b.sections.row_count()
+}
+
+fn same_section_head(a: &DetailSection, b: &DetailSection) -> bool {
+    a.title == b.title
+        && a.caption == b.caption
+        && a.plain == b.plain
+        && a.footer == b.footer
+        && a.rows.row_count() == b.rows.row_count()
+        && a.rows.as_any().downcast_ref::<VecModel<DetailRow>>().is_some()
+}
+
+/// `select((log) => log[id])`: the shown detail is patched row by row; returns the detail to
+/// set whole when its head or layout changed.
+fn patch_detail(shown: &ReqDetail, detail: ReqDetail) -> Option<ReqDetail> {
+    if !same_detail_head(shown, &detail) {
+        return Some(detail);
+    }
+    let pairs: Vec<(DetailSection, DetailSection)> =
+        shown.sections.iter().zip(detail.sections.iter()).collect();
+    if !pairs.iter().all(|(a, b)| same_section_head(a, b)) {
+        return Some(detail);
+    }
+    for (was, now) in pairs {
+        let Some(rows) = was.rows.as_any().downcast_ref::<VecModel<DetailRow>>() else {
+            continue;
+        };
+        for (i, mut row) in now.rows.iter().enumerate() {
+            let Some(old) = rows.row_data(i) else {
+                continue;
+            };
+            if same_model(&old.labels, &row.labels) {
+                row.labels = old.labels.clone();
+            }
+            if old != row {
+                rows.set_row_data(i, row);
+            }
+        }
+    }
+    None
 }
 
 fn show_resources(ui: &AppWindow, r: Resources) {
@@ -571,9 +734,7 @@ impl App {
                 }
                 _ => 0.0,
             };
-            if let Some(m) = set_rows(old, rows) {
-                ui.set_req_rows(m);
-            }
+            set_record_rows(ui, rows);
             if shift != 0.0 {
                 ui.set_req_shift(shift);
                 ui.set_req_shift_seq(ui.get_req_shift_seq().wrapping_add(1));
@@ -581,22 +742,29 @@ impl App {
         }
         ui.set_req_segment(req.segment);
         ui.set_req_shows_http(shows_http);
-        ui.set_req_statuses(model(
-            requests_view::status_names(req.segment)
-                .iter()
-                .map(|n| SharedString::from(*n))
-                .collect(),
-        ));
-        ui.set_req_counts(model(
-            req.status_counts().iter().map(SharedString::from).collect(),
-        ));
+        let statuses = requests_view::status_names(req.segment)
+            .iter()
+            .map(|n| SharedString::from(*n))
+            .collect();
+        if let Some(m) = set_rows(ui.get_req_statuses(), statuses) {
+            ui.set_req_statuses(m);
+        }
+        let counts = req.status_counts().iter().map(SharedString::from).collect();
+        if let Some(m) = set_rows(ui.get_req_counts(), counts) {
+            ui.set_req_counts(m);
+        }
         ui.set_req_status(req.filters().status);
-        ui.set_req_conditions(model(req.condition_lines()));
+        let conditions = req.condition_lines();
+        if !same_conditions(&ui.get_req_conditions(), &conditions) {
+            ui.set_req_conditions(model(conditions));
+        }
         let (empty, desc) = req.empty(http_capture::has_no_host(&mitm));
         ui.set_req_empty(empty.into());
         ui.set_req_empty_desc(desc.into());
         ui.set_req_has_menu(!req.page_actions(&mitm).is_empty());
-        ui.set_req_detail(req.detail(&cx));
+        if let Some(detail) = patch_detail(&ui.get_req_detail(), req.detail(&cx)) {
+            ui.set_req_detail(detail);
+        }
     }
 
     /// `_scheduleRefresh`: the trailing `throttler`, then `updateWhenRouteSettled` through

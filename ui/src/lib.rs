@@ -49,6 +49,7 @@ pub mod items;
 mod items_app;
 pub mod kernel;
 mod kernel_app;
+pub mod keyed_rows;
 pub mod leftovers;
 pub mod live_app;
 pub mod live_status;
