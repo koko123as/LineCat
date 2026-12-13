@@ -155,7 +155,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/ui/proxies.slint` [L] F: Proxies page: group headers, node grid, node cards and delay badges | R: widgets, theme, types | A: Proxies
 - `ui/ui/requests.slint` [L] F: Requests page with header, list (app icon / service mark / letter wells), detail and hex views; access, resources and logs pages | R: widgets, theme, types | A: RequestsPage, DetailView, HexPage, AccessPage, ResourcesPage, Logs
 - `ui/ui/settings.slint` [L] F: Tools and settings pages, on-demand body, about, icon sets, theme/colour/font pages and their previews | R: widgets, theme, types | A: SettingsPage, Tools, AboutPage, OnDemandBody, IconSetPage, ThemePage, ColorPage, FontPage
-- `ui/ui/theme.slint` [L] F: Every Slint global: type scale tokens (caption..display), radius tokens, theme colours, icon paths, sheet/menu/anchor state, editor and image hooks | R: types | A: Type, Radius, Theme, Icons, Glyphs, Dock, Anchor, MenuAnchor, MenuPlace, EditorKit, Suspend | S: Each global is declared only here; font sizes and corner radii come from Type and Radius; Rust-facing ones are re-exported from app.slint
+- `ui/ui/theme.slint` [L] F: Every Slint global: type scale tokens (caption..display), radius tokens, theme colours, icon paths, sheet/menu/anchor state, editor and image hooks | R: types | A: Type, Radius, Theme, Icons, Glyphs, Dock, Anchor, MenuAnchor, MenuPlace, EditorKit, Suspend, SearchMotion | S: Each global is declared only here; font sizes and corner radii come from Type and Radius; Rust-facing ones are re-exported from app.slint
 - `ui/ui/types.slint` [L] F: Every Slint struct: rows, dashboard cards, requests, settings, editor and picker models | A: Scheme, ProfileItem, NodeItem, ProxyGroup, DashStatus, RecordRow, SetRow, SetSection, PageMeta, ActionItem | S: Imports nothing; Rust-facing structs are re-exported from app.slint, field names must match the Rust code
 - `ui/ui/widgets.slint` [L] F: Shared building blocks: icons, buttons, AppBar, Switch, Chip, settings rows, search and segment bars, reorder list, dialogs, sheet grab, nav items, scroll watch | R: theme, types | A: Icon, TextButton, IconButton, AppBar, Switch, Chip, NullStatus, Sections, SearchBar, SegmentBar, ReorderList, Dialog, NavSidebar, ScrollWatch | S: Imports only theme and types
 ## UI build, examples and tests
@@ -165,7 +165,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/examples/snapshot.rs` [L] F: Renders every page with sample data to PNG for CI snapshots | S: New App fields/pages usually need sample data here too
 - `ui/tests/entries.rs` [M] F: Every settings row reached from Tools does something when tapped
 - `ui/tests/menu_place.rs` [T] F: MenuPlace positioning
-- `ui/tests/navigation.rs` [S] F: Sheet/page stack and back order
+- `ui/tests/navigation.rs` [S] F: Sheet/page stack and back order; search, sheet and tab motion timing
 - `ui/tests/unsaved.rs` [T] F: Unsaved-change prompt on profile edit and editor
 ## Android app shell (android/app)
 

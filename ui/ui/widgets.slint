@@ -1,5 +1,5 @@
 import { SetRow, SetSection, SideDest } from "types.slint";
-import { Type, Radius, Theme, Icons, Glyphs, NetImages, Anchor, DialogFrom, SheetDrag, Away, Motion, PopupMotion, Lift, Tip, Haptics, SearchFrom, MenuDrag } from "theme.slint";
+import { Type, Radius, Theme, Icons, Glyphs, NetImages, Anchor, DialogFrom, SheetDrag, Away, Motion, PopupMotion, Lift, Tip, Haptics, SearchFrom, SearchMotion, MenuDrag } from "theme.slint";
 
 // Keeps something mounted `hold` past `open` so it can fade out: a spinner leaving a
 // cross-fade, a bar item shrinking away. Timer-driven, no clock reads.
@@ -28,7 +28,9 @@ export component Icon inherits Path {
     height: size;
     commands: glyph;
     fill: transparent;
-    stroke: tint;
+    // Slint fits the glyph into `size - stroke-width`; at no room left it draws it unscaled
+    // at its 24 × 24 viewbox, so a glyph that small is not drawn at all.
+    stroke: root.size > root.stroke-width ? tint : transparent;
     stroke-width: 1.8px;
     stroke-line-cap: round;
     stroke-line-join: round;
@@ -1782,19 +1784,10 @@ export component SearchBar inherits HorizontalLayout {
     }
     // Seconds since the field set off.
     property <float> t: root.settled && !root.closing ? 1 : max(0, (animation-tick() - root.born) / 1s);
-    // A damped spring from 0 to 1 (`SpringSimulation`), started after `delay`.
-    pure function spring(t: float, k: float, z: float) -> float {
-        if (t <= 0) { return 0; }
-        let w = Math.sqrt(k);
-        let wd = w * Math.sqrt(1 - z * z);
-        return 1 - Math.exp(-z * w * t) * (Math.cos(wd * t * 1rad) + z * w / wd * Math.sin(wd * t * 1rad));
-    }
     pure function ramp(t: float, a: float, b: float) -> float {
-        return clamp((t - a) / (b - a), 0, 1);
+        return SearchMotion.ramp(t, a, b);
     }
-    property <float> growth: root.settled && !root.closing ? 1
-        : root.closing ? root.shut-from * (1 - root.spring(root.t - 0.04, 600, 0.75))
-        : root.spring(root.t - 0.05, 390, 0.75);
+    property <float> growth: root.settled && !root.closing ? 1 : SearchMotion.growth(root.closing, root.shut-from, root.t);
     property <float> grown: max(0, root.growth);
     // `glassLift`: up over 0.02 to 0.12 s, back over 0.16 to 0.29 s (closing 0.06 to 0.32).
     property <float> lift: root.closing
@@ -1887,15 +1880,18 @@ export component SearchBar inherits HorizontalLayout {
         }
     }
     Rectangle { width: 12px; }
-    // Cancel: grows out of the field's end as the field reaches it.
+    // Cancel: grows out of the field's end as the field reaches it, laid out at its resting
+    // size and scaled as a whole (`grow` in FlClash's `_BarSearch`).
     cancel := Rectangle {
         width: 44px;
         property <float> s: root.grown * (1 + 0.03 * root.lift);
         Rectangle {
             x: (parent.width - self.width) / 2 - (1 - root.grown) * 34px;
             y: (parent.height - self.height) / 2;
-            width: 44px * cancel.s;
-            height: 44px * cancel.s;
+            width: 44px;
+            height: 44px;
+            visible: cancel.s > 0.001;
+            transform-scale: cancel.s;
             border-radius: self.width / 2;
             background: Theme.s.block;
             opacity: root.flank-opacity;
@@ -1903,7 +1899,7 @@ export component SearchBar inherits HorizontalLayout {
                 background: cancel-ta.pressed ? Theme.s.on-surface.with-alpha(0.08) : transparent;
                 border-radius: parent.border-radius;
             }
-            Icon { glyph: Icons.close; size: 22px * cancel.s; tint: Theme.s.on-surface; }
+            Icon { glyph: Icons.close; size: 22px; tint: Theme.s.on-surface; }
         }
         cancel-ta := TouchArea {
             clicked => { root.shut(); }

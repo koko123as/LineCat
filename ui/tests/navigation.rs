@@ -196,4 +196,16 @@ fn navigation() {
     assert_eq!(card.invoke_sticky(-120.0, 300.0), 120.0);
     assert_eq!(card.invoke_sticky(-500.0, 300.0), 300.0);
     assert_eq!(card.invoke_sticky(-10.0, -8.0), 0.0);
+
+    // Cancel shrinks the search field and its cancel button on one spring, down to nothing
+    // before the bar comes back at 0.33 s and with no step on the way.
+    let search = ui.global::<SearchMotion>();
+    assert_eq!(search.invoke_growth(true, 1.0, 0.0), 1.0);
+    let mut last = 1.0f32;
+    for i in 1..=33 {
+        let g = search.invoke_growth(true, 1.0, i as f32 / 100.0).max(0.0);
+        assert!(g <= last + 1e-4 && last - g < 0.25, "{i}: {last} -> {g}");
+        last = g;
+    }
+    assert!(last < 0.01);
 }

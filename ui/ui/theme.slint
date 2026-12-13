@@ -553,6 +553,25 @@ export global SearchFrom {
     in-out property <duration> at: -10s;
 }
 
+// FlClash's bar search motion (`_SearchMove`), in seconds since the field set off or since
+// cancel was pressed.
+export global SearchMotion {
+    // A damped spring from 0 to 1 (`SpringSimulation`).
+    public pure function spring(t: float, k: float, z: float) -> float {
+        if (t <= 0) { return 0; }
+        let w = Math.sqrt(k);
+        let wd = w * Math.sqrt(1 - z * z);
+        return 1 - Math.exp(-z * w * t) * (Math.cos(wd * t * 1rad) + z * w / wd * Math.sin(wd * t * 1rad));
+    }
+    public pure function ramp(t: float, a: float, b: float) -> float {
+        return clamp((t - a) / (b - a), 0, 1);
+    }
+    // The field's growth: out on stiffness 390 from 0.05 s, back from `shut` on 600 from 0.04 s.
+    public pure function growth(closing: bool, shut: float, t: float) -> float {
+        return closing ? shut * (1 - SearchMotion.spring(t - 0.04, 600, 0.75)) : SearchMotion.spring(t - 0.05, 390, 0.75);
+    }
+}
+
 // Where a page's list stood, so a step back lands where the page was left. A tab's own page
 // keeps its own slot (`tools`); any other page reports `live` while shown, the push
 // from it files that under its page key (`keep`, the last eight pages kept), and the step back
