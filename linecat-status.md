@@ -394,7 +394,10 @@ method it calls is one the Flutter UI's `rpc_core_api.dart` calls too. 修前 is
   switches nothing, fast tab taps no longer stall, snap sheet drag has one owner from the press, per-frame fling
   inertia, list updates throttled and held while things move, keyed incremental rows, shared row timers and cached
   icons, plus CI fixes (rustfmt; ScrollWatch input renamed off the built-in `y`). Not tested on a device.
-- Next release: bump `appVersionName` and `appVersionCode` (above 2026123303) in `android/app/build.gradle.kts`, add
+- v0.9.5-rs.39 (2026-12-13): versionCode 2026123304: PRs #27–#32 (E14–E19) merged to main as one linear stack: the
+  requests menu fold glyph, bridge error replies, dead code removed, Core interface consistency, sheet / tab / search
+  motion, and FlClash's new custom proxy parameters. Not tested on a device.
+- Next release: bump `appVersionName` and `appVersionCode` (above 2026123304) in `android/app/build.gradle.kts`, add
   `release-notes/<tag>.md`, push, wait for green, tag.
 
 ## Background power (2026-12-12)
