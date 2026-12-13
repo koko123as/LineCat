@@ -3,12 +3,36 @@ use seasoncat_ui::*;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Key, Platform, WindowAdapter, WindowEvent};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+/// The test's own clock, so a sheet's leaving spring runs out without waiting on it.
+static CLOCK_MS: AtomicU64 = AtomicU64::new(0);
 
 struct Headless(Rc<MinimalSoftwareWindow>);
 
 impl Platform for Headless {
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
         Ok(self.0.clone())
+    }
+
+    fn duration_since_start(&self) -> Duration {
+        Duration::from_millis(CLOCK_MS.load(Ordering::SeqCst))
+    }
+}
+
+/// Draws and moves the clock past a sheet's rise and its leaving spring (`SnapSheet`'s
+/// 520 ms), as FlClash's route pop plays its exit before the sheet's state goes.
+fn settle(window: &MinimalSoftwareWindow) {
+    let size = window.size();
+    let mut buf = vec![slint::Rgb8Pixel::default(); (size.width * size.height) as usize];
+    for _ in 0..12 {
+        window.request_redraw();
+        window.draw_if_needed(|r| {
+            r.render(&mut buf, size.width as usize);
+        });
+        CLOCK_MS.fetch_add(100, Ordering::SeqCst);
+        slint::platform::update_timers_and_animations();
     }
 }
 
@@ -62,11 +86,15 @@ fn navigation() {
     ui.invoke_open_feed(2);
     assert!(ui.get_feed_open());
     assert!(ui.get_req_visible());
+    settle(&window);
     ui.set_feed_searching(true);
     back(&ui);
     assert!(ui.get_feed_open());
     assert!(!ui.get_feed_searching());
+    // Back drops the sheet on its spring; it closes, and its feed stops, once that has run.
     back(&ui);
+    assert!(ui.get_feed_open());
+    settle(&window);
     assert!(!ui.get_feed_open());
     assert!(!ui.get_req_visible());
     assert_eq!(ui.get_tab(), 0);
@@ -74,16 +102,20 @@ fn navigation() {
 
     ui.invoke_open_group_sheet();
     assert!(ui.get_group_sheet_open());
+    settle(&window);
     back(&ui);
+    settle(&window);
     assert!(!ui.get_group_sheet_open());
     assert_eq!(ui.get_tab(), 0);
 
     ui.set_profile_sheet_open(true);
+    settle(&window);
     ui.set_ctx_kind("provider".into());
     back(&ui);
     assert_eq!(ui.get_ctx_kind(), "");
     assert!(ui.get_profile_sheet_open());
     back(&ui);
+    settle(&window);
     assert!(!ui.get_profile_sheet_open());
 
     // A sheet's grabber or title bar let go: past half its height, or flung down at the
