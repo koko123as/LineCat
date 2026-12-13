@@ -2129,6 +2129,18 @@ pub fn map_text(entries: &[(String, String)]) -> String {
         .join("\n")
 }
 
+pub const NUMBER_DIGITS: usize = 10;
+
+/// A number row's value as FlClash's `digitsOnly` row reads it: digits alone, no sign.
+pub fn number_value(text: &str) -> Option<u64> {
+    let v = text.trim();
+    let digits = v.bytes().all(|b| b.is_ascii_digit());
+    if v.is_empty() || v.len() > NUMBER_DIGITS || !digits {
+        return None;
+    }
+    v.parse().ok()
+}
+
 /// The open form: the proxy as edited, which options it shows, and what the user revealed.
 #[derive(Clone, Debug, Default)]
 pub struct Draft {
@@ -2194,6 +2206,13 @@ impl Draft {
             .collect();
         self.proxy = self.with_shown(next, &shown);
         self.shown = shown;
+    }
+
+    /// `customProxyProvider`'s listener: an option given a value is no longer untouched.
+    pub fn settle(&mut self) {
+        let proxy = &self.proxy;
+        self.untouched
+            .retain(|n| field(n).is_some_and(|f| proxy.value_of(f).is_none()));
     }
 
     pub fn finished(&self) -> CustomProxy {
@@ -2669,5 +2688,30 @@ mod tests {
         assert_eq!(shown_value(&p, field_ref("dns"), false), "无");
         assert_eq!(search(&[p.clone()], "SS").len(), 1);
         assert_eq!(search(&[p], "vmess").len(), 0);
+    }
+
+    #[test]
+    fn a_pem_given_a_value_is_no_longer_kept_empty() {
+        let mut d = Draft::open(proxy(json!({"name": "a", "type": "trojan"})), false);
+        let cert = field_ref("certificate");
+        d.add_option(cert);
+        assert!(d.untouched.contains("certificate"));
+        d.proxy = d.proxy.with_field(cert, pem_value("-----BEGIN-----\nx\n"));
+        d.settle();
+        assert!(!d.untouched.contains("certificate"));
+        d.proxy = d.proxy.with_field(cert, pem_value(""));
+        d.settle();
+        assert!(d.finished().empty_options.is_empty());
+    }
+
+    #[test]
+    fn numbers_take_digits_alone() {
+        assert_eq!(number_value(" 42 "), Some(42));
+        assert_eq!(number_value("9999999999"), Some(9_999_999_999));
+        assert_eq!(number_value("10000000000"), None);
+        assert_eq!(number_value("-1"), None);
+        assert_eq!(number_value("+1"), None);
+        assert_eq!(number_value("1.5"), None);
+        assert_eq!(number_value(""), None);
     }
 }

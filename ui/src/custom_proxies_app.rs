@@ -379,6 +379,7 @@ impl App {
                 return;
             };
             f(d);
+            d.settle();
             st.rev += 1;
             st.rev
         };
@@ -973,13 +974,15 @@ impl App {
         let number = target == "port" || cp::field(target).is_some_and(|f| f.kind == Kind::Number);
         let issue = if v.is_empty() || !number {
             None
+        } else if !v.bytes().all(|b| b.is_ascii_digit()) {
+            Some("请输入数字".to_string())
         } else if target == "port" {
             match v.parse::<u32>() {
                 Ok(1..=65535) => None,
                 _ => Some("端口必须在 1 到 65535 之间".to_string()),
             }
-        } else if v.parse::<i64>().is_err() {
-            Some("请输入数字".to_string())
+        } else if cp::number_value(v).is_none() {
+            Some(format!("最多 {} 位数字", cp::NUMBER_DIGITS))
         } else {
             None
         };
@@ -997,7 +1000,7 @@ impl App {
                 self.edit_draft(move |d| d.proxy = d.proxy.with_value(&k, v));
             }
             "port" => {
-                let v = v1.trim().parse::<i64>().ok().map(Value::from);
+                let v = cp::number_value(v1).map(Value::from);
                 self.edit_draft(move |d| d.proxy = d.proxy.with_value("port", v));
             }
             name => {
@@ -1005,7 +1008,7 @@ impl App {
                     return true;
                 };
                 let v = match f.kind {
-                    Kind::Number => v1.trim().parse::<i64>().ok().map(Value::from),
+                    Kind::Number => cp::number_value(v1).map(Value::from),
                     Kind::Secret => text(v1),
                     _ => text(v1.trim()),
                 };
