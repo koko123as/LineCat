@@ -1,5 +1,5 @@
 import { Scheme, Swatch, SetSection, IconTile } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, NetImages, Anchor, Reveal, Away, ScrollMemo, DialogFrom } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, NetImages, Anchor, Reveal, Away, ScrollMemo, DialogFrom, Paper } from "theme.slint";
 import {
     Icon, Ink, IconButton, AppBar, ReorderList, NullStatus, LoadingHold, Sections, SearchBar, SegmentBar, CheckDraw, ActivityIndicator
 } from "widgets.slint";
@@ -51,6 +51,8 @@ export component OnDemandBody inherits VerticalLayout {
     }
     Rectangle {
         background: Theme.s.card;
+        border-width: 1px;
+        border-color: Paper.line-soft;
         border-radius: Radius.lg;
         VerticalLayout {
             for p[i] in [{ id: "battery", title: "忽略电池优化" }, { id: "location", title: "位置权限" }]: Rectangle {
@@ -525,6 +527,8 @@ export component AboutPage inherits Rectangle {
                     width: lpill.preferred-width * 1.1 + 24px;
                     border-radius: self.height / 2;
                     background: Theme.s.block;
+                    border-width: 1px;
+                    border-color: Paper.line-soft;
                     lpill := Text { text: "GPL-3.0"; font-size: Type.caption; font-weight: 600; color: Theme.s.on-surface-variant; horizontal-alignment: center; vertical-alignment: center; }
                 }
             }
@@ -905,6 +909,8 @@ component PreviewRow inherits Rectangle {
 
 component Group inherits Rectangle {
     background: Theme.s.card;
+    border-width: 1px;
+    border-color: Paper.line-soft;
     border-radius: Radius.lg;
     clip: true;
     VerticalLayout { @children }
@@ -940,11 +946,15 @@ component SwatchView inherits Rectangle {
         height: 20px;
         border-radius: self.width / 2;
         background: Theme.s.card;
+        border-width: 1px;
+        border-color: Paper.line-soft;
         Rectangle {
             width: 16px;
             height: 16px;
             border-radius: self.width / 2;
             background: Theme.s.block;
+            border-width: 1px;
+            border-color: Paper.line-soft;
             Icon { glyph: Icons.eyedropper; size: 12px; tint: Theme.s.on-surface; }
         }
     }
@@ -978,6 +988,8 @@ component SwatchGrid inherits Rectangle {
     property <length> gap: root.cols > 1 ? floor((root.width - root.inset * 2 - root.cols * 44px) / (root.cols - 1) / 1px) * 1px : 0;
     property <int> rows: ceil(root.count / root.cols);
     background: Theme.s.card;
+    border-width: 1px;
+    border-color: Paper.line-soft;
     border-radius: Radius.xl;
     height: root.inset * 2 + root.rows * 44px + (root.rows - 1) * root.gap;
     for sw[i] in root.items: SwatchView {
@@ -1062,6 +1074,8 @@ component ThemeLivePreview inherits Rectangle {
     }
     height: phone.height + 48px;
     background: Theme.s.card;
+    border-width: 1px;
+    border-color: Paper.line-soft;
     border-radius: Radius.xl;
     done := Timer {
         interval: root.span;
@@ -1207,6 +1221,8 @@ component TextScaleSection inherits VerticalLayout {
         }
         Rectangle {
             background: Theme.s.card;
+            border-width: 1px;
+            border-color: Paper.line-soft;
             border-radius: Radius.xl;
             VerticalLayout {
                 padding: 16px;
@@ -1227,6 +1243,8 @@ component TextScaleSection inherits VerticalLayout {
                             height: ts-pct.preferred-height + 8px;
                             border-radius: self.height / 2;
                             background: Theme.s.block;
+                            border-width: 1px;
+                            border-color: Paper.line-soft;
                             ts-pct := Text { text: root.percent; font-size: Type.body; font-weight: 600; color: Theme.s.on-surface-variant; }
                         }
                     }
@@ -1610,7 +1628,7 @@ component GradientSlider inherits Rectangle {
         height: 28px;
         border-radius: self.width / 2;
         background: #ffffff;
-        drop-shadow-color: #00000047;
+        drop-shadow-color: Paper.shadow;
         drop-shadow-blur: 2.5px;
         drop-shadow-offset-y: 1px;
         Rectangle { width: 22px; height: 22px; border-radius: self.height / 2; background: root.thumb; }
@@ -1686,6 +1704,8 @@ export component ColorPage inherits Rectangle {
                 spacing: 16px;
                 Rectangle {
                     background: Theme.s.card;
+                    border-width: 1px;
+                    border-color: Paper.line-soft;
                     border-radius: Radius.xl;
                     HorizontalLayout {
                         padding: 16px;
@@ -1712,6 +1732,8 @@ export component ColorPage inherits Rectangle {
                                 height: 48px;
                                 border-radius: Radius.lg;
                                 background: Theme.s.block;
+                                border-width: 1px;
+                                border-color: Paper.line-soft;
                                 HorizontalLayout {
                                     padding-left: 16px;
                                     padding-right: 12px;
@@ -1800,7 +1822,7 @@ export component ColorPage inherits Rectangle {
                         height: 28px;
                         border-radius: self.width / 2;
                         background: #ffffff;
-                        drop-shadow-color: #00000047;
+                        drop-shadow-color: Paper.shadow;
                         drop-shadow-blur: 2.5px;
                         drop-shadow-offset-y: 1px;
                         Rectangle { width: 22px; height: 22px; border-radius: self.height / 2; background: root.draft; }
@@ -1816,6 +1838,8 @@ export component ColorPage inherits Rectangle {
                 }
                 if root.mode == 2: Rectangle {
                     background: Theme.s.card;
+                    border-width: 1px;
+                    border-color: Paper.line-soft;
                     border-radius: Radius.xl;
                     VerticalLayout {
                         padding: 16px;
