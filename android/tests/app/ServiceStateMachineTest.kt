@@ -310,6 +310,16 @@ private fun ServiceStateMachine.startAsUi(): Deferred<Boolean> =
 private fun ServiceStateMachine.restartAsUi(): Deferred<Boolean> =
     requestRestart(uiOptions[this] ?: vpnOptions()).started()
 
+private fun FakeHost.startAtRevision(revision: Int): Deferred<RunObservation?> {
+    commandRevision = revision
+    return machine.requestStart(vpnOptions())
+}
+
+private fun FakeHost.stopAtRevision(revision: Int): Deferred<Boolean> {
+    commandRevision = revision
+    return machine.requestStop()
+}
+
 /** The broadcast VpnService.onRevoke sends, through the extras its intent carries. */
 private suspend fun ServiceStateMachine.deliverRevoke(run: RunId) =
     handleBroadcast(BroadcastAction.VPN_REVOKED, run.extras()::get)
@@ -1485,12 +1495,12 @@ class ServiceStateMachineTest {
         machine.sync(configuredState())
 
         assertNull(
-            machine.requestStart(vpnOptions()) { host.commandRevision = 1 }.await(),
+            host.startAtRevision(1).await(),
         )
         host.vpnPermissionGranted = true
         host.service.failStart = true
         assertNull(
-            machine.requestStart(vpnOptions()) { host.commandRevision = 2 }.await(),
+            host.startAtRevision(2).await(),
         )
 
         host.drainMainQueue()
@@ -1511,11 +1521,11 @@ class ServiceStateMachineTest {
                 host.system.beforeStopServices = null
                 host.vpnPermissionGranted = true
                 host.service.failStart = true
-                later = machine.requestStart(vpnOptions()) { host.commandRevision = 2 }
+                later = host.startAtRevision(2)
             }
 
             assertNull(
-                machine.requestStart(vpnOptions()) { host.commandRevision = 1 }.await(),
+                host.startAtRevision(1).await(),
             )
             assertNull(requireNotNull(later).await())
 
@@ -1529,12 +1539,12 @@ class ServiceStateMachineTest {
             val host = FakeHost(backgroundScope)
             val machine = host.machine
             machine.sync(configuredState())
-            machine.requestStart(vpnOptions()) { host.commandRevision = 1 }.await()
+            host.startAtRevision(1).await()
             var later: Deferred<RunObservation?>? = null
             host.service.beforeStop = {
                 host.service.beforeStop = null
                 host.service.failStart = true
-                later = machine.requestStart(vpnOptions()) { host.commandRevision = 2 }
+                later = host.startAtRevision(2)
             }
 
             machine.handleStopAction()
@@ -1548,8 +1558,8 @@ class ServiceStateMachineTest {
         val host = FakeHost(backgroundScope)
         val machine = host.machine
         machine.sync(configuredState())
-        machine.requestStart(vpnOptions()) { host.commandRevision = 1 }.await()
-        machine.requestStart(vpnOptions()) { host.commandRevision = 5 }.await()
+        host.startAtRevision(1).await()
+        host.startAtRevision(5).await()
 
         val revoked = requireNotNull(host.service.revoke())
         machine.handleBroadcast(BroadcastAction.VPN_REVOKED, revoked.extras()::get)
@@ -1563,9 +1573,9 @@ class ServiceStateMachineTest {
             val host = FakeHost(backgroundScope)
             val machine = host.machine
             machine.sync(configuredState())
-            machine.requestStart(vpnOptions()) { host.commandRevision = 1 }.await()
+            host.startAtRevision(1).await()
 
-            val stop = machine.requestStop { host.commandRevision = 2 }
+            val stop = host.stopAtRevision(2)
             assertEquals(RunState.STOPPING, machine.runState.value)
             host.system.lose()
 
