@@ -186,7 +186,7 @@ static TURN_WAIT: Mutex<Option<String>> = Mutex::new(None);
 
 type UiJob = Box<dyn FnOnce(AppWindow) + Send>;
 
-/// UI work held while a phone tab switch slides (`tab-motion`), landing once it ends.
+/// UI work held while a tab switch or a sheet moves (`motion-hold`), landing once it ends.
 struct UiHold {
     since: Option<std::time::Instant>,
     jobs: Vec<UiJob>,
@@ -196,7 +196,7 @@ static UI_HOLD: Mutex<UiHold> = Mutex::new(UiHold {
     since: None,
     jobs: Vec::new(),
 });
-/// A switch never ends unseen past this, so a lost `tab-motion(false)` holds nothing for long.
+/// A hold lasts at most this, so a long drag or a lost `motion-hold(false)` stalls nothing.
 const UI_HOLD_MAX: Duration = Duration::from_millis(800);
 
 pub(crate) fn ui_held() -> bool {
@@ -798,7 +798,7 @@ impl App {
         });
     }
 
-    fn tab_motion(&self, ui: &AppWindow, moving: bool) {
+    fn motion_hold(&self, ui: &AppWindow, moving: bool) {
         let jobs = {
             let mut hold = UI_HOLD.locked();
             if moving {
@@ -4734,9 +4734,9 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     });
     let a = app.clone();
     let w = ui.as_weak();
-    ui.on_tab_motion(move |moving| {
+    ui.on_motion_hold(move |moving| {
         if let Some(ui) = w.upgrade() {
-            a.tab_motion(&ui, moving);
+            a.motion_hold(&ui, moving);
         }
     });
     let a = app.clone();

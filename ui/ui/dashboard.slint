@@ -1063,7 +1063,372 @@ component EditFrame inherits Rectangle {
     }
 }
 
-// A sheet over the page: a grabber, a title with up to two actions, and its body.
+// prism's `SnapSheetRoute` (snap_sheet.dart), every bottom sheet's frame: it rests at 9/16 of the
+// window or, taller, at 0.9 (`fit-h` stops it where short content ends, never below 9/16); the
+// release of a drag is projected 0.099 s on and goes to the nearest of closed and the detents,
+// on UIKit's spring (stiffness 1000 over mass 3, critically damped, a throw down to 0.8). Below
+// the shorter detent the sheet no longer shrinks but slides down, the scrim fading with it.
+// While it moves its content keeps the tall layout and only the frame moves, so a list under it
+// lays out once as the motion starts and once as it ends, never per frame.
+export component SnapSheet inherits Rectangle {
+    in property <length> top-inset;
+    in-out property <bool> tall;
+    in property <length> fit-h: 0px;
+    in property <brush> panel: Theme.s.page;
+    // The grabber and title bar: a drag there always moves the sheet, rubber-banding past 0.9.
+    in property <length> grab-zone: 24px;
+    // Whether the content stands at its top, read live from its viewport (an empty list does).
+    in property <bool> content-at-top: true;
+    // Which `SheetDrag.leave` sends this sheet away.
+    in property <string> key;
+    // Holds the sheet still while a row of its content is dragged.
+    in property <bool> locked;
+    // The strip at the end where the content's scroll thumb shows: a press there is the thumb's.
+    in property <length> scrub-edge;
+    // Past the mobile width `showSnapSheet` opens the side sheet instead, with no detents.
+    in property <bool> side;
+    callback close();
+    // A drag the sheet passed on: scrolls the content by it (up positive).
+    callback overflow(length);
+    property <float> shown: 0;
+    animate shown { duration: 300ms; easing: ease-out; }
+    init => {
+        root.shown = 1;
+        root.born = animation-tick();
+        SheetDrag.moving = true;
+        SheetDrag.motion-seq += 1;
+    }
+    property <duration> born;
+    property <bool> rising: true;
+    property <bool> gone;
+    rise-timer := Timer {
+        interval: 500ms;
+        running: root.rising;
+        triggered => { root.rising = false; }
+    }
+    property <float> rise: root.side || Away.away || !root.rising ? 1 : SheetMotion.rise((animation-tick() - root.born) / 1s);
+
+    property <length> short-h: root.height * 9 / 16;
+    property <length> tall-h: min(root.height * 0.9, root.height - root.top-inset);
+    property <length> stop-tall: root.fit-h > 0px ? clamp(root.fit-h, root.short-h, root.tall-h) : root.tall-h;
+    property <bool> two-stops: root.stop-tall > root.short-h + 1px;
+    property <length> stretch-extent: clamp(root.height - root.top-inset - root.stop-tall, 0px, 100px);
+    pure function band(o: length) -> length {
+        if (o <= 0px || root.stretch-extent <= 0px) { return 0px; }
+        return (1 - 1 / (o / root.stretch-extent * 0.55 + 1)) * root.stretch-extent;
+    }
+    pure function over-of(s: length) -> length {
+        if (s <= 0px || root.stretch-extent <= 0px) { return 0px; }
+        let reach = min(s, root.stretch-extent * 0.99);
+        return root.stretch-extent / 0.55 * (reach / (root.stretch-extent - reach));
+    }
+
+    // 0 resting at `tall`'s detent, 1 held by a finger, 2 settling on the spring.
+    property <int> mode;
+    property <length> hold-h;
+    property <length> hold-over;
+    property <float> pres-held: 1;
+    property <length> st-off;
+    property <float> st-v;
+    property <float> st-ratio: 1;
+    property <duration> st-at;
+    // The presentation's own spring: 1 back up from below the shorter detent, 2 leaving.
+    property <int> pr-mode;
+    property <float> pr-from;
+    property <float> pr-to;
+    property <float> pr-v;
+    property <duration> pr-at;
+    st-timer := Timer {
+        interval: 700ms;
+        running: root.mode == 2;
+        triggered => { root.mode = 0; }
+    }
+    pr-timer := Timer {
+        interval: 520ms;
+        running: root.pr-mode == 1;
+        triggered => { root.pr-mode = 0; }
+    }
+    Timer {
+        interval: 520ms;
+        running: root.pr-mode == 2 && !root.gone;
+        triggered => { root.end(); }
+    }
+    property <length> stop-h: root.tall ? root.stop-tall : root.short-h;
+    property <length> settle-off: root.mode == 2 ? SheetMotion.offset(root.st-off / 1px, root.st-v, root.st-ratio, (animation-tick() - root.st-at) / 1s) * 1px : 0px;
+    out property <length> sheet-h: root.mode == 1 ? clamp(root.hold-h, root.short-h, root.stop-tall) + root.band(root.hold-over) : root.stop-h + root.settle-off;
+    property <float> pr-now: root.pr-mode == 0 ? 1 : clamp(root.pr-to + SheetMotion.offset(root.pr-from - root.pr-to, root.pr-v, 1, (animation-tick() - root.pr-at) / 1s), 0, 1);
+    property <float> pres: root.side ? 1 : root.pr-mode != 0 ? root.pr-now : root.rising ? root.rise : root.mode == 1 ? root.pres-held : 1;
+    property <bool> opened: root.pres >= 1 && root.sheet-h >= root.stop-tall - 0.5px;
+    property <bool> moving: root.mode != 0 || root.pr-mode != 0 || root.rising;
+    changed moving => {
+        SheetDrag.moving = self.moving;
+        if (self.moving) { SheetDrag.motion-seq += 1; }
+    }
+    property <length> layout-h: root.moving ? root.stop-tall : root.sheet-h;
+
+    function end() {
+        root.gone = true;
+        SheetDrag.moving = false;
+        root.close();
+    }
+    property <int> leave-seq: SheetDrag.leave-seq;
+    changed leave-seq => {
+        if (root.key != "" && SheetDrag.leave-for == root.key) { root.dismiss(); }
+    }
+    public function dismiss() { root.leave(0); }
+    // `_closeAt`: a sheet above the shorter detent settles to it as it leaves at the speed of
+    // the release (`grow` per second, down negative).
+    function leave(grow: float) {
+        if (root.pr-mode == 2 || root.gone) { return; }
+        if (root.side || Away.away) {
+            root.end();
+            return;
+        }
+        let from = root.pres;
+        if (root.sheet-h > root.short-h + 0.5px) {
+            root.settle-to(false, 0);
+        } else {
+            root.mode = 0;
+            root.tall = false;
+        }
+        root.rising = false;
+        root.pr-from = from;
+        root.pr-to = 0;
+        root.pr-v = SheetMotion.launch-v(-from, root.short-h > 0px ? grow / (root.short-h / 1px) : 0, false);
+        root.pr-at = animation-tick();
+        root.pr-mode = 2;
+    }
+    function settle-to(up: bool, grow: float) {
+        let off = (root.sheet-h - (up ? root.stop-tall : root.short-h)) / 1px;
+        root.tall = up;
+        if (abs(off) < 0.5 && abs(grow) < 10) {
+            root.mode = 0;
+            return;
+        }
+        root.st-off = off * 1px;
+        root.st-v = SheetMotion.launch-v(-off, grow, true);
+        root.st-ratio = SheetMotion.launch-r(-off, grow, true);
+        root.st-at = animation-tick();
+        root.mode = 2;
+        st-timer.restart();
+    }
+    function hold() {
+        let h = root.sheet-h;
+        let p = root.pres;
+        root.hold-h = min(h, root.stop-tall);
+        root.hold-over = root.over-of(h - root.stop-tall);
+        root.pres-held = p;
+        root.mode = 1;
+        root.pr-mode = 0;
+        root.rising = false;
+    }
+    // `_SheetModel._dragBy`: what of `delta` (up positive) the sheet took; down past the shorter
+    // detent goes to the presentation, up past the tall one to the content or, on the grabber,
+    // the rubber band.
+    function drag-by(delta: length) -> length {
+        if (root.mode != 1) { root.hold(); }
+        if (delta < 0px) {
+            let relax = max(delta, -root.hold-over);
+            let down-rest = delta - relax;
+            let down-base = clamp(root.hold-h, root.short-h, root.stop-tall);
+            let shrink = max(down-rest, min(root.short-h - down-base, 0px));
+            let slide = down-rest - shrink;
+            root.hold-over += relax;
+            root.hold-h = down-base + shrink;
+            if (slide < 0px && root.short-h > 0px) {
+                root.pres-held = max(root.pres-held + slide / root.short-h, 0);
+            }
+            return 0px;
+        }
+        let restored = root.pres-held < 1 && root.short-h > 0px ? min(delta / root.short-h, 1 - root.pres-held) : 0;
+        let up-rest = delta - restored * root.short-h;
+        let up-base = clamp(root.hold-h, root.short-h, root.stop-tall);
+        let grown = min(up-rest, max(root.stop-tall - up-base, 0px));
+        let left = up-rest - grown;
+        root.pres-held += restored;
+        root.hold-h = up-base + grown;
+        if (root.grab-press && root.stretch-extent > 0px) {
+            root.hold-over += left;
+            return 0px;
+        }
+        return left;
+    }
+    // `_SheetModel._dragEnd`.
+    function drag-end(grow: float) {
+        let p = root.pres-held;
+        let position = p < 1 ? root.short-h * p : root.sheet-h;
+        let projected = position + grow * 0.099 * 1px;
+        let to-close = abs(projected / 1px);
+        let to-short = abs((root.short-h - projected) / 1px);
+        let to-tall = root.two-stops ? abs((root.stop-tall - projected) / 1px) : 1000000;
+        if (to-close < to-short && to-close < to-tall) {
+            root.leave(grow);
+        } else if (p < 1) {
+            root.mode = 0;
+            root.tall = false;
+            root.pr-from = p;
+            root.pr-to = 1;
+            root.pr-v = SheetMotion.launch-v(1 - p, root.short-h > 0px ? grow / (root.short-h / 1px) : 0, false);
+            root.pr-at = animation-tick();
+            root.pr-mode = 1;
+            pr-timer.restart();
+        } else {
+            root.settle-to(to-tall < to-short, grow);
+        }
+    }
+
+    // `_SheetContentDrag`: a drag up grows the sheet and then scrolls the content in the same
+    // gesture; a drag down takes the sheet only when it began with the content at its top, and
+    // otherwise scrolls the content all the way, even past its top.
+    property <bool> grabbing;
+    property <bool> sheet-held;
+    property <bool> started-top: true;
+    property <bool> grab-press;
+    property <bool> edge-press;
+    // Pressed while the sheet settled: it stops where it is and the gesture is the sheet's.
+    property <bool> caught;
+    property <float> fling;
+    property <length> last-y;
+    property <duration> last-t;
+    function press(x: length, y: length) {
+        root.grabbing = false;
+        root.sheet-held = false;
+        root.cf-on = false;
+        root.grab-press = y < root.grab-zone;
+        root.edge-press = !root.grab-press && root.scrub-edge > 0px && x > sheet-swipe.width - root.scrub-edge;
+        root.started-top = root.content-at-top;
+        root.caught = root.mode == 2 || root.pr-mode == 1;
+        if (root.caught) { root.hold(); }
+    }
+    function apply(grow: length) {
+        if (grow > 0px) {
+            if (!root.sheet-held && !root.grab-press && (!root.content-at-top || root.opened)) {
+                root.overflow(grow);
+                return;
+            }
+            root.sheet-held = true;
+            let rest = root.drag-by(grow);
+            if (rest > 0.01px) {
+                root.sheet-held = false;
+                root.overflow(rest);
+            }
+            return;
+        }
+        if (!root.sheet-held && !root.grab-press && (!root.started-top || !root.content-at-top)) {
+            root.overflow(grow);
+            return;
+        }
+        root.sheet-held = true;
+        root.drag-by(grow);
+    }
+    function release() {
+        let v = !root.grabbing || animation-tick() - root.last-t > 100ms ? 0 : root.fling;
+        let held = root.sheet-held || root.caught;
+        let was-grabbing = root.grabbing;
+        root.grabbing = false;
+        root.caught = false;
+        root.sheet-held = false;
+        if (root.mode == 1) {
+            if (held) {
+                root.drag-end(-v);
+            } else {
+                root.drag-end(0);
+                root.fling-content(-v);
+            }
+        } else if (was-grabbing) {
+            root.fling-content(-v);
+        }
+    }
+    // A release that left the content moving: it decelerates as UIScrollView's normal rate
+    // (0.998 a millisecond), fed to the content step by step.
+    property <bool> cf-on;
+    property <float> cf-v;
+    property <float> cf-done;
+    property <duration> cf-at;
+    function fling-content(v: float) {
+        if (abs(v) < 50) { return; }
+        root.cf-v = v;
+        root.cf-done = 0;
+        root.cf-at = animation-tick();
+        root.cf-on = true;
+    }
+    Timer {
+        interval: 16ms;
+        running: root.cf-on;
+        triggered => {
+            let t = (animation-tick() - root.cf-at) / 1s;
+            let x = root.cf-v / 2 * (1 - Math.exp(-2 * t));
+            root.overflow((x - root.cf-done) * 1px);
+            root.cf-done = x;
+            if (abs(root.cf-v * Math.exp(-2 * t)) < 20) { root.cf-on = false; }
+        }
+    }
+    // A press caught mid-settle that never moved lets go where it stands.
+    Timer {
+        interval: 600ms;
+        running: root.mode == 1 && !root.grabbing;
+        triggered => { root.release(); }
+    }
+
+    background: #000000.with-alpha(0.4 * root.pres);
+    TouchArea { clicked => { root.dismiss(); } }
+    Rectangle {
+        width: root.side ? SideSheet.width(parent.width) : min(parent.width, 640px);
+        x: root.side ? parent.width - self.width * root.shown : (parent.width - self.width) / 2;
+        y: root.side ? 0 : parent.height - root.sheet-h + (1 - root.pres) * root.short-h;
+        height: root.side ? parent.height : max(root.sheet-h, root.layout-h);
+        background: root.panel;
+        border-top-left-radius: root.side ? 0 : Radius.xl;
+        border-top-right-radius: root.side ? 0 : Radius.xl;
+        clip: true;
+        TouchArea { }
+        sheet-swipe := SwipeGestureHandler {
+            y: 0;
+            height: root.side ? parent.height : root.layout-h;
+            enabled: !root.side && root.pr-mode != 2 && !root.locked && !SheetDrag.thumb-held;
+            // Decided by where the press began, never by where the content scrolls to after it.
+            handle-swipe-up: self.swiping || root.caught || root.grab-press || (!root.edge-press && root.started-top && !root.tall && root.two-stops);
+            handle-swipe-down: self.swiping || root.caught || root.grab-press || (!root.edge-press && root.started-top);
+            changed pressed-position => { root.press(self.pressed-position.x, self.pressed-position.y); }
+            moved => {
+                let finger = self.absolute-position.y + self.current-position.y;
+                if (!root.grabbing) {
+                    root.grabbing = true;
+                    root.fling = 0;
+                    root.last-y = finger;
+                    root.last-t = animation-tick();
+                    return;
+                }
+                root.fling = SheetDrag.speed(finger, animation-tick(), root.last-y, root.last-t, root.fling);
+                let grow = root.last-y - finger;
+                root.last-y = finger;
+                root.last-t = animation-tick();
+                if (grow != 0px) { root.apply(grow); }
+            }
+            swiped => { root.release(); }
+            cancelled => { root.release(); }
+            changed swiping => { if (!self.swiping) { root.release(); } }
+            VerticalLayout {
+                Rectangle {
+                    height: root.side ? root.top-inset : 24px;
+                    if !root.side: Rectangle { y: 10px; width: 36px; height: 4px; border-radius: 2px; background: Theme.s.outline-variant; }
+                }
+                @children
+            }
+            // `_SettlingScrollActivity`: the rows take no tap while the sheet settles, and a tap
+            // on a list still running from a release only stops it.
+            if root.mode == 2 || root.caught || root.cf-on: TouchArea {
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.down) { root.cf-on = false; }
+                    if (e.kind == PointerEventKind.up && root.caught && !sheet-swipe.swiping) { root.release(); }
+                }
+            }
+        }
+    }
+}
+
+// A sheet over the page: a grabber, a title with up to two actions, and its body, on the shared
+// `SnapSheet` frame and gestures.
 export component DashSheet inherits Rectangle {
     in property <string> title;
     in property <length> top-inset;
@@ -1077,321 +1442,42 @@ export component DashSheet inherits Rectangle {
     callback back();
     // Holds the body still while a row of it is dragged.
     in property <bool> scroll-locked;
+    in property <string> key;
     callback close();
     callback action();
     callback action2();
     // `showNestedSheet` past the mobile width: prism's `SideSheet` at the window's end.
     in property <bool> side;
-    property <float> shown: 0;
-    animate shown { duration: 300ms; easing: ease-out; }
-    init => {
-        root.shown = 1;
-        root.born = animation-tick();
-    }
-    // As `SnapSheetRoute`: the sheet rises from below on `SheetMotion` as the scrim fades in, and
-    // a close drops it back from where it stands before the sheet goes.
-    property <duration> born;
-    property <bool> rising: true;
-    property <bool> leaving;
-    property <bool> gone;
-    property <duration> leave-at;
-    property <length> leave-from;
-    rise-timer := Timer {
-        interval: 500ms;
-        running: root.rising;
-        triggered => { root.rising = false; }
-    }
-    leave-timer := Timer {
-        interval: 500ms;
-        running: root.leaving && !root.gone;
-        triggered => {
-            root.gone = true;
-            root.close();
+    sheet := SnapSheet {
+        side: root.side;
+        key: root.key;
+        top-inset: root.top-inset;
+        fit-h: 68px + body.preferred-height;
+        grab-zone: 68px;
+        locked: root.scroll-locked;
+        content-at-top: body-flick.content-y >= -0.5px;
+        overflow(d) => { body-flick.content-y = clamp(body-flick.content-y - d, min(0px, body-flick.height - body-flick.content-height), 0px); }
+        close => { root.close(); }
+        HorizontalLayout {
+            height: 44px;
+            padding-left: root.can-back ? 4px : 20px;
+            padding-right: 8px;
+            if root.can-back: VerticalLayout { alignment: center; IconButton { glyph: Icons.back; tint: Theme.s.on-surface; clicked => { root.back(); } } }
+            Text { text: root.title; font-size: Type.title; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            if root.action2-glyph != "": VerticalLayout { alignment: center; IconButton { glyph: root.action2-glyph; tint: Theme.s.on-surface; clicked => { root.action2(); } } }
+            if root.action-glyph != "": VerticalLayout { alignment: center; IconButton { glyph: root.action-glyph; tint: Theme.s.on-surface; enabled: root.action-enabled; loading: root.action-loading; clicked => { root.action(); } } }
+            VerticalLayout { alignment: center; IconButton { glyph: Icons.close; clicked => { sheet.dismiss(); } } }
         }
-    }
-    property <float> rise: root.side || Away.away || !root.rising ? 1 : SheetMotion.rise((animation-tick() - root.born) / 1s);
-    property <float> fall: !root.leaving || root.gone || Away.away ? 0 : SheetMotion.rise((animation-tick() - root.leave-at) / 1s);
-    function dismiss(from: length) {
-        if (root.leaving) { return; }
-        if (root.side || Away.away) {
-            root.close();
-            return;
-        }
-        root.leave-from = max(from, 0px);
-        root.leave-at = animation-tick();
-        root.leaving = true;
-        root.rising = false;
-    }
-    // `showNestedSheet` on a phone is prism's `SnapSheetRoute` with `fitsContent`: it rests at
-    // 9/16 of the window and follows its content up to the 0.9 detent, never resting below the
-    // shorter one. The whole sheet drags as `SnapSheet` does: a pull up grows it to the tall
-    // detent and the rest of the same pull scrolls the body; a pull down that began with the
-    // body at its top (or on the grabber and title) lowers the sheet or, past the medium
-    // detent, closes it (`_SheetContentDrag`).
-    property <length> short-h: root.height * 9 / 16;
-    property <length> tall-h: min(root.height * 0.9, root.height - root.top-inset);
-    property <length> fit-h: 60px + body.preferred-height;
-    property <length> stop-short: root.short-h;
-    property <length> stop-tall: clamp(root.fit-h, root.short-h, root.tall-h);
-    property <bool> tall;
-    property <length> drag;
-    property <float> fling;
-    property <length> last-y;
-    property <duration> last-t;
-    property <length> grab-y;
-    property <bool> grabbing;
-    // What of the pull went on into the body past the tall detent.
-    property <length> given;
-    property <length> base-h: root.tall ? root.stop-tall : root.stop-short;
-    property <length> sheet-h: clamp(root.base-h - root.drag, 0px, root.stop-tall);
-    property <bool> body-at-top: body-flick.content-y >= -0.5px;
-    function settle() {
-        if (!root.grabbing) { return; }
-        let d = root.drag;
-        let v = animation-tick() - root.last-t > 100ms ? 0 : root.fling;
-        let fed = root.given > 0px;
-        root.drag = 0px;
-        root.given = 0px;
-        root.grabbing = false;
-        // `_SheetModel._dragEnd`: projected 0.099 s on, to the nearest of closed and the stops.
-        let at = root.base-h - d;
-        let projected = fed ? root.stop-tall : at - v * 0.099 * 1px;
-        let to-close = abs(projected / 1px);
-        let to-short = abs((root.stop-short - projected) / 1px);
-        let to-tall = abs((root.stop-tall - projected) / 1px);
-        if (to-close < to-short && to-close < to-tall) {
-            root.dismiss(d);
-        } else {
-            root.tall = to-tall < to-short;
-        }
-    }
-    function follow(finger: length) {
-        if (!root.grabbing) { return; }
-        root.drag = finger - root.grab-y;
-        let over = max(0px, root.base-h - root.drag - root.stop-tall);
-        if (over != root.given) {
-            body-flick.content-y = clamp(body-flick.content-y - (over - root.given), min(0px, body-flick.height - body-flick.content-height), 0px);
-            root.given = over;
-        }
-        root.fling = SheetDrag.speed(finger, animation-tick(), root.last-y, root.last-t, root.fling);
-        root.last-y = finger;
-        root.last-t = animation-tick();
-    }
-    background: #000000.with-alpha(0.4 * (root.leaving ? 1 - root.fall : root.rise));
-    TouchArea { clicked => { root.dismiss(0px); } }
-    Rectangle {
-        width: root.side ? SideSheet.width(parent.width) : min(parent.width, 640px);
-        x: root.side ? parent.width - self.width * root.shown : (parent.width - self.width) / 2;
-        y: root.side ? 0 : parent.height - root.sheet-h + (root.leaving ? root.leave-from + root.fall * (root.sheet-h - root.leave-from) : (1 - root.rise) * root.sheet-h);
-        height: root.side ? parent.height : root.sheet-h;
-        background: Theme.s.page;
-        border-top-left-radius: root.side ? 0 : Radius.xl;
-        border-top-right-radius: root.side ? 0 : Radius.xl;
-        clip: true;
-        TouchArea { }
-        // Once a swipe is under way it keeps both directions until it ends, so a change of
-        // where the body stands mid-swipe never drops it half moved.
-        sheet-swipe := SwipeGestureHandler {
-            enabled: !root.side && !root.leaving && !root.scroll-locked;
-            handle-swipe-up: self.swiping || (!root.tall && root.stop-tall > root.stop-short + 1px);
-            handle-swipe-down: self.swiping || root.body-at-top || self.pressed-position.y < 60px;
-            moved => {
-                if (!root.grabbing) {
-                    root.grab-y = self.absolute-position.y + self.pressed-position.y;
-                    root.last-y = root.grab-y;
-                    root.last-t = animation-tick();
-                    root.fling = 0;
-                    root.given = 0px;
-                    root.grabbing = true;
-                }
-                root.follow(self.absolute-position.y + self.current-position.y);
-            }
-            swiped => { root.settle(); }
-            cancelled => { root.settle(); }
-            // A swipe that ends with neither callback still lands on a stop.
-            changed swiping => { if (!self.swiping) { root.settle(); } }
-            VerticalLayout {
-                Rectangle {
-                    height: root.side ? root.top-inset + 8px : 16px;
-                    if !root.side: Rectangle { y: 8px; width: 36px; height: 4px; border-radius: 2px; background: Theme.s.outline-variant; }
-                }
-                HorizontalLayout {
-                    height: 44px;
-                    padding-left: root.can-back ? 4px : 20px;
-                    padding-right: 8px;
-                    if root.can-back: VerticalLayout { alignment: center; IconButton { glyph: Icons.back; tint: Theme.s.on-surface; clicked => { root.back(); } } }
-                    Text { text: root.title; font-size: Type.title; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-                    if root.action2-glyph != "": VerticalLayout { alignment: center; IconButton { glyph: root.action2-glyph; tint: Theme.s.on-surface; clicked => { root.action2(); } } }
-                    if root.action-glyph != "": VerticalLayout { alignment: center; IconButton { glyph: root.action-glyph; tint: Theme.s.on-surface; enabled: root.action-enabled; loading: root.action-loading; clicked => { root.action(); } } }
-                    VerticalLayout { alignment: center; IconButton { glyph: Icons.close; clicked => { root.dismiss(0px); } } }
-                }
-                body-flick := Flickable {
-                    vertical-stretch: 1;
-                    interactive: !root.scroll-locked && !root.grabbing;
-                    content-height: body.preferred-height;
-                    body := VerticalLayout {
-                        padding-left: 16px;
-                        padding-right: 16px;
-                        padding-top: 4px;
-                        padding-bottom: 20px + root.bottom-inset;
-                        spacing: 8px;
-                        @children
-                    }
-                }
-            }
-        }
-    }
-}
-
-// `showSnapSheet`: a sheet over the page at 9/16 of the window's height that its handle
-// drags up to 0.9 of it; let go past half of its first height lower, it closes.
-export component SnapSheet inherits Rectangle {
-    in property <length> top-inset;
-    in-out property <bool> tall;
-    // `fitsContent`: a sheet of short content stops below 0.9 of the window, where its content
-    // ends, but never below 9/16. Zero keeps the fixed 0.9 detent.
-    in property <length> fit-h: 0px;
-    in property <brush> panel: Theme.s.page;
-    // How far down from the sheet's top a pull down always takes the sheet, whatever the
-    // content shows: the grabber, and the title bar on sheets that have one.
-    in property <length> grab-zone: 24px;
-    callback close();
-    // Past the mobile width `showSnapSheet` opens the side sheet instead, with no detents.
-    in property <bool> side;
-    property <float> shown: 0;
-    animate shown { duration: 300ms; easing: ease-out; }
-    init => {
-        root.shown = 1;
-        root.born = animation-tick();
-    }
-    // As `SnapSheetRoute`: the sheet rises from below on `SheetMotion` as the scrim fades in, and
-    // a close drops it back from where it stands before the sheet goes.
-    property <duration> born;
-    property <bool> rising: true;
-    property <bool> leaving;
-    property <bool> gone;
-    property <duration> leave-at;
-    property <length> leave-from;
-    rise-timer := Timer {
-        interval: 500ms;
-        running: root.rising;
-        triggered => { root.rising = false; }
-    }
-    leave-timer := Timer {
-        interval: 500ms;
-        running: root.leaving && !root.gone;
-        triggered => {
-            root.gone = true;
-            root.close();
-        }
-    }
-    property <float> rise: root.side || Away.away || !root.rising ? 1 : SheetMotion.rise((animation-tick() - root.born) / 1s);
-    property <float> fall: !root.leaving || root.gone || Away.away ? 0 : SheetMotion.rise((animation-tick() - root.leave-at) / 1s);
-    function dismiss(from: length) {
-        if (root.leaving) { return; }
-        if (root.side || Away.away) {
-            root.close();
-            return;
-        }
-        root.leave-from = max(from, 0px);
-        root.leave-at = animation-tick();
-        root.leaving = true;
-        root.rising = false;
-    }
-    property <length> short-h: root.height * 9 / 16;
-    property <length> tall-h: min(root.height * 0.9, root.height - root.top-inset);
-    property <length> drag;
-    property <float> fling;
-    property <length> last-y;
-    property <duration> last-t;
-    property <length> stop-tall: root.fit-h > 0px ? clamp(root.fit-h, root.short-h, root.tall-h) : root.tall-h;
-    property <length> sheet-h: clamp((root.tall ? root.stop-tall : root.short-h) - root.drag, 0px, root.stop-tall);
-    // Whether the sheet's content stands at its top, so a pull down moves the sheet rather
-    // than the content (`_SheetScrollPosition`).
-    in property <bool> content-at-top: true;
-    property <length> grab-y;
-    property <bool> grabbing;
-    // `_SheetModel._dragEnd`: the release is projected on UIKit's fast deceleration (0.99 s
-    // per ms, so 0.099 s of its speed) and the sheet goes to the nearest of closed, the
-    // medium detent and the large one.
-    // What of a pull went on into the content past the tall detent (`_SheetContentDrag`: a
-    // drag up grows the sheet and then scrolls the content in one gesture). The host scrolls
-    // its content by each step.
-    property <length> given;
-    callback overflow(length);
-    function settle() {
-        if (!root.grabbing) { return; }
-        let d = root.drag;
-        let fed = root.given > 0px;
-        root.given = 0px;
-        let v = animation-tick() - root.last-t > 100ms ? 0 : root.fling;
-        root.drag = 0px;
-        root.grabbing = false;
-        let at = (root.tall ? root.stop-tall : root.short-h) - d;
-        let projected = fed ? root.stop-tall : at - v * 0.099 * 1px;
-        let to-close = abs(projected / 1px);
-        let to-short = abs((root.short-h - projected) / 1px);
-        let to-tall = abs((root.stop-tall - projected) / 1px);
-        if (to-close < to-short && to-close < to-tall) {
-            root.dismiss(d);
-        } else {
-            root.tall = to-tall < to-short;
-        }
-    }
-    function follow(finger: length) {
-        if (!root.grabbing) { return; }
-        root.drag = finger - root.grab-y;
-        let over = max(0px, (root.tall ? root.stop-tall : root.short-h) - root.drag - root.stop-tall);
-        if (over != root.given) {
-            root.overflow(over - root.given);
-            root.given = over;
-        }
-        root.fling = SheetDrag.speed(finger, animation-tick(), root.last-y, root.last-t, root.fling);
-        root.last-y = finger;
-        root.last-t = animation-tick();
-    }
-    background: #000000.with-alpha(0.4 * (root.leaving ? 1 - root.fall : root.rise));
-    TouchArea { clicked => { root.dismiss(0px); } }
-    Rectangle {
-        width: root.side ? SideSheet.width(parent.width) : min(parent.width, 640px);
-        x: root.side ? parent.width - self.width * root.shown : (parent.width - self.width) / 2;
-        y: root.side ? 0 : parent.height - root.sheet-h + (root.leaving ? root.leave-from + root.fall * (root.sheet-h - root.leave-from) : (1 - root.rise) * root.sheet-h);
-        height: root.side ? parent.height : root.sheet-h;
-        background: root.panel;
-        border-top-left-radius: root.side ? 0 : Radius.xl;
-        border-top-right-radius: root.side ? 0 : Radius.xl;
-        clip: true;
-        TouchArea { }
-        // The whole sheet drags, as FlClash's: a pull up at the medium detent lifts it to the
-        // large one before the content scrolls, and a pull down with the content at its top
-        // (or on the grabber) lowers it or, past the medium detent, closes it.
-        sheet-swipe := SwipeGestureHandler {
-            enabled: !root.side && !root.leaving;
-            // Once a swipe is under way it keeps both directions until it ends: the content
-            // reaching or leaving its top mid-swipe no longer drops the sheet half moved.
-            handle-swipe-up: self.swiping || (!root.tall && root.stop-tall > root.short-h + 1px);
-            handle-swipe-down: self.swiping || root.content-at-top || self.pressed-position.y < root.grab-zone;
-            moved => {
-                if (!root.grabbing) {
-                    // The sheet has not moved since the press, so this is where the finger went down.
-                    root.grab-y = self.absolute-position.y + self.pressed-position.y;
-                    root.last-y = root.grab-y;
-                    root.last-t = animation-tick();
-                    root.fling = 0;
-                    root.given = 0px;
-                    root.grabbing = true;
-                }
-                root.follow(self.absolute-position.y + self.current-position.y);
-            }
-            swiped => { root.settle(); }
-            cancelled => { root.settle(); }
-            // A swipe that ends with neither callback still lands on a stop.
-            changed swiping => { if (!self.swiping) { root.settle(); } }
-            VerticalLayout {
-                Rectangle {
-                    height: root.side ? root.top-inset : 24px;
-                    if !root.side: Rectangle { y: 10px; width: 36px; height: 4px; border-radius: 2px; background: Theme.s.outline-variant; }
-                }
+        body-flick := Flickable {
+            vertical-stretch: 1;
+            interactive: !root.scroll-locked;
+            content-height: body.preferred-height;
+            body := VerticalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 4px;
+                padding-bottom: 20px + root.bottom-inset;
+                spacing: 8px;
                 @children
             }
         }
@@ -2686,6 +2772,7 @@ export component IpQualitySheet inherits Rectangle {
     in property <length> top-inset;
     in property <length> bottom-inset;
     in property <bool> hide-ip;
+    in property <string> key;
     callback close();
     callback requery();
     callback set-hide-ip(bool);
@@ -2693,8 +2780,9 @@ export component IpQualitySheet inherits Rectangle {
     property <bool> failed: root.status.lookup-failed && !root.status.probing;
     property <color> level-tint: root.status.quality == 1 ? Theme.success : root.status.quality == 3 ? Theme.s.error : Theme.s.on-surface-variant;
     // `showIpQualitySheet` → `showNestedSheet`: prism's snap sheet that fits its content.
-    SnapSheet {
+    ipq-sheet := SnapSheet {
         side: root.wide;
+        key: root.key;
         top-inset: root.top-inset;
         fit-h: 68px + ipq-col.preferred-height;
         grab-zone: 68px;
@@ -2707,7 +2795,7 @@ export component IpQualitySheet inherits Rectangle {
                 padding-right: 8px;
                 Text { text: "出站 IP"; font-size: Type.title; font-weight: 600; color: Theme.s.on-surface; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
                 VerticalLayout { alignment: center; IconButton { glyph: Icons.sync; loading: root.status.probing; enabled: root.status.ip != ""; clicked => { root.requery(); } } }
-                VerticalLayout { alignment: center; IconButton { glyph: Icons.close; clicked => { root.close(); } } }
+                VerticalLayout { alignment: center; IconButton { glyph: Icons.close; clicked => { ipq-sheet.dismiss(); } } }
             }
             ipq-flick := Flickable {
                 vertical-stretch: 1;

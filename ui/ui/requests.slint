@@ -954,11 +954,22 @@ component ReqList inherits Rectangle {
     callback menu(int);
     callback following-changed(bool);
     property <bool> following: true;
+    // Whether the list stands at its newest row, read off its viewport (an empty one does), for
+    // the sheet above it (`_SheetScrollPosition._contentScrolled`).
+    in-out property <bool> at-top: true;
+    property <bool> top-now: root.rows.length == 0 || lv.content-y >= -0.5px;
+    changed top-now => { root.at-top = self.top-now; }
+    in-out property <bool> bar-live;
+    property <bool> bar-now: bar.grabbable && root.rows.length > 0;
+    changed bar-now => { root.bar-live = self.bar-now; }
     // The part of a pull on the sheet above that went on past its tall detent, as a running
     // total: each step scrolls the list on by its own length (`_SheetContentDrag`).
     in property <length> pull;
     property <length> pulled;
-    init => { root.pulled = root.pull; }
+    init => {
+        root.pulled = root.pull;
+        root.at-top = root.top-now;
+    }
     changed pull => {
         lv.content-y = clamp(lv.content-y - (root.pull - root.pulled), min(0px, lv.height - lv.content-height), 0px);
         root.pulled = root.pull;
@@ -1250,6 +1261,8 @@ export component RequestsPage inherits Rectangle {
     callback select(int, bool);
     callback row-menu(int);
     callback following(bool);
+    in-out property <bool> list-at-top: true;
+    in-out property <bool> list-bar-live;
     callback detail-tab(int);
     callback detail-close();
     callback detail-menu();
@@ -1299,6 +1312,8 @@ export component RequestsPage inherits Rectangle {
             select(id) => { root.select(id, false); }
             menu(id) => { root.row-menu(id); }
             following-changed(on) => { root.following(on); }
+            at-top <=> root.list-at-top;
+            bar-live <=> root.list-bar-live;
         }
         if root.split: HorizontalLayout {
             vertical-stretch: 1;
@@ -1331,6 +1346,8 @@ export component RequestsPage inherits Rectangle {
                     select(id) => { root.select(id, true); }
                     menu(id) => { root.row-menu(id); }
                     following-changed(on) => { root.following(on); }
+            at-top <=> root.list-at-top;
+            bar-live <=> root.list-bar-live;
                 }
             }
             VerticalLayout {

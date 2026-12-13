@@ -320,6 +320,19 @@ export global ServiceGlyphs {
 // A sheet's release: closed past half its height or flung down faster than 700 px/s,
 // the speed measured over the last moves.
 export global SheetDrag {
+    // A sheet asked to go by its `SnapSheet.key` (the back key, a close button): it drops on its
+    // spring before its owner closes it.
+    in-out property <string> leave-for;
+    in-out property <int> leave-seq;
+    public function leave(key: string) {
+        SheetDrag.leave-for = key;
+        SheetDrag.leave-seq += 1;
+    }
+    // A sheet moves (`moving`, each start bumping `motion-seq`): the app holds Rust's pushes.
+    in-out property <bool> moving;
+    in-out property <int> motion-seq;
+    // A list's scroll thumb is held (`FeedBar`): no sheet takes the drag.
+    in-out property <bool> thumb-held;
     public pure function closes(drag: length, height: length, velocity: float) -> bool {
         return velocity > 700 || (velocity > -700 && drag > height / 2);
     }
@@ -404,6 +417,26 @@ export global SheetMotion {
     public pure function rise(t: float) -> float {
         if (t >= 0.5) { return 1; }
         return 1 - (1 + 18.26 * t) * Math.exp(-18.26 * t);
+    }
+    // prism's `_SheetSpring`: UIKit's stiffness 1000 over mass 3, `s` from its target at speed
+    // `v` (per second), damped at `r` (1 critical), `t` seconds on.
+    public pure function offset(s: float, v: float, r: float, t: float) -> float {
+        let w = 18.257418;
+        if (r >= 1) { return (s + (v + w * s) * t) * Math.exp(-w * t); }
+        let d = w * Math.sqrt(1 - r * r);
+        return Math.exp(-r * w * t) * (s * Math.cos(d * t * 1rad) + (v + r * w * s) / d * Math.sin(d * t * 1rad));
+    }
+    // `_launch`: a throw away from the target is dropped; one toward it runs at most as fast as
+    // the spring would reach it (0.75 of that when it may overshoot), and damps down to 0.8.
+    public pure function launch-v(d: float, v: float, overshoots: bool) -> float {
+        if (d == 0 || v == 0 || (v > 0) != (d > 0)) { return 0; }
+        let reach = 18.257418 * abs(d);
+        let k = overshoots ? min(abs(v) / reach, 0.75) : min(abs(v) / reach, 1);
+        return (v > 0 ? 1 : -1) * k * reach;
+    }
+    public pure function launch-r(d: float, v: float, overshoots: bool) -> float {
+        if (!overshoots || d == 0 || v == 0 || (v > 0) != (d > 0)) { return 1; }
+        return 1 - 0.2 * min(abs(v) / (18.257418 * abs(d)) / 0.3, 1);
     }
 }
 

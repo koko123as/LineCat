@@ -895,6 +895,8 @@ export component FeedBar inherits Rectangle {
     out property <length> range: max(0px, root.content-height - root.height);
     out property <float> fraction: root.range > 0 ? clamp(-root.content-y / root.range, 0, 1) : 0;
     out property <bool> scrubbing: bar-ta.pressed && root.range > 0;
+    // The thumb shows and takes a drag: a sheet around the list leaves presses on it alone.
+    out property <bool> grabbable: root.draggable && root.range > 0 && root.shown;
     callback dragged();
     property <length> track: root.height - 4px;
     property <length> thumb: clamp(root.range > 0 ? root.track * root.height / root.content-height : root.track, min(48px, root.track), root.track);
@@ -945,6 +947,7 @@ export component FeedBar inherits Rectangle {
         height: root.thumb + 16px;
         enabled: root.draggable && root.range > 0 && (root.shown || self.pressed);
         changed pressed => {
+            SheetDrag.thumb-held = self.pressed;
             if (self.pressed) {
                 root.last-y = self.mouse-y;
                 root.origin-x = self.mouse-x;
