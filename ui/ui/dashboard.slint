@@ -1227,6 +1227,7 @@ export component SnapSheet inherits Rectangle {
     // the rubber band.
     function drag-by(delta: length, grab: bool) -> length {
         if (root.mode != 1) { root.hold(); }
+        root.sheet-dragged = true;
         if (delta < 0px) {
             let relax = max(delta, -root.hold-over);
             let down-rest = delta - relax;
@@ -1264,16 +1265,28 @@ export component SnapSheet inherits Rectangle {
         if (to-close < to-short && to-close < to-tall) {
             root.leave(grow);
         } else if (p < 1) {
-            root.mode = 0;
-            root.tall = false;
-            root.pr-from = p;
-            root.pr-to = 1;
-            root.pr-v = SheetMotion.launch-v(1 - p, root.short-h > 0px ? grow / (root.short-h / 1px) : 0, false);
-            root.pr-at = animation-tick();
-            root.pr-mode = 1;
-            pr-timer.restart();
+            root.restore(p, grow);
         } else {
             root.settle-to(to-tall < to-short, grow);
+        }
+    }
+    function restore(p: float, grow: float) {
+        root.mode = 0;
+        root.tall = false;
+        root.pr-from = p;
+        root.pr-to = 1;
+        root.pr-v = SheetMotion.launch-v(1 - p, root.short-h > 0px ? grow / (root.short-h / 1px) : 0, false);
+        root.pr-at = animation-tick();
+        root.pr-mode = 1;
+        pr-timer.restart();
+    }
+    // `_dragEnd` on a sheet no finger moved returns: the settle a press caught goes on to the
+    // detent it was headed for, however near the other one it stopped.
+    function resume() {
+        if (root.pres-held < 1) {
+            root.restore(root.pres-held, 0);
+        } else {
+            root.settle-to(root.tall, 0);
         }
     }
 
@@ -1292,6 +1305,8 @@ export component SnapSheet inherits Rectangle {
     property <bool> edge-press: !root.grab-press && root.scrub-edge > 0px && sheet-swipe.pressed-position.x > sheet-swipe.width - root.scrub-edge;
     // Pressed while the sheet settled: it stops where it is and the gesture is the sheet's.
     property <bool> caught;
+    // `_Holding.dragged`: the sheet itself moved under this press.
+    property <bool> sheet-dragged;
     // Pressed while the content still ran from a release: it stops, and the press stays the
     // handler's so the enable binding cannot drop mid-gesture.
     property <bool> stopped;
@@ -1311,6 +1326,7 @@ export component SnapSheet inherits Rectangle {
     }
     function press() {
         root.sheet-held = false;
+        root.sheet-dragged = false;
         root.catch-motion();
         root.started-top = root.content-at-top;
     }
@@ -1335,19 +1351,23 @@ export component SnapSheet inherits Rectangle {
         root.sheet-held = true;
         root.drag-by(grow, root.grab-press);
     }
+    // `_SheetContentDrag.end`: the release's speed goes to the sheet only while it holds the
+    // sheet; otherwise to the content, the sheet ending its drag still.
     function release() {
         let v = !root.grabbing || animation-tick() - root.last-t > 100ms ? 0 : root.fling;
-        let held = root.sheet-held || root.caught;
+        let held = root.sheet-held;
+        let dragged = root.sheet-dragged;
         let was-grabbing = root.grabbing;
         root.grabbing = false;
         root.caught = false;
         root.stopped = false;
         root.sheet-held = false;
+        root.sheet-dragged = false;
         if (root.mode == 1) {
             if (held) {
                 root.drag-end(-v);
             } else {
-                root.drag-end(0);
+                if (dragged) { root.drag-end(0); } else { root.resume(); }
                 root.fling-content(-v);
             }
         } else if (was-grabbing) {
@@ -1356,11 +1376,15 @@ export component SnapSheet inherits Rectangle {
     }
     function ta-release() {
         let v = animation-tick() - root.last-t > 100ms ? 0 : root.fling;
+        let dragged = root.sheet-dragged;
         root.ta-dragging = false;
         root.caught = false;
         root.stopped = false;
         root.sheet-held = false;
-        if (root.mode == 1) { root.drag-end(-v); }
+        root.sheet-dragged = false;
+        if (root.mode == 1) {
+            if (dragged) { root.drag-end(-v); } else { root.resume(); }
+        }
     }
     // A release that left the content moving: Flutter's `ClampingScrollSimulation`, as
     // FlClash's `NextClampingScrollPhysics`, stepped once a frame off `animation-tick()`.
@@ -1384,7 +1408,7 @@ export component SnapSheet inherits Rectangle {
         root.cf-at = animation-tick();
         root.cf-on = true;
     }
-    // A press caught mid-settle that never moved lets go where it stands.
+    // A press caught mid-settle that never moved lets the settle go on.
     Timer {
         interval: 600ms;
         running: (root.mode == 1 || root.stopped) && !root.grabbing && !root.ta-dragging;
@@ -1412,6 +1436,7 @@ export component SnapSheet inherits Rectangle {
             pointer-event(e) => {
                 if (e.kind == PointerEventKind.down) {
                     root.ta-dragging = false;
+                    root.sheet-dragged = false;
                     root.fling = 0;
                     root.catch-motion();
                 } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {

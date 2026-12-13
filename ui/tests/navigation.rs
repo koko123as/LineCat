@@ -1,7 +1,7 @@
 //! Sheets and pushed pages over a tab, and the order back takes them in.
 use seasoncat_ui::*;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-use slint::platform::{Key, Platform, WindowAdapter, WindowEvent};
+use slint::platform::{Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -34,6 +34,27 @@ fn settle(window: &MinimalSoftwareWindow) {
         CLOCK_MS.fetch_add(100, Ordering::SeqCst);
         slint::platform::update_timers_and_animations();
     }
+}
+
+fn frame(window: &MinimalSoftwareWindow, ms: u64) {
+    CLOCK_MS.fetch_add(ms, Ordering::SeqCst);
+    slint::platform::update_timers_and_animations();
+    let size = window.size();
+    let mut buf = vec![slint::Rgb8Pixel::default(); (size.width * size.height) as usize];
+    window.request_redraw();
+    window.draw_if_needed(|r| {
+        r.render(&mut buf, size.width as usize);
+    });
+}
+
+fn touch(ui: &AppWindow, x: f32, y: f32, phase: u8) {
+    let position = slint::LogicalPosition::new(x, y);
+    let button = PointerEventButton::Left;
+    ui.window().dispatch_event(match phase {
+        0 => WindowEvent::PointerPressed { position, button },
+        1 => WindowEvent::PointerMoved { position },
+        _ => WindowEvent::PointerReleased { position, button },
+    });
 }
 
 fn back(ui: &AppWindow) {
@@ -117,6 +138,26 @@ fn navigation() {
     back(&ui);
     settle(&window);
     assert!(!ui.get_profile_sheet_open());
+
+    // A press that catches a settle and never drags lets it reach its own detent (`_dragEnd`).
+    ui.invoke_open_feed(2);
+    settle(&window);
+    assert!(!ui.get_feed_tall());
+    touch(&ui, 206.0, 600.0, 0);
+    for i in 1..=6 {
+        frame(&window, 16);
+        touch(&ui, 206.0, 600.0 - 18.0 * i as f32, 1);
+    }
+    touch(&ui, 206.0, 492.0, 2);
+    assert!(ui.get_feed_tall());
+    touch(&ui, 206.0, 700.0, 0);
+    slint::platform::update_timers_and_animations();
+    touch(&ui, 206.0, 700.0, 2);
+    settle(&window);
+    assert!(ui.get_feed_tall());
+    back(&ui);
+    settle(&window);
+    assert!(!ui.get_feed_open());
 
     // A sheet's grabber or title bar let go: past half its height, or flung down at the
     // release, it closes; flung back up it stays.
