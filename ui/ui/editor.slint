@@ -96,7 +96,7 @@ export component ActionSheet inherits Rectangle {
                                 Icon {
                                     size: 20px;
                                     tint: a.danger ? Theme.s.error : Theme.s.on-surface-variant;
-                                    glyph: a.glyph == "copy" ? Icons.copy : a.glyph == "filter" ? Icons.filter : a.glyph == "eye-off" ? Icons.eye-off : a.glyph == "block" ? Icons.block : a.glyph == "sync" ? Icons.sync : a.glyph == "edit" ? Icons.edit : a.glyph == "delete" ? Icons.delete : a.glyph == "fold" ? Icons.fold : a.glyph == "unfold" ? Icons.unfold : Glyphs.of(a.glyph);
+                                    glyph: Glyphs.of(a.glyph);
                                 }
                             }
                             VerticalLayout {
