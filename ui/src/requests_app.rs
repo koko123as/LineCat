@@ -796,7 +796,7 @@ impl App {
 
     pub(crate) fn republish(self: &Arc<Self>) {
         let app = self.clone();
-        self.ui(move |ui| app.publish_requests(&ui));
+        self.ui_latest("requests", move |ui| app.publish_requests(&ui));
     }
 
     pub(crate) fn show_actions(self: &Arc<Self>, items: Vec<ActionItem>) {

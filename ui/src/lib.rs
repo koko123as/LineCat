@@ -191,7 +191,8 @@ type UiJob = Box<dyn FnOnce(AppWindow) + Send>;
 struct UiHold {
     since: Option<std::time::Instant>,
     scroll_since: Option<std::time::Instant>,
-    jobs: Vec<UiJob>,
+    jobs: Vec<(Option<&'static str>, UiJob)>,
+    flushing: bool,
 }
 
 impl UiHold {
@@ -201,13 +202,23 @@ impl UiHold {
                 .scroll_since
                 .is_some_and(|at| at.elapsed() < SCROLL_HOLD_MAX)
     }
+
+    fn push(&mut self, key: Option<&'static str>, job: UiJob) {
+        if key.is_some() {
+            self.jobs.retain(|(k, _)| *k != key);
+        }
+        self.jobs.push((key, job));
+    }
 }
 
 static UI_HOLD: Mutex<UiHold> = Mutex::new(UiHold {
     since: None,
     scroll_since: None,
     jobs: Vec::new(),
+    flushing: false,
 });
+/// What a motion held runs a frame after it ends, so the frame it ends in is not also theirs.
+const HOLD_FLUSH_DELAY: Duration = Duration::from_millis(16);
 /// A hold lasts at most this, so a long drag or a lost `motion-hold(false)` stalls nothing.
 const UI_HOLD_MAX: Duration = Duration::from_millis(800);
 const SCROLL_HOLD_MAX: Duration = Duration::from_millis(500);
@@ -786,10 +797,19 @@ fn profile_ref(path: &std::path::Path) -> Value {
 
 impl App {
     fn ui(&self, f: impl FnOnce(AppWindow) + Send + 'static) {
+        self.ui_job(None, Box::new(f));
+    }
+
+    /// `ui` for a job that publishes a whole state: held, it replaces the one with its key.
+    fn ui_latest(&self, key: &'static str, f: impl FnOnce(AppWindow) + Send + 'static) {
+        self.ui_job(Some(key), Box::new(f));
+    }
+
+    fn ui_job(&self, key: Option<&'static str>, f: UiJob) {
         let late = {
             let mut hold = UI_HOLD.locked();
-            if hold.held() {
-                hold.jobs.push(Box::new(f));
+            if hold.held() || hold.flushing {
+                hold.push(key, f);
                 return;
             }
             hold.since = None;
@@ -797,7 +817,7 @@ impl App {
             std::mem::take(&mut hold.jobs)
         };
         let _ = self.ui.upgrade_in_event_loop(move |ui| {
-            for job in late {
+            for (_, job) in late {
                 let _ = panics::catch(|| job(ui.clone_strong()));
             }
             let _ = panics::catch(|| f(ui));
@@ -805,7 +825,7 @@ impl App {
     }
 
     fn motion_hold(&self, ui: &AppWindow, scroll: bool, moving: bool) {
-        let jobs = {
+        {
             let mut hold = UI_HOLD.locked();
             let since = moving.then(std::time::Instant::now);
             if scroll {
@@ -813,14 +833,26 @@ impl App {
             } else {
                 hold.since = since;
             }
-            if hold.held() {
+            if hold.held() || hold.flushing || hold.jobs.is_empty() {
                 return;
             }
-            std::mem::take(&mut hold.jobs)
-        };
-        for job in jobs {
-            let _ = panics::catch(|| job(ui.clone_strong()));
+            hold.flushing = true;
         }
+        let weak = ui.as_weak();
+        slint::Timer::single_shot(HOLD_FLUSH_DELAY, move || {
+            let jobs = {
+                let mut hold = UI_HOLD.locked();
+                hold.flushing = false;
+                if hold.held() {
+                    return;
+                }
+                std::mem::take(&mut hold.jobs)
+            };
+            let Some(ui) = weak.upgrade() else { return };
+            for (_, job) in jobs {
+                let _ = panics::catch(|| job(ui.clone_strong()));
+            }
+        });
     }
 
     fn bridge(&self) -> Result<Bridge, String> {
@@ -1753,7 +1785,7 @@ impl App {
             down_fill: down_fill.into(),
         };
         *self.traffic_at.locked() = Some(std::time::Instant::now());
-        self.ui(move |ui| ui.set_dash_traffic(traffic));
+        self.ui_latest("traffic", move |ui| ui.set_dash_traffic(traffic));
         self.publish_stats();
         self.publish_table();
     }
@@ -3828,7 +3860,7 @@ impl App {
         } else {
             "暂无代理"
         };
-        self.ui(move |ui| {
+        self.ui_latest("groups", move |ui| {
             let list = proxies::View {
                 groups: &groups,
                 mode,
@@ -4810,6 +4842,21 @@ fn active_custom(state: &store::State) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn held_jobs_keep_order_and_the_latest_of_a_key() {
+        let mut hold = UiHold {
+            since: None,
+            scroll_since: None,
+            jobs: Vec::new(),
+            flushing: false,
+        };
+        for key in [Some("groups"), None, Some("traffic"), Some("groups"), None] {
+            hold.push(key, Box::new(|_: AppWindow| {}));
+        }
+        let keys: Vec<_> = hold.jobs.iter().map(|(k, _)| *k).collect();
+        assert_eq!(keys, [None, Some("traffic"), Some("groups"), None]);
+    }
 
     #[test]
     fn speeds_read_like_flclash() {

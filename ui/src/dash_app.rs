@@ -1231,7 +1231,7 @@ impl App {
                 dns: dashboard::count(req.dns.seen).into(),
             }
         };
-        self.ui(move |ui| ui.set_dash_stats(stats));
+        self.ui_latest("stats", move |ui| ui.set_dash_stats(stats));
     }
 
     /// The window reports how the dashboard is laid out (wide, the service card's columns,
