@@ -186,24 +186,31 @@ static TURN_WAIT: Mutex<Option<String>> = Mutex::new(None);
 
 type UiJob = Box<dyn FnOnce(AppWindow) + Send>;
 
-/// UI work held while a tab switch or a sheet moves (`motion-hold`), landing once it ends.
+/// UI work held while a route moves (`motion-hold`) or a list scrolls (`scroll-hold`).
 struct UiHold {
     since: Option<std::time::Instant>,
+    scroll_since: Option<std::time::Instant>,
     jobs: Vec<UiJob>,
+}
+
+impl UiHold {
+    fn held(&self) -> bool {
+        self.since.is_some_and(|at| at.elapsed() < UI_HOLD_MAX)
+            || self.scroll_since.is_some_and(|at| at.elapsed() < SCROLL_HOLD_MAX)
+    }
 }
 
 static UI_HOLD: Mutex<UiHold> = Mutex::new(UiHold {
     since: None,
+    scroll_since: None,
     jobs: Vec::new(),
 });
 /// A hold lasts at most this, so a long drag or a lost `motion-hold(false)` stalls nothing.
 const UI_HOLD_MAX: Duration = Duration::from_millis(800);
+const SCROLL_HOLD_MAX: Duration = Duration::from_millis(500);
 
 pub(crate) fn ui_held() -> bool {
-    UI_HOLD
-        .locked()
-        .since
-        .is_some_and(|at| at.elapsed() < UI_HOLD_MAX)
+    UI_HOLD.locked().held()
 }
 
 #[cfg(target_os = "android")]
@@ -778,17 +785,13 @@ impl App {
     fn ui(&self, f: impl FnOnce(AppWindow) + Send + 'static) {
         let late = {
             let mut hold = UI_HOLD.locked();
-            match hold.since {
-                Some(at) if at.elapsed() < UI_HOLD_MAX => {
-                    hold.jobs.push(Box::new(f));
-                    return;
-                }
-                Some(_) => {
-                    hold.since = None;
-                    std::mem::take(&mut hold.jobs)
-                }
-                None => Vec::new(),
+            if hold.held() {
+                hold.jobs.push(Box::new(f));
+                return;
             }
+            hold.since = None;
+            hold.scroll_since = None;
+            std::mem::take(&mut hold.jobs)
         };
         let _ = self.ui.upgrade_in_event_loop(move |ui| {
             for job in late {
@@ -798,14 +801,18 @@ impl App {
         });
     }
 
-    fn motion_hold(&self, ui: &AppWindow, moving: bool) {
+    fn motion_hold(&self, ui: &AppWindow, scroll: bool, moving: bool) {
         let jobs = {
             let mut hold = UI_HOLD.locked();
-            if moving {
-                hold.since = Some(std::time::Instant::now());
+            let since = moving.then(std::time::Instant::now);
+            if scroll {
+                hold.scroll_since = since;
+            } else {
+                hold.since = since;
+            }
+            if hold.held() {
                 return;
             }
-            hold.since = None;
             std::mem::take(&mut hold.jobs)
         };
         for job in jobs {
@@ -4736,7 +4743,14 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     let w = ui.as_weak();
     ui.on_motion_hold(move |moving| {
         if let Some(ui) = w.upgrade() {
-            a.motion_hold(&ui, moving);
+            a.motion_hold(&ui, false, moving);
+        }
+    });
+    let a = app.clone();
+    let w = ui.as_weak();
+    ui.on_scroll_hold(move |moving| {
+        if let Some(ui) = w.upgrade() {
+            a.motion_hold(&ui, true, moving);
         }
     });
     let a = app.clone();

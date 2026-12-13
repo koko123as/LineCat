@@ -333,6 +333,10 @@ export global SheetDrag {
     in-out property <int> motion-seq;
     // A list's scroll thumb is held (`FeedBar`): no sheet takes the drag.
     in-out property <bool> thumb-held;
+    // A list still moves (`ScrollWatch`) or a sheet's content runs from a release: the app
+    // holds Rust's pushes as FlClash's `whenNothingAnimates` waits out a ballistic.
+    in-out property <bool> scrolling;
+    in-out property <bool> coasting;
     public pure function closes(drag: length, height: length, velocity: float) -> bool {
         return velocity > 700 || (velocity > -700 && drag > height / 2);
     }

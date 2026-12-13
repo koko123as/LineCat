@@ -459,15 +459,20 @@ export component AppWindow inherits Window {
     callback select-node(string, string);
     callback test-group(string);
     callback tab-changed(int);
-    // A phone tab switch or a sheet's motion started (true) or ended: Rust holds its pushes in
-    // between, as FlClash keeps what it moves still.
+    // A phone tab switch, a sheet's motion or a pushed detail leaving started (true) or ended:
+    // Rust holds its pushes in between, as FlClash's `updateWhenRouteSettled`. The sources are
+    // or-ed here, so one ending never releases another. A detail's push is not held, so its
+    // first content lands as it slides in (`showFirstContent`).
     callback motion-hold(bool);
+    // A list moving or a sheet's content coasting: held too, at most 500 ms
+    // (`whenNothingAnimates`).
+    callback scroll-hold(bool);
     property <int> sheet-motion: SheetDrag.motion-seq;
     changed sheet-motion => { root.motion-hold(true); }
-    property <bool> sheet-moving: SheetDrag.moving;
-    changed sheet-moving => {
-        if (!self.sheet-moving && root.tab-prev < 0) { root.motion-hold(false); }
-    }
+    property <bool> route-moving: SheetDrag.moving || root.tab-prev >= 0 || (root.fd-moving && root.fd-back) || root.fd-dragging;
+    changed route-moving => { root.motion-hold(self.route-moving); }
+    property <bool> list-moving: SheetDrag.scrolling || SheetDrag.coasting;
+    changed list-moving => { root.scroll-hold(self.list-moving); }
     // Logs
     in property <[LogItem]> logs;
     in property <[string]> log-offered;
@@ -1047,7 +1052,6 @@ export component AppWindow inherits Window {
         triggered => {
             root.tab-prev = -1;
             Away.moving = false;
-            if (!SheetDrag.moving) { root.motion-hold(false); }
         }
     }
     // `go` drops a sub page without its leave step, so a tab tap leaves it the way the
@@ -1084,7 +1088,6 @@ export component AppWindow inherits Window {
         if (root.tab-prev >= 0 && t != root.tab) {
             root.tab-prev = -1;
             Away.moving = false;
-            if (!SheetDrag.moving) { root.motion-hold(false); }
             root.go(t);
             return;
         }
@@ -1093,7 +1096,6 @@ export component AppWindow inherits Window {
             root.tab-started = animation-tick();
             tab-done.restart();
             Away.moving = true;
-            root.motion-hold(true);
         }
         root.go(t);
     }
@@ -1191,6 +1193,8 @@ export component AppWindow inherits Window {
         }
     }
     public function close-feed() {
+        SheetDrag.scrolling = false;
+        SheetDrag.coasting = false;
         root.fd-shown = false;
         root.fd-back = false;
         root.fd-moving = false;
@@ -1307,8 +1311,10 @@ export component AppWindow inherits Window {
 
     function go(t: int) {
         root.nav-pending = -1;
-        // The sheets it drops leave no motion behind to hold Rust's pushes.
+        // The sheets and lists it drops leave no motion behind to hold Rust's pushes.
         SheetDrag.moving = false;
+        SheetDrag.scrolling = false;
+        SheetDrag.coasting = false;
         if (root.custom-open) { root.custom-back(); }
         if (root.feed-open) { root.close-feed(); }
         if (root.group-sheet-open) { root.close-group-sheet(); }

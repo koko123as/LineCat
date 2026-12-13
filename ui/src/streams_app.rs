@@ -6,7 +6,7 @@ use crate::panics::LockExt;
 use crate::{App, AppWindow};
 use serde_json::{json, Value};
 use slint::ComponentHandle;
-use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -42,6 +42,15 @@ thread_local! {
     static TICKER: slint::Timer = slint::Timer::default();
 }
 
+/// A tick skipped while the UI was held runs once as the hold lands.
+static TICK_HELD: AtomicBool = AtomicBool::new(false);
+
+fn tick(app: &Arc<App>, ui: &AppWindow) {
+    app.tick_requests(ui);
+    app.tick_ages(ui);
+    app.tick_dashboard(ui);
+}
+
 pub(crate) fn start_ticker(app: &Arc<App>, ui: &AppWindow) {
     ui.global::<crate::Away>().set_away(false);
     let a = app.clone();
@@ -52,14 +61,17 @@ pub(crate) fn start_ticker(app: &Arc<App>, ui: &AppWindow) {
             Duration::from_secs(1),
             move || {
                 if crate::ui_held() {
+                    if !TICK_HELD.swap(true, Ordering::SeqCst) {
+                        let app = a.clone();
+                        a.ui(move |ui| {
+                            TICK_HELD.store(false, Ordering::SeqCst);
+                            tick(&app, &ui);
+                        });
+                    }
                     return;
                 }
                 if let Some(ui) = w.upgrade() {
-                    let _ = crate::panics::catch(|| {
-                        a.tick_requests(&ui);
-                        a.tick_ages(&ui);
-                        a.tick_dashboard(&ui);
-                    });
+                    let _ = crate::panics::catch(|| tick(&a, &ui));
                 }
             },
         )

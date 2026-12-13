@@ -887,6 +887,31 @@ export component NullStatus inherits Rectangle {
     }
 }
 
+// Whether a list's offset `y` moved within the last 150 ms, a finger's drag or a fling,
+// mirrored into `SheetDrag.scrolling` for the app's hold.
+export component ScrollWatch {
+    in property <length> y;
+    out property <bool> scrolling;
+    width: 0px;
+    height: 0px;
+    changed y => {
+        if (root.scrolling) {
+            idle.restart();
+        } else {
+            root.scrolling = true;
+            SheetDrag.scrolling = true;
+        }
+    }
+    idle := Timer {
+        interval: 150ms;
+        running: root.scrolling;
+        triggered => {
+            root.scrolling = false;
+            SheetDrag.scrolling = false;
+        }
+    }
+}
+
 // `FloatingScrollbar` over a list: a thumb that fades 1.2s after the last scroll and drags
 // the list, slowed by moving the finger sideways, with the hint at that point beside it.
 export component FeedBar inherits Rectangle {

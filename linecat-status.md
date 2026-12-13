@@ -552,3 +552,9 @@ Handoff items 2–7:
   `ClampingScrollSimulation` (`Kinetic`, FlClash's `NextClampingScrollPhysics`) stepped once a frame off
   `animation-tick()`, stopping at the top; the 16 ms Timer and its 0.5 s decay are gone. The proxies page's locate
   scroll and group tab glide step per frame the same way.
+- Held pushes (2026-12-13): as FlClash's `_scheduleRefresh` (300 ms `throttler`) and prism's `updateWhenRouteSettled` /
+  `whenNothingAnimates`, the requests page's poll lands 300 ms after the tick through the UI hold; the hold now has two
+  sources or-ed in Slint (tab switch, sheet, pushed detail slide or drag back; and a moving list via `ScrollWatch` or a
+  sheet's coasting content, capped at 500 ms), so one ending never releases the other, and a tick skipped under the
+  hold runs once it lands. The request list defers the offset fix-up for rows that came in above (and the follow
+  reset) until it stands still, so a fling is never cut short. The logs and proxies lists hold pushes the same way.

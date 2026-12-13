@@ -4,7 +4,8 @@ import {
 } from "types.slint";
 import { Type, Radius, Theme, Dock, Icons, AppIcons, ServiceGlyphs, Anchor, RecordLine, MenuAnchor, Away, Lift, DialogFrom } from "theme.slint";
 import {
-    Icon, Ink, TextButton, IconButton, AppBar, Switch, NullStatus, SearchBar, SegmentBar, CheckDraw, ActivityIndicator, LiftShade, FeedBar
+    Icon, Ink, TextButton, IconButton, AppBar, Switch, NullStatus, SearchBar, SegmentBar, CheckDraw, ActivityIndicator, LiftShade, FeedBar,
+    ScrollWatch
 } from "widgets.slint";
 
 // `RecordLabel`: the level as a tonal chip; a tap filters by it.
@@ -188,6 +189,7 @@ export component Logs inherits Rectangle {
                 hint: root.logs[clamp(round(self.fraction * (root.logs.length - 1)), 0, root.logs.length - 1)].time;
                 dragged => { root.set-following(log-lv.content-y >= -0.5px); }
             }
+            ScrollWatch { y: log-lv.content-y; }
         }
         Rectangle { height: root.bottom-gap; }
     }
@@ -993,15 +995,29 @@ component ReqList inherits Rectangle {
     changed segment => {
         root.following = true;
         root.seen-top = -1;
+        root.owed = 0px;
         lv.content-y = 0;
     }
+    // Setting `content-y` ends a running fling, so rows that came in above wait until the
+    // list stands still (FlClash fixes them up in layout, `FollowEndScrollPhysics`).
+    property <length> owed;
     changed shift-seq => {
+        if (!root.following) { root.owed += root.shift; }
+        root.settle-shift();
+    }
+    function settle-shift() {
+        if (watch.scrolling) { return; }
         if (root.following) {
-            lv.content-y = 0;
-        } else {
-            lv.content-y = max(lv.content-y - root.shift, min(0px, lv.height - lv.content-height));
+            root.owed = 0px;
+            if (lv.content-y != 0px) { lv.content-y = 0; }
+        } else if (root.owed != 0px) {
+            lv.content-y = max(lv.content-y - root.owed, min(0px, lv.height - lv.content-height));
+            root.owed = 0px;
         }
     }
+    watch := ScrollWatch { y: lv.content-y; }
+    property <bool> still: !watch.scrolling;
+    changed still => { if (self.still) { root.settle-shift(); } }
 
     if root.rows.length == 0: NullStatus { label: root.empty; description: root.empty-desc; }
     lv := ListView {

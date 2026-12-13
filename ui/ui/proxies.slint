@@ -1,6 +1,6 @@
 import { NodeItem, ProxyGroup, ProxyStyle } from "types.slint";
 import { Type, Radius, Theme, Dock, Icons, NetImages, UnfoldMotion, ProxyCardMetrics, Away, MenuDrag } from "theme.slint";
-import { Icon, FilledIcon, Card, IconButton, AppBar, NullStatus, SearchBar, FeedBar, ElasticPress } from "widgets.slint";
+import { Icon, FilledIcon, Card, IconButton, AppBar, NullStatus, SearchBar, FeedBar, ElasticPress, ScrollWatch } from "widgets.slint";
 
 // ---------------------------------------------------------------- Proxies
 
@@ -750,6 +750,7 @@ export component Proxies inherits Rectangle {
                 content-height: flick.content-height - Dock.pad;
                 content-y <=> flick.content-y;
             }
+            ScrollWatch { y: flick.content-y; }
             if root.groups.length == 0: NullStatus { label: root.searching && root.query != "" ? "没有匹配的代理" : root.hint; }
         }
         }

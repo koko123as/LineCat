@@ -20,6 +20,12 @@ use std::time::{Duration, UNIX_EPOCH};
 const MAX_PREVIEW_PIXELS: u64 = 4 << 20;
 /// `Debouncer`'s default, which `updateConfigDebounce` uses.
 const PATCH_DEBOUNCE: Duration = Duration::from_millis(600);
+/// `renderThrottleDuration`: a poll's rows land this long after it, the polls between merged.
+const RENDER_THROTTLE: Duration = Duration::from_millis(300);
+
+thread_local! {
+    static PUBLISH_TIMER: slint::Timer = slint::Timer::default();
+}
 /// The selection read failure last logged by a poll; a read that works clears it.
 static SELECTION_LOGGED: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
@@ -360,7 +366,7 @@ impl App {
                 });
             }
             self.refresh_selection();
-            self.publish_requests(ui);
+            self.schedule_publish();
         } else {
             let mut req = self.req.locked();
             if req.dns.held {
@@ -591,6 +597,18 @@ impl App {
         ui.set_req_empty_desc(desc.into());
         ui.set_req_has_menu(!req.page_actions(&mitm).is_empty());
         ui.set_req_detail(req.detail(&cx));
+    }
+
+    /// `_scheduleRefresh`: the trailing `throttler`, then `updateWhenRouteSettled` through
+    /// `ui`, which holds the publish while something moves.
+    fn schedule_publish(self: &Arc<Self>) {
+        PUBLISH_TIMER.with(|t| {
+            if t.running() {
+                return;
+            }
+            let app = self.clone();
+            t.start(slint::TimerMode::SingleShot, RENDER_THROTTLE, move || app.republish());
+        });
     }
 
     pub(crate) fn republish(self: &Arc<Self>) {

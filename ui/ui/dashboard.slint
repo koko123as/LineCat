@@ -1376,6 +1376,7 @@ export component SnapSheet inherits Rectangle {
         root.cf-done = self.cf-x;
         if (root.cf-t >= Kinetic.duration(root.cf-v) || (root.cf-v < 0 && root.content-at-top)) { root.cf-on = false; }
     }
+    changed cf-on => { SheetDrag.coasting = self.cf-on; }
     function fling-content(v: float) {
         if (abs(v) < 50 || Away.away) { return; }
         root.cf-v = v;
