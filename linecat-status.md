@@ -491,7 +491,8 @@ Handoff items 2–7:
   shadow, and a tap holds the lift at least 200 ms.
 - Dock without a lens (2026-12-13, owner: "不要这个像阴影一样的"): the 2026-12-12 `NavigationDock` lens, its
   press lift, press-and-drag and crossing ticks are gone. The chosen glyph and label stay primary, the rest
-  on-surface-variant; a tap opens the destination under it.
+  on-surface-variant; only a tap released on the destination it pressed opens it, so a hold slid across the bar
+  switches nothing.
 - Popup motion (2026-12-12, owner: "都按flclash改"): as prism_ui's popup platter. `PopupPlatter` grows a menu out
   of its control's rect into its own on a spring of stiffness 400 at ratio 0.754 (`PopupMotion.open`, about 0.45 s,
   slight overshoot), fading in over 0.1 s, the menu laid out whole and scaled with the platter. `AnchorMenu` shrinks

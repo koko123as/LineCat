@@ -2553,10 +2553,12 @@ export component AppWindow inherits Window {
                         NavItem { width: dock-bar.slot-w; label: "工具"; glyph: Icons.tools; active: root.tab == 3; }
                     }
                     dk-ta := TouchArea {
+                        // Only a tap that lets go on the destination it pressed opens it.
                         clicked => {
-                            let at = clamp(floor((self.mouse-x - 4px) / dock-bar.slot-w), 0, root.dk-n - 1);
+                            let at = clamp(floor((self.pressed-x - 4px) / dock-bar.slot-w), 0, root.dk-n - 1);
+                            let up = floor((self.mouse-x - 4px) / dock-bar.slot-w);
                             let t = root.dk-tab(at);
-                            if (t != root.tab) { root.nav(t); }
+                            if (up == at && t != root.tab) { root.nav(t); }
                         }
                     }
                 }
