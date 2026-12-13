@@ -109,7 +109,7 @@ object Core {
             try {
                 client.quickSetup(JsonParser.parseString(initParams), JsonParser.parseString(setupParams), trustsCa)
             } catch (error: Exception) {
-                CompletableFuture.failedFuture(error)
+                CompletableFuture<JsonElement?>().apply { completeExceptionally(error) }
             }
         steps.whenComplete { _, error ->
             callback(error?.let { (it.cause ?: it).message.orEmpty().ifEmpty { "unknown error" } }.orEmpty())

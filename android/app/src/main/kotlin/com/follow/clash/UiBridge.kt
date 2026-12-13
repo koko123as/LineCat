@@ -366,6 +366,7 @@ object UiBridge {
                     when (channel) {
                         CH_CORE -> if (session == 0L || !NativeCore.send(session, payload)) {
                             GlobalState.log("UI bridge: the Core refused a frame")
+                            refuse(payload)
                         }
                         CH_SHELL -> handle(payload)
                     }
@@ -374,6 +375,19 @@ object UiBridge {
             } finally {
                 close()
             }
+        }
+
+        private fun refuse(payload: ByteArray) {
+            val id = runCatching { JsonParser.parseString(String(payload)).asJsonObject.get("id") }.getOrNull()
+            if (id == null || id.isJsonNull) return
+            send(CH_CORE, JsonObject().apply {
+                addProperty("jsonrpc", "2.0")
+                add("id", id)
+                add("error", JsonObject().apply {
+                    addProperty("code", -32603)
+                    addProperty("message", "内核未接收该请求")
+                })
+            })
         }
 
         fun close() {
@@ -696,13 +710,11 @@ object UiBridge {
         "app.close" -> {
             val minimize = request.get("minimize")?.asBoolean ?: true
             withContext(Dispatchers.Main) {
-                val host = activity
-                if (host != null) {
-                    if (minimize) {
-                        host.moveTaskToBack(true)
-                    } else {
-                        host.finish()
-                    }
+                val host = activity ?: error("界面未就绪")
+                if (minimize) {
+                    host.moveTaskToBack(true)
+                } else {
+                    host.finish()
                 }
             }
             ok()
