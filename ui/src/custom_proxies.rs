@@ -2353,6 +2353,8 @@ pub fn shown_value(proxy: &CustomProxy, field: &Field, revealed: bool) -> String
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::collections::HashMap;
+    use std::path::Path;
 
     fn proxy(v: Value) -> CustomProxy {
         CustomProxy {
@@ -2713,5 +2715,643 @@ mod tests {
         assert_eq!(number_value("+1"), None);
         assert_eq!(number_value("1.5"), None);
         assert_eq!(number_value(""), None);
+    }
+
+    /// FlClash's `ProxyField.values` (lib/enum/enum.dart, v0.9.6-pre.3): the name, the kind with
+    /// `+` for `extra`, then the key path.
+    const FLCLASH_FIELDS: &str = "\
+username text username
+password secret password
+uuid text uuid
+psk secret psk
+key secret key
+privateKey secret private-key
+sshPrivateKey privateKey private-key
+publicKey text public-key
+ca certificate ca
+openVpnCert certificate+ cert
+openVpnKey privateKey+ key
+tlsAuth privateKey+ tls-auth
+tlsCrypt privateKey+ tls-crypt
+tlsCryptV2 privateKey+ tls-crypt-v2
+privateKeyPassphrase secret private-key-passphrase
+preSharedKey secret pre-shared-key
+authStr secret auth-str
+token secret+ token
+hysteriaAuth secret+ auth
+userkey secret+ userkey
+cipher choice cipher
+alterId number alterId
+openVpnProto choice+ proto
+openVpnAuth choice+ auth
+protocol choice protocol
+obfs choice obfs
+transport choice transport
+up text up
+down text down
+upSpeed number+ up-speed
+downSpeed number+ down-speed
+network choice network
+flow choice flow
+encryption text+ encryption
+packetEncoding choice+ packet-encoding
+xudp toggle+ xudp
+packetAddr toggle+ packet-addr
+globalPadding toggle+ global-padding
+authenticatedLength toggle+ authenticated-length
+wsPath text ws-opts path
+wsHost text ws-opts headers Host
+wsHeaders map ws-opts headers
+wsMaxEarlyData number ws-opts max-early-data
+wsEarlyDataHeaderName text ws-opts early-data-header-name
+wsHttpUpgrade toggle ws-opts v2ray-http-upgrade
+wsHttpUpgradeFastOpen toggle ws-opts v2ray-http-upgrade-fast-open
+httpMethod text http-opts method
+httpPath list http-opts path
+httpHost list http-opts headers Host
+httpHeaders map http-opts headers
+h2Host list h2-opts host
+h2Path text h2-opts path
+grpcServiceName text grpc-opts grpc-service-name
+grpcUserAgent text+ grpc-opts grpc-user-agent
+grpcPingInterval number+ grpc-opts ping-interval
+grpcMaxConnections number+ grpc-opts max-connections
+grpcMinStreams number+ grpc-opts min-streams
+grpcMaxStreams number+ grpc-opts max-streams
+xhttpPath text xhttp-opts path
+xhttpHost text xhttp-opts host
+xhttpMode choice+ xhttp-opts mode
+xhttpHeaders map+ xhttp-opts headers
+xhttpNoGrpcHeader toggle+ xhttp-opts no-grpc-header
+xhttpPaddingBytes text+ xhttp-opts x-padding-bytes
+xhttpPaddingObfsMode toggle+ xhttp-opts x-padding-obfs-mode
+xhttpPaddingKey text+ xhttp-opts x-padding-key
+xhttpPaddingHeader text+ xhttp-opts x-padding-header
+xhttpPaddingPlacement text+ xhttp-opts x-padding-placement
+xhttpPaddingMethod text+ xhttp-opts x-padding-method
+xhttpUplinkMethod text+ xhttp-opts uplink-http-method
+xhttpSessionPlacement text+ xhttp-opts session-placement
+xhttpSessionKey text+ xhttp-opts session-key
+xhttpSessionTable text+ xhttp-opts session-table
+xhttpSessionLength text+ xhttp-opts session-length
+xhttpSeqPlacement text+ xhttp-opts seq-placement
+xhttpSeqKey text+ xhttp-opts seq-key
+xhttpUplinkDataPlacement text+ xhttp-opts uplink-data-placement
+xhttpUplinkDataKey text+ xhttp-opts uplink-data-key
+xhttpUplinkChunkSize text+ xhttp-opts uplink-chunk-size
+xhttpMaxPostBytes text+ xhttp-opts sc-max-each-post-bytes
+xhttpMinPostsInterval text+ xhttp-opts sc-min-posts-interval-ms
+xhttpReuse map+ xhttp-opts reuse-settings
+mkcpSeed secret mkcp-opts seed
+mkcpHeader choice mkcp-opts header
+mekyaUrl text mekya-opts url
+masqueNetwork choice+ network
+masqueUri text+ uri
+headers map headers
+tls toggle tls
+sni text sni
+servername text servername
+alpn list alpn
+skipCertVerify toggle skip-cert-verify
+disableSni toggle+ disable-sni
+fingerprint text+ fingerprint
+certificate certificate+ certificate
+clientPrivateKey privateKey+ private-key
+nameCertVerify text+ name-cert-verify
+clientFingerprint choice client-fingerprint
+realityPublicKey text reality-opts public-key
+realityShortId text reality-opts short-id
+realityMlkem toggle+ reality-opts support-x25519mlkem768
+ech toggle+ ech-opts enable
+echConfig text+ ech-opts config
+echQueryServerName text+ ech-opts query-server-name
+shadowTlsPassword secret+ shadow-tls-opts password
+shadowTlsVersion number+ shadow-tls-opts version
+jlsUsername text+ jls-opts username
+jlsPassword secret+ jls-opts password
+plugin choice plugin
+pluginMode choice plugin-opts mode
+pluginHost text plugin-opts host
+pluginPath text plugin-opts path
+pluginUsername text plugin-opts username
+pluginPassword secret plugin-opts password
+pluginVersion number plugin-opts version
+pluginVersionHint choice plugin-opts version-hint
+pluginRestlsScript text plugin-opts restls-script
+pluginKey secret plugin-opts key
+pluginCrypt choice plugin-opts crypt
+pluginTls toggle plugin-opts tls
+pluginMux toggle plugin-opts mux
+pluginSkipCertVerify toggle plugin-opts skip-cert-verify
+pluginFingerprint text+ plugin-opts fingerprint
+pluginCertificate certificate+ plugin-opts certificate
+pluginPrivateKey privateKey+ plugin-opts private-key
+pluginNameCertVerify text+ plugin-opts name-cert-verify
+pluginAlpn list+ plugin-opts alpn
+pluginHeaders map+ plugin-opts headers
+pluginHttpUpgrade toggle+ plugin-opts v2ray-http-upgrade
+pluginHttpUpgradeFastOpen toggle+ plugin-opts v2ray-http-upgrade-fast-open
+pluginEch toggle+ plugin-opts ech-opts enable
+pluginEchConfig text+ plugin-opts ech-opts config
+pluginEchQueryServerName text+ plugin-opts ech-opts query-server-name
+udpOverTcp toggle udp-over-tcp
+udpOverTcpVersion number+ udp-over-tcp-version
+trojanSs toggle+ ss-opts enabled
+trojanSsMethod choice ss-opts method
+trojanSsPassword secret ss-opts password
+protocolParam text protocol-param
+obfsParam text obfs-param
+obfsPassword secret obfs-password
+obfsSecret secret obfs
+obfsMode choice obfs-opts mode
+obfsHost text obfs-opts host
+obfsOptsUsername text obfs-opts username
+obfsOptsPassword secret obfs-opts password
+obfsOptsVersion number obfs-opts version
+obfsOptsAlpn list+ obfs-opts alpn
+obfsOptsFingerprint text+ obfs-opts fingerprint
+obfsOptsCertificate certificate+ obfs-opts certificate
+obfsOptsPrivateKey privateKey+ obfs-opts private-key
+obfsOptsNameCertVerify text+ obfs-opts name-cert-verify
+obfsOptsSkipCertVerify toggle+ obfs-opts skip-cert-verify
+version number version
+reuse toggle+ reuse
+snellMode choice+ mode
+obfsMinPacketSize number+ obfs-min-packet-size
+obfsMaxPacketSize number+ obfs-max-packet-size
+ports text ports
+hopInterval text hop-interval
+obfsProtocol text+ obfs-protocol
+congestionController choice congestion-controller
+udpRelayMode choice udp-relay-mode
+cwnd number+ cwnd
+bbrProfile choice+ bbr-profile
+udpOverStream toggle+ udp-over-stream
+udpOverStreamVersion number+ udp-over-stream-version
+fastOpen toggle+ fast-open
+serverIp text+ ip
+heartbeatInterval number+ heartbeat-interval
+requestTimeout number+ request-timeout
+handshakeTimeout number+ handshake-timeout
+keepAliveInterval number+ keep-alive-interval
+quicVersions list+ quic-versions
+maxUdpRelayPacketSize number+ max-udp-relay-packet-size
+maxOpenStreams number+ max-open-streams
+maxDatagramFrameSize number+ max-datagram-frame-size
+recvWindowConn number+ recv-window-conn
+recvWindow number+ recv-window
+initialStreamWindow number+ initial-stream-receive-window
+maxStreamWindow number+ max-stream-receive-window
+quic toggle quic
+quicCongestionControl choice quic-congestion-control
+quicSessionReceiveWindow number+ quic-session-receive-window
+streamReceiveWindow number+ stream-receive-window
+insecureConcurrency number+ insecure-concurrency
+initialConnectionWindow number+ initial-connection-receive-window
+maxConnectionWindow number+ max-connection-receive-window
+disableMtuDiscovery toggle+ disable-mtu-discovery
+udpMtu number+ udp-mtu
+realm toggle+ realm-opts enable
+realmServerUrl text realm-opts server-url
+realmToken secret realm-opts token
+realmId text realm-opts realm-id
+realmStunServers list+ realm-opts stun-servers
+realmSni text+ realm-opts sni
+realmAlpn list+ realm-opts alpn
+realmSkipCertVerify toggle+ realm-opts skip-cert-verify
+realmFingerprint text+ realm-opts fingerprint
+realmCertificate certificate+ realm-opts certificate
+realmPrivateKey privateKey+ realm-opts private-key
+realmNameCertVerify text+ realm-opts name-cert-verify
+idleSessionCheckInterval number+ idle-session-check-interval
+idleSessionTimeout number+ idle-session-timeout
+minIdleSession number+ min-idle-session
+clientMetadata text+ client-metadata
+disableReuse toggle+ disable-reuse
+portRange text+ port-range
+multiplexing choice+ multiplexing
+handshakeMode choice+ handshake-mode
+trafficPattern text+ traffic-pattern
+hostKey list+ host-key
+hostKeyAlgorithms list+ host-key-algorithms
+gostForward toggle+ forward
+gostMux toggle+ mux
+targetRematchName text+ target-rematch-name
+targetSubRule text+ target-sub-rule
+ip text ip
+ipv6 text ipv6
+dns list dns
+remoteDnsResolve toggle remote-dns-resolve
+mtu number mtu
+persistentKeepalive number+ persistent-keepalive
+refreshServerIpInterval number+ refresh-server-ip-interval
+ipStackCongestion choice+ ip-stack congestion-controller
+amneziaWg map+ amnezia-wg-option
+keyDirection choice+ key-direction
+compLzo choice+ comp-lzo
+dataCiphers list+ data-ciphers
+dataCiphersFallback choice+ data-ciphers-fallback
+ping number+ ping
+pingRestart number+ ping-restart
+tranWindow number+ tran-window
+peerInfo map+ peer-info
+tfo toggle tfo
+mptcp toggle mptcp
+interfaceName text interface-name
+routingMark number routing-mark
+ipVersion choice ip-version
+smux toggle+ smux enabled
+smuxProtocol choice+ smux protocol
+smuxMaxConnections number+ smux max-connections
+smuxMinStreams number+ smux min-streams
+smuxMaxStreams number+ smux max-streams
+smuxPadding toggle+ smux padding
+smuxOnlyTcp toggle+ smux only-tcp
+smuxStatistic toggle+ smux statistic
+smuxBrutal toggle+ smux brutal-opts enabled
+smuxBrutalUp text smux brutal-opts up
+smuxBrutalDown text smux brutal-opts down
+";
+
+    #[test]
+    fn the_table_is_flclash_proxy_field() {
+        let kind = |k: &str| match k {
+            "text" => Kind::Text,
+            "secret" => Kind::Secret,
+            "number" => Kind::Number,
+            "toggle" => Kind::Toggle,
+            "choice" => Kind::Choice,
+            "list" => Kind::List,
+            "map" => Kind::Map,
+            "certificate" => Kind::Certificate,
+            "privateKey" => Kind::PrivateKey,
+            other => panic!("unknown kind {other}"),
+        };
+        let rows: Vec<&str> = FLCLASH_FIELDS.lines().collect();
+        assert_eq!(rows.len(), FIELDS.len());
+        for (row, f) in rows.iter().zip(FIELDS) {
+            let mut words = row.split(' ');
+            let (name, k) = (words.next().unwrap(), words.next().unwrap());
+            let path: Vec<&str> = words.collect();
+            let want = (name, path, kind(k.trim_end_matches('+')), k.ends_with('+'));
+            assert_eq!((f.name, f.path.to_vec(), f.kind, f.on_demand), want);
+        }
+    }
+
+    #[test]
+    fn a_key_two_types_name_differently_follows_the_type_that_wrote_it() {
+        let of = |v: Value, kind: &str| proxy(v).with_type(kind).definition;
+        let sign_in = proxy(json!({"type": "ssh", "private-key": "pem"}));
+        assert!(names(&sign_in.options()).contains(&"sshPrivateKey"));
+        assert_eq!(
+            sign_in.with_type("trojan").definition,
+            json!({"type": "trojan"})
+        );
+        let client_auth = json!({"type": "trojan", "private-key": "pem"});
+        assert_eq!(of(client_auth.clone(), "vless")["private-key"], "pem");
+        assert_eq!(of(client_auth, "wireguard"), json!({"type": "wireguard"}));
+        let vless = json!({"type": "vless", "reserved": [162, 162, 5]});
+        assert_eq!(of(vless, "wireguard")["reserved"], json!([162, 162, 5]));
+        assert_eq!(
+            of(json!({"type": "vless", "network": "ws"}), "vmess"),
+            json!({"type": "vmess", "network": "ws", "cipher": "auto", "alterId": 0})
+        );
+        assert_eq!(
+            of(json!({"type": "wireguard", "ip": "10.0.0.2"}), "masque"),
+            json!({"type": "masque", "ip": "10.0.0.2"})
+        );
+        assert_eq!(
+            of(json!({"type": "tuic", "ip": "192.0.2.1"}), "wireguard"),
+            json!({"type": "wireguard"})
+        );
+        assert_eq!(
+            of(json!({"type": "hysteria", "auth": "YWJj"}), "openvpn"),
+            json!({"type": "openvpn"})
+        );
+        assert_eq!(
+            of(json!({"type": "vless", "ip": "10.0.0.2"}), "wireguard"),
+            json!({"type": "wireguard", "ip": "10.0.0.2"})
+        );
+        assert_eq!(
+            of(json!({"type": "ss", "network": "tcp"}), "vmess"),
+            json!({"type": "vmess", "network": "tcp", "cipher": "auto", "alterId": 0})
+        );
+        assert_eq!(
+            of(json!({"type": "trojan", "auth": "YWJj"}), "hysteria"),
+            json!({"type": "hysteria", "auth": "YWJj"})
+        );
+    }
+
+    /// The Core's proxy parsers the key check reads (`_parserFunctions`).
+    const PARSER_FILES: &[&str] = &[
+        "parse",
+        "parse/gost_relay",
+        "parse/masque",
+        "parse/naive",
+        "parse/ss",
+        "parse/tls",
+        "parse/transport",
+        "parse/wireguard",
+        "openvpn",
+        "rematch",
+    ];
+
+    const READERS: &[&str] = &[
+        "req_string",
+        "string",
+        "strings",
+        "boolean",
+        "opt_bool",
+        "opt_string",
+        "opt_u16",
+        "u16",
+        "req_u16",
+        "u32",
+        "u64",
+        "i64",
+        "loose",
+        "string_map",
+        "list_map",
+        "u8_list",
+        "sub",
+        "object",
+        "mark",
+        "has",
+        "raw",
+    ];
+
+    const HELPERS: &[&str] = &[
+        "headers",
+        "seconds",
+        "reuse_settings",
+        "tls_opts",
+        "tls_without_reality",
+    ];
+
+    const TLS: &[&str] = &["tls_fields", "ech_opts"];
+
+    const COVERS: &[&str] = &["tls_fields", "ech_opts", "shadow_tls_layer", "jls_opts"];
+
+    const V2RAY: &[&str] = &[
+        "tls_fields",
+        "ech_opts",
+        "tls_opts",
+        "reality_opts",
+        "shadow_tls_layer",
+        "jls_opts",
+        "network_transport",
+        "ws_opts",
+        "xhttp_opts",
+    ];
+
+    /// `parsers`: the functions that read each type the form makes.
+    const PARSERS: &[(&str, &[&str], &[&str])] = &[
+        ("ss", &["parse_ss"], &[]),
+        ("ssr", &["parse_ssr"], &[]),
+        ("socks5", &["parse_socks5", "plain_tls"], &[]),
+        ("http", &["parse_http", "plain_tls"], &[]),
+        ("vmess", &["parse_vmess", "packet_fields"], V2RAY),
+        ("vless", &["parse_vless", "packet_fields"], V2RAY),
+        ("trojan", &["parse_trojan"], V2RAY),
+        ("anytls", &["parse_anytls"], COVERS),
+        ("naive", &["naive"], TLS),
+        ("snell", &["parse_snell"], &[]),
+        ("hysteria", &["parse_hysteria"], TLS),
+        ("hysteria2", &["parse_hysteria2"], TLS),
+        ("tuic", &["parse_tuic"], TLS),
+        ("wireguard", &["parse_wireguard"], &[]),
+        ("shadowquic", &["parse_shadowquic"], &[]),
+        ("gost-relay", &["gost_relay_opts"], &[]),
+        ("ssh", &["parse_ssh"], &[]),
+        ("mieru", &["parse_mieru"], &[]),
+        ("masque", &["masque"], &[]),
+        ("openvpn", &["openvpn"], &[]),
+        ("rematch", &["rematch"], &[]),
+        ("direct", &[], &[]),
+        ("dns", &[], &[]),
+        ("reject", &[], &[]),
+    ];
+
+    /// Each function's keys: `[0]` of the node it parses, `[1]` of a map it is handed.
+    type Reads = HashMap<String, [HashSet<String>; 2]>;
+
+    fn is_word(c: char) -> bool {
+        c.is_ascii_alphanumeric() || c == '_'
+    }
+
+    fn leading(s: &str, pred: impl Fn(char) -> bool) -> &str {
+        &s[..s.len() - s.trim_start_matches(pred).len()]
+    }
+
+    /// `s` without the word it ends with, and that word.
+    fn split_word(s: &str) -> (&str, &str) {
+        s.split_at(s.trim_end_matches(is_word).len())
+    }
+
+    /// `^(?:pub(?:\(super\))? )?fn (\w+)[\s\S]*?^\}`: each top-level function up to the first
+    /// line that starts with `}`.
+    fn fns_of(source: &str) -> Vec<(&str, &str)> {
+        let mut out = Vec::new();
+        let mut open: Option<(usize, &str)> = None;
+        let mut at = 0;
+        for line in source.split_inclusive('\n') {
+            match open {
+                Some((start, name)) if line.starts_with('}') => {
+                    out.push((name, &source[start..=at]));
+                    open = None;
+                }
+                None => {
+                    let rest = ["fn ", "pub fn ", "pub(super) fn "]
+                        .into_iter()
+                        .find_map(|p| line.strip_prefix(p))
+                        .unwrap_or("");
+                    let name = leading(rest, is_word);
+                    if !name.is_empty() {
+                        open = Some((at, name));
+                    }
+                }
+                Some(_) => {}
+            }
+            at += line.len();
+        }
+        out
+    }
+
+    /// The map a key literal after `before` is read from: `x.reader(`, `helper(&mut x, `,
+    /// `port_or_ports(f, port, ` or `non_negative(`.
+    fn receiver_of(before: &str) -> Option<&str> {
+        for call in ["port_or_ports(f, port, ", "non_negative("] {
+            if let Some(head) = before.strip_suffix(call) {
+                if !head.ends_with(is_word) {
+                    return Some("f");
+                }
+            }
+        }
+        let before = before.trim_end();
+        if let Some(head) = before.strip_suffix(',') {
+            let (head, receiver) = split_word(head);
+            let head = head.strip_suffix("&mut ").unwrap_or(head);
+            let (_, helper) = split_word(head.strip_suffix('(')?);
+            return (!receiver.is_empty() && HELPERS.contains(&helper)).then_some(receiver);
+        }
+        let (head, method) = split_word(before.strip_suffix('(')?);
+        let (_, receiver) = split_word(head.strip_suffix('.')?.trim_end());
+        (!receiver.is_empty() && READERS.contains(&method)).then_some(receiver)
+    }
+
+    fn reads_of(body: &str) -> Vec<(&str, &str)> {
+        let mut out = Vec::new();
+        for (at, _) in body.match_indices('"') {
+            let rest = &body[at + 1..];
+            let key = leading(rest, |c| is_word(c) || c == '-');
+            if key.is_empty() || !rest[key.len()..].starts_with('"') {
+                continue;
+            }
+            if let Some(receiver) = receiver_of(&body[..at]) {
+                out.push((receiver, key));
+            }
+        }
+        out
+    }
+
+    fn parser_functions(root: &Path) -> Reads {
+        let mut functions = Reads::new();
+        for file in PARSER_FILES {
+            let path = root.join(format!("{file}.rs"));
+            let source = std::fs::read_to_string(path).unwrap();
+            for (name, body) in fns_of(&source) {
+                let handed = body.contains("(mut f: Fields<");
+                let mut keys: [HashSet<String>; 2] = Default::default();
+                for (receiver, key) in reads_of(body) {
+                    let of_node = matches!(receiver, "f" | "fields") && !handed;
+                    keys[usize::from(!of_node)].insert(key.to_string());
+                }
+                let name = if name == "parse" {
+                    file.rsplit('/').next().unwrap()
+                } else {
+                    name
+                };
+                functions.insert(name.to_string(), keys);
+            }
+        }
+        functions
+    }
+
+    fn reads(functions: &Reads, names: &[&str], nested: bool) -> HashSet<String> {
+        names
+            .iter()
+            .flat_map(|n| functions[*n][usize::from(nested)].iter().cloned())
+            .collect()
+    }
+
+    /// The functions that read a nested key (`pluginParsers`, `obfsParsers`, `nested`), else the
+    /// type's own.
+    fn readers_of(parent: &str, p: &CustomProxy, own: &[&'static str]) -> Vec<&'static str> {
+        let value = move |name| p.value_of(field_ref(name)).and_then(Value::as_str);
+        let found: Option<&[&str]> = match (parent, value("plugin"), value("obfsMode")) {
+            ("plugin-opts", Some("obfs"), _) => Some(&["parse_ss"]),
+            ("plugin-opts", Some("v2ray-plugin" | "gost-plugin"), _) => Some(&["websocket_plugin"]),
+            ("plugin-opts", Some("shadow-tls"), _) => Some(&["shadow_tls_opts"]),
+            ("plugin-opts", Some("jls"), _) => Some(&["jls_plugin"]),
+            ("plugin-opts", _, _) => Some(&[]),
+            ("obfs-opts", _, Some("http" | "tls")) => Some(&["parse_snell"]),
+            ("obfs-opts", _, Some("shadow-tls")) => Some(&["parse_snell", "shadow_tls_opts"]),
+            ("obfs-opts", _, Some("jls")) => Some(&["parse_snell", "jls_plugin"]),
+            ("ws-opts", _, _) => Some(&["ws_opts"]),
+            ("xhttp-opts", _, _) => Some(&["xhttp_opts"]),
+            ("http-opts" | "h2-opts" | "grpc-opts", _, _) => Some(&["network_transport"]),
+            ("reality-opts", _, _) => Some(&["reality_opts"]),
+            ("ech-opts", _, _) => Some(&["ech_opts"]),
+            ("shadow-tls-opts", _, _) => Some(&["shadow_tls_layer"]),
+            ("jls-opts", _, _) => Some(&["jls_auth"]),
+            ("ss-opts", _, _) => Some(&["parse_trojan"]),
+            ("realm-opts", _, _) => Some(&["parse_hysteria2"]),
+            ("smux" | "brutal-opts", _, _) => Some(&["smux_opts"]),
+            _ => None,
+        };
+        found.unwrap_or(own).to_vec()
+    }
+
+    /// FlClash's `every key the form offers is one the core parses for that type`
+    /// (test/providers/custom_state_test.dart), against the concord submodule when it is checked
+    /// out.
+    #[test]
+    fn every_key_the_form_offers_is_one_the_core_parses() {
+        let concord = Path::new("../concord");
+        let root = concord.join("crates/config/src/proxy");
+        if !root.is_dir() {
+            eprintln!("skipped: {} is not checked out", root.display());
+            return;
+        }
+        let text = std::fs::read_to_string(concord.join("schema/config-schema.json"));
+        let schema: Value = serde_json::from_str(&text.unwrap()).unwrap();
+        let applied: HashSet<&str> = ["t0", "t1"]
+            .into_iter()
+            .flat_map(|t| schema["proxy-types"][t].as_array().unwrap())
+            .filter_map(Value::as_str)
+            .collect();
+        let made: HashSet<&str> = PARSERS.iter().map(|(kind, _, _)| *kind).collect();
+        let supported: HashSet<&str> = TYPES
+            .iter()
+            .copied()
+            .filter(|t| applied.contains(t))
+            .collect();
+        assert_eq!(made, supported);
+
+        let functions = parser_functions(&root);
+        let selectors = ["network", "plugin", "obfsMode", "obfs"].map(field_ref);
+        let unsupported = ["mkcp", "mekya", "restls", "kcptun"];
+        let mut checked = HashSet::new();
+        for (kind, own, shared) in PARSERS {
+            let names = [*own, *shared].concat();
+            let mut top_names = names.clone();
+            top_names.extend(["common_opts", "smux_opts"]);
+            let top = reads(&functions, &top_names, false);
+            let mut all = proxy(json!({})).with_value("type", Some((*kind).into()));
+            for f in FIELDS.iter().filter(|f| f.kind == Kind::Toggle) {
+                all = all.with_value_at(f.path, Some(true.into()));
+            }
+            let mut variants = vec![all.clone()];
+            for selector in selectors {
+                for choice in all.choices(selector) {
+                    if !unsupported.contains(&choice) {
+                        variants.push(all.with_value_at(selector.path, Some(choice.into())));
+                    }
+                }
+            }
+            for p in &variants {
+                let mut offered = p.fields();
+                offered.extend(p.options());
+                let paths: HashSet<String> = offered.iter().map(|f| f.path.join(".")).collect();
+                assert_eq!(paths.len(), offered.len(), "{kind} offers a key twice");
+                for f in &offered {
+                    checked.insert(f.name);
+                    let path = f.path;
+                    assert!(top.contains(&path[0].to_lowercase()), "{kind} {}", f.name);
+                    if path.len() == 1 || path[path.len() - 1] == "Host" {
+                        continue;
+                    }
+                    let readers = readers_of(path[path.len() - 2], p, &names);
+                    let nested = reads(&functions, &readers, true);
+                    assert!(nested.contains(path[path.len() - 1]), "{kind} {}", f.name);
+                }
+            }
+        }
+        let unchecked: BTreeSet<&str> = FIELDS
+            .iter()
+            .map(|f| f.name)
+            .filter(|n| !checked.contains(n))
+            .collect();
+        let expected = BTreeSet::from([
+            "key",
+            "mkcpSeed",
+            "mkcpHeader",
+            "mekyaUrl",
+            "pluginVersionHint",
+            "pluginRestlsScript",
+            "pluginKey",
+            "pluginCrypt",
+        ]);
+        assert_eq!(unchecked, expected);
     }
 }
