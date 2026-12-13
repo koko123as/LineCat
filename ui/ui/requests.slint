@@ -95,6 +95,7 @@ export component Logs inherits Rectangle {
     in property <[string]> offered;
     in property <[string]> filters;
     in-out property <bool> searching;
+    property <bool> search-shutting;
     in-out property <string> query;
     callback back();
     callback search(string);
@@ -108,20 +109,25 @@ export component Logs inherits Rectangle {
     init => { root.set-following(true); }
     changed query => { root.search(root.query); }
     VerticalLayout {
-        if !root.searching: AppBar {
-            title: "日志";
-            can-back: true;
-            back => { root.back(); }
-            VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
-            if root.offered.length > 0: VerticalLayout { alignment: center; IconButton { glyph: Icons.filter; tint: Theme.s.on-surface; clicked => { Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-filters(); } } }
-            VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-menu(); } } }
-        }
-        if root.searching: SearchBar {
-            padding-right: 8px;
-            query <=> root.query;
-            close => { root.query = ""; root.searching = false; }
-            if root.offered.length > 0: VerticalLayout { alignment: center; IconButton { glyph: Icons.filter; tint: Theme.s.on-surface; clicked => { Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-filters(); } } }
-            VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-menu(); } } }
+        Rectangle {
+            height: 56px;
+            if !root.searching || root.search-shutting: AppBar {
+                from-search: root.search-shutting;
+                title: "日志";
+                can-back: true;
+                back => { root.back(); }
+                VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
+                if root.offered.length > 0: VerticalLayout { alignment: center; IconButton { glyph: Icons.filter; tint: Theme.s.on-surface; clicked => { Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-filters(); } } }
+                VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-menu(); } } }
+            }
+            if root.searching: SearchBar {
+                shutting <=> root.search-shutting;
+                padding-right: 8px;
+                query <=> root.query;
+                close => { root.query = ""; root.searching = false; }
+                if root.offered.length > 0: VerticalLayout { alignment: center; IconButton { glyph: Icons.filter; tint: Theme.s.on-surface; clicked => { Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-filters(); } } }
+                VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-menu(); } } }
+            }
         }
         // `_KeywordStrip`
         // Spans the page whatever its chips add up to, as the conditions strip in the dialog.
@@ -1082,6 +1088,7 @@ export component AccessPage inherits Rectangle {
     in property <string> count;
     in property <length> bottom-gap;
     in-out property <bool> searching;
+    property <bool> search-shutting;
     in-out property <string> query;
     callback back();
     callback toggle(string);
@@ -1093,25 +1100,30 @@ export component AccessPage inherits Rectangle {
     callback search(string);
     changed query => { root.search(root.query); }
     VerticalLayout {
-        if !root.searching: AppBar {
-            title: "应用访问控制";
-            can-back: true;
-            back => { root.back(); }
-            VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
-            if root.enabled && !root.needs-permission: VerticalLayout {
-                alignment: center;
-                IconButton { glyph: root.all-selected ? Icons.deselect : Icons.select-all; enabled: root.can-select-all; tint: Theme.s.on-surface; clicked => { root.select-all(); } }
+        Rectangle {
+            height: 56px;
+            if !root.searching || root.search-shutting: AppBar {
+                from-search: root.search-shutting;
+                title: "应用访问控制";
+                can-back: true;
+                back => { root.back(); }
+                VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
+                if root.enabled && !root.needs-permission: VerticalLayout {
+                    alignment: center;
+                    IconButton { glyph: root.all-selected ? Icons.deselect : Icons.select-all; enabled: root.can-select-all; tint: Theme.s.on-surface; clicked => { root.select-all(); } }
+                }
+                if root.changed: VerticalLayout { alignment: center; IconButton { glyph: Icons.check; tint: Theme.s.primary; clicked => { root.save(); } } }
+                VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { MenuAnchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.menu(); } } }
             }
-            if root.changed: VerticalLayout { alignment: center; IconButton { glyph: Icons.check; tint: Theme.s.primary; clicked => { root.save(); } } }
-            VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { MenuAnchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.menu(); } } }
-        }
-        if root.searching: SearchBar {
-            padding-right: 8px;
-            query <=> root.query;
-            close => { root.query = ""; root.searching = false; }
-            if root.enabled && !root.needs-permission: VerticalLayout {
-                alignment: center;
-                IconButton { glyph: root.all-selected ? Icons.deselect : Icons.select-all; enabled: root.can-select-all; tint: Theme.s.on-surface; clicked => { root.select-all(); } }
+            if root.searching: SearchBar {
+                shutting <=> root.search-shutting;
+                padding-right: 8px;
+                query <=> root.query;
+                close => { root.query = ""; root.searching = false; }
+                if root.enabled && !root.needs-permission: VerticalLayout {
+                    alignment: center;
+                    IconButton { glyph: root.all-selected ? Icons.deselect : Icons.select-all; enabled: root.can-select-all; tint: Theme.s.on-surface; clicked => { root.select-all(); } }
+                }
             }
         }
         Rectangle {
@@ -1249,6 +1261,7 @@ export component RequestsPage inherits Rectangle {
     in property <ReqDetail> detail;
     in property <bool> has-menu;
     in-out property <bool> searching;
+    property <bool> search-shutting;
     in-out property <string> query;
     out property <bool> split: !root.mobile && root.width >= 392px + 496px;
     // Room for a condition line's chips: the header's width less the block's insets and
@@ -1288,18 +1301,23 @@ export component RequestsPage inherits Rectangle {
     changed query => { root.search(root.query); }
 
     VerticalLayout {
-        if !root.searching: AppBar {
-            title: "请求";
-            can-back: root.can-back;
-            back => { root.back(); }
-            VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
-            if root.has-menu: VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { MenuAnchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-menu(); } } }
-        }
-        if root.searching: SearchBar {
-            padding-right: 12px;
-            query <=> root.query;
-            close => { root.query = ""; root.searching = false; }
-            if root.has-menu: VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { MenuAnchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-menu(); } } }
+        Rectangle {
+            height: 56px;
+            if !root.searching || root.search-shutting: AppBar {
+                from-search: root.search-shutting;
+                title: "请求";
+                can-back: root.can-back;
+                back => { root.back(); }
+                VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
+                if root.has-menu: VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { MenuAnchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-menu(); } } }
+            }
+            if root.searching: SearchBar {
+                shutting <=> root.search-shutting;
+                padding-right: 12px;
+                query <=> root.query;
+                close => { root.query = ""; root.searching = false; }
+                if root.has-menu: VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { MenuAnchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height); root.open-menu(); } } }
+            }
         }
         if !root.split: ReqHeader {
             segment: root.segment;

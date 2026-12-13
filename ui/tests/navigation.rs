@@ -208,4 +208,14 @@ fn navigation() {
         last = g;
     }
     assert!(last < 0.01);
+    // The bar fades back in under the closing field, as FlClash's returning frame: the title
+    // over 0.08 to 0.19 s, the back button over 0.16 to 0.19 s, the actions over 0.18 to 0.26 s.
+    assert!(search.invoke_title(0.08) < 0.001);
+    assert!((search.invoke_title(0.135) - 0.5).abs() < 1e-4);
+    assert!(search.invoke_title(0.19) > 0.999);
+    assert!(search.invoke_leading(0.16) < 0.001);
+    assert!(search.invoke_leading(0.19) > 0.999);
+    assert!(search.invoke_actions(0.18) < 0.001);
+    assert!(search.invoke_actions(0.26) > 0.999);
+    assert!(search.invoke_actions(0.2) < search.invoke_title(0.2));
 }

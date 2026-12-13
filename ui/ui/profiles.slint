@@ -953,20 +953,26 @@ export component MemberPickerPage inherits Rectangle {
     in property <bool> searchable;
     in property <string> empty;
     in-out property <bool> searching;
+    property <bool> search-shutting;
     in-out property <string> query;
     callback back();
     callback pick(string);
     changed query => { root.pick("search:" + root.query); }
     VerticalLayout {
-        if !root.searching: AppBar {
-            title: root.title;
-            can-back: true;
-            back => { root.back(); }
-            if root.searchable: VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
-        }
-        if root.searching: SearchBar {
-            query <=> root.query;
-            close => { root.query = ""; root.searching = false; }
+        Rectangle {
+            height: 56px;
+            if !root.searching || root.search-shutting: AppBar {
+                from-search: root.search-shutting;
+                title: root.title;
+                can-back: true;
+                back => { root.back(); }
+                if root.searchable: VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
+            }
+            if root.searching: SearchBar {
+                shutting <=> root.search-shutting;
+                query <=> root.query;
+                close => { root.query = ""; root.searching = false; }
+            }
         }
         Rectangle {
             vertical-stretch: 1;
@@ -1147,6 +1153,7 @@ export component IconPickerPage inherits Rectangle {
     in property <[IconSection]> sections;
     in property <string> empty;
     in-out property <bool> searching;
+    property <bool> search-shutting;
     in-out property <string> query;
     callback back();
     callback pick(string);
@@ -1154,16 +1161,21 @@ export component IconPickerPage inherits Rectangle {
     property <bool> has-current: root.value != "";
     property <bool> pictured: root.has-current && NetImages.has(root.value, NetImages.rev);
     VerticalLayout {
-        if !root.searching: AppBar {
-            title: "图标";
-            can-back: true;
-            back => { root.back(); }
-            VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
-            VerticalLayout { alignment: center; IconButton { glyph: Icons.link; tint: Theme.s.on-surface; clicked => { root.pick("link"); } } }
-        }
-        if root.searching: SearchBar {
-            query <=> root.query;
-            close => { root.query = ""; root.searching = false; }
+        Rectangle {
+            height: 56px;
+            if !root.searching || root.search-shutting: AppBar {
+                from-search: root.search-shutting;
+                title: "图标";
+                can-back: true;
+                back => { root.back(); }
+                VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
+                VerticalLayout { alignment: center; IconButton { glyph: Icons.link; tint: Theme.s.on-surface; clicked => { root.pick("link"); } } }
+            }
+            if root.searching: SearchBar {
+                shutting <=> root.search-shutting;
+                query <=> root.query;
+                close => { root.query = ""; root.searching = false; }
+            }
         }
         ip-fl := Flickable {
             vertical-stretch: 1;
@@ -1546,6 +1558,7 @@ export component ProfileRulesPage inherits Rectangle {
     in property <bool> selecting;
     in property <bool> sorting;
     in-out property <bool> searching;
+    property <bool> search-shutting;
     in-out property <string> query;
     // Scroll memory for this page's key (`ScrollMemo`): the offset handed over by a step
     // back, held a moment so a list measured late still lands there, clamped to the content.
@@ -1568,38 +1581,43 @@ export component ProfileRulesPage inherits Rectangle {
     rules-sort-hold := FadeHold { open: root.sorting; hold: 420ms; }
     background: Theme.s.page;
     VerticalLayout {
-        if root.searching && !root.selecting && !root.sorting: SearchBar {
-            query <=> root.query;
-            close => { root.query = ""; root.searching = false; }
-        }
-        if !(root.searching && !root.selecting && !root.sorting): AppBar {
-            title: "规则";
-            can-back: true;
-            back => { root.act("back"); }
-            if root.selecting: VerticalLayout { alignment: center; IconButton { presence: true; glyph: Icons.delete; tint: Theme.s.on-surface; clicked => { root.act("delete"); } } }
-            if root.selecting: VerticalLayout { alignment: center; IconButton { presence: true; glyph: Icons.select-all; tint: Theme.s.on-surface; clicked => { root.act("select-all"); } } }
-            if rules-search-hold.mounted: VerticalLayout { alignment: center; IconButton { presence: true; leaving: root.selecting || root.sorting || root.total == 0; glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
-            if !root.selecting && (root.sorting || root.total > 1): VerticalLayout {
-                alignment: center;
-                IconButton {
-                    presence: true;
-                    glyph: root.sorting ? Icons.check : Icons.sort;
-                    tint: Theme.s.on-surface;
-                    clicked => { root.act(root.sorting ? "sort-done" : "sort"); }
-                }
-            }
-            if rules-add-hold.mounted: VerticalLayout {
-                alignment: center;
-                IconButton {
-                    presence: true;
-                    leaving: root.selecting || root.sorting;
-                    glyph: Icons.add-circle;
-                    tint: Theme.s.on-surface;
-                    clicked => {
-                        Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
-                        root.act("add");
+        Rectangle {
+            height: 56px;
+            if !(root.searching && !root.selecting && !root.sorting) || root.search-shutting: AppBar {
+                from-search: root.search-shutting;
+                title: "规则";
+                can-back: true;
+                back => { root.act("back"); }
+                if root.selecting: VerticalLayout { alignment: center; IconButton { presence: true; glyph: Icons.delete; tint: Theme.s.on-surface; clicked => { root.act("delete"); } } }
+                if root.selecting: VerticalLayout { alignment: center; IconButton { presence: true; glyph: Icons.select-all; tint: Theme.s.on-surface; clicked => { root.act("select-all"); } } }
+                if rules-search-hold.mounted: VerticalLayout { alignment: center; IconButton { presence: true; leaving: root.selecting || root.sorting || root.total == 0; glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
+                if !root.selecting && (root.sorting || root.total > 1): VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        presence: true;
+                        glyph: root.sorting ? Icons.check : Icons.sort;
+                        tint: Theme.s.on-surface;
+                        clicked => { root.act(root.sorting ? "sort-done" : "sort"); }
                     }
                 }
+                if rules-add-hold.mounted: VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        presence: true;
+                        leaving: root.selecting || root.sorting;
+                        glyph: Icons.add-circle;
+                        tint: Theme.s.on-surface;
+                        clicked => {
+                            Anchor.at(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
+                            root.act("add");
+                        }
+                    }
+                }
+            }
+            if root.searching && !root.selecting && !root.sorting: SearchBar {
+                shutting <=> root.search-shutting;
+                query <=> root.query;
+                close => { root.query = ""; root.searching = false; }
             }
         }
         Rectangle {

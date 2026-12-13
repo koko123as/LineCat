@@ -570,6 +570,17 @@ export global SearchMotion {
     public pure function growth(closing: bool, shut: float, t: float) -> float {
         return closing ? shut * (1 - SearchMotion.spring(t - 0.04, 600, 0.75)) : SearchMotion.spring(t - 0.05, 390, 0.75);
     }
+    // The bar under a cancelled search: its title back over 0.08 to 0.19 s, its leading button
+    // over 0.16 to 0.19 s and its actions over 0.18 to 0.26 s.
+    public pure function title(t: float) -> float {
+        return SearchMotion.ramp(t, 0.08, 0.19);
+    }
+    public pure function leading(t: float) -> float {
+        return SearchMotion.ramp(t, 0.16, 0.19);
+    }
+    public pure function actions(t: float) -> float {
+        return SearchMotion.ramp(t, 0.18, 0.26);
+    }
 }
 
 // Where a page's list stood, so a step back lands where the page was left. A tab's own page

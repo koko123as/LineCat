@@ -334,11 +334,12 @@ export component IconButton inherits Rectangle {
     // fades (the caller unmounts it after a `FadeHold`).
     in property <bool> presence;
     in property <bool> leaving;
+    in property <float> fade: 1;
     callback clicked();
     width: 40px;
     height: 40px;
     border-radius: self.width / 2;
-    opacity: enabled || loading ? 1 : 0.4;
+    opacity: (enabled || loading ? 1 : 0.4) * root.fade;
     // The glyph drawn: a new `glyph` first shrinks the old one to 0.2 (140 ms), then pops in.
     property <string> shown-glyph: root.glyph;
     property <bool> swapping;
@@ -432,7 +433,17 @@ export component AppBar inherits HorizontalLayout {
     in property <bool> can-back;
     // The page puts its own title among the children, as the editor's editable one.
     in property <bool> custom-title;
+    // Made while its page's search shrinks away: it fades back in under the closing field as
+    // FlClash's bar returns from its search, rather than appearing once the field is gone.
+    in property <bool> from-search;
     callback back();
+    property <duration> made;
+    property <bool> returning;
+    property <float> rt: root.returning && !Away.away ? (animation-tick() - root.made) / 1s : 1;
+    init => {
+        self.made = animation-tick();
+        self.returning = self.from-search;
+    }
     height: 56px;
     padding-left: can-back ? 4px : 16px;
     padding-right: 8px;
@@ -442,6 +453,7 @@ export component AppBar inherits HorizontalLayout {
         IconButton {
             glyph: Icons.back;
             tint: Theme.s.on-surface;
+            fade: SearchMotion.leading(root.rt);
             clicked => {
                 Motion.back-at = animation-tick();
                 root.back();
@@ -455,6 +467,7 @@ export component AppBar inherits HorizontalLayout {
         color: Theme.s.on-surface;
         vertical-alignment: center;
         overflow: elide;
+        opacity: SearchMotion.title(root.rt);
     }
     // prism's `BarItemPresence`: the bar's items spring in from 1.2 as their page arrives
     // (416 ms, slight bounce), fading up over the first 150 ms.
@@ -462,16 +475,24 @@ export component AppBar inherits HorizontalLayout {
         horizontal-stretch: root.custom-title ? 1 : 0;
         property <duration> born;
         property <bool> settled;
-        init => { self.born = animation-tick(); }
+        init => {
+            self.born = animation-tick();
+            self.settled = root.from-search;
+        }
         Timer {
             interval: 450ms;
             running: !bar-items.settled;
             triggered => { bar-items.settled = true; }
         }
+        Timer {
+            interval: 300ms;
+            running: root.returning;
+            triggered => { root.returning = false; }
+        }
         property <float> t: self.settled || Away.away ? 1 : clamp((animation-tick() - self.born) / 416ms, 0, 1);
         property <float> e: 1 - Math.exp(-7 * self.t) * Math.cos(160deg * self.t);
         transform-scale: 1.2 - 0.2 * (self.t >= 1 ? 1 : self.e);
-        opacity: clamp(self.t / 0.36, 0, 1);
+        opacity: clamp(self.t / 0.36, 0, 1) * SearchMotion.actions(root.rt);
         HorizontalLayout {
             spacing: 4px;
             @children
@@ -1763,6 +1784,8 @@ export component Sections inherits VerticalLayout {
 // field back into the button (stiffness 600) before the bar comes back.
 export component SearchBar inherits HorizontalLayout {
     in-out property <string> query;
+    // Set from cancel until `close`, while the page's bar fades back in beneath.
+    in-out property <bool> shutting;
     callback close();
     property <bool> filled: root.query != "";
     property <duration> born;
@@ -1779,6 +1802,7 @@ export component SearchBar inherits HorizontalLayout {
     padding-right: 16px;
     init => {
         self.born = animation-tick();
+        self.shutting = false;
         self.from-button = SearchFrom.at > -10s && self.born - SearchFrom.at < 500ms && self.born >= SearchFrom.at;
         self.from-x = SearchFrom.cx;
     }
@@ -1800,6 +1824,7 @@ export component SearchBar inherits HorizontalLayout {
         if (root.closing) { return; }
         root.shut-from = root.growth;
         root.closing = true;
+        root.shutting = true;
         root.born = animation-tick();
     }
     acts := HorizontalLayout {

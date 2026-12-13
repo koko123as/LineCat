@@ -370,6 +370,7 @@ export component Proxies inherits Rectangle {
     }
     in property <string> hint;
     in-out property <bool> searching;
+    property <bool> search-shutting;
     in-out property <string> query;
     // The window's width, for FlClash's view modes (mobile up to 600, laptop up to 840).
     in property <length> view-width;
@@ -492,27 +493,32 @@ export component Proxies inherits Rectangle {
     }
 
     VerticalLayout {
-        if !root.searching: AppBar {
-            title: "代理";
-            VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
-            // The primary action (`_buildPrimaryAction`): the open group's delay test.
-            if root.style.kind == 0 && root.groups.length > 0: VerticalLayout {
-                alignment: center;
-                IconButton { glyph: Icons.bolt; loading: root.testing; tint: Theme.s.on-surface; clicked => { root.test-group(root.current-group); } }
+        Rectangle {
+            height: 56px;
+            if !root.searching || root.search-shutting: AppBar {
+                from-search: root.search-shutting;
+                title: "代理";
+                VerticalLayout { alignment: center; IconButton { glyph: Icons.search; tint: Theme.s.on-surface; clicked => { root.searching = true; } } }
+                // The primary action (`_buildPrimaryAction`): the open group's delay test.
+                if root.style.kind == 0 && root.groups.length > 0: VerticalLayout {
+                    alignment: center;
+                    IconButton { glyph: Icons.bolt; loading: root.testing; tint: Theme.s.on-surface; clicked => { root.test-group(root.current-group); } }
+                }
+                if !root.picker && root.style.kind == 0 && root.groups.length > 0: VerticalLayout {
+                    alignment: center;
+                    IconButton { glyph: Icons.locate; tint: Theme.s.on-surface; clicked => { root.go-to(root.current-group); } }
+                }
+                if !root.picker: VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { root.open-options(); } } }
             }
-            if !root.picker && root.style.kind == 0 && root.groups.length > 0: VerticalLayout {
-                alignment: center;
-                IconButton { glyph: Icons.locate; tint: Theme.s.on-surface; clicked => { root.go-to(root.current-group); } }
-            }
-            if !root.picker: VerticalLayout { alignment: center; IconButton { glyph: Icons.more; tint: Theme.s.on-surface; clicked => { root.open-options(); } } }
-        }
-        if root.searching: SearchBar {
-            padding-right: 12px;
-            query <=> root.query;
-            close => { root.query = ""; root.searching = false; }
-            if root.style.kind == 0 && root.groups.length > 0: VerticalLayout {
-                alignment: center;
-                IconButton { glyph: Icons.bolt; loading: root.testing; tint: Theme.s.on-surface; clicked => { root.test-group(root.current-group); } }
+            if root.searching: SearchBar {
+                shutting <=> root.search-shutting;
+                padding-right: 12px;
+                query <=> root.query;
+                close => { root.query = ""; root.searching = false; }
+                if root.style.kind == 0 && root.groups.length > 0: VerticalLayout {
+                    alignment: center;
+                    IconButton { glyph: Icons.bolt; loading: root.testing; tint: Theme.s.on-surface; clicked => { root.test-group(root.current-group); } }
+                }
             }
         }
 
