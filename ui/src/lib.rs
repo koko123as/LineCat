@@ -3772,6 +3772,14 @@ impl App {
         }
     }
 
+    fn no_groups_yet(&self) -> bool {
+        self.groups
+            .locked()
+            .get("groups")
+            .and_then(Value::as_array)
+            .is_none_or(|g| g.is_empty())
+    }
+
     fn current_groups(&self) -> Arc<proxies::Groups> {
         let selection = self
             .store
@@ -4759,8 +4767,10 @@ fn wire(home: PathBuf) -> Result<(AppWindow, Arc<App>), slint::PlatformError> {
     let a = app.clone();
     ui.on_tab_changed(move |tab| {
         // Tabs follow FlClash's mobile bar: 0 dashboard, 1 proxies, 2 profiles, 3 tools.
-        if tab == 1 {
-            a.spawn(|app| app.refresh_groups());
+        // Groups come from `proxy.watch` and the actions that change them, as FlClash's
+        // `updateGroupsDebounce`; the tab asks only when none have arrived yet.
+        if tab == 1 && a.no_groups_yet() {
+            a.update_groups_debounce();
         }
     });
     app.bind_app_icons(&ui);
