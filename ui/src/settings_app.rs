@@ -180,6 +180,7 @@ fn override_mut<'a, 'k>(
 }
 
 /// Points the list and map pages at a list and a map, each with its parent page.
+#[doc(hidden)]
 pub fn set_targets(list: (&str, &str), map: (&str, &str)) {
     let mut t = targets().locked();
     t.list = (list.0.into(), list.1.into());

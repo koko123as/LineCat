@@ -95,12 +95,12 @@ pub fn tools(settings: &Settings, mobile: bool, pages: &[&str]) -> Vec<SetSectio
     ]
 }
 
-/// `GeneralView` on Android.
-pub fn general(settings: &Settings) -> Vec<SetSection> {
+#[cfg(test)]
+fn general(settings: &Settings) -> Vec<SetSection> {
     general_with(settings, Vec::new())
 }
 
-/// [general] with the in-app kernel update's rows opening the 内核 section.
+/// `GeneralView` on Android, the in-app kernel update's rows opening the 内核 section.
 pub fn general_with(settings: &Settings, kernel: Vec<SetRow>) -> Vec<SetSection> {
     let g = &settings.general;
     let mut inbound = vec![

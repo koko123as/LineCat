@@ -171,6 +171,7 @@ fn show_draft(ui: &AppWindow, settings: &store::Settings, draft: &Draft, grid: &
 }
 
 /// The custom colour page opened on `color`, for examples/snapshot.rs.
+#[doc(hidden)]
 pub fn show_color_page(ui: &AppWindow, settings: &store::Settings, color: u32) {
     let draft = Draft {
         target: None,

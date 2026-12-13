@@ -1153,7 +1153,7 @@ export component SnapSheet inherits Rectangle {
     }
     property <length> stop-h: root.tall ? root.stop-tall : root.short-h;
     property <length> settle-off: root.mode == 2 ? SheetMotion.offset(root.st-off / 1px, root.st-v, root.st-ratio, (animation-tick() - root.st-at) / 1s) * 1px : 0px;
-    out property <length> sheet-h: root.mode == 1 ? clamp(root.hold-h, root.short-h, root.stop-tall) + root.band(root.hold-over) : root.stop-h + root.settle-off;
+    property <length> sheet-h: root.mode == 1 ? clamp(root.hold-h, root.short-h, root.stop-tall) + root.band(root.hold-over) : root.stop-h + root.settle-off;
     property <float> pr-now: root.pr-mode == 0 ? 1 : clamp(root.pr-to + SheetMotion.offset(root.pr-from - root.pr-to, root.pr-v, 1, (animation-tick() - root.pr-at) / 1s), 0, 1);
     property <float> pres: root.side ? 1 : root.pr-mode != 0 ? root.pr-now : root.rising ? root.rise : root.mode == 1 ? root.pres-held : 1;
     property <bool> opened: root.pres >= 1 && root.sheet-h >= root.stop-tall - 0.5px;

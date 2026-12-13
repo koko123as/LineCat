@@ -196,16 +196,16 @@ export global Away {
 
 // Pictures by http url (`net_images.rs`); `rev` bumps as downloads land.
 export global NetImages {
-    in-out property <int> rev;
+    in property <int> rev;
     pure callback image(string, int) -> image;
     pure callback has(string, int) -> bool;
 }
 
 // Each callback past `find` names the editor by its page's `key`, which owns one history.
 export global EditorKit {
-    in-out property <bool> wrap;
-    in-out property <int> size;
-    in-out property <length> font-px: 16px;
+    in property <bool> wrap;
+    in property <int> size;
+    in property <length> font-px: 16px;
     callback menu(string, string, bool) -> [ActionItem];
     callback style(bool, int);
     // The page's schema name (`editor_complete::source_of`), the text and the caret.
@@ -223,7 +223,7 @@ export global EditorKit {
 // Installed apps' icons by package name; `rev` moves when more arrive, so bindings that pass
 // it ask again.
 export global AppIcons {
-    in-out property <int> rev;
+    in property <int> rev;
     pure callback icon(string, int) -> image;
     pure callback has(string, int) -> bool;
 }

@@ -42,7 +42,7 @@ export component Icon inherits Path {
 // marks on the ground (1.2 s), grown in over 240 ms. Still while the app is away.
 export component ActivityIndicator inherits Rectangle {
     in property <bool> page;
-    in property <color> tint: Theme.s.primary;
+    property <color> tint: Theme.s.primary;
     property <duration> born;
     init => { self.born = animation-tick(); }
     property <float> loop-ms: root.page ? 1200 : 3200;
@@ -291,7 +291,6 @@ export component ElasticPress inherits Rectangle {
     // The finger's travel since the press.
     in property <length> pull-x;
     in property <length> pull-y;
-    in property <length> max-growth: 16px;
     property <length> limit: max(1px, min(root.width, root.height) * 7 / 32);
     pure function rubber(o: length) -> length {
         return root.limit * (1 - 1 / (abs(o) * 0.55 / root.limit + 1)) * (o < 0 ? -1 : 1);
@@ -310,7 +309,7 @@ export component ElasticPress inherits Rectangle {
     property <length> px: root.pressed ? root.rubber(root.pull-x) : 0px;
     property <length> py: root.pressed ? root.rubber(root.pull-y) : 0px;
     animate px, py { duration: Away.away ? 0ms : root.pressed ? 120ms : 420ms; easing: cubic-bezier(0.3, 1.35, 0.5, 1); }
-    property <float> swell: 1 + root.lift * min(0.25, root.max-growth / max(1px, max(root.width, root.height)));
+    property <float> swell: 1 + root.lift * min(0.25, 16px / max(1px, max(root.width, root.height)));
     Rectangle {
         x: root.px;
         y: root.py;
@@ -600,7 +599,7 @@ export component SheetGrab inherits TouchArea {
 export component ProgressRing inherits Rectangle {
     in property <float> value;
     in property <color> tint;
-    in property <length> size: 16px;
+    property <length> size: 16px;
     width: root.size;
     height: root.size;
     property <angle> a: clamp(root.value, 0, 0.999) * 360deg;
@@ -916,13 +915,12 @@ export component ScrollWatch {
 export component FeedBar inherits Rectangle {
     in property <length> content-height;
     in property <string> hint;
-    in property <length> bottom-gap;
     in-out property <length> content-y;
     // Off where the list's scroll is only read (a one-way content-y): the thumb just shows.
     in property <bool> draggable: true;
-    out property <length> range: max(0px, root.content-height - root.height);
+    property <length> range: max(0px, root.content-height - root.height);
     out property <float> fraction: root.range > 0 ? clamp(-root.content-y / root.range, 0, 1) : 0;
-    out property <bool> scrubbing: bar-ta.pressed && root.range > 0;
+    property <bool> scrubbing: bar-ta.pressed && root.range > 0;
     // The thumb shows and takes a drag: a sheet around the list leaves presses on it alone.
     out property <bool> grabbable: root.draggable && root.range > 0 && root.shown;
     callback dragged();
@@ -1002,7 +1000,7 @@ export component FeedBar inherits Rectangle {
     }
     if root.range > 0 && (root.scrubbing || hint-hold.running) && root.hint != "": Rectangle {
         x: parent.width - 40px - self.width;
-        y: clamp(root.thumb-y + root.thumb / 2 - self.height / 2, 0px, max(0px, parent.height - root.bottom-gap - 8px - self.height));
+        y: clamp(root.thumb-y + root.thumb / 2 - self.height / 2, 0px, max(0px, parent.height - 8px - self.height));
         width: pill.preferred-width + 24px;
         height: pill.preferred-height + 12px;
         border-radius: self.height / 2;
@@ -1134,7 +1132,6 @@ export component PopupRow inherits Rectangle {
 export component WavyProgress inherits Rectangle {
     in property <float> value;
     in property <color> active: Theme.s.primary;
-    in property <color> track: Theme.s.block;
     height: 12px;
     property <float> v: clamp(root.value, 0, 1);
     property <length> start: 2px;
@@ -1178,7 +1175,7 @@ export component WavyProgress inherits Rectangle {
         width: root.track-end - root.track-start + 4px;
         height: 4px;
         border-radius: 2px;
-        background: root.track;
+        background: Theme.s.block;
     }
     if root.v < 1: Rectangle {
         x: root.end - 4px;

@@ -96,7 +96,6 @@ export component Logs inherits Rectangle {
     in property <[string]> filters;
     in-out property <bool> searching;
     in-out property <string> query;
-    in property <length> bottom-gap;
     callback back();
     callback search(string);
     callback open-filters();
@@ -191,7 +190,6 @@ export component Logs inherits Rectangle {
             }
             ScrollWatch { offset: log-lv.content-y; }
         }
-        Rectangle { height: root.bottom-gap; }
     }
 }
 
@@ -351,7 +349,6 @@ component RecordLabelLine inherits Rectangle {
     in property <string> text;
     in property <[RecordLabel]> labels;
     in property <length> font-size: Type.caption;
-    in property <color> tint: Theme.s.on-surface-variant;
     property <length> label-h: 20px;
     property <int> n: min(root.labels.length, 5);
     property <[length]> natural: [
@@ -376,7 +373,7 @@ component RecordLabelLine inherits Rectangle {
         width: root.line.text-w;
         text: root.text;
         font-size: root.font-size;
-        color: root.tint;
+        color: Theme.s.on-surface-variant;
         vertical-alignment: center;
         overflow: elide;
     }
@@ -1256,7 +1253,7 @@ export component RequestsPage inherits Rectangle {
     out property <bool> split: !root.mobile && root.width >= 392px + 496px;
     // Room for a condition line's chips: the header's width less the block's insets and
     // the field label.
-    out property <length> cond-width: (root.split ? 392px : root.width) - 32px - 24px - 72px - 8px;
+    property <length> cond-width: (root.split ? 392px : root.width) - 32px - 24px - 72px - 8px;
     callback cond-width-changed(length);
     changed cond-width => { root.cond-width-changed(root.cond-width); }
     init => { root.cond-width-changed(root.cond-width); }
@@ -1276,7 +1273,7 @@ export component RequestsPage inherits Rectangle {
     callback row-menu(int);
     callback following(bool);
     in-out property <length> list-y;
-    in-out property <length> list-room;
+    property <length> list-room;
     out property <bool> list-at-top: root.rows.length == 0 || root.list-y >= -0.5px;
     in-out property <bool> list-bar-live;
     // A pull on the sheet this page sits in that went on past the sheet's tall detent.

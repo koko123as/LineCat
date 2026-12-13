@@ -572,7 +572,6 @@ export component Field inherits VerticalLayout {
     in property <int> min-lines;
     property <bool> grows: root.min-lines > 0;
     property <length> line-h: Type.body * 1.4;
-    in property <bool> enabled: true;
     in property <InputType> input-type: InputType.text;
     in-out property <string> text <=> input.text;
     callback accepted();
@@ -627,7 +626,6 @@ export component Field inherits VerticalLayout {
             font-size: Type.body;
             color: Theme.s.on-surface;
             selection-background-color: Theme.s.primary-container;
-            enabled: root.enabled;
             accepted => { root.accepted(); }
         }
     }

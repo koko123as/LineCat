@@ -593,6 +593,7 @@ pub fn show_icon_view(ui: &crate::AppWindow, v: IconView) {
 
 /// The member picker's sections and whether it offers a search, for a form `origin` with
 /// these picks.
+#[doc(hidden)]
 pub fn member_picker_sections(
     id: u64,
     origin: &Value,

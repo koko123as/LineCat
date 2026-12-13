@@ -136,7 +136,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/script/mod.rs` [M] F: Profile scripts on QuickJS (rquickjs) | A: evaluate, handle_evaluate, match_lines
 - `ui/src/script_app.rs` [T] F: Profile scripts wiring | R: bridge
 - `ui/src/settings_app.rs` [L] F: Tools/settings pages behaviour: what taps change, save and apply | R: activity, backup, bridge, custom_proxies_app, http_capture, icon_sets_app | A: PAGES, list_get, override_state, set_targets, page_meta, Effect, sections_model | S: Section models change in place while the same page shows
-- `ui/src/settings_view.rs` [L] F: Tools and settings pages as section rows | R: core_caps, http_capture, mitm, overrides, store, update | A: open_row, tools, general, general_with, app_icon, map
+- `ui/src/settings_view.rs` [L] F: Tools and settings pages as section rows | R: core_caps, http_capture, mitm, overrides, store, update | A: open_row, tools, general_with, app_icon, map
 - `ui/src/share_links.rs` [L] F: Share-link quick edit via Core convert.encodeLinks/decodeLinks | R: custom_proxies, profile | A: line_issue, INVALID, SINGLE_ONLY, with_unlinked_fields, Line, ShareLinkEdit
 - `ui/src/share_links_app.rs` [M] F: Share-link menu and quick edit wiring | R: custom_proxies, custom_proxies_app, items_app, rule_sets_app, share_links
 - `ui/src/tailscale.rs` [L] F: Tailscale under mesh.tailscale and tailnet status | R: tun_sniffer_ntp | A: OUTBOUND, params, Tailscale, Login, apply, default_hostname, set_device_names
