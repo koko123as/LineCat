@@ -136,7 +136,9 @@ pub fn image(name: &str, side: u32) -> slint::Image {
             }
         }
         let image = slint::Image::from_rgba8(scaled(&pixels, side));
-        images.by_name.insert(name.to_string(), (key, image.clone()));
+        images
+            .by_name
+            .insert(name.to_string(), (key, image.clone()));
         image
     })
 }

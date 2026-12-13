@@ -205,7 +205,11 @@ fn set_record_rows(ui: &AppWindow, rows: Vec<RecordRow>) {
     write_traffic();
     TRAFFIC_TIMER.with(|t| {
         if !t.running() {
-            t.start(slint::TimerMode::Repeated, Duration::from_millis(16), write_traffic);
+            t.start(
+                slint::TimerMode::Repeated,
+                Duration::from_millis(16),
+                write_traffic,
+            );
         }
     });
 }
@@ -222,7 +226,10 @@ fn write_traffic() {
         }
         if let Some(vec) = rows.as_any().downcast_ref::<VecModel<RecordRow>>() {
             for (i, row) in waiting.drain(..waiting.len().min(TRAFFIC_PER_FRAME)) {
-                if vec.row_data(i).is_some_and(|r| row_key(&r) == row_key(&row)) {
+                if vec
+                    .row_data(i)
+                    .is_some_and(|r| row_key(&r) == row_key(&row))
+                {
                     vec.set_row_data(i, row);
                 }
             }
@@ -243,7 +250,10 @@ fn same_conditions(shown: &ModelRc<ConditionLine>, lines: &[ConditionLine]) -> b
         && shown.iter().zip(lines).all(|(a, b)| {
             a.label == b.label
                 && a.rows.row_count() == b.rows.row_count()
-                && a.rows.iter().zip(b.rows.iter()).all(|(x, y)| same_model(&x.items, &y.items))
+                && a.rows
+                    .iter()
+                    .zip(b.rows.iter())
+                    .all(|(x, y)| same_model(&x.items, &y.items))
         })
 }
 
@@ -273,7 +283,10 @@ fn same_section_head(a: &DetailSection, b: &DetailSection) -> bool {
         && a.plain == b.plain
         && a.footer == b.footer
         && a.rows.row_count() == b.rows.row_count()
-        && a.rows.as_any().downcast_ref::<VecModel<DetailRow>>().is_some()
+        && a.rows
+            .as_any()
+            .downcast_ref::<VecModel<DetailRow>>()
+            .is_some()
 }
 
 /// `select((log) => log[id])`: the shown detail is patched row by row; returns the detail to
@@ -775,7 +788,9 @@ impl App {
                 return;
             }
             let app = self.clone();
-            t.start(slint::TimerMode::SingleShot, RENDER_THROTTLE, move || app.republish());
+            t.start(slint::TimerMode::SingleShot, RENDER_THROTTLE, move || {
+                app.republish()
+            });
         });
     }
 

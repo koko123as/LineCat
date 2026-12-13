@@ -197,7 +197,9 @@ struct UiHold {
 impl UiHold {
     fn held(&self) -> bool {
         self.since.is_some_and(|at| at.elapsed() < UI_HOLD_MAX)
-            || self.scroll_since.is_some_and(|at| at.elapsed() < SCROLL_HOLD_MAX)
+            || self
+                .scroll_since
+                .is_some_and(|at| at.elapsed() < SCROLL_HOLD_MAX)
     }
 }
 

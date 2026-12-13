@@ -169,15 +169,20 @@ mod tests {
     fn patch_writes_major_changes_and_returns_minor_ones() {
         let model = VecModel::from(vec![(3, "c"), (2, "b"), (1, "a")]);
         let rows = vec![(4, "d"), (3, "C"), (1, "a!")];
-        let minor = patch(&model, rows, |r| r.0, |was, now| {
-            if was == now {
-                Change::Same
-            } else if now.1.ends_with('!') {
-                Change::Minor
-            } else {
-                Change::Major
-            }
-        });
+        let minor = patch(
+            &model,
+            rows,
+            |r| r.0,
+            |was, now| {
+                if was == now {
+                    Change::Same
+                } else if now.1.ends_with('!') {
+                    Change::Minor
+                } else {
+                    Change::Major
+                }
+            },
+        );
         let shown: Vec<(i32, &str)> = model.iter().collect();
         assert_eq!(shown, vec![(4, "d"), (3, "C"), (1, "a")]);
         assert_eq!(minor, vec![(2, (1, "a!"))]);
