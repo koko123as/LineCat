@@ -1136,8 +1136,14 @@ export component SnapSheet inherits Rectangle {
     property <float> pr-to;
     property <float> pr-v;
     property <duration> pr-at;
+    // The settle ends on the frame its spring comes to rest, as prism's ticker rests the sheet;
+    // the timer only ends one no frame ran for.
+    property <bool> st-done: root.mode == 2 && (Away.away || SheetMotion.settled(root.st-off / 1px, root.st-v, root.st-ratio, (animation-tick() - root.st-at) / 1s));
+    changed st-done => {
+        if (self.st-done) { root.mode = 0; }
+    }
     st-timer := Timer {
-        interval: 700ms;
+        interval: 2s;
         running: root.mode == 2;
         triggered => { root.mode = 0; }
     }
@@ -1152,11 +1158,12 @@ export component SnapSheet inherits Rectangle {
         triggered => { root.finish(); }
     }
     property <length> stop-h: root.tall ? root.stop-tall : root.short-h;
-    property <length> settle-off: root.mode == 2 ? SheetMotion.offset(root.st-off / 1px, root.st-v, root.st-ratio, (animation-tick() - root.st-at) / 1s) * 1px : 0px;
+    property <length> settle-off: root.mode == 2 && !root.st-done ? SheetMotion.offset(root.st-off / 1px, root.st-v, root.st-ratio, (animation-tick() - root.st-at) / 1s) * 1px : 0px;
     property <length> sheet-h: root.mode == 1 ? clamp(root.hold-h, root.short-h, root.stop-tall) + root.band(root.hold-over) : root.stop-h + root.settle-off;
     property <float> pr-now: root.pr-mode == 0 ? 1 : clamp(root.pr-to + SheetMotion.offset(root.pr-from - root.pr-to, root.pr-v, 1, (animation-tick() - root.pr-at) / 1s), 0, 1);
     property <float> pres: root.side ? 1 : root.pr-mode != 0 ? root.pr-now : root.rising ? root.rise : root.mode == 1 ? root.pres-held : 1;
-    property <bool> opened: root.pres >= 1 && root.sheet-h >= root.stop-tall - 0.5px;
+    // `isOpen`: a settling sheet counts by the detent it settles to.
+    property <bool> opened: root.pres >= 1 && (root.mode == 2 ? root.stop-h : root.sheet-h) >= root.stop-tall - 0.5px;
     // Rust's pushes wait out a drag or a settle, not the rise: the content it opens on lands
     // as the sheet comes up.
     property <bool> held-still: root.mode != 0 || root.pr-mode != 0;

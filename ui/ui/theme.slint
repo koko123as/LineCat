@@ -449,6 +449,17 @@ export global SheetMotion {
         let d = w * Math.sqrt(1 - r * r);
         return Math.exp(-r * w * t) * (s * Math.cos(d * t * 1rad) + (v + r * w * s) / d * Math.sin(d * t * 1rad));
     }
+    public pure function velocity(s: float, v: float, r: float, t: float) -> float {
+        let w = 18.257418;
+        if (r >= 1) { return (v - w * (v + w * s) * t) * Math.exp(-w * t); }
+        let d = w * Math.sqrt(1 - r * r);
+        let b = (v + r * w * s) / d;
+        return Math.exp(-r * w * t) * ((b * d - r * w * s) * Math.cos(d * t * 1rad) - (s * d + r * w * b) * Math.sin(d * t * 1rad));
+    }
+    // `_SheetSpring.isDone` at `_settleTolerance`: within half a pixel, slower than 10 px/s.
+    public pure function settled(s: float, v: float, r: float, t: float) -> bool {
+        return abs(SheetMotion.offset(s, v, r, t)) < 0.5 && abs(SheetMotion.velocity(s, v, r, t)) < 10;
+    }
     // `_launch`: a throw away from the target is dropped; one toward it runs at most as fast as
     // the spring would reach it (0.75 of that when it may overshoot), and damps down to 0.8.
     public pure function launch-v(d: float, v: float, overshoots: bool) -> float {

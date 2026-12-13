@@ -158,6 +158,11 @@ fn navigation() {
     back(&ui);
     settle(&window);
     assert!(!ui.get_feed_open());
+    let spring = ui.global::<SheetMotion>();
+    assert!(!spring.invoke_settled(-200.0, 0.0, 1.0, 0.2));
+    assert!(spring.invoke_settled(-300.0, 0.0, 1.0, 0.5));
+    assert!(spring.invoke_velocity(-300.0, 0.0, 1.0, 0.05) > 0.0);
+    assert!((spring.invoke_velocity(-300.0, 1000.0, 0.8, 0.0) - 1000.0).abs() < 0.1);
 
     // A sheet's grabber or title bar let go: past half its height, or flung down at the
     // release, it closes; flung back up it stays.
