@@ -338,6 +338,14 @@ export struct RecordLabel {
     tone: int,
 }
 
+// Where a tab switch turned midway goes on from (`TabMotion.turn`).
+export struct TabTurn {
+    prev: int,
+    side: float,
+    start: float,
+    trail: int,
+}
+
 // Where `RecordLabelLine` puts its parts in `room`.
 export struct LineLayout {
     text-shown: bool,

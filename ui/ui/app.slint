@@ -10,7 +10,7 @@ import {
     Swatch, ResourceItem, PageMeta, AccessRow, SetSection, IconTile, IconSection, RuleRow, MemberItem,
     MemberPickSection, SideDest
 } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor, Away, Motion, Haptics, Lift, Tip, MenuMotion, PushMotion, ScrollMemo, DialogFrom } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor, Away, Motion, Haptics, Lift, Tip, MenuMotion, PushMotion, ScrollMemo, DialogFrom, TabMotion } from "theme.slint";
 import {
     Icon, TextButton, IconButton, Chip, ReorderList, PopupRow, Dialog, DialogGate, DialogBody, InitErrorPage,
     ChoiceGrid, NavItem, BarItem, NavSidebar, PageMotion, PopupPlatter, ActivityIndicator, WavyProgress
@@ -35,11 +35,11 @@ export {
     RecordLabel, RecordRow, ConditionItem, ConditionRow, ConditionLine, Suggestion, DetailRow,
     DetailSection, ReqDetail, ActionItem, Swatch, ResourceItem, SetRow, PageMeta, AccessRow, SetSection,
     EditorMatch, EditorEdit, EditorSuggestion, EditorCompletion, IconTile, IconSection, RuleRow, MemberItem,
-    MemberPick, MemberPickSection
+    MemberPick, MemberPickSection, TabTurn
 } from "types.slint";
 export {
     Type, Theme, Suspend, Away, NetImages, EditorKit, AppIcons, Anchor, SheetDrag, Reveal, UnfoldMotion, ProxyCardMetrics,
-    RecordLine, MenuAnchor, MenuPlace, Haptics, SwitchSettle, SearchMotion, SheetMotion
+    RecordLine, MenuAnchor, MenuPlace, Haptics, SwitchSettle, SearchMotion, SheetMotion, TabMotion
 } from "theme.slint";
 
 export component AppWindow inherits Window {
@@ -1027,30 +1027,46 @@ export component AppWindow inherits Window {
     property <duration> tab-span: root.tab-fade ? 220ms : 300ms;
     property <float> tab-t: root.tab-prev >= 0 ? clamp((animation-tick() - root.tab-started) / root.tab-span, 0, 1) : 1;
     property <float> tab-eased: root.tab-fade ? root.tab-t * root.tab-t * (3 - 2 * root.tab-t) : 1 - (1 - root.tab-t) * (1 - root.tab-t);
-    property <float> tab-dir: root.tab-prev > root.tab ? -1 : 1;
+    // The page view's position (`TabMotion`), run from `tab-from` on to 1 as `animateToPage`.
+    property <float> tab-from;
+    property <float> tab-d: 1;
+    property <int> tab-trail: -1;
+    property <float> tab-pos: root.tab-from + (1 - root.tab-from) * root.tab-eased;
     // The page left stays drawn only until the switch ends: faded out it would still sit
     // over the new page and take its touches.
     property <int> tab-leaving: root.tab-t < 1 ? root.tab-prev : -1;
+    property <int> tab-trailing: root.tab-t < 1 && (root.tab-pos < 0 || root.tab-pos > 1) ? root.tab-trail : -1;
     // Pages slide drawn straight: snapshotting both into layers as the switch began cost a
     // full-screen render in its first frame. While the switch runs, Rust holds its pushes
     // (`motion-hold`) and looping animations stand still (`Away.moving`).
+    // `_FadeTabPage` fades a page by how far it stands from the middle.
+    pure function tab-u(t: int) -> float {
+        return TabMotion.u(t, root.tab, root.tab-prev, root.tab-trail, root.tab-d, root.tab-pos);
+    }
     pure function tab-x(t: int) -> length {
         if (root.tab-prev < 0 || root.tab-fade) { return 0px; }
-        if (t == root.tab) { return root.tab-dir * root.width * (1 - root.tab-eased); }
-        if (t == root.tab-prev) { return -root.tab-dir * root.width * root.tab-eased; }
-        return 0px;
+        return root.tab-u(t) * root.width;
     }
     pure function tab-opacity(t: int) -> float {
         if (root.tab-prev < 0 || !root.tab-fade) { return 1; }
-        if (t == root.tab) { return root.tab-eased; }
-        if (t == root.tab-prev) { return 1 - root.tab-eased; }
-        return 1;
+        return clamp(1 - abs(root.tab-u(t)), 0, 1);
+    }
+    // `_toPage` during a switch: on from where the pages stand over a whole switch.
+    function redirect(n: int) {
+        let turn = TabMotion.turn(n, root.tab, root.tab-prev, root.tab-trailing, root.tab-d, root.tab-pos);
+        root.tab-prev = turn.prev;
+        root.tab-d = turn.side;
+        root.tab-from = turn.start;
+        root.tab-trail = turn.trail;
+        root.tab-started = animation-tick();
+        tab-done.restart();
     }
     tab-done := Timer {
         interval: root.tab-span;
         running: root.tab-prev >= 0;
         triggered => {
             root.tab-prev = -1;
+            root.tab-trail = -1;
             Away.moving = false;
         }
     }
@@ -1084,15 +1100,16 @@ export component AppWindow inherits Window {
         if (root.sub-open) { root.leave-then(t); } else { root.switch-tab(t); }
     }
     function switch-tab(t: int) {
-        // A tap during a switch lands at once: restarting the slide made both pages jump.
         if (root.tab-prev >= 0 && t != root.tab) {
-            root.tab-prev = -1;
-            Away.moving = false;
+            root.redirect(t);
             root.go(t);
             return;
         }
         if (!root.wide && t != root.tab && root.tab <= 3) {
             root.tab-prev = root.tab;
+            root.tab-trail = -1;
+            root.tab-from = 0;
+            root.tab-d = t > root.tab ? 1 : -1;
             root.tab-started = animation-tick();
             tab-done.restart();
             Away.moving = true;
@@ -1600,7 +1617,7 @@ export component AppWindow inherits Window {
                 // tickers off screen: a switch back shows the page rather than building it again.
                 // Hidden, Slint neither draws it nor evaluates the bindings that read the clock.
                 dashboard-page := Dashboard {
-                    visible: root.tab == 0 || root.tab-leaving == 0;
+                    visible: root.tab == 0 || root.tab-leaving == 0 || root.tab-trailing == 0;
                     x: root.tab-x(0);
                     opacity: root.tab-opacity(0);
                     width: parent.width;
@@ -1681,7 +1698,7 @@ export component AppWindow inherits Window {
                 }
                 // Kept in the tree so its measures stay readable and its scroll stays put.
                 proxies-page := Proxies {
-                    visible: root.tab == 1 || root.tab-leaving == 1;
+                    visible: root.tab == 1 || root.tab-leaving == 1 || root.tab-trailing == 1;
                     x: root.tab-x(1);
                     opacity: root.tab-opacity(1);
                     width: parent.width;
@@ -1737,7 +1754,7 @@ export component AppWindow inherits Window {
                 // list where it was left, and a step back from a pushed page still hands it the
                 // offset filed under its key through `ScrollMemo.pass`.
                 profiles-root := Profiles {
-                    visible: (root.tab == 2 && (root.profiles-page == "" || root.profiles-page == "sort" || root.pg-hold == 2 || (root.db-active && root.pg-depth == 1))) || root.tab-leaving == 2;
+                    visible: (root.tab == 2 && (root.profiles-page == "" || root.profiles-page == "sort" || root.pg-hold == 2 || (root.db-active && root.pg-depth == 1))) || root.tab-leaving == 2 || root.tab-trailing == 2;
                     memo-at: root.tab == 2 && (root.profiles-page == "" || root.profiles-page == "sort") ? root.pg-key : "";
                     x: root.tab-x(2);
                     opacity: root.tab-opacity(2);
@@ -2102,7 +2119,7 @@ export component AppWindow inherits Window {
                 }
                 // Kept alive as the dashboard is; shown on the same terms it was built on before.
                 tools-root := Tools {
-                    visible: (root.tab == 3 && (root.tools-page == "" || root.pg-hold == 3 || (root.db-active && root.pg-depth == 1))) || root.tab-leaving == 3;
+                    visible: (root.tab == 3 && (root.tools-page == "" || root.pg-hold == 3 || (root.db-active && root.pg-depth == 1))) || root.tab-leaving == 3 || root.tab-trailing == 3;
                     x: root.tab-x(3);
                     opacity: root.tab-opacity(3);
                     width: parent.width;

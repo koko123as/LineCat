@@ -194,6 +194,41 @@ fn navigation() {
     assert!(unfold.invoke_at(x, 0.0, v, 0.02) > x);
     assert!(unfold.invoke_at(x, 0.0, v, 0.5) < 0.001);
 
+    // A tab tap mid-switch: every page in view keeps its place and the new tab ends centred.
+    let tabs = ui.global::<TabMotion>();
+    type View = (i32, i32, f32, f32);
+    let at = |t: i32, tab: i32, s: View| tabs.invoke_u(t, tab, s.0, s.1, s.2, s.3);
+    let shown = |u: f32| u.abs() < 0.999;
+    let mut cases = Vec::new();
+    for pos in [0.0f32, 0.3, 0.5, 0.7, 1.0] {
+        for n in [0, 1, 3] {
+            cases.push((2, (0, -1, 1.0f32, pos), n));
+        }
+    }
+    let mid = tabs.invoke_turn(3, 2, 0, -1, 1.0, 0.8);
+    assert_eq!((mid.prev, mid.trail), (2, 0));
+    let mid = (mid.prev, mid.trail, mid.side, mid.start + (1.0 - mid.start) * 0.1);
+    for n in [0, 1, 2] {
+        cases.push((3, mid, n));
+    }
+    for (tab, before, n) in cases {
+        let trail = if shown(at(before.1, tab, before)) {
+            before.1
+        } else {
+            -1
+        };
+        let turn = tabs.invoke_turn(n, tab, before.0, trail, before.2, before.3);
+        let after = (turn.prev, turn.trail, turn.side, turn.start);
+        for page in [turn.prev, turn.trail, n] {
+            let u = at(page, n, after);
+            let was = [tab, before.0, trail].contains(&page) && shown(at(page, tab, before));
+            if page >= 0 && shown(u) && was {
+                assert!((u - at(page, tab, before)).abs() < 1e-4, "{tab}->{n} {before:?}: {page}");
+            }
+        }
+        assert!(at(n, n, (turn.prev, turn.trail, turn.side, 1.0)).abs() < 1e-4);
+    }
+
     let reveal = ui.global::<Reveal>();
     assert_eq!(reveal.invoke_offset(100.0, 50.0, 0.0, 400.0, 1000.0), 0.0);
     assert_eq!(

@@ -1,5 +1,5 @@
 import { Palette } from "std-widgets.slint";
-import { Scheme, LineLayout, ActionItem, EditorMatch, EditorEdit, EditorCompletion } from "types.slint";
+import { Scheme, LineLayout, ActionItem, EditorMatch, EditorEdit, EditorCompletion, TabTurn } from "types.slint";
 
 // `ThemeProps.fontFamily` and the text scale every font size is multiplied by.
 export global Type {
@@ -557,6 +557,41 @@ export global RecordLine {
 
 // Where the next popup menu anchors (`ContextMenuRegion`'s press point, or the ⋯ that
 // opened it), in window coordinates.
+
+// FlClash's page view under the bar (`_toPage`) on a phone, at `pos` from `prev` resting (0)
+// to `tab` (1), `tab` having come in from side `d`; a switch turned midway may stand below 0
+// or above 1, with `trail` in view beyond.
+export global TabMotion {
+    // Where page `t` stands, in widths from the middle.
+    public pure function u(t: int, tab: int, prev: int, trail: int, d: float, pos: float) -> float {
+        if (t == tab) { return d * (1 - pos); }
+        if (t == prev) { return -d * pos; }
+        if (t == trail) { return pos < 0 ? -d * (pos + 1) : d * (2 - pos); }
+        return 0;
+    }
+    // A tap on `n` mid-switch: the view goes on from where it stands. Turned back, the two
+    // pages swap roles; toward the page still sliding out it follows it; toward another page,
+    // the one nearest the middle leads and `n` comes in beside it on the side its place in the
+    // bar gives (the swap to an adjacent place, so no page between is drawn).
+    public pure function turn(n: int, tab: int, prev: int, trail: int, d: float, pos: float) -> TabTurn {
+        let up = -d * pos;
+        let ut = d * (1 - pos);
+        let ur = pos < 0 ? -d * (pos + 1) : d * (2 - pos);
+        if (n == prev) {
+            return { prev: tab, side: -d, start: 1 - pos, trail: trail };
+        }
+        if (n == trail && trail >= 0) {
+            return { prev: pos > 1 ? tab : prev, side: pos > 1 ? d : -d, start: pos > 1 ? pos - 1 : -pos, trail: -1 };
+        }
+        let pick-r = trail >= 0 && abs(ur) < min(abs(up), abs(ut));
+        let near = pick-r ? trail : (abs(up) <= abs(ut) ? prev : tab);
+        let un = pick-r ? ur : (abs(up) <= abs(ut) ? up : ut);
+        let d2 = n > near ? 1.0 : -1.0;
+        let back = un - d2;
+        let behind = trail >= 0 && abs(ur - back) < 0.01 ? trail : (abs(up - back) < 0.01 ? prev : (abs(ut - back) < 0.01 ? tab : -1));
+        return { prev: near, side: d2, start: -un * d2, trail: un * d2 > 0 ? behind : -1 };
+    }
+}
 
 // Where the search button let go stood, in window coordinates, for the field to grow from.
 export global SearchFrom {
