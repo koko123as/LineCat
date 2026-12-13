@@ -482,6 +482,62 @@ mod tests {
         assert!(!r.blocked());
     }
 
+    /// Each method a production source names as the first argument of a bridge call or watch;
+    /// `$/` names are the protocol's own notices.
+    fn called_methods() -> BTreeSet<String> {
+        const CALLS: [&str; 7] = [
+            ".call(",
+            ".call_coded(",
+            ".notify(",
+            ".watch(",
+            ".watch_resyncing(",
+            ".watch_counting(",
+            ".watch_ending(",
+        ];
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut dirs = vec![root.join("src")];
+        let mut found = BTreeSet::new();
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    dirs.push(path);
+                    continue;
+                }
+                if path.extension().and_then(|e| e.to_str()) != Some("rs") {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path).unwrap();
+                let code = text.split("#[cfg(test)]\nmod tests").next().unwrap_or("");
+                for call in CALLS {
+                    for (at, _) in code.match_indices(call) {
+                        let rest = code[at + call.len()..].trim_start();
+                        let Some(rest) = rest.strip_prefix('"') else {
+                            continue;
+                        };
+                        let name = rest.split('"').next().unwrap_or("");
+                        if !name.starts_with("$/") {
+                            found.insert(name.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn every_method_the_ui_calls_is_listed() {
+        let called = called_methods();
+        assert!(called.contains("proxy.groups") && called.contains("mesh.login"));
+        let listed: BTreeSet<&str> = used_methods().into_iter().map(|(n, _)| n).collect();
+        let missing: Vec<String> = called
+            .into_iter()
+            .filter(|m| !listed.contains(m.as_str()))
+            .collect();
+        assert!(missing.is_empty(), "not in kernel-methods.txt: {missing:?}");
+    }
+
     #[test]
     fn a_field_gone_from_a_required_method_blocks_the_update() {
         let a = bundled();

@@ -2206,7 +2206,8 @@ impl App {
         // replaced runs nothing with these options.
         let adopted = started.get("adopted").and_then(Value::as_bool) != Some(false);
         if given_up {
-            // The VpnService consent was refused (or the start withdrawn).
+            // A newer start or a stop took over while this one waited at its prompts; a refused
+            // consent comes back as an error instead.
             self.settle_switch(dash_app::SettleSwitch::Vpn);
         }
         if !given_up && cancelled() {
@@ -4205,11 +4206,10 @@ impl App {
             DELAY_TEST_GUARD,
         );
         match r {
-            Ok(r) => {
-                if let Some(v) = r.get("value").and_then(Value::as_i64) {
-                    self.set_delay(t.key.clone(), v, epoch);
-                }
-            }
+            Ok(r) => match r.get("value").and_then(Value::as_i64) {
+                Some(v) => self.set_delay(t.key.clone(), v, epoch),
+                None => self.app_log("warning", format!("测速 {} 的结果缺少延迟值", t.name)),
+            },
             Err(_) if self.delay_epoch.load(Ordering::SeqCst) != epoch => {}
             Err(_) if bridge.is_closed() => self.toast_error("测速中内核断开"),
             Err(e) if e.ends_with("超时") => self.toast_error("测速超时"),
@@ -4259,8 +4259,10 @@ impl App {
                 match e.get("type").and_then(Value::as_str) {
                     Some("result") => {
                         let name = e.get("name").and_then(Value::as_str).unwrap_or("");
-                        let value = e.get("value").and_then(Value::as_i64).unwrap_or(-2);
-                        app.set_delay(proxies::delay_key(&key_url, name), value, epoch);
+                        match e.get("value").and_then(Value::as_i64) {
+                            Some(v) => app.set_delay(proxies::delay_key(&key_url, name), v, epoch),
+                            None => app.app_log("warning", format!("测速 {name} 的结果缺少延迟值")),
+                        }
                         if let Some(next) = queued.locked().pop_front() {
                             app.set_delay(next, proxies::DELAY_RUNNING.into(), epoch);
                         }

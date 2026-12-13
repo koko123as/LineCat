@@ -675,22 +675,18 @@ impl App {
     pub(crate) fn add_to_local_proxies(self: &Arc<Self>, name: &str) {
         let name = name.to_string();
         self.spawn(move |app| {
-            let found = app.bridge().and_then(|b| {
-                b.call("proxy.definition", json!({ "name": name }), CALL)
-                    .map(|r| r.get("proxy").and_then(Value::as_object).cloned())
-                    .or_else(|e| {
-                        let missing = e.contains("not_found") || e.contains("not found");
-                        if missing {
-                            Ok(None)
-                        } else {
-                            Err(e)
-                        }
-                    })
-            });
+            let found = app
+                .bridge()
+                .map_err(crate::bridge::CoreError::local)
+                .and_then(|b| b.call_coded("proxy.definition", json!({ "name": name }), CALL))
+                .map(|r| r.get("proxy").and_then(Value::as_object).cloned());
             let definition = match found {
                 Ok(Some(d)) => d,
                 Ok(None) => return app.alert("提示", format!("以下代理或策略不存在：{name}")),
-                Err(e) => return app.alert("提示", e),
+                Err(e) if e.code() == "not_found" => {
+                    return app.alert("提示", format!("以下代理或策略不存在：{name}"))
+                }
+                Err(e) => return app.alert("提示", e.message),
             };
             let proxies = app.custom_proxies();
             let existing: Vec<Value> = proxies.iter().map(|p| p.definition.clone()).collect();

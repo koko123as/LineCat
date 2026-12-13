@@ -154,6 +154,7 @@ impl App {
     }
 
     pub(crate) fn custom_import_key(self: &Arc<Self>, profile_id: String, key: String) {
+        let key = key.trim();
         if key.is_empty() {
             let _ = std::fs::remove_file(self.import_path());
             self.set_importing(false);

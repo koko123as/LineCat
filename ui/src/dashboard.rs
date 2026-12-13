@@ -1145,7 +1145,7 @@ pub fn profile_stats(inspect: &serde_json::Value, providers: &[serde_json::Value
     let n = |k: &str| inspect.get(k).and_then(|v| v.as_i64()).unwrap_or(0);
     let provided: i64 = providers
         .iter()
-        .filter(|p| p.get("type").and_then(|t| t.as_str()) != Some("rule"))
+        .filter(|p| !crate::ext_providers::is_rule(p))
         .map(|p| p.get("count").and_then(|c| c.as_i64()).unwrap_or(0))
         .sum();
     [

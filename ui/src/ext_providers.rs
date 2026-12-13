@@ -12,6 +12,11 @@ pub struct Subscription {
     pub expire: i64,
 }
 
+/// `ProviderKindDto.rule`: the Core names the kind in lower case, as FlClash matches it.
+pub fn is_rule(v: &Value) -> bool {
+    v.get("type").and_then(Value::as_str) == Some("rule")
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ExtProvider {
     pub name: String,
@@ -43,7 +48,7 @@ impl ExtProvider {
             });
         Some(ExtProvider {
             name,
-            rule: text("type").eq_ignore_ascii_case("rule"),
+            rule: is_rule(v),
             vehicle: text("vehicleType"),
             count: int(v, "count"),
             path: text("path"),

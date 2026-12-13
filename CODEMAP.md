@@ -30,7 +30,7 @@ Keeping it current (required in every commit that touches mapped files):
 ## Rust UI: core plumbing (ui/src)
 
 - `ui/src/activity.rs` [M] F: JNI to SlintActivity for system back only | A: set_ui, leave | S: The single allowed JNI exception
-- `ui/src/bridge.rs` [L] F: Local socket to UiBridge.kt: length-prefixed frames, ch0 Core JSON-RPC, ch1 shell ops | A: CH_CORE, CH_SHELL, Handler, Resynced, Dropped, Ended | S: Must match UiBridge.kt framing
+- `ui/src/bridge.rs` [L] F: Local socket to UiBridge.kt: length-prefixed frames, ch0 Core JSON-RPC, ch1 shell ops | A: CH_CORE, CH_SHELL, Handler, Resynced, Dropped, Ended, CoreError | S: Must match UiBridge.kt framing
 - `ui/src/core_caps.rs` [S] F: Core capabilities and rule table; everything allowed until read | A: Capabilities, RuleTable, set_capabilities, set_rules, supports, standing_rule
 - `ui/src/core_feeds_app.rs` [M] F: Connection-lifetime Core feeds and debounce | R: bridge, proxies, state_sync, streams_app | A: Debounce, debounce, warnings_soon, SEARCH_DEBOUNCE, PatchRun
 - `ui/src/edges.rs` [T] F: Window insets from WindowEdges.kt | A: Insets
@@ -72,7 +72,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/editor_complete.rs` [L] F: YAML-path completion against editor_schema | R: editor_schema | A: Suggestion, Completion, Source, source_of, words, score
 - `ui/src/editor_history.rs` [M] F: Editor undo/redo stack | A: History
 - `ui/src/editor_schema.rs` [S] F: Clash config schema tree for completion | A: Kind, Scalar, Fields, Node, NODES, CONFIG
-- `ui/src/ext_providers.rs` [M] F: Profile sheet external providers from provider.list | R: icon_sets | A: Subscription, ExtProvider, ProviderFile, PROBE_LENGTH, probe, menu
+- `ui/src/ext_providers.rs` [M] F: Profile sheet external providers from provider.list | R: icon_sets | A: Subscription, is_rule, ExtProvider, ProviderFile, PROBE_LENGTH, probe, menu
 - `ui/src/ext_providers_app.rs` [L] F: External providers rows, update, upload, preview | R: ext_providers, icon_sets, items_app
 - `ui/src/extend.rs` [L] F: Profile extensions: own rules, disabled global rules, custom exit targets | R: custom_profile, profile_rules, rules, store | A: to_rule, own_rules, set_own_rules, disabled_ids, set_disabled, enabled_global
 - `ui/src/extend_app.rs` [L] F: Extend page: global rules, added rules, exit picker, apply, MITM module exits | R: bridge, custom_profile, extend, mitm, mitm_network, profile_rules | A: exit_section, global_view, added_rule_row, added_rule_issue, main_view
@@ -90,7 +90,7 @@ Keeping it current (required in every commit that touches mapped files):
 - `ui/src/icon_sets_app.rs` [L] F: Icon sets page | R: icon_sets, profile, reorder, rule_sets | A: page_meta, sections, tiles
 - `ui/src/items.rs` [M] F: Filters and scripts as stored, with form checks | R: store | A: Filter, Script, filter_issue, script_name_issue, ScriptSave, script_dirty
 - `ui/src/items_app.rs` [L] F: Filters and scripts pages | R: custom_proxies_app, items, proxies, reorder, rule_sets_app | A: page_meta, sections, profile_editor_opened, set_profile_editor_opened, editor_load
-- `ui/src/kernel.rs` [L] F: In-app kernel update: bundled vs koko123as/concord-kite releases, schema verdict | A: REPOSITORY, LIBRARY, MANIFEST, API, BUNDLED_COMMIT, BUNDLED_TIME
+- `ui/src/kernel.rs` [L] F: In-app kernel update: bundled vs koko123as/concord-kite releases, schema verdict | A: REPOSITORY, LIBRARY, MANIFEST, API, BUNDLED_COMMIT, BUNDLED_TIME | S: kernel-methods.txt must list every Core method ui/src calls; a unit test scans the sources
 - `ui/src/kernel_app.rs` [L] F: Kernel page: check, download, verify to files/kernel/pending, restart | R: kernel, mitm, profile, settings_view, update, update_app
 - `ui/src/keyed_rows.rs` [L] F: Keyed VecModel patch (FlClash ConnectionRows.update): removes, inserts and changed rows by key, reset past 128 changes or on reorder | R: logs_app, proxies, requests_app | A: diff, patch, Op, Change, PATCH_MAX
 - `ui/src/link_receiver.rs` [M] F: LAN one-page form so a phone can send a link to a TV | R: profile, qr_import | A: TITLE, LinkReceiver, lan_address
