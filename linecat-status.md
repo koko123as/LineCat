@@ -541,3 +541,6 @@ Handoff items 2–7:
   row with the chevron turning down, the options fading in; the menu behind sinks 5% and fades a fifth. Tapping the
   header, past the card or back folds it into its row (340 ms, no bounce). Not covered: the glass, haptics, and
   press-drag-release selection across levels.
+- Tab switch without layers (2026-12-13, owner: "快速切换点击卡顿问题也修复一下"): the phone's pages no longer turn on
+  `cache-rendering-hint` while they slide, which rendered both full pages into layers in the switch's first frame. A
+  tap while a switch is still running lands at once instead of restarting the slide, which jumped both pages.

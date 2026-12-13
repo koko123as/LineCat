@@ -1028,12 +1028,9 @@ export component AppWindow inherits Window {
     // The page left stays drawn only until the switch ends: faded out it would still sit
     // over the new page and take its touches.
     property <int> tab-leaving: root.tab-t < 1 ? root.tab-prev : -1;
-    // FlClash's snapshot of a page off its resting place (home.dart `_FadeTabPage`), allowed
-    // only while `_switching`: a held dock is not a switch, and a cached page the dashboard's
-    // live updates dirty every frame costs more than drawing it straight. While the switch
-    // runs, Rust holds its pushes (`motion-hold`) and looping animations stand still
-    // (`Away.moving`, FlClash's `TickerMode`), so the layers stay valid.
-    property <bool> pg-snapshot: root.tab-prev >= 0;
+    // Pages slide drawn straight: snapshotting both into layers as the switch began cost a
+    // full-screen render in its first frame. While the switch runs, Rust holds its pushes
+    // (`motion-hold`) and looping animations stand still (`Away.moving`).
     pure function tab-x(t: int) -> length {
         if (root.tab-prev < 0 || root.tab-fade) { return 0px; }
         if (t == root.tab) { return root.tab-dir * root.width * (1 - root.tab-eased); }
@@ -1085,6 +1082,14 @@ export component AppWindow inherits Window {
         if (root.sub-open) { root.leave-then(t); } else { root.switch-tab(t); }
     }
     function switch-tab(t: int) {
+        // A tap during a switch lands at once: restarting the slide made both pages jump.
+        if (root.tab-prev >= 0 && t != root.tab) {
+            root.tab-prev = -1;
+            Away.moving = false;
+            if (!SheetDrag.moving) { root.motion-hold(false); }
+            root.go(t);
+            return;
+        }
         if (!root.wide && t != root.tab && root.tab <= 3) {
             root.tab-prev = root.tab;
             root.tab-started = animation-tick();
@@ -1602,7 +1607,6 @@ export component AppWindow inherits Window {
                 // Hidden, Slint neither draws it nor evaluates the bindings that read the clock.
                 dashboard-page := Dashboard {
                     visible: root.tab == 0 || root.tab-leaving == 0;
-                    cache-rendering-hint: root.pg-snapshot;
                     x: root.tab-x(0);
                     opacity: root.tab-opacity(0);
                     width: parent.width;
@@ -1684,7 +1688,6 @@ export component AppWindow inherits Window {
                 // Kept in the tree so its measures stay readable and its scroll stays put.
                 proxies-page := Proxies {
                     visible: root.tab == 1 || root.tab-leaving == 1;
-                    cache-rendering-hint: root.pg-snapshot;
                     x: root.tab-x(1);
                     opacity: root.tab-opacity(1);
                     width: parent.width;
@@ -1742,7 +1745,6 @@ export component AppWindow inherits Window {
                 profiles-root := Profiles {
                     visible: (root.tab == 2 && (root.profiles-page == "" || root.profiles-page == "sort" || root.pg-hold == 2 || (root.db-active && root.pg-depth == 1))) || root.tab-leaving == 2;
                     memo-at: root.tab == 2 && (root.profiles-page == "" || root.profiles-page == "sort") ? root.pg-key : "";
-                    cache-rendering-hint: root.pg-snapshot;
                     x: root.tab-x(2);
                     opacity: root.tab-opacity(2);
                     width: parent.width;
@@ -2107,7 +2109,6 @@ export component AppWindow inherits Window {
                 // Kept alive as the dashboard is; shown on the same terms it was built on before.
                 tools-root := Tools {
                     visible: (root.tab == 3 && (root.tools-page == "" || root.pg-hold == 3 || (root.db-active && root.pg-depth == 1))) || root.tab-leaving == 3;
-                    cache-rendering-hint: root.pg-snapshot;
                     x: root.tab-x(3);
                     opacity: root.tab-opacity(3);
                     width: parent.width;
