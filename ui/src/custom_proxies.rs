@@ -1344,7 +1344,10 @@ impl CustomProxy {
     }
 
     fn uses_obfs(&self, t: &str, modes: &[&str]) -> bool {
-        t == "snell" && self.text_at("obfsMode").is_some_and(|m| modes.contains(&m.as_str()))
+        t == "snell"
+            && self
+                .text_at("obfsMode")
+                .is_some_and(|m| modes.contains(&m.as_str()))
     }
 
     fn uses_smux(&self, t: &str) -> bool {
@@ -1780,7 +1783,9 @@ impl CustomProxy {
     fn with_plugin_mode(self) -> CustomProxy {
         let mode = field_ref("pluginMode");
         let modes = self.choices(mode);
-        let known = self.value_text(mode).is_some_and(|m| modes.contains(&m.as_str()));
+        let known = self
+            .value_text(mode)
+            .is_some_and(|m| modes.contains(&m.as_str()));
         match modes.first() {
             Some(first) if !known => self.with_field(mode, Some((*first).into())),
             _ => self,
