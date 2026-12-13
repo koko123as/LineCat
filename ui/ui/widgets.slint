@@ -6,13 +6,17 @@ import { Type, Radius, Theme, Icons, Glyphs, NetImages, Anchor, DialogFrom, Shee
 export component FadeHold {
     in property <bool> open;
     in property <duration> hold: 300ms;
-    out property <bool> mounted: root.open || root.leaving;
-    property <bool> leaving;
-    changed open => { root.leaving = !root.open; }
+    // Latched while open, as `DialogGate` is: a hold raised on close comes a pass too late.
+    out property <bool> mounted: root.open || root.held;
+    property <bool> held;
+    init => { root.held = root.open; }
+    changed open => {
+        if (root.open) { root.held = true; }
+    }
     Timer {
         interval: root.hold;
-        running: root.leaving;
-        triggered => { root.leaving = false; }
+        running: root.held && !root.open;
+        triggered => { root.held = false; }
     }
 }
 
