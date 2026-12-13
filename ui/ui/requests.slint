@@ -2,7 +2,7 @@ import { ListView } from "std-widgets.slint";
 import {
     LogItem, RecordLabel, LineLayout, RecordRow, ConditionLine, DetailRow, ReqDetail, ResourceItem, AccessRow
 } from "types.slint";
-import { Type, Radius, Theme, Dock, Icons, AppIcons, ServiceGlyphs, Anchor, RecordLine, MenuAnchor, Away, Lift, DialogFrom } from "theme.slint";
+import { Type, Radius, Theme, Dock, Icons, AppIcons, ServiceGlyphs, Anchor, RecordLine, MenuAnchor, Away, Lift, DialogFrom, Paper } from "theme.slint";
 import {
     Icon, Ink, TextButton, IconButton, AppBar, Switch, NullStatus, SearchBar, SegmentBar, CheckDraw, ActivityIndicator, LiftShade, FeedBar,
     ScrollWatch
@@ -44,6 +44,8 @@ component LogRow inherits Rectangle {
         height: lr-col.preferred-height;
         border-radius: Radius.xl;
         background: Theme.s.card;
+        border-width: 1px;
+        border-color: Paper.line-soft;
         clip: true;
         transform-scale: lr-ta.pressed ? 0.97 : 1;
         animate transform-scale { duration: 120ms; easing: ease-out; }
@@ -148,6 +150,8 @@ export component Logs inherits Rectangle {
                     width: kw-row.preferred-width;
                     border-radius: self.height / 2;
                     background: Theme.s.block;
+                    border-width: 1px;
+                    border-color: Paper.line-soft;
                     kw-row := HorizontalLayout {
                         padding-left: 14px;
                         padding-right: 6px;
@@ -253,6 +257,8 @@ component ConditionBlock inherits Rectangle {
     callback remove(int);
     callback clear();
     background: Theme.s.block;
+    border-width: 1px;
+    border-color: Paper.line-soft;
     border-radius: Radius.lg;
     height: col.preferred-height;
     col := VerticalLayout {
@@ -288,6 +294,8 @@ component ConditionBlock inherits Rectangle {
                                 width: min(chip-row.preferred-width, root.width - 120px);
                                 border-radius: self.height / 2;
                                 background: Theme.s.card;
+                                border-width: 1px;
+                                border-color: Paper.line-soft;
                                 chip-row := HorizontalLayout {
                                     padding-left: 12px;
                                     padding-right: 4px;
@@ -692,6 +700,8 @@ component DetailRowView inherits Rectangle {
                 horizontal-stretch: 1;
                 border-radius: Radius.lg;
                 background: Theme.s.block;
+                border-width: 1px;
+                border-color: Paper.line-soft;
                 height: cell-col.preferred-height;
                 cell-col := VerticalLayout {
                     padding: 12px;
@@ -843,6 +853,8 @@ export component DetailView inherits Rectangle {
                     }
                     if !sec.plain && sec.rows.length > 0: Rectangle {
                         background: Theme.s.block;
+                        border-width: 1px;
+                        border-color: Paper.line-soft;
                         border-radius: Radius.lg;
                         clip: true;
                         VerticalLayout {
@@ -1393,6 +1405,8 @@ export component RequestsPage inherits Rectangle {
                 padding-bottom: 12px;
                 Rectangle {
                     background: Theme.s.card;
+                    border-width: 1px;
+                    border-color: Paper.line-soft;
                     border-radius: Radius.xl;
                     clip: true;
                     DetailView {
@@ -1457,6 +1471,8 @@ component ResourceRow inherits Rectangle {
                 width: chip-text.preferred-width * 1.1 + 20px;
                 border-radius: self.height / 2;
                 background: Theme.s.block;
+                border-width: 1px;
+                border-color: Paper.line-soft;
                 chip-text := Text { text: root.item.chip; font-size: Type.caption; font-weight: 600; color: Theme.s.on-surface-variant; horizontal-alignment: center; vertical-alignment: center; }
             }
         }
@@ -1536,6 +1552,8 @@ export component ResourcesPage inherits Rectangle {
                 spacing: 6px;
                 Rectangle {
                     background: Theme.s.card;
+                    border-width: 1px;
+                    border-color: Paper.line-soft;
                     border-radius: Radius.lg;
                     clip: true;
                     VerticalLayout {
@@ -1565,6 +1583,8 @@ export component ResourcesPage inherits Rectangle {
                 HorizontalLayout { padding-left: 14px; Text { text: "Geo"; height: 40px; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: bottom; } }
                 Rectangle {
                     background: Theme.s.card;
+                    border-width: 1px;
+                    border-color: Paper.line-soft;
                     border-radius: Radius.lg;
                     clip: true;
                     VerticalLayout {
@@ -1579,6 +1599,8 @@ export component ResourcesPage inherits Rectangle {
                 if root.icon-sets.length > 0: HorizontalLayout { padding-left: 14px; Text { text: "图标集"; height: 40px; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: bottom; } }
                 if root.icon-sets.length > 0: Rectangle {
                     background: Theme.s.card;
+                    border-width: 1px;
+                    border-color: Paper.line-soft;
                     border-radius: Radius.lg;
                     clip: true;
                     VerticalLayout {
@@ -1593,6 +1615,8 @@ export component ResourcesPage inherits Rectangle {
                 if root.rule-sets.length > 0: HorizontalLayout { padding-left: 14px; Text { text: "规则集"; height: 40px; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: bottom; } }
                 if root.rule-sets.length > 0: Rectangle {
                     background: Theme.s.card;
+                    border-width: 1px;
+                    border-color: Paper.line-soft;
                     border-radius: Radius.lg;
                     clip: true;
                     VerticalLayout {
@@ -1607,6 +1631,8 @@ export component ResourcesPage inherits Rectangle {
                 if root.scripts.length > 0: HorizontalLayout { padding-left: 14px; Text { text: "脚本"; height: 40px; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: bottom; } }
                 if root.scripts.length > 0: Rectangle {
                     background: Theme.s.card;
+                    border-width: 1px;
+                    border-color: Paper.line-soft;
                     border-radius: Radius.lg;
                     clip: true;
                     VerticalLayout {
@@ -1621,6 +1647,8 @@ export component ResourcesPage inherits Rectangle {
                 if root.modules.length > 0: HorizontalLayout { padding-left: 14px; Text { text: "模块"; height: 40px; font-size: Type.body-small; color: Theme.s.on-surface-variant; vertical-alignment: bottom; } }
                 if root.modules.length > 0: Rectangle {
                     background: Theme.s.card;
+                    border-width: 1px;
+                    border-color: Paper.line-soft;
                     border-radius: Radius.lg;
                     clip: true;
                     VerticalLayout {
