@@ -489,12 +489,9 @@ Handoff items 2–7:
   (inset to primary), the 24 thumb (on-surface-variant to on-primary) travels on an ease-out-back curve over 300 ms
   and stretches to 34×22 midway; a press lifts it to 40 (10 wider, 2 lower midway) over 150 ms, white with a 20%
   shadow, and a tap holds the lift at least 200 ms.
-- Dock lens and haptics (2026-12-12, owner: "都按flclash改"): as prism_ui's `NavigationDock`. One lens (the next
-  surface level, `block` dark / `inset` light) sits under the chosen destination and travels to the next over
-  0.4 s; the chosen glyph and label are primary, the rest on-surface-variant (the per-item M3 pill and ripple go).
-  A press lifts the lens 8 wider with an 8% on-surface shade; dragged past 10 dp it follows the finger, ticks
-  (`Haptics.tick` → `SlintActivity.haptic`, `HapticFeedbackConstants.CLOCK_TICK`, Flutter's selectionClick) at
-  each destination it crosses, and let go it opens the one under the finger. A tap opens the one tapped.
+- Dock without a lens (2026-12-13, owner: "不要这个像阴影一样的"): the 2026-12-12 `NavigationDock` lens, its
+  press lift, press-and-drag and crossing ticks are gone. The chosen glyph and label stay primary, the rest
+  on-surface-variant; a tap opens the destination under it.
 - Popup motion (2026-12-12, owner: "都按flclash改"): as prism_ui's popup platter. `PopupPlatter` grows a menu out
   of its control's rect into its own on a spring of stiffness 400 at ratio 0.754 (`PopupMotion.open`, about 0.45 s,
   slight overshoot), fading in over 0.1 s, the menu laid out whole and scaled with the platter. `AnchorMenu` shrinks
