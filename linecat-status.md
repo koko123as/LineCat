@@ -586,3 +586,9 @@ Handoff items 2–7:
   FlClash's `ResizeImage`) and dropped with the icon cache; the pushed connection detail draws its edge shadow only
   while it slides in or is dragged back. Not done: the chip measurement texts of `RecordLabelLine` stay, as Slint
   cannot read the size of an element instantiated on demand and Rust has no access to the renderer's fonts.
+
+## Prereleases
+
+| Tag | Commit | What |
+| --- | --- | --- |
+| v0.9.5-rs.41-pre.1 | feat/paper-ui-pre | Warm paper UI batches 1–6 on the rs.39 code, without rs.40/41. Published as a GitHub prerelease, never Latest; `update.rs` offers no tag with a `-` inside its rs identifiers. |

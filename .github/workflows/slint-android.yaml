@@ -295,5 +295,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # A -pre tag is a prerelease: never Latest, and update.rs offers no tag with a '-'
+          # inside its rs identifiers, so no installed copy is told to move to it.
+          if [[ "$TAG" == *-pre.* ]]; then
+            latest=(--prerelease --latest=false)
+          else
+            latest=(--latest)
+          fi
           gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "SeasonCat $TAG" --notes-file "$NOTES" --latest
+            --title "SeasonCat $TAG" --notes-file "$NOTES" "${latest[@]}"
