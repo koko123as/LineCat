@@ -843,7 +843,9 @@ export component EditorPage inherits Rectangle {
                         property <length> view-top: -flick.content-y;
                         property <length> view-bottom: -flick.content-y + flick.height - max(Dock.pad, root.keyboard);
                         property <length> below: editor.y + root.caret-y + self.line + 2px;
-                        width: min(flick.width - 16px, max(160px, root.completion.cells * editor.font-size * 0.6 + 36px));
+                        // Widths in 24 px steps, so typing does not give its shadow a new
+                        // size (and Skia a new texture) at every keystroke (see `LiftShade`).
+                        width: min(flick.width - 16px, max(160px, ceil((root.completion.cells * editor.font-size * 0.6 + 36px) / 24px) * 24px));
                         height: min(6, root.completion.items.length) * self.row-h + 12px;
                         x: max(-flick.content-x + 8px, min(editor.x + root.caret-x, -flick.content-x + flick.width - self.width - 8px));
                         y: self.below + self.height <= self.view-bottom || editor.y + root.caret-y - self.height - 2px < self.view-top ? self.below : editor.y + root.caret-y - self.height - 2px;

@@ -1059,7 +1059,9 @@ export component FeedBar inherits Rectangle {
     if root.range > 0 && (root.scrubbing || hint-hold.running) && root.hint != "": Rectangle {
         x: parent.width - 40px - self.width;
         y: clamp(root.thumb-y + root.thumb / 2 - self.height / 2, 0px, max(0px, parent.height - 8px - self.height));
-        width: pill.preferred-width + 24px;
+        // Widths in 16 px steps: Skia draws the shadow a texture per size, and the hint
+        // changes with every section the thumb passes (see `LiftShade`).
+        width: ceil((pill.preferred-width + 24px) / 16px) * 16px;
         height: pill.preferred-height + 12px;
         border-radius: self.height / 2;
         background: Theme.s.card;
@@ -1067,7 +1069,7 @@ export component FeedBar inherits Rectangle {
         drop-shadow-blur: 16px;
         drop-shadow-color: #0000001f;
         pill := HorizontalLayout {
-            x: 12px;
+            x: (parent.width - self.preferred-width) / 2;
             y: 6px;
             spacing: 6px;
             Text { text: root.hint; font-size: Type.body-small; font-weight: 600; color: Theme.s.on-surface; }
