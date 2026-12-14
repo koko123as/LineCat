@@ -205,14 +205,44 @@ export component Ink inherits Rectangle {
 
 
 // The card a lifted row stands on: the card colour with a soft shadow, eased in.
+// Skia draws a drop shadow into a texture of its own, keyed on the shadow's size, blur,
+// colour, corners and the paint of the shape casting it (its offset is not part of it), and
+// draws a new one whenever any of them changes. Easing the blur or the colour drew a texture a
+// frame, and Mali's driver keeps freed textures' memory until the window goes, so the shadow
+// stays one texture here and only its opacity and offset ease.
 export component LiftShade inherits Rectangle {
     in property <bool> lifted;
     border-radius: Radius.lg;
-    background: root.lifted ? Theme.s.card : Theme.s.card.with-alpha(0);
-    drop-shadow-blur: root.lifted ? 16px : 0px;
+    background: Theme.s.card;
+    drop-shadow-blur: 16px;
     drop-shadow-offset-y: root.lifted ? 6px : 0px;
-    drop-shadow-color: root.lifted ? #00000033 : #00000000;
-    animate background, drop-shadow-blur, drop-shadow-offset-y, drop-shadow-color { duration: 200ms; easing: ease-out; }
+    drop-shadow-color: #00000033;
+    opacity: root.lifted ? 1 : 0;
+    visible: self.opacity > 0;
+    animate opacity, drop-shadow-offset-y { duration: 200ms; easing: ease-out; }
+}
+
+// The shadow under a card that grows, shrinks or fades frame by frame: drawn once at the card's
+// full size (`full-w` x `full-h`) and scaled onto the rect the card covers now (`vis-*`), so
+// Skia keeps drawing the one cached texture (see `LiftShade`). The caller gives it the card's
+// background, corners and `drop-shadow-*`, all fixed.
+export component MorphShade inherits Rectangle {
+    in property <length> full-w;
+    in property <length> full-h;
+    in property <length> vis-x;
+    in property <length> vis-y;
+    in property <length> vis-w;
+    in property <length> vis-h;
+    in property <float> fade: 1;
+    x: root.vis-x;
+    y: root.vis-y;
+    width: root.full-w;
+    height: root.full-h;
+    transform-origin: { x: 0px, y: 0px };
+    transform-scale-x: root.vis-w / max(1px, root.full-w);
+    transform-scale-y: root.vis-h / max(1px, root.full-h);
+    opacity: root.fade;
+    visible: root.fade > 0 && root.vis-w > 0 && root.vis-h > 0;
 }
 
 export component Card inherits Rectangle {
@@ -700,11 +730,16 @@ export component ReorderList inherits Rectangle {
         Rectangle {
             property <float> up: parent.lifted ? 1 : i == root.land ? 1 - root.land-e : 0;
             y: parent.lifted ? root.shift : i == root.land ? root.land-off * (1 - root.land-e) : 0px;
-            background: self.up > 0 ? Theme.s.card : transparent;
-            border-radius: Radius.lg * self.up;
-            drop-shadow-offset-y: 6px * self.up;
-            drop-shadow-blur: 16px * self.up;
-            drop-shadow-color: #000000.with-alpha(0.2 * self.up);
+            // One cached shadow that fades with the lift (see `LiftShade`).
+            Rectangle {
+                border-radius: Radius.lg;
+                background: Theme.s.card;
+                drop-shadow-offset-y: 6px * parent.up;
+                drop-shadow-blur: 16px;
+                drop-shadow-color: #00000033;
+                opacity: parent.up;
+                visible: parent.up > 0;
+            }
             HorizontalLayout {
                 padding-left: 16px;
                 padding-right: 12px;

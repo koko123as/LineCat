@@ -1,6 +1,6 @@
 import { ActionItem, EditorMatch, EditorEdit, EditorCompletion } from "types.slint";
 import { Type, Radius, Theme, Dock, Icons, Glyphs, EditorKit, Reveal, MenuAnchor, MenuPlace, MenuMotion, Away, Lift, DialogFrom } from "theme.slint";
-import { Icon, TextButton, IconButton, AppBar, SheetGrab, NullStatus, LoadingHold, PopupRow, PopupPlatter, ActivityIndicator
+import { Icon, TextButton, IconButton, AppBar, SheetGrab, NullStatus, LoadingHold, PopupRow, PopupPlatter, MorphShade, ActivityIndicator
 } from "widgets.slint";
 
 // A menu as a sheet from the bottom (`PopupMenuItem`s: a heading starts a titled section,
@@ -226,7 +226,23 @@ export component AnchorMenu inherits Rectangle {
         }
     }
     TouchArea { clicked => { root.leave("", false); } }
-    PopupPlatter {
+    // The platter's shadow, kept at the menu's full size while the platter grows out of its
+    // row (see `MorphShade`).
+    MorphShade {
+        full-w: root.menu-w;
+        full-h: root.menu-height;
+        vis-x: plat.x;
+        vis-y: plat.y;
+        vis-w: plat.width;
+        vis-h: plat.height;
+        fade: plat.opacity;
+        background: Theme.s.card;
+        border-radius: Radius.lg;
+        drop-shadow-blur: 16px;
+        drop-shadow-color: #00000030;
+        drop-shadow-offset-y: 4px;
+    }
+    plat := PopupPlatter {
         closing: root.closing;
         to-w: root.menu-w;
         to-h: root.menu-height;
@@ -240,9 +256,6 @@ export component AnchorMenu inherits Rectangle {
         border-radius: Radius.lg;
         border-width: 1px;
         border-color: Theme.s.outline-variant.with-alpha(0.5);
-        drop-shadow-blur: 16px;
-        drop-shadow-color: #00000030;
-        drop-shadow-offset-y: 4px;
         Rectangle {
         property <float> sunk: root.lv-row < 0 ? 0 : clamp(root.lv-u, 0, 1);
         opacity: 1 - 0.2 * self.sunk;
@@ -304,64 +317,81 @@ export component AnchorMenu inherits Rectangle {
     }
     // The level over the menu: tapping its header row or past it folds it back.
     if root.lv-row >= 0: TouchArea { clicked => { if (!root.closing) { root.lv-fold(); } } }
-    if root.lv-row >= 0: lv-card := Rectangle {
-        property <float> u: root.lv-u;
-        property <length> row-top: 6px + root.lv-row * root.row-h;
-        property <length> full-w: root.menu-w * 1.12;
-        property <length> full-h: lv-body.preferred-height;
-        width: root.menu-w + (self.full-w - root.menu-w) * self.u;
-        height: max(root.row-h, root.row-h + (self.full-h - root.row-h) * self.u);
-        x: max(8px, root.menu-x + root.menu-w - self.width);
-        y: min(root.menu-y + self.row-top - 6px * self.u, max(8px, root.height - 8px - self.height));
-        background: Theme.s.card;
-        border-radius: Radius.lg;
-        border-width: 1px;
-        border-color: Theme.s.outline-variant.with-alpha(0.5 * clamp(self.u * 3, 0, 1));
-        drop-shadow-blur: 24px * clamp(self.u, 0, 1);
-        drop-shadow-color: #00000033;
-        clip: true;
-        // Leaves with the menu, shrinking toward it as it fades.
-        opacity: root.closing ? 0 : 1;
-        animate opacity { duration: Away.away ? 0ms : 200ms; easing: ease-out; }
-        transform-origin: { x: self.width, y: 0px };
-        transform-scale: root.closing ? 0.75 : 1;
-        animate transform-scale { duration: Away.away ? 0ms : 200ms; easing: ease-out; }
-        TouchArea { }
-        lv-body := VerticalLayout {
-            y: 0;
-            width: parent.width;
-            height: self.preferred-height;
-            padding-top: 6px * clamp(lv-card.u, 0, 1);
-            padding-bottom: 6px;
-            Rectangle {
-                height: root.row-h;
-                PopupRow {
-                    height: root.row-h;
-                    glyph: Glyphs.of(root.lv-glyph);
-                    label: root.lv-label;
-                    clicked => { root.lv-fold(); }
-                }
+    if root.lv-row >= 0: Rectangle {
+        // The level's shadow at its open size, scaled onto the card as it unfolds, and
+        // faded in as its blur used to grow (see `MorphShade`). The open height is the body's
+        // with its top padding at the full 6 px.
+        MorphShade {
+            property <float> s: lv-card.transform-scale;
+            full-w: lv-card.full-w;
+            full-h: lv-card.full-h + 6px * (1 - clamp(lv-card.u, 0, 1));
+            vis-x: lv-card.x + lv-card.width * (1 - self.s);
+            vis-y: lv-card.y;
+            vis-w: lv-card.width * self.s;
+            vis-h: lv-card.height * self.s;
+            fade: lv-card.opacity * clamp(lv-card.u, 0, 1);
+            background: Theme.s.card;
+            border-radius: Radius.lg;
+            drop-shadow-blur: 24px;
+            drop-shadow-color: #00000033;
+        }
+        lv-card := Rectangle {
+            property <float> u: root.lv-u;
+            property <length> row-top: 6px + root.lv-row * root.row-h;
+            property <length> full-w: root.menu-w * 1.12;
+            property <length> full-h: lv-body.preferred-height;
+            width: root.menu-w + (self.full-w - root.menu-w) * self.u;
+            height: max(root.row-h, root.row-h + (self.full-h - root.row-h) * self.u);
+            x: max(8px, root.menu-x + root.menu-w - self.width);
+            y: min(root.menu-y + self.row-top - 6px * self.u, max(8px, root.height - 8px - self.height));
+            background: Theme.s.card;
+            border-radius: Radius.lg;
+            border-width: 1px;
+            border-color: Theme.s.outline-variant.with-alpha(0.5 * clamp(self.u * 3, 0, 1));
+            clip: true;
+            // Leaves with the menu, shrinking toward it as it fades.
+            opacity: root.closing ? 0 : 1;
+            animate opacity { duration: Away.away ? 0ms : 200ms; easing: ease-out; }
+            transform-origin: { x: self.width, y: 0px };
+            transform-scale: root.closing ? 0.75 : 1;
+            animate transform-scale { duration: Away.away ? 0ms : 200ms; easing: ease-out; }
+            TouchArea { }
+            lv-body := VerticalLayout {
+                y: 0;
+                width: parent.width;
+                height: self.preferred-height;
+                padding-top: 6px * clamp(lv-card.u, 0, 1);
+                padding-bottom: 6px;
                 Rectangle {
-                    x: parent.width - 12px - 16px;
-                    width: 16px;
-                    height: 16px;
-                    transform-rotation: 90deg * clamp(lv-card.u, 0, 1);
-                    Icon { glyph: Icons.chevron; size: 16px; tint: Theme.s.on-surface-variant; }
-                }
-            }
-            Rectangle { height: 1px; background: Theme.s.outline-variant.with-alpha(0.5); }
-            VerticalLayout {
-                opacity: clamp((lv-card.u - 0.05) / 0.35, 0, 1);
-                for a in root.items: VerticalLayout {
-                    if a.sub: PopupRow {
+                    height: root.row-h;
+                    PopupRow {
                         height: root.row-h;
-                        glyph: Glyphs.of(a.glyph);
-                        label: a.label;
-                        value: a.subtitle;
-                        checked: a.check && a.checked;
-                        danger: a.danger;
-                        enabled: !root.dim-disabled || a.enabled;
-                        clicked => { root.leave(a.id, true); }
+                        glyph: Glyphs.of(root.lv-glyph);
+                        label: root.lv-label;
+                        clicked => { root.lv-fold(); }
+                    }
+                    Rectangle {
+                        x: parent.width - 12px - 16px;
+                        width: 16px;
+                        height: 16px;
+                        transform-rotation: 90deg * clamp(lv-card.u, 0, 1);
+                        Icon { glyph: Icons.chevron; size: 16px; tint: Theme.s.on-surface-variant; }
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.s.outline-variant.with-alpha(0.5); }
+                VerticalLayout {
+                    opacity: clamp((lv-card.u - 0.05) / 0.35, 0, 1);
+                    for a in root.items: VerticalLayout {
+                        if a.sub: PopupRow {
+                            height: root.row-h;
+                            glyph: Glyphs.of(a.glyph);
+                            label: a.label;
+                            value: a.subtitle;
+                            checked: a.check && a.checked;
+                            danger: a.danger;
+                            enabled: !root.dim-disabled || a.enabled;
+                            clicked => { root.leave(a.id, true); }
+                        }
                     }
                 }
             }

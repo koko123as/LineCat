@@ -13,7 +13,7 @@ import {
 import { Type, Radius, Theme, Dock, Icons, Glyphs, Anchor, SheetDrag, SideSheet, MenuAnchor, Away, Motion, Haptics, Lift, Tip, MenuMotion, PushMotion, ScrollMemo, DialogFrom, TabMotion } from "theme.slint";
 import {
     Icon, TextButton, IconButton, Chip, ReorderList, PopupRow, Dialog, DialogGate, DialogBody, InitErrorPage,
-    ChoiceGrid, NavItem, BarItem, NavSidebar, PageMotion, PopupPlatter, ActivityIndicator, WavyProgress
+    ChoiceGrid, NavItem, BarItem, NavSidebar, PageMotion, PopupPlatter, MorphShade, ActivityIndicator, WavyProgress
 } from "widgets.slint";
 import {
     ServiceBadge, DashSheet, SnapSheet, SheetRow, StatTile, LiveDeck, Dashboard, ServiceManageList, IpQualitySheet
@@ -2673,8 +2673,9 @@ export component AppWindow inherits Window {
                 changed width => { root.fd-w = self.width; }
                 background: Theme.s.card;
                 // The page's edge shadow is drawn only while it slides: at rest it would repaint
-                // a full-page blur under every scroll.
-                drop-shadow-blur: root.fd-moving || root.fd-dragging ? 16px * root.fd-q : 0px;
+                // a full-page blur under every scroll. Its blur stays fixed while drawn: easing
+                // it drew a new shadow texture every frame of the push (see `LiftShade`).
+                drop-shadow-blur: root.fd-moving || root.fd-dragging ? 16px : 0px;
                 drop-shadow-color: #0000001f;
                 TouchArea { }
                 VerticalLayout {
@@ -2909,65 +2910,81 @@ export component AppWindow inherits Window {
             // header that row with the chevron turned down; tapping the header or past the card
             // folds it back.
             if root.proxy-sub != "": TouchArea { clicked => { if (!root.proxy-options-closing) { root.fold-sub(); } } }
-            if root.proxy-sub != "": sub-card := Rectangle {
-                property <length> base-x: parent.width - 240px - 8px;
-                property <length> base-y: root.top-inset + 52px;
-                property <int> idx: root.proxy-sub == "kind" ? 0 : root.proxy-sub == "sort" ? 1 : root.proxy-sub == "layout" ? 2 : root.proxy-sub == "card" ? 3 : 4;
-                property <length> row-top: 6px + self.idx * 44px + (self.idx > 0 ? 1px : 0px);
-                property <float> u: root.sub-u;
-                property <length> full-w: 240px * 1.12;
-                property <length> full-h: sub-body.preferred-height;
-                width: 240px + (self.full-w - 240px) * self.u;
-                height: max(44px, 44px + (self.full-h - 44px) * self.u);
-                x: self.base-x + 240px - self.width;
-                y: self.base-y + self.row-top - 6px * self.u;
-                background: Theme.s.card;
-                border-radius: Radius.lg;
-                border-width: 1px;
-                border-color: Theme.s.outline-variant.with-alpha(0.5 * clamp(self.u * 3, 0, 1));
-                drop-shadow-blur: 24px * clamp(self.u, 0, 1);
-                drop-shadow-color: #00000033;
-                clip: true;
-                // Fades and shrinks toward the ⋯ button with the menu under it.
-                opacity: root.proxy-options-closing ? 0 : 1;
-                animate opacity { duration: Away.away ? 0ms : 200ms; easing: ease-out; }
-                transform-origin: { x: self.width, y: 0px };
-                transform-scale: root.proxy-options-closing ? 0.75 : 1;
-                animate transform-scale { duration: Away.away ? 0ms : 200ms; easing: ease-out; }
-                TouchArea { }
-                sub-body := VerticalLayout {
-                    y: 0;
-                    width: parent.width;
-                    height: self.preferred-height;
-                    padding-top: 6px * clamp(sub-card.u, 0, 1);
-                    padding-bottom: 6px;
-                    Rectangle {
-                        height: 44px;
-                        PopupRow {
-                            glyph: sub-card.idx == 0 ? Icons.apps : sub-card.idx == 1 ? Icons.sort : sub-card.idx == 2 ? Icons.dashboard : sub-card.idx == 3 ? Icons.unfold : Icons.photos;
-                            label: sub-card.idx == 0 ? "风格" : sub-card.idx == 1 ? "排序" : sub-card.idx == 2 ? "布局" : sub-card.idx == 3 ? "尺寸" : "图标样式";
-                            clicked => { root.fold-sub(); }
-                        }
+            if root.proxy-sub != "": Rectangle {
+                // The level's shadow at its open size, scaled onto the card as it unfolds (see
+                // `MorphShade`); the open height has the body's top padding at the full 6 px.
+                MorphShade {
+                    property <float> s: sub-card.transform-scale;
+                    full-w: sub-card.full-w;
+                    full-h: sub-card.full-h + 6px * (1 - clamp(sub-card.u, 0, 1));
+                    vis-x: sub-card.x + sub-card.width * (1 - self.s);
+                    vis-y: sub-card.y;
+                    vis-w: sub-card.width * self.s;
+                    vis-h: sub-card.height * self.s;
+                    fade: sub-card.opacity * clamp(sub-card.u, 0, 1);
+                    background: Theme.s.card;
+                    border-radius: Radius.lg;
+                    drop-shadow-blur: 24px;
+                    drop-shadow-color: #00000033;
+                }
+                sub-card := Rectangle {
+                    property <length> base-x: parent.width - 240px - 8px;
+                    property <length> base-y: root.top-inset + 52px;
+                    property <int> idx: root.proxy-sub == "kind" ? 0 : root.proxy-sub == "sort" ? 1 : root.proxy-sub == "layout" ? 2 : root.proxy-sub == "card" ? 3 : 4;
+                    property <length> row-top: 6px + self.idx * 44px + (self.idx > 0 ? 1px : 0px);
+                    property <float> u: root.sub-u;
+                    property <length> full-w: 240px * 1.12;
+                    property <length> full-h: sub-body.preferred-height;
+                    width: 240px + (self.full-w - 240px) * self.u;
+                    height: max(44px, 44px + (self.full-h - 44px) * self.u);
+                    x: self.base-x + 240px - self.width;
+                    y: self.base-y + self.row-top - 6px * self.u;
+                    background: Theme.s.card;
+                    border-radius: Radius.lg;
+                    border-width: 1px;
+                    border-color: Theme.s.outline-variant.with-alpha(0.5 * clamp(self.u * 3, 0, 1));
+                    clip: true;
+                    // Fades and shrinks toward the ⋯ button with the menu under it.
+                    opacity: root.proxy-options-closing ? 0 : 1;
+                    animate opacity { duration: Away.away ? 0ms : 200ms; easing: ease-out; }
+                    transform-origin: { x: self.width, y: 0px };
+                    transform-scale: root.proxy-options-closing ? 0.75 : 1;
+                    animate transform-scale { duration: Away.away ? 0ms : 200ms; easing: ease-out; }
+                    TouchArea { }
+                    sub-body := VerticalLayout {
+                        y: 0;
+                        width: parent.width;
+                        height: self.preferred-height;
+                        padding-top: 6px * clamp(sub-card.u, 0, 1);
+                        padding-bottom: 6px;
                         Rectangle {
-                            x: parent.width - 12px - 16px;
-                            width: 16px;
-                            height: 16px;
-                            transform-rotation: 90deg * clamp(sub-card.u, 0, 1);
-                            Icon { glyph: Icons.chevron; size: 16px; tint: Theme.s.on-surface-variant; }
+                            height: 44px;
+                            PopupRow {
+                                glyph: sub-card.idx == 0 ? Icons.apps : sub-card.idx == 1 ? Icons.sort : sub-card.idx == 2 ? Icons.dashboard : sub-card.idx == 3 ? Icons.unfold : Icons.photos;
+                                label: sub-card.idx == 0 ? "风格" : sub-card.idx == 1 ? "排序" : sub-card.idx == 2 ? "布局" : sub-card.idx == 3 ? "尺寸" : "图标样式";
+                                clicked => { root.fold-sub(); }
+                            }
+                            Rectangle {
+                                x: parent.width - 12px - 16px;
+                                width: 16px;
+                                height: 16px;
+                                transform-rotation: 90deg * clamp(sub-card.u, 0, 1);
+                                Icon { glyph: Icons.chevron; size: 16px; tint: Theme.s.on-surface-variant; }
+                            }
                         }
-                    }
-                    Rectangle { height: 1px; background: Theme.s.outline-variant.with-alpha(0.5); }
-                    VerticalLayout {
-                        opacity: clamp((sub-card.u - 0.05) / 0.35, 0, 1);
-                        for o in (root.proxy-sub == "kind" ? [{ l: "标签页", v: 0 }, { l: "列表", v: 1 }]
-                            : root.proxy-sub == "sort" ? [{ l: "默认", v: 0 }, { l: "延迟", v: 1 }, { l: "名称", v: 2 }]
-                            : root.proxy-sub == "icon" ? [{ l: "色块", v: 0 }, { l: "纯图标", v: 1 }, { l: "隐藏", v: 2 }]
-                            : [{ l: "宽松", v: 2 }, { l: "标准", v: 1 }, { l: "紧凑", v: 0 }]): PopupRow {
-                            label: o.l;
-                            checked: o.v == (root.proxy-sub == "kind" ? root.proxy-style.kind : root.proxy-sub == "sort" ? root.proxy-style.sort : root.proxy-sub == "layout" ? root.proxy-style.layout : root.proxy-sub == "card" ? root.proxy-style.card : root.proxy-style.icon);
-                            clicked => {
-                                root.proxy-style-changed(root.proxy-sub, o.v);
-                                root.close-proxy-options();
+                        Rectangle { height: 1px; background: Theme.s.outline-variant.with-alpha(0.5); }
+                        VerticalLayout {
+                            opacity: clamp((sub-card.u - 0.05) / 0.35, 0, 1);
+                            for o in (root.proxy-sub == "kind" ? [{ l: "标签页", v: 0 }, { l: "列表", v: 1 }]
+                                : root.proxy-sub == "sort" ? [{ l: "默认", v: 0 }, { l: "延迟", v: 1 }, { l: "名称", v: 2 }]
+                                : root.proxy-sub == "icon" ? [{ l: "色块", v: 0 }, { l: "纯图标", v: 1 }, { l: "隐藏", v: 2 }]
+                                : [{ l: "宽松", v: 2 }, { l: "标准", v: 1 }, { l: "紧凑", v: 0 }]): PopupRow {
+                                label: o.l;
+                                checked: o.v == (root.proxy-sub == "kind" ? root.proxy-style.kind : root.proxy-sub == "sort" ? root.proxy-style.sort : root.proxy-sub == "layout" ? root.proxy-style.layout : root.proxy-sub == "card" ? root.proxy-style.card : root.proxy-style.icon);
+                                clicked => {
+                                    root.proxy-style-changed(root.proxy-sub, o.v);
+                                    root.close-proxy-options();
+                                }
                             }
                         }
                     }
@@ -4043,14 +4060,25 @@ export component AppWindow inherits Window {
         // The expanded pane over the page at a laptop width; a tap outside closes it.
         if root.wide && !root.desktop && root.side-overlay-p > 0: Rectangle {
             TouchArea { clicked => { root.side-overlay = false; } }
-            Rectangle {
+            // The pane's shadow at its open width (`NavSidebar`'s 48 + 172 px and the rule),
+            // scaled onto the pane as it opens (see `MorphShade`).
+            MorphShade {
+                full-w: 221px;
+                full-h: pane.height;
+                vis-x: pane.x;
+                vis-y: pane.y;
+                vis-w: pane.width;
+                vis-h: pane.height;
+                background: root.chrome;
+                drop-shadow-blur: 8px;
+                drop-shadow-color: #00000040;
+            }
+            pane := Rectangle {
                 x: root.insets-known ? root.inset-left : 0px;
                 y: root.top-inset;
                 width: over-pane.width + 1px;
                 height: parent.height - self.y;
                 background: root.chrome;
-                drop-shadow-blur: 8px;
-                drop-shadow-color: #00000040;
                 over-pane := NavSidebar {
                     x: 0;
                     height: parent.height;

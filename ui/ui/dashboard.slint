@@ -1017,9 +1017,17 @@ component EditFrame inherits Rectangle {
             opacity: root.appear;
             border-radius: Radius.xl;
             background: root.lifted ? Theme.s.card : transparent;
-            drop-shadow-offset-y: 6px * root.lift-t;
-            drop-shadow-blur: 16px * root.lift-t;
-            drop-shadow-color: root.shade.with-alpha(0.2 * root.lift-t);
+            // One cached shadow that fades with the lift (see `LiftShade`): easing its blur
+            // and colour drew a new shadow texture every frame.
+            Rectangle {
+                border-radius: Radius.xl;
+                background: Theme.s.card;
+                drop-shadow-offset-y: 6px * root.lift-t;
+                drop-shadow-blur: 16px;
+                drop-shadow-color: root.shade.with-alpha(0.2);
+                opacity: root.lift-t;
+                visible: root.lift-t > 0;
+            }
             @children
             Rectangle {
                 visible: root.lifted;
