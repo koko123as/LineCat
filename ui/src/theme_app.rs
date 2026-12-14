@@ -53,26 +53,21 @@ fn rgb(v: u32) -> slint::Color {
 /// style still applies), the surfaces become matte cream paper in light and warm
 /// dark paper in dark. Pure black keeps the palette's own neutrals.
 fn scheme(p: &Palette, dark: bool, black: bool) -> Scheme {
-    let (page, card, block, inset, on_surface, on_surface_variant, outline_variant) =
-        if black {
-            (
-                p.page,
-                p.card,
-                p.block,
-                p.inset,
-                p.on_surface,
-                p.on_surface_variant,
-                p.outline_variant,
-            )
-        } else if dark {
-            (
-                0x211c16, 0x2a241c, 0x332b21, 0x3d3428, 0xf0e8da, 0xb8ab94, 0x4d4232,
-            )
-        } else {
-            (
-                0xf2ebe0, 0xfbf8f2, 0xf8f3ec, 0xf6f0e6, 0x3f3a30, 0x857b68, 0xe7ddcd,
-            )
-        };
+    let (page, card, block, inset, on_surface, on_surface_variant, outline_variant) = if black {
+        (
+            p.page,
+            p.card,
+            p.block,
+            p.inset,
+            p.on_surface,
+            p.on_surface_variant,
+            p.outline_variant,
+        )
+    } else if dark {
+        (0x211c16, 0x2a241c, 0x332b21, 0x3d3428, 0xf0e8da, 0xb8ab94, 0x4d4232)
+    } else {
+        (0xf2ebe0, 0xfbf8f2, 0xf8f3ec, 0xf6f0e6, 0x3f3a30, 0x857b68, 0xe7ddcd)
+    };
     Scheme {
         primary: rgb(p.primary),
         on_primary: rgb(p.on_primary),
@@ -153,7 +148,11 @@ pub fn apply(ui: &AppWindow, settings: &store::Settings) {
     ui.set_tab_fade(settings.tab_animation == 1);
     let standard = colors::palette(seeds.1, style, true);
     ui.set_scheme_dark_standard(scheme(&standard, true, false));
-    ui.set_scheme_dark_black(scheme(&colors::pure_black(standard, standard.page), true, true));
+    ui.set_scheme_dark_black(scheme(
+        &colors::pure_black(standard, standard.page),
+        true,
+        true,
+    ));
     let (system_light, system_dark) = colors::seeds(None, system);
     let swatches: Vec<Swatch> = std::iter::once(None)
         .chain(settings.primary_colors.iter().map(|c| Some(*c)))
