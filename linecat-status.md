@@ -398,7 +398,11 @@ method it calls is one the Flutter UI's `rpc_core_api.dart` calls too. 修前 is
 - v0.9.5-rs.39 (2026-12-13): versionCode 2026123304: PRs #27–#32 (E14–E19) merged to main as one linear stack: the
   requests menu fold glyph, bridge error replies, dead code removed, Core interface consistency, sheet / tab / search
   motion, and FlClash's new custom proxy parameters. Not tested on a device.
-- Next release: bump `appVersionName` and `appVersionCode` (above 2026123304) in `android/app/build.gradle.kts`, add
+- v0.9.5-rs.40 (2026-12-14): versionCode 2026123401: animated drop shadows keep one size, blur and colour (fade
+  by opacity, scale a full-size shadow with `MorphShade`), and the scrub hint and completion popup size in steps, so
+  Skia stops drawing a shadow texture a frame; on Mali (Dimensity) one long press grew Graphics memory about 100 MB
+  until the app went to the background. Not tested on a device.
+- Next release: bump `appVersionName` and `appVersionCode` (above 2026123401) in `android/app/build.gradle.kts`, add
   `release-notes/<tag>.md`, push, wait for green, tag.
 
 ## Background power (2026-12-12)
