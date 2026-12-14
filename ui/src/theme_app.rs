@@ -64,9 +64,13 @@ fn scheme(p: &Palette, dark: bool, black: bool) -> Scheme {
             p.outline_variant,
         )
     } else if dark {
-        (0x211c16, 0x2a241c, 0x332b21, 0x3d3428, 0xf0e8da, 0xb8ab94, 0x4d4232)
+        (
+            0x211c16, 0x2a241c, 0x332b21, 0x3d3428, 0xf0e8da, 0xb8ab94, 0x4d4232,
+        )
     } else {
-        (0xf2ebe0, 0xfbf8f2, 0xf8f3ec, 0xf6f0e6, 0x3f3a30, 0x857b68, 0xe7ddcd)
+        (
+            0xf2ebe0, 0xfbf8f2, 0xf8f3ec, 0xf6f0e6, 0x3f3a30, 0x857b68, 0xe7ddcd,
+        )
     };
     Scheme {
         primary: rgb(p.primary),
