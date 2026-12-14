@@ -705,6 +705,8 @@ export component ReorderList inherits Rectangle {
     height: root.titles.length * root.row-h;
     Rectangle {
         background: Theme.s.card;
+        border-width: 1px;
+        border-color: Paper.line-soft;
         border-radius: Radius.lg;
     }
     for t[i] in root.titles: Rectangle {
@@ -723,7 +725,7 @@ export component ReorderList inherits Rectangle {
             border-radius: Radius.lg * self.up;
             drop-shadow-offset-y: 6px * self.up;
             drop-shadow-blur: 16px * self.up;
-            drop-shadow-color: #000000.with-alpha(0.2 * self.up);
+            drop-shadow-color: Paper.shadow.with-alpha(0.2 * self.up);
             HorizontalLayout {
                 padding-left: 16px;
                 padding-right: 12px;
@@ -1047,9 +1049,11 @@ export component FeedBar inherits Rectangle {
         height: pill.preferred-height + 12px;
         border-radius: self.height / 2;
         background: Theme.s.card;
+        border-width: 1px;
+        border-color: Paper.line-soft;
         drop-shadow-offset-y: 4px;
         drop-shadow-blur: 16px;
-        drop-shadow-color: #0000001f;
+        drop-shadow-color: Paper.shadow;
         pill := HorizontalLayout {
             x: 12px;
             y: 6px;
@@ -1218,6 +1222,8 @@ export component WavyProgress inherits Rectangle {
         height: 4px;
         border-radius: 2px;
         background: Theme.s.block;
+        border-width: 1px;
+        border-color: Paper.line-soft;
     }
     if root.v < 1: Rectangle {
         x: root.end - 4px;
@@ -1581,6 +1587,8 @@ component SetRowView inherits Rectangle {
                 height: 40px;
                 border-radius: Radius.md;
                 background: Theme.s.block;
+                border-width: 1px;
+                border-color: Paper.line-soft;
                 Icon { glyph: Glyphs.of(root.item.glyph); size: 20px; tint: Theme.s.on-surface-variant; }
             }
         }
@@ -1607,6 +1615,8 @@ component SetRowView inherits Rectangle {
                             height: chip-text.preferred-height + 4px;
                             border-radius: self.height / 2;
                             background: Theme.s.block;
+                            border-width: 1px;
+                            border-color: Paper.line-soft;
                             chip-text := Text { text: root.item.chip; font-size: Type.caption; color: Theme.s.on-surface-variant; }
                         }
                     }
@@ -1778,6 +1788,8 @@ export component Sections inherits VerticalLayout {
         if sec.rows.length > 0 && sec.title == "": Rectangle { height: 8px; }
         if sec.rows.length > 0: Rectangle {
             background: Theme.s.card;
+            border-width: 1px;
+            border-color: Paper.line-soft;
             border-radius: Radius.lg;
             clip: true;
             VerticalLayout {
