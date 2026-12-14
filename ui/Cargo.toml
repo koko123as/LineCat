@@ -45,3 +45,8 @@ panic = "unwind"
 [dev-dependencies]
 # Only for examples/snapshot.rs, which renders the pages to PNG on a desktop.
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "renderer-software", "software-renderer-systemfonts"] }
+
+# Slint's Skia renderer with a 48 MB GPU resource budget (see the SeasonCat comment in
+# vendor/i-slint-renderer-skia/opengl_surface.rs). Keep it at the version slint pins.
+[patch.crates-io]
+i-slint-renderer-skia = { path = "vendor/i-slint-renderer-skia" }
