@@ -402,7 +402,10 @@ method it calls is one the Flutter UI's `rpc_core_api.dart` calls too. 修前 is
   by opacity, scale a full-size shadow with `MorphShade`), and the scrub hint and completion popup size in steps, so
   Skia stops drawing a shadow texture a frame; on Mali (Dimensity) one long press grew Graphics memory about 100 MB
   until the app went to the background. Not tested on a device.
-- Next release: bump `appVersionName` and `appVersionCode` (above 2026123401) in `android/app/build.gradle.kts`, add
+- v0.9.5-rs.41 (2026-12-14): versionCode 2026123402: Slint's Skia renderer is patched (`ui/vendor/i-slint-renderer-skia`)
+  to cap Skia's GPU resource cache at 48 MB instead of its 256 MB default, which still let Graphics memory grow about
+  100 MB on Mali (Dimensity) devices after rs.40. Not tested on a device.
+- Next release: bump `appVersionName` and `appVersionCode` (above 2026123402) in `android/app/build.gradle.kts`, add
   `release-notes/<tag>.md`, push, wait for green, tag.
 
 ## Background power (2026-12-12)
