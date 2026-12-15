@@ -152,13 +152,19 @@ void main() {
           matching: find.byWidgetPredicate((widget) => widget is Flex),
         )
         .first;
+    final recess = colorScheme.neu.recess;
+    final fills = <Color>[];
     expect(
       tester.renderObject(row),
-      paints
-        ..path(color: colorScheme.neu.recess)
-        ..path(color: colorScheme.neu.recess)
-        ..path(color: colorScheme.primary),
+      paints..everything((method, args) {
+        final color = method == #drawPath ? (args[1] as Paint).color : null;
+        if (color == recess || color == colorScheme.primary) {
+          fills.add(color!);
+        }
+        return true;
+      }),
     );
+    expect(fills, [recess, recess, colorScheme.primary]);
 
     await gesture.up();
     await tester.pumpAndSettle();
