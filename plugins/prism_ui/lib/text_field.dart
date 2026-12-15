@@ -434,9 +434,7 @@ class InputDecorator extends StatelessWidget {
     final iconColor = _iconColor(context, decoration);
     final field = _Container(
       border: border,
-      fill: filled
-          ? decoration.fillColor ?? colorScheme.neu.recess
-          : null,
+      fill: filled ? decoration.fillColor ?? colorScheme.neu.recess : null,
       hover: filled && isHovering && decoration.enabled
           ? decoration.hoverColor ??
                 colorScheme.onSurface.withValues(alpha: 0.08)
