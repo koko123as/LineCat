@@ -13,7 +13,7 @@ A multi-platform proxy client based on the Concord core. Simple to use, open sou
 [![License](https://img.shields.io/github/license/koko123as/LineCat?style=flat-square)](LICENSE)
 [![Telegram](https://img.shields.io/badge/Telegram-channel-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/FlClash)
 
-[Website](https://concord-net.github.io/FlClash) · [Download](#download) · [Changelog](CHANGELOG.md) · [Build from source](#build-from-source)
+[Website](https://koko123as.github.io/LineCat) · [Download](#download) · [Changelog](CHANGELOG.md) · [Build from source](#build-from-source)
 
 </div>
 
@@ -42,7 +42,7 @@ A multi-platform proxy client based on the Concord core. Simple to use, open sou
 ## Download
 
 Get the latest build from [GitHub Releases](https://github.com/koko123as/LineCat/releases/latest), or open the
-[website](https://concord-net.github.io/FlClash#download), which picks the right file for your device.
+[website](https://koko123as.github.io/LineCat#download), which picks the right file for your device.
 
 | Platform | Packages | Notes |
 | --- | --- | --- |

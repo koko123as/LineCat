@@ -41,6 +41,6 @@ else
   cp "$root/CHANGELOG.md" "$out/CHANGELOG.md"
 fi
 
-node "$root/tool/render_site.mjs" "$out" "${SITE_URL:-https://concord-net.github.io/FlClash}"
+node "$root/tool/render_site.mjs" "$out" "${SITE_URL:-https://koko123as.github.io/LineCat}"
 
 echo "site assembled in $out"
