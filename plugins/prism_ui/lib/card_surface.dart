@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/press_sparkle.dart';
 
 /// How a surface shows that it is held down.
@@ -15,6 +16,51 @@ enum PressLook {
   /// Tints the whole surface, as iOS 27 tints a held button.
   tint,
   none,
+}
+
+/// How a soft surface stands out of the base: raised [depth] at rest and,
+/// held or selected, sunk into it instead.
+@immutable
+class SurfaceRelief {
+  const SurfaceRelief({
+    required this.colors,
+    this.depth = NeuDepth.card,
+    this.joinsAbove = false,
+    this.joinsBelow = false,
+    this.sinksWhenPressed = true,
+    this.sinksWhenSelected = false,
+  });
+
+  final NeuColors colors;
+  final double depth;
+
+  /// Shares its top edge with the row above, which casts no shadow on it.
+  final bool joinsAbove;
+
+  /// Shares its bottom edge with the row below.
+  final bool joinsBelow;
+  final bool sinksWhenPressed;
+  final bool sinksWhenSelected;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SurfaceRelief &&
+      other.colors == colors &&
+      other.depth == depth &&
+      other.joinsAbove == joinsAbove &&
+      other.joinsBelow == joinsBelow &&
+      other.sinksWhenPressed == sinksWhenPressed &&
+      other.sinksWhenSelected == sinksWhenSelected;
+
+  @override
+  int get hashCode => Object.hash(
+    colors,
+    depth,
+    joinsAbove,
+    joinsBelow,
+    sinksWhenPressed,
+    sinksWhenSelected,
+  );
 }
 
 /// The fill, press highlight, focus ring and hit area of a card, laid out as a
@@ -41,6 +87,7 @@ class CardSurface extends SingleChildRenderObjectWidget {
     required this.selected,
     this.childFills = false,
     this.clipsChild = false,
+    this.relief,
     this.onTap,
     this.onPointerDown,
     this.onPointerEnd,
@@ -77,6 +124,9 @@ class CardSurface extends SingleChildRenderObjectWidget {
   /// Lays the child out to fill the surface, for a background behind it.
   final bool childFills;
   final bool clipsChild;
+
+  /// Raises the surface out of a soft base; null keeps it flat.
+  final SurfaceRelief? relief;
   final VoidCallback? onTap;
   final ValueChanged<PointerDownEvent>? onPointerDown;
   final ValueChanged<PointerEvent>? onPointerEnd;
@@ -104,6 +154,7 @@ class CardSurface extends SingleChildRenderObjectWidget {
           selected: selected,
           childFills: childFills,
           clipsChild: clipsChild,
+          relief: relief,
           textDirection: Directionality.of(context),
         )
         ..onTap = onTap
@@ -136,6 +187,7 @@ class CardSurface extends SingleChildRenderObjectWidget {
       ..selected = selected
       ..childFills = childFills
       ..clipsChild = clipsChild
+      ..relief = relief
       ..textDirection = Directionality.of(context)
       ..onTap = onTap
       ..onPointerDown = onPointerDown
@@ -166,6 +218,7 @@ class RenderCardSurface extends RenderShiftedBox
     required bool selected,
     required bool childFills,
     required bool clipsChild,
+    SurfaceRelief? relief,
     required TextDirection textDirection,
   }) : _shape = shape,
        _fill = fill,
@@ -186,6 +239,7 @@ class RenderCardSurface extends RenderShiftedBox
        _selected = selected,
        _childFills = childFills,
        _clipsChild = clipsChild,
+       _relief = relief,
        _textDirection = textDirection,
        _tinting = look == PressLook.tint && pressed.value > 0,
        super(null);
@@ -394,6 +448,19 @@ class RenderCardSurface extends RenderShiftedBox
     }
     _selected = value;
     markNeedsSemanticsUpdate();
+    if (_relief?.sinksWhenSelected ?? false) {
+      markNeedsPaint();
+    }
+  }
+
+  SurfaceRelief? _relief;
+
+  set relief(SurfaceRelief? value) {
+    if (_relief == value) {
+      return;
+    }
+    _relief = value;
+    markNeedsPaint();
   }
 
   bool _childFills;
@@ -685,6 +752,25 @@ class RenderCardSurface extends RenderShiftedBox
       fill = Color.alphaBlend(_hover, fill);
     }
     final pressed = _pressed.value;
+    final relief = _relief;
+    final sunk = relief == null
+        ? 0.0
+        : math.max(
+            relief.sinksWhenPressed ? pressed : 0.0,
+            relief.sinksWhenSelected && _selected ? 1.0 : 0.0,
+          );
+    if (relief != null) {
+      NeuPainter.raised(
+        canvas,
+        rect,
+        (bounds) => _shape.getOuterPath(bounds, textDirection: _textDirection),
+        relief.colors,
+        relief.depth,
+        strength: 1 - sunk,
+        joinsAbove: relief.joinsAbove,
+        joinsBelow: relief.joinsBelow,
+      );
+    }
     if (pressed > 0 && _look == PressLook.ink) {
       fill = Color.alphaBlend(
         _inkColor.withValues(alpha: _inkColor.a * pressed),
@@ -714,6 +800,16 @@ class RenderCardSurface extends RenderShiftedBox
         ..clipPath(_shape.getOuterPath(rect, textDirection: _textDirection));
       sparkles.paint(canvas, rect, offset, _inkColor);
       canvas.restore();
+    }
+    if (relief != null && sunk > 0) {
+      NeuPainter.inset(
+        canvas,
+        rect,
+        _shape.getOuterPath(rect, textDirection: _textDirection),
+        relief.colors,
+        relief.depth * 0.8,
+        strength: sunk,
+      );
     }
     final side = BorderSide.lerp(_previousSide, _side, progress);
     if (side.style != BorderStyle.none && side.width > 0) {

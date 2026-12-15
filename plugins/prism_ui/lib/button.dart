@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/inherited.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/surface.dart';
 
@@ -117,6 +118,7 @@ class _TonalButtonGroupState extends State<TonalButtonGroup>
               decoration: ShapeDecoration(
                 color: context.raisedSurfaceLevel.colorOf(colorScheme),
                 shape: AppShape.full,
+                shadows: colorScheme.neuRaised(NeuDepth.control),
               ),
               child: buttons,
             ),
@@ -349,6 +351,9 @@ class TonalButton extends StatelessWidget {
         decoration: ShapeDecoration(
           color: context.raisedSurfaceLevel.colorOf(context.colorScheme),
           shape: AppShape.full,
+          shadows: onPressed == null
+              ? null
+              : context.colorScheme.neuRaised(NeuDepth.control),
         ),
         child: TonalButtonTheme(
           grouped: true,

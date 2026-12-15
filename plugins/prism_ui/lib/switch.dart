@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/lens_content.dart';
 import 'package:prism_ui/liquid_glass.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/theme_data.dart';
@@ -195,19 +196,20 @@ class _SwitchState extends State<Switch> with TickerProviderStateMixin {
       width: Switch.trackWidth,
       height: Switch.trackHeight,
     );
+    final neu = colorScheme.neu;
+    final dark = colorScheme.brightness == Brightness.dark;
+    final knob = dark
+        ? colorScheme.surfaceContainerHighest
+        : colorScheme.surfaceBright;
     final trackColor = enabled
-        ? Color.lerp(
-            colorScheme.surfaceContainerHighest,
-            colorScheme.primary,
-            on,
-          )
+        ? Color.lerp(neu.recess, colorScheme.primary, on)!
         : Color.lerp(
-            colorScheme.surfaceContainerHighest.withValues(alpha: 0.12),
+            neu.recess.withValues(alpha: 0.5),
             colorScheme.onSurface.withValues(alpha: 0.12),
             on,
-          );
+          )!;
     final thumbColor = enabled
-        ? Color.lerp(colorScheme.outline, colorScheme.onPrimary, on)!
+        ? Color.lerp(knob, colorScheme.onPrimary, on)!
         : Color.lerp(
             colorScheme.onSurface.withValues(alpha: 0.38),
             colorScheme.surface,
@@ -224,7 +226,10 @@ class _SwitchState extends State<Switch> with TickerProviderStateMixin {
             decoration: ShapeDecoration(
               color: Color.lerp(thumbColor, Colors.white, lift),
               shape: AppShape.full,
-              shadows: [if (lift > 0) shadow(lift)],
+              shadows: [
+                if (enabled) ...colorScheme.neuRaised(NeuDepth.small),
+                if (lift > 0) shadow(lift),
+              ],
             ),
           );
     return Stack(
@@ -233,9 +238,11 @@ class _SwitchState extends State<Switch> with TickerProviderStateMixin {
         Positioned.fromRect(
           rect: track,
           child: DecoratedBox(
-            decoration: ShapeDecoration(
-              color: trackColor,
+            decoration: NeuInsetDecoration(
               shape: AppShape.full,
+              color: trackColor,
+              colors: neu,
+              strength: enabled ? 1 - on * 0.4 : 0.4,
             ),
           ),
         ),

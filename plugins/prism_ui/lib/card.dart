@@ -9,11 +9,13 @@ import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/list_leading_space.dart';
 import 'package:prism_ui/measure.dart';
 import 'package:prism_ui/metrics.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/theme_data.dart';
 import 'package:prism_ui/typography.dart';
 
+import 'card_surface.dart';
 import 'fade_box.dart';
 import 'press_surface.dart';
 import 'scaffold.dart';
@@ -137,6 +139,8 @@ class Card extends StatelessWidget {
     this.inert = false,
     this.fillsSelection = false,
     this.fill,
+    this.joinsAbove = false,
+    this.joinsBelow = false,
     required this.child,
   }) : isSelected = isSelected ?? false;
 
@@ -152,6 +156,11 @@ class Card extends StatelessWidget {
   /// The resting fill in place of the card's level; transparent where what
   /// the card sits on already has that color.
   final Color? fill;
+
+  /// Shares an edge with the row above or below in a group, which the
+  /// card's shadow then leaves bare so the group reads as one raised part.
+  final bool joinsAbove;
+  final bool joinsBelow;
   final bool isError;
   final void Function()? onPressed;
   final Widget child;
@@ -191,6 +200,26 @@ class Card extends StatelessWidget {
     return (text: colorScheme.onSurfaceVariant, icon: colorScheme.primary);
   }
 
+  SurfaceRelief? _reliefOf(ColorScheme colorScheme, SurfaceLevel level) {
+    final fill = this.fill;
+    if (fill != null && fill.a == 0) {
+      return null;
+    }
+    final grouped = joinsAbove || joinsBelow;
+    return SurfaceRelief(
+      colors: colorScheme.neu,
+      depth: switch (level) {
+        SurfaceLevel.page || SurfaceLevel.card =>
+          grouped ? NeuDepth.row : NeuDepth.card,
+        SurfaceLevel.block => NeuDepth.control,
+        SurfaceLevel.inset => NeuDepth.small,
+      },
+      joinsAbove: joinsAbove,
+      joinsBelow: joinsBelow,
+      sinksWhenSelected: isSelected && !fillsSelection,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -216,6 +245,7 @@ class Card extends StatelessWidget {
       inert: inert,
       selected: isSelected,
       statesController: statesController,
+      relief: _reliefOf(colorScheme, level),
       onKeyEvent: enterActionsOnRight ? _enterActionOnRight : null,
       child: DefaultTextStyle(
         style: AppTextStyle.subheadline

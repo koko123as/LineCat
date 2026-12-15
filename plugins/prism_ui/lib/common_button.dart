@@ -4,6 +4,7 @@ import 'dart:ui' show clampDouble, lerpDouble;
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/card.dart';
 import 'package:prism_ui/card_surface.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/press_surface.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/theme_data.dart';
@@ -38,6 +39,7 @@ class ButtonStyle {
     this.backgroundBuilder,
     this.pressLook,
     this.ringStandsOff,
+    this.relief,
   });
 
   /// Leaves an unset disabled color to the theme and the defaults.
@@ -57,6 +59,7 @@ class ButtonStyle {
     ButtonLayerBuilder? backgroundBuilder,
     PressLook? pressLook,
     bool? ringStandsOff,
+    double? relief,
   }) => ButtonStyle(
     foregroundColor: _byEnabled(foregroundColor, disabledForegroundColor),
     backgroundColor: _byEnabled(backgroundColor, disabledBackgroundColor),
@@ -71,6 +74,7 @@ class ButtonStyle {
     backgroundBuilder: backgroundBuilder,
     pressLook: pressLook,
     ringStandsOff: ringStandsOff,
+    relief: relief,
   );
 
   static WidgetStateProperty<Color?>? _byEnabled(
@@ -106,6 +110,10 @@ class ButtonStyle {
   final PressLook? pressLook;
   final bool? ringStandsOff;
 
+  /// How far an enabled, filled button stands out of a soft base, sinking
+  /// into it while held; 0 keeps it flat.
+  final double? relief;
+
   /// This style, taking from [other] what it leaves unset.
   ButtonStyle merge(ButtonStyle? other) {
     if (other == null) {
@@ -127,6 +135,7 @@ class ButtonStyle {
       backgroundBuilder: backgroundBuilder ?? other.backgroundBuilder,
       pressLook: pressLook ?? other.pressLook,
       ringStandsOff: ringStandsOff ?? other.ringStandsOff,
+      relief: relief ?? other.relief,
     );
   }
 }
@@ -291,6 +300,7 @@ class IconButton extends StatelessWidget {
       tapTargetSize: theme.tapTargetSize,
       pressLook: PressLook.tint,
       ringStandsOff: false,
+      relief: NeuDepth.control,
     );
   }
 
@@ -369,6 +379,7 @@ abstract class _LabelButton extends StatelessWidget {
       tapTargetSize: theme.tapTargetSize,
       pressLook: PressLook.tint,
       ringStandsOff: colors.ringStandsOff,
+      relief: NeuDepth.control,
     );
   }
 
@@ -693,6 +704,8 @@ class _StyledButtonState extends State<_StyledButton> {
     if (widget.tooltip case final tooltip?) {
       content = Tooltip(message: tooltip, child: content);
     }
+    final depth = _resolve((style) => style?.relief) ?? 0.0;
+    final raised = depth > 0 && fill.a > 0 && widget.onPressed != null;
     return PressSurface(
       fill: fill,
       shape: _resolve((style) => style?.shape)!,
@@ -711,6 +724,13 @@ class _StyledButtonState extends State<_StyledButton> {
       showsHover: !_stylesHover,
       childFills: true,
       clipsChild: backgroundBuilder != null,
+      relief: raised
+          ? SurfaceRelief(
+              colors: Theme.of(context).colorScheme.neu,
+              depth: depth,
+              sinksWhenSelected: true,
+            )
+          : null,
       child: content,
     );
   }

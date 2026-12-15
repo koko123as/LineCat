@@ -38,6 +38,7 @@ class PressSurface extends StatefulWidget {
     this.onKeyEvent,
     this.childFills = false,
     this.clipsChild = false,
+    this.relief,
     required this.child,
   });
 
@@ -81,6 +82,9 @@ class PressSurface extends StatefulWidget {
   final FocusOnKeyEventCallback? onKeyEvent;
   final bool childFills;
   final bool clipsChild;
+
+  /// Raises the surface out of a soft base; see [SurfaceRelief].
+  final SurfaceRelief? relief;
   final Widget child;
 
   @override
@@ -434,6 +438,7 @@ class _PressSurfaceState extends State<PressSurface>
       selected: widget.selected,
       childFills: widget.childFills,
       clipsChild: widget.clipsChild,
+      relief: widget.relief,
       onTap: _activate,
       onPointerDown: _enabled ? _handlePointerDown : null,
       onPointerEnd: _handlePointerEnd,

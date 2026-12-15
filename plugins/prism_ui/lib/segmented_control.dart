@@ -10,10 +10,10 @@ import 'package:prism_ui/context.dart';
 import 'package:prism_ui/lens_content.dart';
 import 'package:prism_ui/liquid_glass.dart';
 import 'package:prism_ui/metrics.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/press_surface.dart';
 import 'package:prism_ui/segmented_control_boxes.dart';
 import 'package:prism_ui/shape.dart';
-import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/text_style.dart';
 import 'package:prism_ui/typography.dart';
 
@@ -428,8 +428,18 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
               final lift = _glassLift;
               return Positioned.fromRect(
                 rect: _lens,
-                child: RepaintBoundary(
-                  child: lift == 0 ? const _Thumb() : _Thumb(glassLift: lift),
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    shape: AppShape.full,
+                    shadows: lift == 0
+                        ? context.colorScheme.neuRaised(NeuDepth.small)
+                        : null,
+                  ),
+                  child: RepaintBoundary(
+                    child: lift == 0
+                        ? const _Thumb()
+                        : _Thumb(glassLift: lift),
+                  ),
                 ),
               );
             },
@@ -630,18 +640,19 @@ class _LensLabels extends CustomPainter {
       oldDelegate.rtl != rtl;
 }
 
-Color _trackColor(BuildContext context) =>
-    context.raisedSurfaceLevel.colorOf(context.colorScheme);
+Color _trackColor(BuildContext context) => context.colorScheme.neu.recess;
 
+/// Sunk into the base, with the selected segment raised out of it.
 class _Track extends StatelessWidget {
   const _Track();
 
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: _trackColor(context),
+      decoration: NeuInsetDecoration(
         shape: AppShape.full,
+        color: _trackColor(context),
+        colors: context.colorScheme.neu,
       ),
     );
   }

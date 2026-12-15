@@ -24,12 +24,13 @@ enum SurfaceLevel {
 
   Color colorOf(ColorScheme colorScheme) {
     final dark = colorScheme.brightness == Brightness.dark;
+    // Soft UI: the page and what stands on it share one color, set apart by
+    // shadows; only a recess steps into the base.
     return switch (this) {
-      page => dark ? colorScheme.surface : colorScheme.surfaceContainer,
-      card => dark ? colorScheme.surfaceContainer : colorScheme.surfaceBright,
-      block =>
+      page || card || block =>
         dark ? colorScheme.surfaceContainerHigh : colorScheme.surfaceContainer,
-      inset => colorScheme.surfaceContainerHighest,
+      inset =>
+        dark ? colorScheme.surfaceContainer : colorScheme.surfaceContainerHigh,
     };
   }
 }

@@ -388,7 +388,7 @@ void main() {
     expect(changes, isEmpty);
   });
 
-  testWidgets('with Liquid Glass off the control stays solid, a raised track '
+  testWidgets('with Liquid Glass off the control stays solid, a sunk track '
       'under a primary thumb, held or not', (tester) async {
     tester.view.physicalSize = const Size(400, 200);
     tester.view.devicePixelRatio = 1;
@@ -400,8 +400,8 @@ void main() {
       find.descendant(of: _control, matching: find.byType(DecoratedBox)).first,
     );
     expect(
-      (track.decoration as ShapeDecoration).color,
-      context.raisedSurfaceLevel.colorOf(context.colorScheme),
+      (track.decoration as NeuInsetDecoration).color,
+      context.colorScheme.neu.recess,
     );
 
     final gesture = await tester.startGesture(tester.getCenter(_thumb()));

@@ -92,6 +92,10 @@ class _DecorationListItemState extends State<DecorationListItem> {
       endIndent: insets.leading,
       child: Card(
         shape: AppShape.of(listItemRadiusOf(position)),
+        joinsAbove:
+            position == ItemPosition.middle || position == ItemPosition.end,
+        joinsBelow:
+            position == ItemPosition.start || position == ItemPosition.middle,
         isError: widget.invalid,
         isSelected: widget.isSelected,
         padding: EdgeInsets.zero,
