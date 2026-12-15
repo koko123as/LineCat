@@ -26,8 +26,11 @@ class DashboardColors {
     return DashboardColors._(
       page: SurfaceLevel.page.colorOf(colorScheme),
       card: card,
-      tone: SurfaceLevel.block.colorOf(colorScheme),
-      tone2: SurfaceLevel.inset.colorOf(colorScheme),
+      tone: colorScheme.neu.recess,
+      tone2: Color.alphaBlend(
+        colorScheme.onSurface.withValues(alpha: 0.04),
+        colorScheme.neu.recess,
+      ),
       track: colorScheme.surfaceContainerHighest,
       thumb: colorScheme.outline,
       series2: Color.alphaBlend(
@@ -64,11 +67,13 @@ class DashboardColors {
 /// Flutter turns a blur radius r into a sigma of 0.577 r + 0.5, so each one
 /// goes through [_blur] or it renders a third heavier.
 abstract final class DashboardShadows {
+  /// A card raised out of the soft base it shares a color with.
   static List<BoxShadow> e1(BuildContext context) =>
-      context.colorScheme.brightness == Brightness.dark ? _e1Dark : _e1Light;
+      context.colorScheme.neuRaised(NeuDepth.card + 1);
 
+  /// A card lifted off the grid while it is dragged.
   static List<BoxShadow> e2(BuildContext context) =>
-      context.colorScheme.brightness == Brightness.dark ? _e2Dark : _e2Light;
+      context.colorScheme.neuRaised(NeuDepth.floating + 4);
 
   static List<BoxShadow> mark(BuildContext context) =>
       context.colorScheme.brightness == Brightness.dark
@@ -89,22 +94,6 @@ abstract final class DashboardShadows {
 
   static double _blur(double cssBlur) =>
       cssBlur <= 1 ? 0 : (cssBlur / 2 - 0.5) / 0.57735;
-
-  static final _e1Light = [
-    _shadow(0x0D, 0.5, 1),
-    _shadow(0x0A, 2, 6),
-    _shadow(0x17, 12, 32, -6),
-  ];
-
-  static final _e1Dark = [_shadow(0x80, 1, 2), _shadow(0x8C, 10, 28, -6)];
-
-  static final _e2Light = [
-    _shadow(0x0F, 1, 3),
-    _shadow(0x14, 10, 24),
-    _shadow(0x38, 32, 64, -12),
-  ];
-
-  static final _e2Dark = [_shadow(0x80, 2, 6), _shadow(0xB3, 32, 64, -12)];
 
   static final _markLight = [_shadow(0x14, 1, 2), _shadow(0x24, 4, 10)];
 
