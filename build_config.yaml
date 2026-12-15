@@ -1,4 +1,4 @@
 concord_dir: concord
-core_bundle_id: com.follow.clash.core
+core_bundle_id: com.season.cat.core
 product_name: SeasonCat
 helper_dir: services/helper

@@ -27,7 +27,7 @@ void main() {
   setUpAll(() {
     globalState.packageInfo = PackageInfo(
       appName: 'SeasonCat',
-      packageName: 'com.follow.clash',
+      packageName: 'com.season.cat',
       version: runningVersion,
       buildNumber: '1',
     );

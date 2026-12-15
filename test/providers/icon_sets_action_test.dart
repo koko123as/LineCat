@@ -36,7 +36,7 @@ void main() {
     loadAppLocalizations(const Locale('en'));
     globalState.packageInfo = PackageInfo(
       appName: 'SeasonCat',
-      packageName: 'com.follow.clash',
+      packageName: 'com.season.cat',
       version: '1.0.0',
       buildNumber: '1',
     );

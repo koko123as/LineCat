@@ -211,7 +211,7 @@ void main() {
       (tester) async {
         globalState.packageInfo = PackageInfo(
           appName: 'SeasonCat',
-          packageName: 'com.follow.clash',
+          packageName: 'com.season.cat',
           version: '1.0.0',
           buildNumber: '1',
         );
