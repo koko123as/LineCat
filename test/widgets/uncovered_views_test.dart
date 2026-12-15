@@ -264,7 +264,7 @@ void main() {
     await tester.pump();
 
     expect(find.byType(AboutView), findsOneWidget);
-    expect(find.text('Telegram'), findsOneWidget);
+    expect(find.text('Telegram'), findsNothing);
     final neutralPlate = find.ancestor(
       of: find.byGlyph(AppGlyphs.code),
       matching: find.byWidgetPredicate(
@@ -279,8 +279,8 @@ void main() {
         .read(themeSettingProvider.notifier)
         .update((state) => state.copyWith(filledPrefixIcons: true));
     await tester.pump();
-    expect(find.byType(GlyphBadge), findsNWidgets(6));
-    expectVariedGlyphSections([4]);
+    expect(find.byType(GlyphBadge), findsNWidgets(5));
+    expectVariedGlyphSections([3]);
     final hero = find.byWidgetPredicate(
       (widget) => widget.runtimeType.toString() == '_AboutHero',
     );
