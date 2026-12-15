@@ -86,7 +86,10 @@ void main() {
           '$digest  SeasonCat-0.9.5-android-arm64.apk\n'
           '${'0' * 64}  SeasonCat-0.9.5-windows-amd64-setup.exe\n';
 
-      expect(releaseChecksum(sums, 'SeasonCat-0.9.5-android-arm64.apk'), digest);
+      expect(
+        releaseChecksum(sums, 'SeasonCat-0.9.5-android-arm64.apk'),
+        digest,
+      );
     });
 
     test('accepts the binary marker, upper case and CRLF', () {

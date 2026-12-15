@@ -48,7 +48,8 @@ void main() {
         await SeasonCatHttpOverrides.trustCoreRoots();
         HttpOverrides.global = SeasonCatHttpOverrides(container);
         request.attach(
-          proxyFor: (uri) => SeasonCatHttpOverrides.findProxyFor(container, uri),
+          proxyFor: (uri) =>
+              SeasonCatHttpOverrides.findProxyFor(container, uri),
           userAgent: () => globalState.ua,
         );
         runApp(buildAppRoot(container));
