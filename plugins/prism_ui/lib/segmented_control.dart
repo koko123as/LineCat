@@ -14,6 +14,7 @@ import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/press_surface.dart';
 import 'package:prism_ui/segmented_control_boxes.dart';
 import 'package:prism_ui/shape.dart';
+import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/text_style.dart';
 import 'package:prism_ui/typography.dart';
 
@@ -429,12 +430,13 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
               return Positioned.fromRect(
                 rect: _lens,
                 // The thumb's raised shadow lets taps through to the
-                // segments under it, as the thumb itself does.
+                // segments under it, as the thumb itself does. On glass the
+                // thumb is a lens and stands on no soft shadow.
                 child: IgnorePointer(
                   child: DecoratedBox(
                     decoration: ShapeDecoration(
                       shape: AppShape.full,
-                      shadows: lift == 0
+                      shadows: lift == 0 && !_glass
                           ? context.colorScheme.neuRaised(NeuDepth.small)
                           : null,
                     ),
@@ -644,20 +646,30 @@ class _LensLabels extends CustomPainter {
       oldDelegate.rtl != rtl;
 }
 
-Color _trackColor(BuildContext context) => context.colorScheme.neu.recess;
+/// The recess the track is sunk to, or on glass the flat step it kept.
+Color _trackColor(BuildContext context) {
+  final colorScheme = context.colorScheme;
+  return LiquidGlassScope.of(context)
+      ? context.raisedSurfaceLevel.flatColorOf(colorScheme)
+      : colorScheme.neu.recess;
+}
 
-/// Sunk into the base, with the selected segment raised out of it.
+/// Sunk into the base, with the selected segment raised out of it; on glass
+/// a flat fill under the lens, as before the soft UI.
 class _Track extends StatelessWidget {
   const _Track();
 
   @override
   Widget build(BuildContext context) {
+    final color = _trackColor(context);
     return DecoratedBox(
-      decoration: NeuInsetDecoration(
-        shape: AppShape.full,
-        color: _trackColor(context),
-        colors: context.colorScheme.neu,
-      ),
+      decoration: LiquidGlassScope.of(context)
+          ? ShapeDecoration(color: color, shape: AppShape.full)
+          : NeuInsetDecoration(
+              shape: AppShape.full,
+              color: color,
+              colors: context.colorScheme.neu,
+            ),
     );
   }
 }

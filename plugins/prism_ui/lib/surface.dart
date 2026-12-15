@@ -33,6 +33,19 @@ enum SurfaceLevel {
         dark ? colorScheme.surfaceContainer : colorScheme.surfaceContainerHigh,
     };
   }
+
+  /// The flat steps the levels took before the soft UI, which a part drawn
+  /// on liquid glass keeps.
+  Color flatColorOf(ColorScheme colorScheme) {
+    final dark = colorScheme.brightness == Brightness.dark;
+    return switch (this) {
+      page => dark ? colorScheme.surface : colorScheme.surfaceContainer,
+      card => dark ? colorScheme.surfaceContainer : colorScheme.surfaceBright,
+      block =>
+        dark ? colorScheme.surfaceContainerHigh : colorScheme.surfaceContainer,
+      inset => colorScheme.surfaceContainerHighest,
+    };
+  }
 }
 
 class SurfaceScope extends StatelessWidget {
