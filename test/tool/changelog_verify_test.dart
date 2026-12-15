@@ -197,9 +197,7 @@ void main() {
       groups: [
         ChangelogGroup(
           type: ChangelogType.feat,
-          entries: [
-            ChangelogEntry(id: next, scope: 'd', text: 'Next feature'),
-          ],
+          entries: [ChangelogEntry(id: next, scope: 'd', text: 'Next feature')],
         ),
       ],
     );
