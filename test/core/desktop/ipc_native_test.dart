@@ -40,17 +40,19 @@ final class _Frames {
           return frame;
         }
       }
-      final bool more;
-      try {
-        more = await _bytes.moveNext().timeout(_wait);
-      } on SocketException {
-        // A peer cut off with frames left unread is reset, not closed.
-        more = false;
-      }
-      if (!more) {
+      if (!await _advance()) {
         throw StateError('the transport closed the connection');
       }
       _buffer.addAll(_bytes.current);
+    }
+  }
+
+  Future<bool> _advance() async {
+    try {
+      return await _bytes.moveNext().timeout(_wait);
+    } on SocketException {
+      // A peer cut off with frames left unread is reset, not closed.
+      return false;
     }
   }
 }
