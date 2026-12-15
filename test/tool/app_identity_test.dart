@@ -110,7 +110,8 @@ void main() {
     );
     expect(
       _read('android/app/build.gradle.kts'),
-      contains('applicationId = "$packageName"'),
+      contains('applicationId = "season.us.ci.cat"'),
+      reason: 'installed copies upgrade in place only under the same id',
     );
   });
 }
