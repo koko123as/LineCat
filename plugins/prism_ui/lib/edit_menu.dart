@@ -10,6 +10,7 @@ import 'package:prism_ui/l10n.dart';
 import 'package:prism_ui/liquid_glass.dart';
 import 'package:prism_ui/motion.dart';
 import 'package:prism_ui/navigation_dock.dart' show ElasticPress;
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/popup.dart';
 import 'package:prism_ui/press_region.dart';
 import 'package:prism_ui/shape.dart';
@@ -436,12 +437,17 @@ class _EditMenuState extends State<_EditMenu>
         child: child,
       );
     }
-    return Surface(
-      color: SurfaceLevel.floatingOf(colorScheme).colorOf(colorScheme),
-      shadowColor: colorScheme.shadow.withValues(alpha: 0.6),
-      elevation: 3,
-      shape: AppShape.all(corner),
-      child: child,
+    // Soft UI: the menu floats over the base on soft shadows.
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        shape: AppShape.all(corner),
+        shadows: colorScheme.neuFloating(),
+      ),
+      child: Surface(
+        color: SurfaceLevel.floatingOf(colorScheme).colorOf(colorScheme),
+        shape: AppShape.all(corner),
+        child: child,
+      ),
     );
   }
 

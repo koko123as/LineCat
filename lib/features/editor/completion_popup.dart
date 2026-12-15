@@ -175,33 +175,39 @@ class _EditorCompletionPopupState extends State<EditorCompletionPopup> {
             .clamp(math.min(_suggestionMinWidth, maxWidth), maxWidth)
             .toDouble();
         final rowWidth = math.max(0.0, width - _itemInset * 2);
-        return Surface(
-          elevation: 8,
-          color: SurfaceLevel.floatingOf(
-            context.colorScheme,
-          ).colorOf(context.colorScheme),
-          textStyle: widget.textStyle,
-          clipBehavior: Clip.antiAlias,
-          shape: _suggestionShape,
-          child: SizedBox(
-            width: width,
-            child: ScrollConfiguration(
-              behavior: const ShowBarScrollBehavior(
-                scrollbarPadding: EdgeInsets.symmetric(
-                  vertical: _suggestionInset,
+        final labels = widths.labels;
+        final colorScheme = context.colorScheme;
+        // Soft UI: the list floats over the base on soft shadows.
+        return DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: _suggestionShape,
+            shadows: colorScheme.neuFloating(),
+          ),
+          child: Surface(
+            color: SurfaceLevel.floatingOf(colorScheme).colorOf(colorScheme),
+            textStyle: widget.textStyle,
+            clipBehavior: Clip.antiAlias,
+            shape: _suggestionShape,
+            child: SizedBox(
+              width: width,
+              child: ScrollConfiguration(
+                behavior: const ShowBarScrollBehavior(
+                  scrollbarPadding: EdgeInsets.symmetric(
+                    vertical: _suggestionInset,
+                  ),
                 ),
-              ),
-              child: ListView.builder(
-                controller: _scrollController,
-                shrinkWrap: true,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: _suggestionInset,
-                  vertical: _listPadding,
+                child: ListView.builder(
+                  controller: _scrollController,
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: _suggestionInset,
+                    vertical: _listPadding,
+                  ),
+                  itemExtent: _itemExtent,
+                  itemCount: widget.details.suggestions.length,
+                  itemBuilder: (context, index) =>
+                      _buildItem(context, index, labels[index], rowWidth),
                 ),
-                itemExtent: _itemExtent,
-                itemCount: widget.details.suggestions.length,
-                itemBuilder: (context, index) =>
-                    _buildItem(context, index, widths.labels[index], rowWidth),
               ),
             ),
           ),

@@ -605,21 +605,10 @@ class ListHeader extends ConsumerWidget {
   }
 }
 
-List<BoxShadow> _floatingShadows(ColorScheme colorScheme, double lift) {
-  final strength = colorScheme.brightness == Brightness.dark ? 3.0 : 1.0;
-  return [
-    BoxShadow(
-      color: colorScheme.shadow.withValues(alpha: 0.08 * strength * lift),
-      blurRadius: 16,
-      offset: const Offset(0, 4),
-    ),
-    BoxShadow(
-      color: colorScheme.shadow.withValues(alpha: 0.04 * strength * lift),
-      blurRadius: 3,
-      offset: const Offset(0, 1),
-    ),
-  ];
-}
+/// A header floating over the rows it pins above, on soft shadows that grow
+/// with its [lift].
+List<BoxShadow> _floatingShadows(ColorScheme colorScheme, double lift) =>
+    colorScheme.neuFloating(lift);
 
 class _GroupIcon extends ConsumerWidget {
   const _GroupIcon({required this.src, required this.name});

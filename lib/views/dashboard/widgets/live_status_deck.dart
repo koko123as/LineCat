@@ -756,25 +756,12 @@ class _CardSlot extends SingleChildLayoutDelegate {
       oldDelegate.placement != placement;
 }
 
-List<BoxShadow> _frontShadows(ColorScheme colorScheme) => [
-  BoxShadow(
-    color: colorScheme.shadow.withValues(alpha: 0.16),
-    blurRadius: 40,
-    offset: const Offset(0, 16),
-  ),
-  BoxShadow(
-    color: colorScheme.shadow.withValues(alpha: 0.06),
-    blurRadius: 6,
-    offset: const Offset(0, 2),
-  ),
-];
+// Soft UI: the front card floats over the base, the cards behind it at half
+// the strength.
+List<BoxShadow> _frontShadows(ColorScheme colorScheme) =>
+    colorScheme.neuFloating();
 
-List<BoxShadow> _backShadows(ColorScheme colorScheme) => [
-  BoxShadow(
-    color: colorScheme.shadow.withValues(alpha: 0.08),
-    blurRadius: 18,
-    offset: const Offset(0, 6),
-  ),
-];
+List<BoxShadow> _backShadows(ColorScheme colorScheme) =>
+    colorScheme.neuFloating(0.5);
 
 void _inert() {}
