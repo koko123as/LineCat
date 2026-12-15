@@ -7,6 +7,7 @@ import 'package:prism_ui/context.dart';
 import 'package:prism_ui/divider.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/l10n.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/press_region.dart';
 import 'package:prism_ui/scroll_behavior.dart';
 import 'package:prism_ui/shape.dart';
@@ -401,18 +402,26 @@ class _SidebarButton extends StatelessWidget {
         selected: selected,
         child: FocusRing(
           shape: _itemShape,
-          child: PressRegion(
-            onTap: onTap,
-            shape: _itemShape,
-            fill: selected == true ? colors.selectedFill : null,
-            overlay: colors.overlay,
-            mouseCursor: SystemMouseCursors.basic,
-            child: Tooltip(
-              message: tooltip,
-              excludeFromSemantics: !tooltipIsLabel,
-              child: IconTheme.merge(
-                data: IconThemeData(size: _iconSize, color: colors.icon),
-                child: SizedBox(height: height, child: child),
+          child: DecoratedBox(
+            decoration: NeuInsetDecoration(
+              shape: _itemShape,
+              color: const Color(0x00000000),
+              colors: context.colorScheme.neu,
+              strength: selected == true ? 1 : 0,
+            ),
+            child: PressRegion(
+              onTap: onTap,
+              shape: _itemShape,
+              fill: selected == true ? colors.selectedFill : null,
+              overlay: colors.overlay,
+              mouseCursor: SystemMouseCursors.basic,
+              child: Tooltip(
+                message: tooltip,
+                excludeFromSemantics: !tooltipIsLabel,
+                child: IconTheme.merge(
+                  data: IconThemeData(size: _iconSize, color: colors.icon),
+                  child: SizedBox(height: height, child: child),
+                ),
               ),
             ),
           ),

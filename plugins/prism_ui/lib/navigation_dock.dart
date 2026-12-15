@@ -14,6 +14,7 @@ import 'package:prism_ui/common_button.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/lens_content.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/theme_data.dart';
@@ -439,22 +440,9 @@ class _Spring extends ChangeNotifier implements ValueListenable<double> {
   }
 }
 
-// A soft, wide drop in the manner of iOS rather than a Material elevation.
-List<BoxShadow> dockShadows(ColorScheme colorScheme) {
-  final strength = colorScheme.brightness == Brightness.dark ? 3.0 : 1.0;
-  return [
-    BoxShadow(
-      color: colorScheme.shadow.withValues(alpha: 0.08 * strength),
-      blurRadius: 24,
-      offset: const Offset(0, 8),
-    ),
-    BoxShadow(
-      color: colorScheme.shadow.withValues(alpha: 0.04 * strength),
-      blurRadius: 3,
-      offset: const Offset(0, 1),
-    ),
-  ];
-}
+// Soft UI: the dock stands out of the base it shares a color with.
+List<BoxShadow> dockShadows(ColorScheme colorScheme) =>
+    colorScheme.neuRaised(NeuDepth.floating);
 
 /// What the dock's parts stand on: a floating surface, or glass.
 class _DockSurface extends StatelessWidget {
@@ -1751,17 +1739,19 @@ class _Lens extends StatelessWidget {
       width: rect.width,
       height: rect.height,
       child: DecoratedBox(
-        decoration: ShapeDecoration(
-          color: glass
-              ? platter.withValues(alpha: platter.a * (1 - lifted))
-              : Color.alphaBlend(
+        decoration: glass
+            ? ShapeDecoration(
+                color: platter.withValues(alpha: platter.a * (1 - lifted)),
+                shape: AppShape.full,
+              )
+            : NeuInsetDecoration(
+                shape: AppShape.full,
+                color: Color.alphaBlend(
                   colorScheme.onSurface.withValues(alpha: 0.08 * lifted),
-                  SurfaceLevel.floatingOf(
-                    colorScheme,
-                  ).next.colorOf(colorScheme),
+                  colorScheme.neu.base,
                 ),
-          shape: AppShape.full,
-        ),
+                colors: colorScheme.neu,
+              ),
       ),
     );
   }

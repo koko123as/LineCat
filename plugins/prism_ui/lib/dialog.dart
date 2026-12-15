@@ -12,6 +12,7 @@ import 'package:prism_ui/input.dart';
 import 'package:prism_ui/liquid_glass.dart';
 import 'package:prism_ui/motion.dart';
 import 'package:prism_ui/navigation_dock.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/theme_data.dart';
@@ -368,10 +369,18 @@ class _AlertFrame extends StatelessWidget {
         child: Align(
           child: ConstrainedBox(
             constraints: const BoxConstraints(minWidth: _minWidth),
-            child: Surface(
-              color: color,
-              shape: AppShape.all(AppCorner.alert),
-              child: child,
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                shape: AppShape.all(AppCorner.alert),
+                shadows: color.a == 0
+                    ? null
+                    : context.colorScheme.neuRaised(NeuDepth.floating),
+              ),
+              child: Surface(
+                color: color,
+                shape: AppShape.all(AppCorner.alert),
+                child: child,
+              ),
             ),
           ),
         ),

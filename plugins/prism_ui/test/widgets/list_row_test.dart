@@ -352,7 +352,7 @@ void main() {
                   )
                   .decoration
               as ShapeDecoration;
-      expect(decoration.color, scheme.glyphFills.of(GlyphTone.data).$1);
+      expect(decoration.color, scheme.neu.base);
     });
 
     testWidgets('takes its plate and glyph colors from the theme by tone', (
@@ -362,7 +362,8 @@ void main() {
         await pumpGlyphRow(tester, toneOf: (_) => tone);
         final badge = find.byType(GlyphBadge);
         final scheme = tester.element(badge).colorScheme;
-        final (plate, glyph) = scheme.glyphFills.of(tone);
+        final plate = scheme.neu.base;
+        final (glyph, _) = scheme.glyphFills.of(tone);
         final decoration =
             tester
                     .widget<DecoratedBox>(

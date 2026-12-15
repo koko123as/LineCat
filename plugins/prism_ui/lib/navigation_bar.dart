@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/context.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/press_region.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/surface.dart';
@@ -95,9 +96,10 @@ class _Destination extends StatelessWidget {
                       child: Transform.scale(
                         scaleX: t,
                         child: DecoratedBox(
-                          decoration: ShapeDecoration(
-                            color: floating.next.colorOf(colorScheme),
+                          decoration: NeuInsetDecoration(
                             shape: AppShape.full,
+                            color: floating.next.colorOf(colorScheme),
+                            colors: colorScheme.neu,
                           ),
                           child: const SizedBox.expand(),
                         ),

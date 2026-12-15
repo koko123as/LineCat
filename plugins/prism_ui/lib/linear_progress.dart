@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/context.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/shape.dart';
 
 /// A pill that fills with [value], or runs two lines along itself while [value]
@@ -65,8 +66,9 @@ class _LinearProgressIndicatorState extends State<LinearProgressIndicator>
       ),
       child: CustomPaint(
         painter: _LinearProgressPainter(
-          track: widget.backgroundColor ?? colorScheme.secondaryContainer,
+          track: widget.backgroundColor ?? colorScheme.neu.recess,
           fill: colorScheme.primary,
+          neu: colorScheme.neu,
           value: value?.clamp(0.0, 1.0),
           textDirection: Directionality.of(context),
           progress: _controller,
@@ -90,6 +92,7 @@ class _LinearProgressPainter extends CustomPainter {
   _LinearProgressPainter({
     required this.track,
     required this.fill,
+    required this.neu,
     required this.value,
     required this.textDirection,
     required this.progress,
@@ -97,6 +100,9 @@ class _LinearProgressPainter extends CustomPainter {
 
   final Color track;
   final Color fill;
+
+  /// Sinks the track into the base.
+  final NeuColors neu;
   final double? value;
   final TextDirection textDirection;
   final Animation<double> progress;
@@ -145,6 +151,14 @@ class _LinearProgressPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     _drawPill(canvas, size, 0, 1, track);
+    final bounds = Offset.zero & size;
+    NeuPainter.inset(
+      canvas,
+      bounds,
+      AppShape.full.getOuterPath(bounds),
+      neu,
+      size.height / 4,
+    );
     final value = this.value;
     if (value != null) {
       _drawPill(canvas, size, 0, value, fill);
@@ -171,6 +185,7 @@ class _LinearProgressPainter extends CustomPainter {
   bool shouldRepaint(_LinearProgressPainter oldDelegate) =>
       oldDelegate.track != track ||
       oldDelegate.fill != fill ||
+      oldDelegate.neu != neu ||
       oldDelegate.value != value ||
       oldDelegate.textDirection != textDirection;
 }

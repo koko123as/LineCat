@@ -955,15 +955,10 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     for (final page in [plain, plain.toPureBlack(true)]) {
       final sheet = page.elevated;
-      expect(sheet.surface, SurfaceLevel.card.colorOf(page));
-      expect(
-        SurfaceLevel.card.colorOf(sheet),
-        SurfaceLevel.block.colorOf(page),
-      );
-      expect(
-        SurfaceLevel.block.colorOf(sheet),
-        SurfaceLevel.inset.colorOf(page),
-      );
+      final sheetColor = SurfaceLevel.page.colorOf(sheet);
+      expect(sheetColor, page.surfaceContainerHighest);
+      expect(SurfaceLevel.card.colorOf(sheet), sheetColor);
+      expect(SurfaceLevel.block.colorOf(sheet), sheetColor);
       final theme = ThemeData(colorScheme: page);
       await tester.pumpWidget(
         TestApp(
@@ -992,7 +987,7 @@ void main() {
           find.ancestor(
             of: title,
             matching: find.byWidgetPredicate(
-              (widget) => widget is Surface && widget.color == sheet.surface,
+              (widget) => widget is Surface && widget.color == sheetColor,
             ),
           ),
           findsWidgets,

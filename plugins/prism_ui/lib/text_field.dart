@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/input_border.dart';
 import 'package:prism_ui/navigation_dock.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/text_loupe.dart';
 import 'package:prism_ui/text_selection_controls.dart';
@@ -698,6 +699,7 @@ class _Container extends StatelessWidget {
           border: value ?? border,
           fill: fill,
           hover: hover,
+          neu: context.colorScheme.neu,
           textDirection: Directionality.of(context),
         ),
         child: child,
@@ -712,12 +714,16 @@ class _ContainerPainter extends CustomPainter {
     required this.border,
     required this.fill,
     required this.hover,
+    required this.neu,
     required this.textDirection,
   });
 
   final ShapeBorder border;
   final Color? fill;
   final Color? hover;
+
+  /// Sinks a filled field into the base.
+  final NeuColors neu;
   final TextDirection textDirection;
 
   @override
@@ -732,6 +738,13 @@ class _ContainerPainter extends CustomPainter {
         Paint()..color = color,
         textDirection: textDirection,
       );
+      NeuPainter.inset(
+        canvas,
+        rect,
+        border.getOuterPath(rect, textDirection: textDirection),
+        neu,
+        NeuDepth.control,
+      );
     }
     border.paint(canvas, rect, textDirection: textDirection);
   }
@@ -741,6 +754,7 @@ class _ContainerPainter extends CustomPainter {
       oldDelegate.border != border ||
       oldDelegate.fill != fill ||
       oldDelegate.hover != hover ||
+      oldDelegate.neu != neu ||
       oldDelegate.textDirection != textDirection;
 }
 
