@@ -46,7 +46,6 @@ _AppSettingProps _$AppSettingPropsFromJson(
         _readTabAnimation(json, 'tabAnimation'),
       ) ??
       TabAnimation.fade,
-  floatingNavigationBar: json['floatingNavigationBar'] as bool? ?? true,
   autoCheckUpdate: json['autoCheckUpdate'] as bool? ?? true,
   updateChannel:
       $enumDecodeNullable(_$UpdateChannelEnumMap, json['updateChannel']) ??
@@ -131,7 +130,6 @@ Map<String, dynamic> _$AppSettingPropsToJson(_AppSettingProps instance) =>
       'closeConnections': instance.closeConnections,
       'delayTestTimeout': instance.delayTestTimeout,
       'tabAnimation': _$TabAnimationEnumMap[instance.tabAnimation]!,
-      'floatingNavigationBar': instance.floatingNavigationBar,
       'autoCheckUpdate': instance.autoCheckUpdate,
       'updateChannel': _$UpdateChannelEnumMap[instance.updateChannel]!,
       'sidebarExpanded': instance.sidebarExpanded,
@@ -522,12 +520,6 @@ _ThemeProps _$ThemePropsFromJson(Map<String, dynamic> json) => _ThemeProps(
   pureBlack: json['pureBlack'] as bool? ?? false,
   sidebarBlur: json['sidebarBlur'] as bool? ?? false,
   filledPrefixIcons: json['filledPrefixIcons'] as bool? ?? false,
-  liquidGlass:
-      $enumDecodeNullable(
-        _$LiquidGlassModeEnumMap,
-        _readLiquidGlass(json, 'liquidGlass'),
-      ) ??
-      LiquidGlassMode.none,
   textScale: json['textScale'] == null
       ? const TextScale()
       : TextScale.fromJson(json['textScale'] as Map<String, dynamic>),
@@ -543,7 +535,6 @@ Map<String, dynamic> _$ThemePropsToJson(_ThemeProps instance) =>
       'pureBlack': instance.pureBlack,
       'sidebarBlur': instance.sidebarBlur,
       'filledPrefixIcons': instance.filledPrefixIcons,
-      'liquidGlass': _$LiquidGlassModeEnumMap[instance.liquidGlass]!,
       'textScale': instance.textScale,
       'systemFontFamily': instance.fontFamily,
     };
@@ -559,12 +550,6 @@ const _$ColorStyleEnumMap = {
   ColorStyle.tinted: 'tinted',
   ColorStyle.soft: 'soft',
   ColorStyle.monochrome: 'monochrome',
-};
-
-const _$LiquidGlassModeEnumMap = {
-  LiquidGlassMode.none: 'none',
-  LiquidGlassMode.standard: 'standard',
-  LiquidGlassMode.ultra: 'ultra',
 };
 
 _Tailscale _$TailscaleFromJson(Map<String, dynamic> json) => _Tailscale(

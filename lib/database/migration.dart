@@ -172,15 +172,9 @@ Config _resetThemeColors(Config config) => config.copyWith(
   ),
 );
 
-// The standard glass became the ultra tier when a lighter standard joined it.
-Config _keepGlassLook(Config config) =>
-    config.themeProps.liquidGlass == LiquidGlassMode.standard
-    ? config.copyWith(
-        themeProps: config.themeProps.copyWith(
-          liquidGlass: LiquidGlassMode.ultra,
-        ),
-      )
-    : config;
+// Raised the liquid glass tier, a setting since removed; kept as a no-op so
+// later steps keep their versions.
+Config _keepGlassLook(Config config) => config;
 
 const _formerSystemColors = {
   0xFFAF52DE: 0xFFCB30E0,

@@ -1100,9 +1100,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get filledIcons => 'Iconos rellenos';
 
   @override
-  String get liquidGlass => 'Liquid Glass';
-
-  @override
   String get keepAliveIntervalDesc => 'Intervalo de keep-alive TCP';
 
   @override
@@ -1147,9 +1144,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get standard => 'Estándar';
-
-  @override
-  String get ultra => 'Ultra';
 
   @override
   String get loose => 'Amplio';
@@ -1906,15 +1900,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get cannotSave => 'No se puede guardar';
-
-  @override
-  String get navigationBarStyle => 'Barra inferior';
-
-  @override
-  String get floating => 'Flotante';
-
-  @override
-  String get docked => 'Fija';
 
   @override
   String get slide => 'Deslizar';

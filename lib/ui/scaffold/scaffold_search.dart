@@ -35,7 +35,6 @@ Widget _buildDockedSearch(
   required VoidCallback onCancel,
 }) {
   final colorScheme = context.colorScheme;
-  final glass = LiquidGlassScope.of(context);
   const height = BottomInsetScope.dockedSearchHeight;
   final rtl = Directionality.of(context) == TextDirection.rtl;
   final field = ElasticPress(
@@ -72,9 +71,8 @@ Widget _buildDockedSearch(
       top: false,
       right: false,
       child: GooSurface(
-        glass: glass ? LiquidGlassStyle.pill(colorScheme) : null,
         color: SurfaceLevel.floatingOf(colorScheme).colorOf(colorScheme),
-        shadows: glass ? const [] : dockShadows(colorScheme),
+        shadows: dockShadows(colorScheme),
         child: ListenableBuilder(
           listenable: Listenable.merge([focusNode, controller]),
           builder: (context, _) {
@@ -273,7 +271,6 @@ class _BarSearch extends StatelessWidget {
     required this.actions,
     required this.actionsWidth,
     required this.cancel,
-    required this.glass,
     required this.color,
     required this.field,
   });
@@ -286,7 +283,6 @@ class _BarSearch extends StatelessWidget {
   final List<Widget> actions;
   final double actionsWidth;
   final Widget? cancel;
-  final LiquidGlassStyle? glass;
   final Color color;
   final Widget field;
 
@@ -490,9 +486,8 @@ class _BarSearch extends StatelessWidget {
             return LiquidGlassFade(
               opacity: opacity,
               child: GooSurface(
-                glass: glass,
                 color: color,
-                child: TonalButtonTheme(glass: glass != null, child: search),
+                child: TonalButtonTheme(child: search),
               ),
             );
           },

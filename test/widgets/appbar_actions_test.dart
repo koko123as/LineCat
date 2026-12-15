@@ -208,39 +208,6 @@ void main() {
     expect(bar.right - tester.getRect(group).right, _insetOf(tester, false));
   });
 
-  testWidgets('on glass a group is one pane, and a lone button its own', (
-    tester,
-  ) async {
-    await _pumpBar(
-      tester,
-      view: _desktop,
-      child: const LiquidGlassScope(
-        enabled: true,
-        child: Scaffold(
-          title: 'Title',
-          iconActions: [
-            IconButtonData(glyph: AppGlyphs.sync, onPressed: _noop),
-            IconButtonData(glyph: AppGlyphs.sort, onPressed: _noop),
-          ],
-          body: SizedBox(),
-        ),
-      ),
-    );
-
-    for (final button in [find.byType(TonalButtonGroup), _back]) {
-      expect(
-        find.descendant(of: button, matching: find.byType(LiquidGlass)),
-        findsOneWidget,
-      );
-    }
-
-    final gesture = await tester.startGesture(tester.getCenter(_back));
-    await tester.pumpAndSettle();
-    await gesture.up();
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('a pointer marks the button of a group under it and slides the '
       'mark to the next', (tester) async {
     await _pumpBar(

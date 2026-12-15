@@ -250,7 +250,6 @@ class _ScanPageState extends ConsumerState<ScanPage>
   @override
   Widget build(BuildContext context) {
     final theme = watchAppTheme(ref, Brightness.dark);
-    final glass = LiquidGlassScope.of(context);
     return Theme(
       data: theme,
       child: AnnotatedRegion<SystemUiOverlayStyle>(
@@ -319,11 +318,10 @@ class _ScanPageState extends ConsumerState<ScanPage>
                         },
                       ),
                     ),
-                    _buildTopBar(glass: glass),
+                    _buildTopBar(),
                     Positioned.fromRect(
                       rect: layout.torch,
                       child: TonalButtonTheme(
-                        glass: glass,
                         child: ScanTorchButton(controller: _controller),
                       ),
                     ),
@@ -337,14 +335,13 @@ class _ScanPageState extends ConsumerState<ScanPage>
     );
   }
 
-  Widget _buildTopBar({required bool glass}) {
+  Widget _buildTopBar() {
     final appLocalizations = context.appLocalizations;
     return Positioned(
       top: 0,
       left: 0,
       right: 0,
       child: TonalButtonTheme(
-        glass: glass,
         child: AppBar(
           systemOverlayStyle: _systemUiOverlayStyle,
           leading: Center(

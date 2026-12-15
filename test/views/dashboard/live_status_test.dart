@@ -70,7 +70,6 @@ void main() {
   Future<void> pumpButton(
     WidgetTester tester, {
     bool separateCore = false,
-    bool glass = false,
     Size size = const Size(800, 900),
   }) async {
     separate = separateCore;
@@ -89,10 +88,7 @@ void main() {
                 alignment: Alignment.topLeft,
                 child: SizedBox(
                   height: 44,
-                  child: TonalButtonTheme(
-                    glass: glass,
-                    child: const LiveStatusButton(),
-                  ),
+                  child: const TonalButtonTheme(child: LiveStatusButton()),
                 ),
               ),
             ),
@@ -530,150 +526,30 @@ void main() {
       );
     });
 
-    testWidgets(
-      'uses primary glass only once the download shows a percentage',
-      (tester) async {
-        final download = container.read(appUpdateStateProvider.notifier);
-        download.value = const UpdateDownloading('v0.9.4', received: 25);
-        await pumpButton(tester, glass: true);
-        final pane = find.descendant(
-          of: find.byType(FilledButton),
-          matching: find.byType(LiquidGlass),
-        );
-        final scheme = tester.element(pane).colorScheme;
-        expect(
-          tester.widget<LiquidGlass>(pane).style,
-          LiquidGlassStyle.regular(scheme),
-        );
-        expect(
-          tester
-              .widget<ActivityIndicator>(find.byType(ActivityIndicator))
-              .color,
-          scheme.onSurface,
-        );
+    testWidgets('uses primary while starting with a count', (tester) async {
+      container.read(coreStatusProvider.notifier).value = CoreStatus.connecting;
+      container.read(appUpdateStateProvider.notifier).value = const UpdateReady(
+        'v0.9.4',
+        '/tmp/update',
+      );
+      await pumpButton(tester, separateCore: true);
 
-        download.value = const UpdateDownloading(
-          'v0.9.4',
-          received: 25,
-          total: 100,
-        );
-        await settle(tester);
-        expect(
-          tester.widget<LiquidGlass>(pane).style,
-          LiquidGlassStyle.tinted(scheme, scheme.primary),
-        );
-        expect(
-          DefaultTextStyle.of(tester.element(find.text('25%'))).style.color,
-          scheme.onPrimary,
-        );
-      },
-    );
-
-    testWidgets(
-      'interpolates one glass pane even when a tint changes mid-flight',
-      (tester) async {
-        final download = container.read(appUpdateStateProvider.notifier);
-        download.value = const UpdateDownloading(
-          'v0.9.4',
-          received: 25,
-          total: 100,
-        );
-        await pumpButton(tester, glass: true, separateCore: true);
-        final pane = find.descendant(
-          of: find.byType(FilledButton),
-          matching: find.byType(LiquidGlass),
-        );
-        final element = tester.element(pane);
-        final scheme = element.colorScheme;
-        final regular = LiquidGlassStyle.regular(scheme);
-        final primary = LiquidGlassStyle.tinted(scheme, scheme.primary);
-        final ready = LiquidGlassStyle.tinted(scheme, scheme.successFill);
-        final stopped = LiquidGlassStyle.tinted(scheme, scheme.errorFill);
-        const motion = PressSurface.lookMotion;
-        final half = motion.duration ~/ 2;
-        final progress = motion.curve.transform(0.5);
-
-        LiquidGlassStyle style() {
-          expect(pane, findsOneWidget);
-          expect(tester.element(pane), same(element));
-          return tester.widget<LiquidGlass>(pane).style;
-        }
-
-        expect(style(), primary);
-        download.value = const UpdateReady('v0.9.4', '/tmp/update');
-        await tester.pump();
-        await tester.pump(half);
-        final middle = LiquidGlassStyle.lerp(primary, ready, progress);
-        expect(style(), middle);
-        expect(middle.tint, isNot(ready.tint));
-        expect(middle.tint, isNot(primary.tint));
-
-        final core = container.read(coreStatusProvider.notifier);
-        core.value = CoreStatus.disconnected;
-        await tester.pump();
-        expect(style(), middle);
-        await tester.pump(half);
-        expect(style(), LiquidGlassStyle.lerp(middle, stopped, progress));
-        await tester.pump(half);
-        expect(style(), stopped);
-
-        core.value = CoreStatus.connecting;
-        await tester.pump();
-        await tester.pump(half);
-        expect(style(), LiquidGlassStyle.lerp(stopped, primary, progress));
-        await tester.pump(half);
-        expect(style(), primary);
-
-        download.value = const UpdateIdle();
-        await tester.pump();
-        await tester.pump(half);
-        expect(style(), LiquidGlassStyle.lerp(primary, regular, progress));
-        await tester.pump(half);
-        expect(style(), regular);
-        await tester.pump(HeldCoreStatus.minimumStart);
-      },
-    );
-
-    for (final glass in [false, true]) {
-      testWidgets('uses primary while starting with a count (glass $glass)', (
-        tester,
-      ) async {
-        container.read(coreStatusProvider.notifier).value =
-            CoreStatus.connecting;
-        container.read(appUpdateStateProvider.notifier).value =
-            const UpdateReady('v0.9.4', '/tmp/update');
-        await pumpButton(tester, separateCore: true, glass: glass);
-
-        final button = find.byType(FilledButton);
-        final scheme = tester.element(button).colorScheme;
-        if (glass) {
-          final pane = find.descendant(
-            of: button,
-            matching: find.byType(LiquidGlass),
-          );
-          expect(
-            tester.widget<LiquidGlass>(pane).style,
-            LiquidGlassStyle.tinted(scheme, scheme.primary),
-          );
-        } else {
-          final surface = find.descendant(
-            of: button,
-            matching: find.byType(PressSurface),
-          );
-          expect(tester.widget<PressSurface>(surface).fill, scheme.primary);
-        }
-        expect(
-          tester
-              .widget<ActivityIndicator>(find.byType(ActivityIndicator))
-              .color,
-          scheme.onPrimary,
-        );
-        expect(
-          DefaultTextStyle.of(tester.element(find.text('2'))).style.color,
-          scheme.onPrimary,
-        );
-      });
-    }
+      final button = find.byType(FilledButton);
+      final scheme = tester.element(button).colorScheme;
+      final surface = find.descendant(
+        of: button,
+        matching: find.byType(PressSurface),
+      );
+      expect(tester.widget<PressSurface>(surface).fill, scheme.primary);
+      expect(
+        tester.widget<ActivityIndicator>(find.byType(ActivityIndicator)).color,
+        scheme.onPrimary,
+      );
+      expect(
+        DefaultTextStyle.of(tester.element(find.text('2'))).style.color,
+        scheme.onPrimary,
+      );
+    });
 
     testWidgets('uses the bar icon colors while starting', (tester) async {
       container.read(coreStatusProvider.notifier).value = CoreStatus.connecting;

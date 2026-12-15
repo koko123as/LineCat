@@ -1059,9 +1059,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get filledIcons => '塗りつぶしアイコン';
 
   @override
-  String get liquidGlass => 'リキッドグラス';
-
-  @override
   String get keepAliveIntervalDesc => 'TCPキープアライブ間隔';
 
   @override
@@ -1105,9 +1102,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get standard => '標準';
-
-  @override
-  String get ultra => '最高';
 
   @override
   String get loose => 'ゆったり';
@@ -1845,15 +1839,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get cannotSave => '保存できません';
-
-  @override
-  String get navigationBarStyle => 'ボトムバー';
-
-  @override
-  String get floating => 'フローティング';
-
-  @override
-  String get docked => '固定';
 
   @override
   String get slide => 'スライド';

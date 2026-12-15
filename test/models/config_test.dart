@@ -1217,21 +1217,18 @@ void main() {
       expect(const ThemeProps().toJson(), isNot(contains('schemeVariant')));
     });
 
-    test('reads the old liquid glass switch as the standard tier', () {
-      LiquidGlassMode modeOf(Object? value) =>
-          ThemeProps.fromJson({'liquidGlass': value}).liquidGlass;
-
-      expect(modeOf(null), LiquidGlassMode.none);
-      expect(modeOf(true), LiquidGlassMode.standard);
-      expect(modeOf(false), LiquidGlassMode.none);
-      for (final mode in LiquidGlassMode.values) {
-        expect(
-          roundTrip(
-            ThemeProps(liquidGlass: mode).toJson,
-            ThemeProps.fromJson,
-          ).liquidGlass,
-          mode,
-        );
+    test('ignores the removed liquid glass and floating bar settings', () {
+      for (final value in [true, false, 'none', 'standard', 'ultra']) {
+        final theme = ThemeProps.fromJson({'liquidGlass': value});
+        expect(theme, ThemeProps.fromJson(const {}));
+        expect(theme.toJson(), isNot(contains('liquidGlass')));
+      }
+      for (final value in [true, false]) {
+        final setting = AppSettingProps.fromJson({
+          'floatingNavigationBar': value,
+        });
+        expect(setting, AppSettingProps.fromJson(const {}));
+        expect(setting.toJson(), isNot(contains('floatingNavigationBar')));
       }
     });
   });

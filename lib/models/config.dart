@@ -318,7 +318,6 @@ abstract class AppSettingProps with _$AppSettingProps {
     @Default(TabAnimation.fade)
     @JsonKey(readValue: _readTabAnimation)
     TabAnimation tabAnimation,
-    @Default(true) bool floatingNavigationBar,
     @Default(true) bool autoCheckUpdate,
     @Default(UpdateChannel.stable) UpdateChannel updateChannel,
     @Default(true)
@@ -583,15 +582,6 @@ Object? _readColorStyle(Map<dynamic, dynamic> json, String key) {
   };
 }
 
-// Older configs say whether glass is on.
-Object? _readLiquidGlass(Map<dynamic, dynamic> json, String key) {
-  return switch (json[key]) {
-    true => LiquidGlassMode.standard.name,
-    false => LiquidGlassMode.none.name,
-    final value => value,
-  };
-}
-
 @freezed
 abstract class ThemeProps with _$ThemeProps {
   const factory ThemeProps({
@@ -604,9 +594,6 @@ abstract class ThemeProps with _$ThemeProps {
     @Default(false) bool pureBlack,
     @Default(false) bool sidebarBlur,
     @Default(false) bool filledPrefixIcons,
-    @Default(LiquidGlassMode.none)
-    @JsonKey(readValue: _readLiquidGlass)
-    LiquidGlassMode liquidGlass,
     @Default(TextScale()) TextScale textScale,
     // `fontFamily` held the names of a removed enum, which old configs may
     // still carry.

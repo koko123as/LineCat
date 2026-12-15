@@ -109,7 +109,6 @@ final _glyphs = {
   'eyedropper': AppGlyphs.eyedropper,
   'motion': AppGlyphs.motion,
   'blur': AppGlyphs.blur,
-  'liquidGlass': AppGlyphs.liquidGlass,
   'font': AppGlyphs.font,
   'textSize': AppGlyphs.textSize,
   'language': AppGlyphs.language,

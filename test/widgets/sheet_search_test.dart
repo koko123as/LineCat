@@ -180,15 +180,10 @@ void main() {
     expect(find.byType(SearchField), findsNothing);
   });
 
-  Future<void> openModalSheet(
-    WidgetTester tester, {
-    Widget? body,
-    bool glass = false,
-  }) async {
+  Future<void> openModalSheet(WidgetTester tester, {Widget? body}) async {
     await tester.pumpWidget(
       TestApp(
         wrapInProviderScope: true,
-        liquidGlass: glass ? LiquidGlassQuality.ultra : null,
         child: Builder(
           builder: (context) => TextButton(
             onPressed: () => showDialog<void>(
@@ -273,14 +268,6 @@ void main() {
           .first,
     );
     expect(material.color, isNull);
-  });
-
-  testWidgets('a docked field stands on glass in place of its fill', (
-    tester,
-  ) async {
-    await openModalSheet(tester, glass: true);
-
-    expect(dockOf(tester).glass, isNotNull);
   });
 
   Future<void> openSnapSheet(WidgetTester tester) async {
