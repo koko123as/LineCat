@@ -9,12 +9,12 @@ file-exempt lib/ui/icons/app_glyphs.dart
 file-lines lib/models/common.dart 1070
 file-lines lib/providers/database.dart 1109
 file-lines lib/views/dashboard/widgets/connections_table.dart 902
-file-lines lib/views/proxies/list.dart 804
+file-lines lib/views/proxies/list.dart 802
 file-lines lib/views/theme_preview.dart 891
 fn-lines lib/database/database.dart::Database._migrateToCustomProfiles 133
 fn-lines lib/features/connection/mitm_exchange_detail.dart::_MitmExchangeDetail._buildOverview 127
 fn-lines lib/features/connection/tracker_timeline.dart::trackerTimelineEvents 158
-fn-lines lib/pages/error.dart::_InitErrorScreenState.build 128
+fn-lines lib/pages/error.dart::_InitErrorScreenState.build 127
 fn-lines lib/ui/list_item.dart::ListItem.build 127
 fn-lines lib/views/config/dns.dart::_DnsOverrideSpec.fieldOf 158
 fn-lines lib/views/dashboard/dashboard.dart::_DesktopDashboard.build 126
