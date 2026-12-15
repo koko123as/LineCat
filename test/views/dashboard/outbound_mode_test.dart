@@ -65,11 +65,12 @@ void main() {
       .ancestor(of: find.text(mode.label), matching: find.byType(PressRegion))
       .first;
 
-  ShapeDecoration decorationOf(WidgetTester tester, Mode mode) {
+  NeuInsetDecoration decorationOf(WidgetTester tester, Mode mode) {
     final container = find
         .ancestor(of: buttonOf(mode), matching: find.byType(Container))
         .first;
-    return tester.widget<Container>(container).decoration! as ShapeDecoration;
+    final decoration = tester.widget<Container>(container).decoration;
+    return decoration! as NeuInsetDecoration;
   }
 
   double startRadiusOf(WidgetTester tester, Mode mode) {

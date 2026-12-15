@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/navigation_dock.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/press_region.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/surface.dart';
@@ -114,8 +115,8 @@ class _RenderRaisedRow extends RenderFlex {
 }
 
 /// M3 Expressive connected buttons: the ends round off the group, the inner
-/// corners stay tight, and the selected one turns into a full pill. Each one
-/// swells under a press.
+/// corners stay tight, and the selected one turns into a full pill while the
+/// rest sit recessed in the base. Each one swells under a press.
 class ConnectedButton extends StatelessWidget {
   const ConnectedButton({
     super.key,
@@ -172,9 +173,11 @@ class ConnectedButton extends StatelessWidget {
               standsOff: selected,
               child: Container(
                 clipBehavior: Clip.antiAlias,
-                decoration: ShapeDecoration(
-                  color: Color.lerp(background, colorScheme.primary, amount),
+                decoration: NeuInsetDecoration(
                   shape: shape,
+                  color: Color.lerp(background, colorScheme.primary, amount)!,
+                  colors: colorScheme.neu,
+                  strength: 1 - amount,
                 ),
                 child: PressRegion(
                   shape: shape,
