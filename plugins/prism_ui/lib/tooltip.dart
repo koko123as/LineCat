@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:prism_ui/context.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/shape.dart';
-import 'package:prism_ui/theme_data.dart';
+import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/typography.dart';
 
 /// A short message over a widget, shown by hovering or long pressing it.
@@ -63,13 +65,10 @@ class _TooltipBox extends StatelessWidget {
       TargetPlatform.fuchsia ||
       TargetPlatform.iOS => false,
     };
-    final dark = Theme.brightnessOf(context) == Brightness.dark;
+    final colorScheme = context.colorScheme;
     final style = AppTextStyle.subheadline
         .of(context)
-        .copyWith(
-          color: dark ? Colors.black : Colors.white,
-          fontSize: desktop ? 12 : 14,
-        );
+        .copyWith(color: colorScheme.onSurface, fontSize: desktop ? 12 : 14);
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: desktop ? 24 : 32),
       child: DefaultTextStyle(
@@ -77,7 +76,8 @@ class _TooltipBox extends StatelessWidget {
         child: Container(
           decoration: ShapeDecoration(
             shape: AppShape.xs,
-            color: dark ? const Color(0xE6FFFFFF) : const Color(0xE6616161),
+            color: SurfaceLevel.floatingOf(colorScheme).colorOf(colorScheme),
+            shadows: colorScheme.neuFloating(),
           ),
           padding: EdgeInsets.symmetric(
             horizontal: desktop ? 8 : 16,
