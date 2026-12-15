@@ -49,7 +49,9 @@ void main() {
   test(
     'readApart and watchApart read file-backed WAL databases off-isolate',
     () async {
-      final dir = await Directory.systemTemp.createTemp('seasoncat_read_apart_');
+      final dir = await Directory.systemTemp.createTemp(
+        'seasoncat_read_apart_',
+      );
       addTearDown(() => dir.delete(recursive: true));
       final file = File('${dir.path}/test.sqlite');
       final db = Database.onFile(file);
