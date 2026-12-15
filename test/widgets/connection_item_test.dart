@@ -569,9 +569,9 @@ void main() {
             (widget) =>
                 widget is ClipPath ||
                 widget is ColoredBox ||
-                widget is DecoratedBox &&
-                    (widget.decoration as ShapeDecoration).shape
-                        is! CircleBorder,
+                // The predicate runs over the whole tree, where the row's
+                // labels are pressed in by decorations of their own.
+                widget is DecoratedBox && !_isLiveDot(widget.decoration),
           ),
         ),
         findsNothing,
@@ -830,3 +830,7 @@ Finder _figure(String text) => find.byWidgetPredicate(
   (widget) =>
       widget is PlainTextLines && widget.lines.any((line) => line.text == text),
 );
+
+/// The live dot on a well's corner, the one decoration it may carry.
+bool _isLiveDot(Decoration decoration) =>
+    decoration is ShapeDecoration && decoration.shape is CircleBorder;
