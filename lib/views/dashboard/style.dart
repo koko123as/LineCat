@@ -63,9 +63,6 @@ class DashboardColors {
   final Color onWarnFill;
 }
 
-/// Values are the design's CSS shadows. A CSS blur is twice its sigma while
-/// Flutter turns a blur radius r into a sigma of 0.577 r + 0.5, so each one
-/// goes through [_blur] or it renders a third heavier.
 abstract final class DashboardShadows {
   /// A card raised out of the soft base it shares a color with.
   static List<BoxShadow> e1(BuildContext context) =>
@@ -75,29 +72,9 @@ abstract final class DashboardShadows {
   static List<BoxShadow> e2(BuildContext context) =>
       context.colorScheme.neuRaised(NeuDepth.floating + 4);
 
+  /// A small mark, the exit flag, raised just off what it sits on.
   static List<BoxShadow> mark(BuildContext context) =>
-      context.colorScheme.brightness == Brightness.dark
-      ? _markDark
-      : _markLight;
-
-  static BoxShadow _shadow(
-    int alpha,
-    double y,
-    double cssBlur, [
-    double spread = 0,
-  ]) => BoxShadow(
-    color: Color.fromARGB(alpha, 0, 0, 0),
-    offset: Offset(0, y),
-    blurRadius: _blur(cssBlur),
-    spreadRadius: spread,
-  );
-
-  static double _blur(double cssBlur) =>
-      cssBlur <= 1 ? 0 : (cssBlur / 2 - 0.5) / 0.57735;
-
-  static final _markLight = [_shadow(0x14, 1, 2), _shadow(0x24, 4, 10)];
-
-  static final _markDark = [_shadow(0x36, 1, 2), _shadow(0x5C, 4, 10)];
+      context.colorScheme.neuRaised(NeuDepth.small / 2);
 }
 
 /// Off the [AppCorner] scale: a dashboard card is taller than any other
