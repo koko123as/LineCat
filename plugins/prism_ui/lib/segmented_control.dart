@@ -436,9 +436,7 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
                         : null,
                   ),
                   child: RepaintBoundary(
-                    child: lift == 0
-                        ? const _Thumb()
-                        : _Thumb(glassLift: lift),
+                    child: lift == 0 ? const _Thumb() : _Thumb(glassLift: lift),
                   ),
                 ),
               );

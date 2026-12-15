@@ -209,8 +209,8 @@ class Card extends StatelessWidget {
     return SurfaceRelief(
       colors: colorScheme.neu,
       depth: switch (level) {
-        SurfaceLevel.page || SurfaceLevel.card =>
-          grouped ? NeuDepth.row : NeuDepth.card,
+        SurfaceLevel.page ||
+        SurfaceLevel.card => grouped ? NeuDepth.row : NeuDepth.card,
         SurfaceLevel.block => NeuDepth.control,
         SurfaceLevel.inset => NeuDepth.small,
       },
