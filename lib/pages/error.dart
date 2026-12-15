@@ -304,6 +304,7 @@ class _Notice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
+    final fill = SurfaceLevel.floatingOf(colorScheme).colorOf(colorScheme);
     return ValueListenableBuilder(
       valueListenable: notice,
       builder: (context, value, _) {
@@ -319,8 +320,9 @@ class _Notice extends StatelessWidget {
               child: Center(
                 child: DecoratedBox(
                   decoration: ShapeDecoration(
-                    color: colorScheme.inverseSurface,
+                    color: fill,
                     shape: AppShape.lg,
+                    shadows: colorScheme.neuFloating(),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -331,7 +333,7 @@ class _Notice extends StatelessWidget {
                       value.text,
                       style: AppTextStyle.subheadline
                           .of(context)
-                          .copyWith(color: colorScheme.onInverseSurface),
+                          .copyWith(color: colorScheme.onSurface),
                     ),
                   ),
                 ),
