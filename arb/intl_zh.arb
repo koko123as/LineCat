@@ -326,8 +326,6 @@
   "proxyGroup": "策略组",
   "go": "前往",
   "externalLink": "外部链接",
-  "otherContributors": "其他贡献者",
-  "appIconDesign": "应用图标设计",
   "autoCloseConnections": "自动关闭连接",
   "onlyStatisticsProxy": "仅统计代理流量",
   "showNotificationStopAction": "通知栏显示停止按钮",

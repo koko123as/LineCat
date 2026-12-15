@@ -326,8 +326,6 @@
   "proxyGroup": "プロキシグループ",
   "go": "開く",
   "externalLink": "外部リンク",
-  "otherContributors": "その他の貢献者",
-  "appIconDesign": "アプリアイコンのデザイン",
   "autoCloseConnections": "接続を自動的に閉じる",
   "onlyStatisticsProxy": "プロキシトラフィックのみ集計",
   "showNotificationStopAction": "通知に停止ボタンを表示",

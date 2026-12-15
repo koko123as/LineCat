@@ -326,8 +326,6 @@
   "proxyGroup": "프록시 그룹",
   "go": "이동",
   "externalLink": "외부 링크",
-  "otherContributors": "기타 기여자",
-  "appIconDesign": "앱 아이콘 디자인",
   "autoCloseConnections": "연결 자동 종료",
   "onlyStatisticsProxy": "프록시 트래픽만 집계",
   "showNotificationStopAction": "알림에 중지 버튼 표시",
