@@ -33,6 +33,7 @@ class ChangelogBuildResult {
     required this.changelog,
     required this.warnings,
     this.commitIdsByTag = const <String, Set<String>>{},
+    this.underivable = const <String>{},
   });
 
   final Changelog changelog;
@@ -42,6 +43,11 @@ class ChangelogBuildResult {
   /// that produced no entry. `verify` uses it to allow hand written entries as
   /// long as they point at a commit that really is in the version's range.
   final Map<String, Set<String>> commitIdsByTag;
+
+  /// Versions whose range starts at a boundary tag this clone lacks. Git
+  /// cannot say which commits they hold, so they are kept as recorded (or left
+  /// empty) and `verify` skips them rather than walking the whole history.
+  final Set<String> underivable;
 }
 
 class ChangelogBuilder {
@@ -58,6 +64,10 @@ class ChangelogBuilder {
         if (!version.prerelease) version.tag: version,
     };
     final boundaryTag = VersionTag.tryParse(boundary);
+    final boundaryRef = boundaryTag == null
+        ? null
+        : git.resolveVersion(boundaryTag.name);
+    final boundaryMissing = boundaryTag != null && boundaryRef == null;
     final stable = git
         .stableTags()
         .where((tag) => boundaryTag == null || tag.compareTo(boundaryTag) > 0)
@@ -65,17 +75,33 @@ class ChangelogBuilder {
     final parser = ChangelogParser();
     final versions = <ChangelogVersion>[];
     final commitIdsByTag = <String, Set<String>>{};
+    final underivable = <String>{};
+    final warnings = <String>[];
 
-    if (pending != null && !git.tagExists(pending.tag)) {
-      final commits = git.commits(
-        from: stable.isEmpty ? boundaryTag?.name : stable.first.name,
-        to: 'HEAD',
-      );
-      commitIdsByTag[pending.tag] = _idsOf(commits);
+    String unbounded(String tag) =>
+        '$tag starts at $boundary, which this repository has neither as a '
+        'tag nor as a release commit; its commits are not derived';
+
+    final pendingTag = pending != null && !git.tagExists(pending.tag)
+        ? pending.tag
+        : null;
+    if (pending != null && pendingTag != null) {
+      final unknownStart = stable.isEmpty && boundaryMissing;
+      final commits = unknownStart
+          ? const <RawCommit>[]
+          : git.commits(
+              from: stable.isEmpty ? boundaryRef : stable.first.ref,
+              to: 'HEAD',
+            );
+      if (unknownStart) {
+        underivable.add(pendingTag);
+        warnings.add(unbounded(pendingTag));
+      }
+      commitIdsByTag[pendingTag] = _idsOf(commits);
       versions.add(
         ChangelogVersion(
           version: pending.version,
-          tag: pending.tag,
+          tag: pendingTag,
           date: pending.date,
           prerelease: pending.prerelease,
           groups: groupItems(parser.parseAll(commits)),
@@ -85,12 +111,33 @@ class ChangelogBuilder {
 
     for (var index = 0; index < stable.length; index++) {
       final tag = stable[index];
-      final previous = index + 1 < stable.length
-          ? stable[index + 1].name
-          : boundaryTag?.name;
-      final commits = git.commits(from: previous, to: tag.name);
-      commitIdsByTag[tag.name] = _idsOf(commits);
+      // A prerelease of a version whose release commit is already here: the
+      // pending section is the one being published, so it takes the tag.
+      if (tag.name == pendingTag) {
+        continue;
+      }
       final existing = kept[tag.name];
+      if (index + 1 >= stable.length && boundaryMissing) {
+        underivable.add(tag.name);
+        if (existing == null) {
+          warnings.add(unbounded(tag.name));
+        }
+        versions.add(
+          existing ??
+              ChangelogVersion(
+                version: tag.version,
+                tag: tag.name,
+                date: git.tagDate(tag.ref),
+                groups: const <ChangelogGroup>[],
+              ),
+        );
+        continue;
+      }
+      final previous = index + 1 < stable.length
+          ? stable[index + 1].ref
+          : boundaryRef;
+      final commits = git.commits(from: previous, to: tag.ref);
+      commitIdsByTag[tag.name] = _idsOf(commits);
       if (existing != null) {
         versions.add(existing);
         continue;
@@ -99,7 +146,7 @@ class ChangelogBuilder {
         ChangelogVersion(
           version: tag.version,
           tag: tag.name,
-          date: git.tagDate(tag.name),
+          date: git.tagDate(tag.ref),
           groups: groupItems(parser.parseAll(commits)),
         ),
       );
@@ -107,8 +154,9 @@ class ChangelogBuilder {
 
     return ChangelogBuildResult(
       changelog: Changelog(versions: versions),
-      warnings: parser.warnings,
+      warnings: [...parser.warnings, ...warnings],
       commitIdsByTag: commitIdsByTag,
+      underivable: underivable,
     );
   }
 

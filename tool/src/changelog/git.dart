@@ -4,6 +4,9 @@ import 'models.dart';
 
 final _tagPattern = RegExp(r'^v(\d+)\.(\d+)\.(\d+)(?:-pre\.(\d+))?$');
 
+/// Subject of the commit `tool/release.sh stable` makes before it tags.
+final _releaseSubject = RegExp(r'^chore\(release\): (v\d+\.\d+\.\d+)$');
+
 const _fieldSeparator = '\u001f';
 const _recordSeparator = '\u001e';
 
@@ -19,15 +22,29 @@ class VersionTag implements Comparable<VersionTag> {
     required this.minor,
     required this.patch,
     this.pre,
-  });
+    String? ref,
+  }) : ref = ref ?? name;
 
   final String name;
+
+  /// What git resolves for this version: the tag itself, or the hash of the
+  /// release commit standing in for a tag this clone does not have.
+  final String ref;
   final int major;
   final int minor;
   final int patch;
   final int? pre;
 
   bool get isPrerelease => pre != null;
+
+  VersionTag at(String ref) => VersionTag(
+    name: name,
+    major: major,
+    minor: minor,
+    patch: patch,
+    pre: pre,
+    ref: ref,
+  );
 
   String get version => '$major.$minor.$patch';
 
@@ -89,6 +106,11 @@ class Git {
 
   final String? workingDirectory;
 
+  /// Release tags reachable from [revision], newest first.
+  ///
+  /// A stable version whose tag this clone lacks (a mirror that never fetched
+  /// the upstream tags) is still found through its `chore(release): vX.Y.Z`
+  /// commit, so the ranges between releases stay the ones the tags would give.
   List<VersionTag> versionTags({String revision = 'HEAD'}) {
     final output = _run(['tag', '--merged', revision]);
     final tags = output
@@ -96,9 +118,44 @@ class Git {
         .map(VersionTag.tryParse)
         .whereType<VersionTag>()
         .toList();
+    final names = <String>{for (final tag in tags) tag.name};
+    for (final release in releaseCommits(revision: revision).entries) {
+      if (names.add(release.key)) {
+        tags.add(VersionTag.tryParse(release.key)!.at(release.value));
+      }
+    }
     tags.sort((a, b) => b.compareTo(a));
     return tags;
   }
+
+  /// Hash of each stable release commit reachable from [revision], by the tag
+  /// it was made for. The newest commit wins when a subject repeats.
+  Map<String, String> releaseCommits({String revision = 'HEAD'}) {
+    final output = _run([
+      'log',
+      '--format=%H$_fieldSeparator%s',
+      '--extended-regexp',
+      r'--grep=^chore\(release\): v[0-9]+\.[0-9]+\.[0-9]+$',
+      revision,
+    ]);
+    final commits = <String, String>{};
+    for (final line in output.split('\n')) {
+      final fields = line.split(_fieldSeparator);
+      if (fields.length < 2) {
+        continue;
+      }
+      final match = _releaseSubject.firstMatch(fields[1].trim());
+      if (match != null) {
+        commits.putIfAbsent(match.group(1)!, () => fields[0].trim());
+      }
+    }
+    return commits;
+  }
+
+  /// What git can resolve for the version tagged [name]: the tag when it
+  /// exists, else its release commit reachable from [revision], else null.
+  String? resolveVersion(String name, {String revision = 'HEAD'}) =>
+      tagExists(name) ? name : releaseCommits(revision: revision)[name];
 
   List<VersionTag> stableTags({String revision = 'HEAD'}) => versionTags(
     revision: revision,
