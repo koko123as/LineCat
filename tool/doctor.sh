@@ -28,7 +28,7 @@ required dart 'tool/ scripts'
 required cargo 'the build hook compiles Concord, the Helper and rust_api, even for flutter test'
 required rustup 'the toolchain pinned in concord/rust-toolchain.toml'
 
-for module in concord plugins/prism_ui; do
+for module in concord; do
   if [ -n "$(ls -A "$root/$module" 2>/dev/null)" ]; then
     ok "submodule $module"
   else
