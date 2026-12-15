@@ -430,7 +430,7 @@ class _MiniScreenPainter extends CustomPainter {
     if (_glass) {
       _paintGlassBar(canvas, geometry, shadow);
     } else if (floatingBar) {
-      _fill(canvas, geometry.bar, dock, AppShape.full, shadows: [shadow]);
+      _fill(canvas, geometry.bar, dock, AppShape.full);
     } else {
       canvas.drawRect(geometry.bar, Paint()..color = dock);
     }
