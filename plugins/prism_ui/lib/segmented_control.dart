@@ -428,15 +428,21 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
               final lift = _glassLift;
               return Positioned.fromRect(
                 rect: _lens,
-                child: DecoratedBox(
-                  decoration: ShapeDecoration(
-                    shape: AppShape.full,
-                    shadows: lift == 0
-                        ? context.colorScheme.neuRaised(NeuDepth.small)
-                        : null,
-                  ),
-                  child: RepaintBoundary(
-                    child: lift == 0 ? const _Thumb() : _Thumb(glassLift: lift),
+                // The thumb's raised shadow lets taps through to the
+                // segments under it, as the thumb itself does.
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      shape: AppShape.full,
+                      shadows: lift == 0
+                          ? context.colorScheme.neuRaised(NeuDepth.small)
+                          : null,
+                    ),
+                    child: RepaintBoundary(
+                      child: lift == 0
+                          ? const _Thumb()
+                          : _Thumb(glassLift: lift),
+                    ),
                   ),
                 ),
               );
