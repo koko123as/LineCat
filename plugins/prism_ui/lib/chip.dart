@@ -2,9 +2,11 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/button.dart';
 import 'package:prism_ui/card.dart';
+import 'package:prism_ui/card_surface.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/measure.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/press_surface.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/typography.dart';
@@ -108,9 +110,16 @@ class TonalChip extends StatelessWidget {
       ),
     );
     final onPressed = this.onPressed;
+    final neu = context.colorScheme.neu;
     if (onPressed == null) {
+      // A label is pressed into what it sits on.
       return DecoratedBox(
-        decoration: ShapeDecoration(color: color, shape: AppShape.sm),
+        decoration: NeuInsetDecoration(
+          shape: AppShape.sm,
+          color: color,
+          colors: neu,
+          depth: NeuDepth.small / 2,
+        ),
         child: content,
       );
     }
@@ -119,6 +128,7 @@ class TonalChip extends StatelessWidget {
       shape: AppShape.sm,
       inkColor: foregroundColor,
       childFills: true,
+      relief: SurfaceRelief(colors: neu, depth: NeuDepth.small),
       onPressed: onPressed,
       child: content,
     );
