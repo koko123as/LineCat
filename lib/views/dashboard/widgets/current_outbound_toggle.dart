@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data' show Float64List;
 import 'dart:ui' show clampDouble, lerpDouble;
 
 import 'package:season_cat/common/common.dart';
@@ -168,7 +169,7 @@ class _OutboundStartToggleState extends State<OutboundStartToggle>
           painter: _MorphPainter(
             progress: _progress.value,
             color: Color.alphaBlend(ink.withValues(alpha: overlay), fill),
-            shadow: colorScheme.primary.withValues(alpha: 0.3),
+            neu: colorScheme.neu,
             ring: focused ? focusRingSide(colorScheme, standsOff: true) : null,
           ),
           child: child,
@@ -183,46 +184,47 @@ class _MorphPainter extends CustomPainter {
   const _MorphPainter({
     required this.progress,
     required this.color,
-    required this.shadow,
+    required this.neu,
     required this.ring,
   });
 
-  static const _shadowOffset = Offset(0, 6);
-  static const _shadowBlur = 14.0;
-
   final double progress;
   final Color color;
-  final Color shadow;
+  final NeuColors neu;
   final BorderSide? ring;
+
+  /// In pixels, so the shadows keep their light from the top left as it turns.
+  Path _outlineOn(Path path, Size size) {
+    final turn = _morphTurn(progress);
+    final a = size.width * math.cos(turn);
+    final b = size.width * math.sin(turn);
+    final c = -size.height * math.sin(turn);
+    final d = size.height * math.cos(turn);
+    final tx = size.width / 2 - (a + c) / 2;
+    final ty = size.height / 2 - (b + d) / 2;
+    return path.transform(
+      Float64List.fromList([a, b, 0, 0, c, d, 0, 0, 0, 0, 1, 0, tx, ty, 0, 1]),
+    );
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     final path = _morphPath(progress);
+    final outline = _outlineOn(path, size);
+    NeuPainter.raised(
+      canvas,
+      Offset.zero & size,
+      (_) => outline,
+      neu,
+      NeuDepth.card,
+    );
     canvas
       ..save()
       ..translate(size.width / 2, size.height / 2)
       ..rotate(_morphTurn(progress))
       ..scale(size.width, size.height)
-      ..translate(-0.5, -0.5);
-    if (shadow.a > 0) {
-      canvas
-        ..save()
-        ..translate(
-          _shadowOffset.dx / size.width,
-          _shadowOffset.dy / size.height,
-        )
-        ..drawPath(
-          path,
-          Paint()
-            ..color = shadow
-            ..maskFilter = MaskFilter.blur(
-              BlurStyle.normal,
-              _shadowBlur / 2 / size.width,
-            ),
-        )
-        ..restore();
-    }
-    canvas.drawPath(path, Paint()..color = color);
+      ..translate(-0.5, -0.5)
+      ..drawPath(path, Paint()..color = color);
     if (ring case final ring?) {
       strokeUnitShape(canvas, path, size.width, ring);
     }
@@ -233,7 +235,7 @@ class _MorphPainter extends CustomPainter {
   bool shouldRepaint(_MorphPainter oldDelegate) =>
       oldDelegate.progress != progress ||
       oldDelegate.color != color ||
-      oldDelegate.shadow != shadow ||
+      oldDelegate.neu != neu ||
       oldDelegate.ring != ring;
 }
 
