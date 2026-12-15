@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/context.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/press_region.dart';
 import 'package:prism_ui/shape.dart';
 
@@ -33,9 +34,6 @@ class Checkbox extends StatelessWidget {
     final active = enabled
         ? colorScheme.primary
         : colorScheme.onSurface.withValues(alpha: 0.38);
-    final idle = enabled
-        ? colorScheme.onSurfaceVariant
-        : colorScheme.onSurface.withValues(alpha: 0.38);
     return Semantics(
       checked: value == true,
       mixed: value == null,
@@ -60,7 +58,8 @@ class Checkbox extends StatelessWidget {
                       progress: t,
                       shape: shape,
                       active: active,
-                      idle: idle,
+                      neu: colorScheme.neu,
+                      recess: enabled ? 1 : 0.4,
                       mark: enabled
                           ? colorScheme.onPrimary
                           : colorScheme.surface,
@@ -82,7 +81,8 @@ class _CheckPainter extends CustomPainter {
     required this.progress,
     required this.shape,
     required this.active,
-    required this.idle,
+    required this.neu,
+    required this.recess,
     required this.mark,
     required this.dash,
   });
@@ -90,7 +90,10 @@ class _CheckPainter extends CustomPainter {
   final double progress;
   final ShapeBorder shape;
   final Color active;
-  final Color idle;
+  final NeuColors neu;
+
+  /// How far the unchecked box sinks, from 0 for a flat fill to 1.
+  final double recess;
   final Color mark;
   final bool dash;
 
@@ -98,12 +101,19 @@ class _CheckPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     if (progress < 1) {
+      final rest = 1 - progress;
+      final path = shape.getOuterPath(rect);
       canvas.drawPath(
-        shape.getOuterPath(rect.deflate(1)),
-        Paint()
-          ..color = idle.withValues(alpha: idle.a * (1 - progress))
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2,
+        path,
+        Paint()..color = neu.recess.withValues(alpha: neu.recess.a * rest),
+      );
+      NeuPainter.inset(
+        canvas,
+        rect,
+        path,
+        neu,
+        NeuDepth.small,
+        strength: recess * rest,
       );
     }
     if (progress == 0) {
@@ -139,7 +149,8 @@ class _CheckPainter extends CustomPainter {
       oldDelegate.progress != progress ||
       oldDelegate.shape != shape ||
       oldDelegate.active != active ||
-      oldDelegate.idle != idle ||
+      oldDelegate.neu != neu ||
+      oldDelegate.recess != recess ||
       oldDelegate.mark != mark ||
       oldDelegate.dash != dash;
 }
