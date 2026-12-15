@@ -32,18 +32,12 @@ cask "seasoncat" do
 
   uninstall quit: [
     "com.season.cat",
-    "com.follow.clash",
   ]
 
-  # com.follow.clash is the bundle id releases used before com.season.cat.
   zap trash: [
     "~/Library/Application Support/com.season.cat",
     "~/Library/Caches/com.season.cat",
     "~/Library/Preferences/com.season.cat.plist",
     "~/Library/Saved Application State/com.season.cat.savedState",
-    "~/Library/Application Support/com.follow.clash",
-    "~/Library/Caches/com.follow.clash",
-    "~/Library/Preferences/com.follow.clash.plist",
-    "~/Library/Saved Application State/com.follow.clash.savedState",
   ]
 end

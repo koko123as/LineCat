@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:season_cat/common/constant.dart';
 import 'package:season_cat/common/datetime.dart';
 import 'package:season_cat/common/future.dart';
-import 'package:season_cat/common/legacy_data.dart';
 import 'package:season_cat/common/release_asset.dart';
 import 'package:season_cat/common/snowflake.dart';
 import 'package:season_cat/common/system.dart';
@@ -19,11 +18,9 @@ class AppPath {
   late ResolveOnce<Directory> _tempDir;
   Completer<Directory> cacheDir = Completer();
 
-  /// Moves the data of a release from before the identifier changed in on
-  /// first use.
   @visibleForTesting
   static Future<Directory> Function() supportDirectory =
-      supportDirectoryWithLegacyData;
+      getApplicationSupportDirectory;
 
   @visibleForTesting
   static Future<Directory> Function() temporaryDirectory =

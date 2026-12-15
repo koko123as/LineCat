@@ -39,9 +39,6 @@ void main() {
         });
       };
       try {
-        // Moves the data of a release from before the app identifier changed
-        // before anything reads it, the macOS user defaults included.
-        await appPath.homeDirPath;
         await RustLib.init();
         final version = await system.init(() => app!.getDeviceInfo());
         final container = await bootstrap.init(version);

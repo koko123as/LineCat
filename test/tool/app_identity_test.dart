@@ -78,11 +78,6 @@ void main() {
       setup,
       contains('{userappdata}\\$companyDirectory\\$productDirectory'),
     );
-    expect(
-      setup,
-      contains(r'{userappdata}\com.follow\clash'),
-      reason: 'uninstalling still clears data the old identifier kept',
-    );
   });
 
   test('Linux installs under the app binary and package names', () {
