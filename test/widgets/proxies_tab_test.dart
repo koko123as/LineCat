@@ -876,7 +876,9 @@ void main() {
           (rgb.$3 - (c.b * 255).round()).abs(),
         ),
       );
-      expect(channelDiff(interiorRgb, bg), greaterThan(8));
+      // A soft card shares the page's color and stands out by its shadows,
+      // so its face matches the background the edge fades into.
+      expect(channelDiff(interiorRgb, bg), lessThanOrEqualTo(3));
       expect(channelDiff(edgeRgb, bg), lessThanOrEqualTo(3));
 
       var fadeWrapperRebuilds = 0;
