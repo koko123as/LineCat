@@ -129,9 +129,6 @@ void main() {
     tester,
   ) async {
     await pump(tester, const OutboundModeCard());
-    final colorScheme = Theme.of(
-      tester.element(find.byType(OutboundModeCard)),
-    ).colorScheme;
     double swellOf(Mode mode) {
       final box = tester.renderObject<RenderBox>(buttonOf(mode));
       return ElasticPress.paintBoundsOf(box).width / box.size.width;
@@ -152,19 +149,29 @@ void main() {
           matching: find.byWidgetPredicate((widget) => widget is Flex),
         )
         .first;
-    final recess = colorScheme.neu.recess;
-    final fills = <Color>[];
+    // Paint keeps its colour in float32, so compare packed ARGB rather than
+    // Color equality. Each segment fills its own decoration colour; the
+    // pressed one must be filled last, over its neighbours.
+    int fillOf(Mode mode) => decorationOf(tester, mode).color.toARGB32();
+    final segments = {for (final mode in Mode.values) fillOf(mode)};
+    final fills = <int>[];
     expect(
       tester.renderObject(row),
       paints..everything((method, args) {
-        final color = method == #drawPath ? (args[1] as Paint).color : null;
-        if (color == recess || color == colorScheme.primary) {
-          fills.add(color!);
+        if (method == #drawPath) {
+          final color = (args[1] as Paint).color.toARGB32();
+          if (segments.contains(color)) {
+            fills.add(color);
+          }
         }
         return true;
       }),
     );
-    expect(fills, [recess, recess, colorScheme.primary]);
+    expect(fills, [
+      fillOf(Mode.global),
+      fillOf(Mode.direct),
+      fillOf(Mode.rule),
+    ]);
 
     await gesture.up();
     await tester.pumpAndSettle();
