@@ -91,10 +91,16 @@ extension NeuColorScheme on ColorScheme {
     ];
   }
 
-  /// The shadows of a menu, banner or sheet floating over the base, [share]
-  /// of the way out of it.
-  List<BoxShadow> neuFloating([double share = 1]) =>
-      neuRaised(NeuDepth.floating * share);
+  /// The shadows of a menu, banner or sheet floating over the base, shown at
+  /// [share] of their strength.
+  List<BoxShadow> neuFloating([double share = 1]) => [
+    for (final shadow in neuRaised(NeuDepth.floating))
+      BoxShadow(
+        color: shadow.color.withValues(alpha: shadow.color.a * share),
+        offset: shadow.offset,
+        blurRadius: shadow.blurRadius,
+      ),
+  ];
 }
 
 /// Paints the raised and recessed shadows of a soft part on a canvas, for
