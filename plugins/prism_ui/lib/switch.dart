@@ -196,15 +196,20 @@ class _SwitchState extends State<Switch> with TickerProviderStateMixin {
       width: Switch.trackWidth,
       height: Switch.trackHeight,
     );
+    // On glass the switch keeps the flat colors it had before the soft UI.
+    final glass = LiquidGlassScope.of(context);
     final neu = colorScheme.neu;
     final dark = colorScheme.brightness == Brightness.dark;
-    final knob = dark
+    final knob = glass
+        ? colorScheme.outline
+        : dark
         ? colorScheme.surfaceContainerHighest
         : colorScheme.surfaceBright;
+    final ground = glass ? colorScheme.surfaceContainerHighest : neu.recess;
     final trackColor = enabled
-        ? Color.lerp(neu.recess, colorScheme.primary, on)!
+        ? Color.lerp(ground, colorScheme.primary, on)!
         : Color.lerp(
-            neu.recess.withValues(alpha: 0.5),
+            ground.withValues(alpha: glass ? 0.12 : 0.5),
             colorScheme.onSurface.withValues(alpha: 0.12),
             on,
           )!;
@@ -220,7 +225,7 @@ class _SwitchState extends State<Switch> with TickerProviderStateMixin {
       offset: const Offset(0, 2),
       blurRadius: 6,
     );
-    final thumb = LiquidGlassScope.of(context)
+    final thumb = glass
         ? LensGlass(lift: lift, fill: thumbColor, shadow: shadow(1))
         : DecoratedBox(
             decoration: ShapeDecoration(
@@ -238,12 +243,14 @@ class _SwitchState extends State<Switch> with TickerProviderStateMixin {
         Positioned.fromRect(
           rect: track,
           child: DecoratedBox(
-            decoration: NeuInsetDecoration(
-              shape: AppShape.full,
-              color: trackColor,
-              colors: neu,
-              strength: enabled ? 1 - on * 0.4 : 0.4,
-            ),
+            decoration: glass
+                ? ShapeDecoration(color: trackColor, shape: AppShape.full)
+                : NeuInsetDecoration(
+                    shape: AppShape.full,
+                    color: trackColor,
+                    colors: neu,
+                    strength: enabled ? 1 - on * 0.4 : 0.4,
+                  ),
           ),
         ),
         Positioned.fromRect(rect: _thumbIn(track, rtl), child: thumb),
