@@ -162,6 +162,62 @@ void main() {
     expect(problems.single, contains('fix:$hidden'));
   });
 
+  test('a release commit stands in for a tag the clone lacks', () {
+    run(['tag', '--delete', 'v1.1.0']);
+    commit('chore(release): v1.1.0');
+    final later = commit('feat(e): later feature');
+    final recorded = Changelog(
+      versions: [
+        curated(merges: [fix, refactor], omit: [hidden]),
+      ],
+    );
+
+    expect(builder().build().changelog.versions.single.tag, 'v1.1.0');
+    expect(check(recorded).problems, isEmpty);
+
+    const pending = PendingVersion(
+      version: '1.1.0',
+      date: '2026-02-03',
+      prerelease: true,
+    );
+    final unreleased = builder().build(pending: pending).changelog.versions;
+    expect(unreleased.map((version) => version.tag), ['v1.1.0']);
+    expect(unreleased.single.prerelease, isTrue);
+    expect(unreleased.single.groups.single.entries.single.id, later);
+  });
+
+  test('a boundary tag the clone lacks skips only the version it bounds', () {
+    run(['tag', '--delete', 'v1.0.0']);
+    final next = commit('feat(d): next feature');
+    commit('chore(release): v1.2.0');
+    final released = ChangelogVersion(
+      version: '1.2.0',
+      tag: 'v1.2.0',
+      date: '2026-01-02',
+      groups: [
+        ChangelogGroup(
+          type: ChangelogType.feat,
+          entries: [
+            ChangelogEntry(id: next, scope: 'd', text: 'Next feature'),
+          ],
+        ),
+      ],
+    );
+
+    final passing = check(Changelog(versions: [released, curated()]));
+    expect(passing.problems, isEmpty);
+    expect(passing.skipped, ['v1.1.0']);
+
+    const bare = ChangelogVersion(
+      version: '1.2.0',
+      tag: 'v1.2.0',
+      date: '2026-01-02',
+      groups: [],
+    );
+    final unlisted = check(Changelog(versions: [bare, curated()]));
+    expect(unlisted.problems.single, contains('feat:$next'));
+  });
+
   test('a CHANGELOG.md that does not match the data is reported', () {
     final changelog = Changelog(
       versions: [

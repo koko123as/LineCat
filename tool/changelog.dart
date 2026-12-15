@@ -151,8 +151,9 @@ int _verify(String root) {
   _printWarnings(check.warnings);
   if (check.skipped.isNotEmpty) {
     stdout.writeln(
-      'Skipped ${check.skipped.join(', ')}: tagged outside this branch, so git '
-      'derives nothing to compare here.',
+      'Skipped ${check.skipped.join(', ')}: tagged outside this branch, or '
+      'bounded by a tag this repository lacks, so git derives nothing to '
+      'compare here.',
     );
   }
   if (check.problems.isEmpty) {

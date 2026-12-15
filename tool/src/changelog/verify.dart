@@ -35,7 +35,9 @@ ChangelogCheck checkChangelog({
   }
 
   final newest = changelog.versions.firstOrNull;
-  final pending = newest != null && !git.tagExists(newest.tag)
+  // A release commit counts as the tag a mirror never fetched, so a version
+  // released upstream is checked as released rather than as HEAD's work.
+  final pending = newest != null && git.resolveVersion(newest.tag) == null
       ? PendingVersion(version: newest.version, date: newest.date)
       : null;
   final expected = ChangelogBuilder(
@@ -48,6 +50,10 @@ ChangelogCheck checkChangelog({
 
   final skipped = <String>[];
   for (final version in changelog.versions) {
+    if (expected.underivable.contains(version.tag)) {
+      skipped.add(version.tag);
+      continue;
+    }
     final reference = expectedByTag[version.tag];
     if (reference == null) {
       if (git.tagIsReachable(version.tag)) {
