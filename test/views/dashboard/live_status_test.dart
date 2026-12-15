@@ -79,16 +79,16 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: TestApp(
-          locale: const Locale('en'),
+        child: const TestApp(
+          locale: Locale('en'),
           child: HostScaffold(
             body: Padding(
-              padding: const EdgeInsets.only(left: 400, top: 40),
+              padding: EdgeInsets.only(left: 400, top: 40),
               child: Align(
                 alignment: Alignment.topLeft,
                 child: SizedBox(
                   height: 44,
-                  child: const TonalButtonTheme(child: LiveStatusButton()),
+                  child: TonalButtonTheme(child: LiveStatusButton()),
                 ),
               ),
             ),
