@@ -152,7 +152,9 @@ mod tests {
     fn refuses_other_paths_methods_and_an_unset_script() {
         assert!(text(response("GET / HTTP/1.1\r\n", "abc")).starts_with("HTTP/1.1 404"));
         assert!(text(response("GET /seasoncat.pac HTTP/1.1\r\n", "")).starts_with("HTTP/1.1 404"));
-        assert!(text(response("POST /seasoncat.pac HTTP/1.1\r\n", "abc")).starts_with("HTTP/1.1 405"));
+        assert!(
+            text(response("POST /seasoncat.pac HTTP/1.1\r\n", "abc")).starts_with("HTTP/1.1 405")
+        );
     }
 
     #[test]

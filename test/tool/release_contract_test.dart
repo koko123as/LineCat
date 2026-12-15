@@ -132,10 +132,9 @@ void main() {
     );
     expect(
       () => homebrewAssetNames(
-        _read(homebrewCaskTemplate).replaceFirst(
-          'SeasonCat-',
-          'SeasonCat-LINE-',
-        ),
+        _read(
+          homebrewCaskTemplate,
+        ).replaceFirst('SeasonCat-', 'SeasonCat-LINE-'),
         _version,
       ),
       throwsA(isA<PackageError>()),
