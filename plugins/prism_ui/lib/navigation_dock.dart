@@ -440,11 +440,12 @@ class _Spring extends ChangeNotifier implements ValueListenable<double> {
   }
 }
 
-// Soft UI: the dock stands out of the base it shares a color with.
+// Soft UI: a bar floating over the base it shares a color with.
 List<BoxShadow> dockShadows(ColorScheme colorScheme) =>
     colorScheme.neuRaised(NeuDepth.floating);
 
-/// What the dock's parts stand on: a floating surface, or glass.
+/// What the dock's parts stand on: the bare base, or glass. The dock casts
+/// no shadow of its own; only its selection is pressed into it.
 class _DockSurface extends StatelessWidget {
   const _DockSurface({
     required this.glass,
@@ -460,7 +461,6 @@ class _DockSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
     if (glass) {
       return ValueListenableBuilder(
         valueListenable: glow,
@@ -469,13 +469,7 @@ class _DockSurface extends StatelessWidget {
         child: child,
       );
     }
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        shape: AppShape.full,
-        shadows: dockShadows(colorScheme),
-      ),
-      child: child,
-    );
+    return child;
   }
 }
 
