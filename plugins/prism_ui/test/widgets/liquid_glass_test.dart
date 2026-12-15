@@ -147,7 +147,7 @@ void main() {
     for (final (control, under) in <(Finder, Color Function(BuildContext))>[
       (
         find.byType(SegmentedControl<int>),
-        (context) => context.raisedSurfaceLevel.colorOf(context.colorScheme),
+        (context) => context.colorScheme.neu.recess,
       ),
       (
         find.byType(FloatingNavigationBar),
