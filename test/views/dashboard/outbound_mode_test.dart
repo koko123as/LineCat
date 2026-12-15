@@ -155,9 +155,9 @@ void main() {
     expect(
       tester.renderObject(row),
       paints
-        ..rsuperellipse()
-        ..rsuperellipse()
-        ..rsuperellipse(color: colorScheme.primary),
+        ..path(color: colorScheme.neu.recess)
+        ..path(color: colorScheme.neu.recess)
+        ..path(color: colorScheme.primary),
     );
 
     await gesture.up();
