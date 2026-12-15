@@ -1,6 +1,6 @@
-package com.follow.clash.service.models
+package com.season.cat.service.models
 
-import com.follow.clash.common.AccessControlMode
+import com.season.cat.common.AccessControlMode
 import com.google.gson.Gson
 import com.google.gson.JsonParser
 import java.io.File

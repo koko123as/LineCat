@@ -1,6 +1,6 @@
-package com.follow.clash
+package com.season.cat
 
-import com.follow.clash.models.RunObservation
+import com.season.cat.models.RunObservation
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File

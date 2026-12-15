@@ -1,9 +1,9 @@
-package com.follow.clash.service
+package com.season.cat.service
 
-import com.follow.clash.common.AccessControlMode
-import com.follow.clash.common.RunId
-import com.follow.clash.service.models.AccessControlProps
-import com.follow.clash.service.models.VpnOptions
+import com.season.cat.common.AccessControlMode
+import com.season.cat.common.RunId
+import com.season.cat.service.models.AccessControlProps
+import com.season.cat.service.models.VpnOptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

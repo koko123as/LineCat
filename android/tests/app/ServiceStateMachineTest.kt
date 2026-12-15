@@ -1,21 +1,21 @@
-package com.follow.clash
+package com.season.cat
 
-import com.follow.clash.common.AccessControlMode
-import com.follow.clash.common.BroadcastAction
-import com.follow.clash.common.RunId
-import com.follow.clash.common.extras
-import com.follow.clash.core.CoreCallException
-import com.follow.clash.models.SharedState
-import com.follow.clash.plugins.ServiceChannel
-import com.follow.clash.plugins.VpnConsent
-import com.follow.clash.plugins.VpnPreparation
-import com.follow.clash.service.ManagedRuns
-import com.follow.clash.service.ManagedService
-import com.follow.clash.service.RunResources
-import com.follow.clash.service.Tunnel
-import com.follow.clash.service.models.AccessControlProps
-import com.follow.clash.service.models.NotificationParams
-import com.follow.clash.service.models.VpnOptions
+import com.season.cat.common.AccessControlMode
+import com.season.cat.common.BroadcastAction
+import com.season.cat.common.RunId
+import com.season.cat.common.extras
+import com.season.cat.core.CoreCallException
+import com.season.cat.models.SharedState
+import com.season.cat.plugins.ServiceChannel
+import com.season.cat.plugins.VpnConsent
+import com.season.cat.plugins.VpnPreparation
+import com.season.cat.service.ManagedRuns
+import com.season.cat.service.ManagedService
+import com.season.cat.service.RunResources
+import com.season.cat.service.Tunnel
+import com.season.cat.service.models.AccessControlProps
+import com.season.cat.service.models.NotificationParams
+import com.season.cat.service.models.VpnOptions
 import com.google.gson.Gson
 import com.google.gson.JsonParser
 import io.flutter.plugin.common.BinaryMessenger
@@ -372,7 +372,7 @@ private class FakeHost(
         log = { logs += it },
         onLost = { stillBound, release -> machine.handleBindingLost(stillBound, release) },
     )
-    override val homeDirPath = "/data/user/0/com.follow.clash/files"
+    override val homeDirPath = "/data/user/0/com.season.cat/files"
     override val sdkInt = 34
 
     val runtime: ServiceRuntime?

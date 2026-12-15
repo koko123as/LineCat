@@ -1,4 +1,4 @@
-package com.follow.clash.service
+package com.season.cat.service
 
 import android.content.ComponentCallbacks2
 import java.util.concurrent.Executor

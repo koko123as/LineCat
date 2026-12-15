@@ -1,4 +1,4 @@
-package com.follow.clash.common
+package com.season.cat.common
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
