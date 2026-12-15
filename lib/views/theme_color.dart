@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:season_cat/common/common.dart';
-import 'package:season_cat/enum/enum.dart';
 import 'package:season_cat/models/models.dart';
 import 'package:season_cat/providers/config.dart';
 import 'package:season_cat/providers/state.dart';
