@@ -1026,12 +1026,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get externalLink => '外部链接';
 
   @override
-  String get otherContributors => '其他贡献者';
-
-  @override
-  String get appIconDesign => '应用图标设计';
-
-  @override
   String get autoCloseConnections => '自动关闭连接';
 
   @override
@@ -1324,107 +1318,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get actionUpdateProfiles => '更新全部配置';
-
-  @override
-  String get disclaimer => '免责声明';
-
-  @override
-  String get disclaimerDesc =>
-      '在使用 SeasonCat（以下简称“本软件”）前，请仔细阅读并充分理解本声明。点击“同意”表示你已阅读并理解以下内容；如不想继续，可点击“退出”。';
-
-  @override
-  String get disclaimerSoftwareTitle => '软件性质';
-
-  @override
-  String get disclaimerSoftwareContent =>
-      '本软件是基于 Concord 内核的开源网络代理客户端，仅提供配置管理、规则分流与流量转发等本地工具功能。';
-
-  @override
-  String get disclaimerNoServiceStatement =>
-      '本软件自身不提供任何代理服务器、节点、订阅、机场或网络接入服务，也不与任何此类服务的提供者存在合作、代理或担保关系。';
-
-  @override
-  String get disclaimerUsageTitle => '使用说明';
-
-  @override
-  String get disclaimerUsageContent =>
-      '任何人基于本软件开展的商业活动，包括付费分发、捆绑销售或作为商业服务的组成部分，均与本软件的开发者无关，开发者不为其提供背书、支持或担保。\n\n你须自行遵守所在国家或地区的法律法规，因违法使用本软件产生的后果由你自行承担。';
-
-  @override
-  String get disclaimerResponsibilityTitle => '用户责任';
-
-  @override
-  String get disclaimerResponsibilityContent =>
-      '你应自行确认使用本软件在你所在国家或地区是合法的，并对使用本软件的全部行为及其后果独立承担法律责任。\n\n你导入的订阅、节点与配置由你自行选择和判断，其来源是否合法、内容是否安全、服务是否稳定，均由你与相关提供者自行负责。';
-
-  @override
-  String get disclaimerThirdPartyTitle => '第三方内容';
-
-  @override
-  String get disclaimerThirdPartyContent =>
-      '订阅链接、配置文件、规则集、脚本、外部资源及外部链接均由第三方提供，开发者无法也不会对其合法性、准确性、安全性和可用性进行审查或担保。\n\n因使用第三方内容导致的数据泄露、财产损失、账号封禁或其他任何损失，由你与第三方自行解决，开发者不承担任何责任。';
-
-  @override
-  String get disclaimerWarrantyTitle => '无担保声明';
-
-  @override
-  String get disclaimerWarrantyContent =>
-      '本软件按“现状”和“可用”的原则提供，不附带任何明示或默示的担保，包括但不限于适销性、特定用途适用性、不侵权以及持续可用、无错误、无安全漏洞的担保。\n\n开发者不保证本软件能满足你的需求，也不保证本软件的运行不会中断或不会出现错误。';
-
-  @override
-  String get disclaimerLiabilityTitle => '责任限制';
-
-  @override
-  String get disclaimerLiabilityContent =>
-      '在适用法律允许的最大范围内，开发者及所有贡献者均不对因使用或无法使用本软件而产生的任何直接、间接、偶然、特殊、惩罚性或后果性损害承担责任，包括但不限于数据丢失、设备损坏、网络异常、业务中断、利润损失或因此引起的任何法律纠纷，即使已被告知发生此类损害的可能性。';
-
-  @override
-  String get disclaimerPrivacyTitle => '数据收集与隐私';
-
-  @override
-  String get disclaimerPrivacyContent =>
-      '本软件不会收集或上传你的订阅地址、节点信息、配置内容、访问的网站、连接记录、流量内容和日志，这些数据仅保存在你的设备本地，开发者无法获取。\n\n本软件只会在你使用相应功能时访问外部网络，例如更新订阅时访问你提供的订阅地址、检查更新时访问 GitHub。\n\n本软件在所有平台上均未集成任何数据统计或崩溃上报服务。';
-
-  @override
-  String get disclaimerLicenseTitle => '开源协议';
-
-  @override
-  String get disclaimerLicenseContent =>
-      '本软件以 GPL-3.0 协议开源，你可以依该协议运行、研究、修改和分发本软件；分发本软件或其修改版本时，须同样以 GPL-3.0 协议提供源代码并保留原有的版权声明。\n\n本软件包含的第三方组件（包括 Concord 内核）分别遵循其各自的开源协议。基于本软件修改或分发的版本所产生的任何问题，与原作者无关。';
-
-  @override
-  String get disclaimerChangesTitle => '声明变更';
-
-  @override
-  String get disclaimerChangesContent => '本声明可能随版本更新而修订，以每个版本附带的内容为准。';
-
-  @override
-  String get disclaimerAcceptTitle => '与开源协议的关系';
-
-  @override
-  String get disclaimerAcceptContent =>
-      '本声明是对软件性质、风险与责任的说明，不是 GPL-3.0 之外的附加条款，也不限制该协议授予你的运行、复制、修改和分发等任何权利；两者不一致时，以 GPL-3.0 为准。';
-
-  @override
-  String get disclaimerRestateTitle => '复述声明';
-
-  @override
-  String get disclaimerRestateTip => '为确认你已知悉，请在下方输入框中完整复述以下声明：';
-
-  @override
-  String get disclaimerRestateHint => '在此输入上述声明';
-
-  @override
-  String get disclaimerRestateMismatch => '与声明内容不一致';
-
-  @override
-  String get disclaimerAcknowledgeTitle => '确认声明';
-
-  @override
-  String get disclaimerAcknowledgeTip => '为确认你已知悉，请阅读以下声明并勾选下方选项：';
-
-  @override
-  String get disclaimerAcknowledgeLabel => '我已阅读并理解此声明';
 
   @override
   String get agree => '同意';

@@ -1068,12 +1068,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get externalLink => 'Lien externe';
 
   @override
-  String get otherContributors => 'Autres contributeurs';
-
-  @override
-  String get appIconDesign => 'Conception de l’icône de l’app';
-
-  @override
   String get autoCloseConnections => 'Fermer les connexions automatiquement';
 
   @override
@@ -1378,111 +1372,6 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get actionUpdateProfiles => 'Mettre à jour les profils';
-
-  @override
-  String get disclaimer => 'Avertissement';
-
-  @override
-  String get disclaimerDesc =>
-      'Avant d\'utiliser SeasonCat (« le Logiciel »), lisez attentivement cette déclaration et assurez-vous de bien la comprendre. Appuyer sur « Accepter » signifie que vous avez lu et compris ce qui suit. Si vous ne souhaitez pas continuer, appuyez sur « Quitter ».';
-
-  @override
-  String get disclaimerSoftwareTitle => 'Nature du logiciel';
-
-  @override
-  String get disclaimerSoftwareContent =>
-      'Le Logiciel est un client proxy réseau open source construit sur le cœur Concord. Il se limite à fournir des outils locaux tels que la gestion de la configuration, le routage par règles et le transfert du trafic.';
-
-  @override
-  String get disclaimerNoServiceStatement =>
-      'Le Logiciel ne fournit lui-même aucun serveur proxy, nœud, abonnement ni service d’accès au réseau, et n’a aucun partenariat, mandat ni lien de garantie avec un quelconque fournisseur de tels services.';
-
-  @override
-  String get disclaimerUsageTitle => 'À propos de l\'utilisation';
-
-  @override
-  String get disclaimerUsageContent =>
-      'Toute activité commerciale menée par quiconque avec le Logiciel, y compris la distribution payante, la vente groupée ou l\'utilisation au sein d\'un service commercial, est sans lien avec les développeurs du Logiciel, qui ne l\'approuvent, ne la soutiennent ni ne la garantissent.\n\nIl vous appartient de respecter les lois du pays ou de la région où vous vous trouvez, et vous assumez les conséquences de toute utilisation illégale du Logiciel.';
-
-  @override
-  String get disclaimerResponsibilityTitle => 'Votre responsabilité';
-
-  @override
-  String get disclaimerResponsibilityContent =>
-      'Il vous incombe de vous assurer que l’utilisation du Logiciel est licite là où vous vivez, et vous assumez seul la responsabilité juridique de tout ce que vous faites avec lui et de ses conséquences.\n\nLes abonnements, nœuds et configurations que vous importez relèvent de votre choix. La licéité de leur source, la sécurité de leur contenu et la fiabilité de leur service sont une affaire entre vous et leurs fournisseurs.';
-
-  @override
-  String get disclaimerThirdPartyTitle => 'Contenus tiers';
-
-  @override
-  String get disclaimerThirdPartyContent =>
-      'Les liens d’abonnement, fichiers de configuration, jeux de règles, scripts, ressources externes et liens externes sont tous fournis par des tiers. Les développeurs ne peuvent ni ne vont vérifier ou garantir leur légalité, leur exactitude, leur sécurité ou leur disponibilité.\n\nTout vol de données, perte financière, bannissement de compte ou autre dommage causé par un contenu tiers se règle entre vous et le tiers concerné ; les développeurs n’en assument aucune responsabilité.';
-
-  @override
-  String get disclaimerWarrantyTitle => 'Absence de garantie';
-
-  @override
-  String get disclaimerWarrantyContent =>
-      'Le Logiciel est fourni « tel quel » et « selon disponibilité », sans garantie d’aucune sorte, expresse ou implicite, y compris, sans s’y limiter, les garanties de qualité marchande, d’adéquation à un usage particulier, d’absence de contrefaçon, de disponibilité ininterrompue, d’absence d’erreurs ou d’absence de failles de sécurité.\n\nLes développeurs ne garantissent pas que le Logiciel répondra à vos besoins ni qu’il fonctionnera sans interruption ni erreur.';
-
-  @override
-  String get disclaimerLiabilityTitle => 'Limitation de responsabilité';
-
-  @override
-  String get disclaimerLiabilityContent =>
-      'Dans toute la mesure permise par la loi applicable, ni les développeurs ni aucun contributeur ne sauraient être tenus responsables de dommages directs, indirects, accessoires, spéciaux, punitifs ou consécutifs résultant de l’utilisation ou de l’impossibilité d’utiliser le Logiciel, y compris, sans s’y limiter, la perte de données, les dommages matériels, les pannes réseau, l’interruption d’activité, le manque à gagner ou tout litige qui en découlerait, même s’ils ont été avertis de la possibilité de tels dommages.';
-
-  @override
-  String get disclaimerPrivacyTitle => 'Collecte de données et confidentialité';
-
-  @override
-  String get disclaimerPrivacyContent =>
-      'Le Logiciel ne collecte ni ne transmet vos URL d’abonnement, détails de nœuds, contenus de configuration, sites visités, historiques de connexion, contenus de trafic ou journaux. Ces données restent sur votre appareil et les développeurs n’y ont pas accès.\n\nLe Logiciel n’accède au réseau que lorsque vous utilisez une fonction qui en a besoin, par exemple pour récupérer l’URL d’abonnement que vous avez fournie lors de la mise à jour d’un profil, ou pour contacter GitHub lors de la recherche de mises à jour.\n\nLe Logiciel n’inclut aucun service d’analyse ni de rapport de plantage, sur aucune plateforme.';
-
-  @override
-  String get disclaimerLicenseTitle => 'Licence open source';
-
-  @override
-  String get disclaimerLicenseContent =>
-      'Le Logiciel est open source sous licence GPL-3.0. Selon cette licence, vous pouvez l\'exécuter, l\'étudier, le modifier et le distribuer ; lorsque vous distribuez le Logiciel ou une version modifiée, vous devez également en fournir le code source sous GPL-3.0 et conserver les mentions de droits d\'auteur d\'origine.\n\nLes composants tiers du Logiciel, y compris le noyau Concord, suivent leurs propres licences. Les auteurs d\'origine ne sont pas responsables des problèmes liés aux versions modifiées ou distribuées par d\'autres.';
-
-  @override
-  String get disclaimerChangesTitle => 'Modifications de cette déclaration';
-
-  @override
-  String get disclaimerChangesContent =>
-      'Cette déclaration peut être révisée dans les versions ultérieures ; chaque version contient celle qui s\'y applique.';
-
-  @override
-  String get disclaimerAcceptTitle => 'Rapport avec la licence open source';
-
-  @override
-  String get disclaimerAcceptContent =>
-      'Cette déclaration explique la nature, les risques et les responsabilités liés à l\'utilisation du Logiciel. Elle n\'ajoute aucune condition à la GPL-3.0 et ne limite aucun des droits que cette licence vous accorde, notamment ceux d\'exécuter, de copier, de modifier et de distribuer le Logiciel. En cas de divergence, la GPL-3.0 prévaut.';
-
-  @override
-  String get disclaimerRestateTitle => 'Recopier la déclaration';
-
-  @override
-  String get disclaimerRestateTip =>
-      'Pour confirmer que vous avez compris, saisissez la déclaration suivante en entier dans le champ ci-dessous :';
-
-  @override
-  String get disclaimerRestateHint => 'Saisissez la déclaration ci-dessus';
-
-  @override
-  String get disclaimerRestateMismatch => 'Ne correspond pas à la déclaration';
-
-  @override
-  String get disclaimerAcknowledgeTitle => 'Confirmer la déclaration';
-
-  @override
-  String get disclaimerAcknowledgeTip =>
-      'Pour confirmer que vous avez compris, lisez la déclaration suivante et cochez la case ci-dessous :';
-
-  @override
-  String get disclaimerAcknowledgeLabel =>
-      'J\'ai lu et compris cette déclaration';
 
   @override
   String get agree => 'Accepter';

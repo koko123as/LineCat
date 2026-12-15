@@ -5,7 +5,6 @@ import 'package:season_cat/providers/app.dart';
 import 'package:season_cat/state.dart';
 import 'package:season_cat/ui/icons/icons.dart';
 import 'package:season_cat/ui/ui.dart';
-import 'package:season_cat/views/disclaimer.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,9 +15,7 @@ import '../helpers/host_scaffold.dart';
 
 Future<ProviderContainer> _pumpHost(
   WidgetTester tester, {
-  Widget Function(Widget child)? homeBuilder,
   Size size = const Size(1000, 800),
-  bool remote = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -33,44 +30,11 @@ Future<ProviderContainer> _pumpHost(
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: TestApp(
-        remoteFocus: remote,
-        homeBuilder: homeBuilder ?? (child) => child,
-        child: const HostScaffold(body: SizedBox.shrink()),
-      ),
+      child: const TestApp(child: HostScaffold(body: SizedBox.shrink())),
     ),
   );
   await tester.pump();
   return container;
-}
-
-FilledButton _disclaimerAgreeButton(WidgetTester tester) {
-  return tester.widget<FilledButton>(
-    find.descendant(
-      of: find.byType(DisclaimerView),
-      matching: find.byType(FilledButton),
-    ),
-  );
-}
-
-String _noServiceStatement(WidgetTester tester) {
-  return tester
-      .element(find.byType(DisclaimerView))
-      .appLocalizations
-      .disclaimerNoServiceStatement;
-}
-
-TextButton _restateConfirmButton(WidgetTester tester) {
-  return tester.widget<TextButton>(find.widgetWithText(TextButton, 'Confirm'));
-}
-
-Future<void> _agreeAndRestate(WidgetTester tester) async {
-  await tester.tap(find.text('Agree'));
-  await tester.pumpAndSettle();
-  await tester.enterText(find.byType(TextField), _noServiceStatement(tester));
-  await tester.pump();
-  await tester.tap(find.text('Confirm'));
-  await tester.pumpAndSettle();
 }
 
 /// [PrismApp] mounts the [BannerHost] above its navigator, so
@@ -297,221 +261,6 @@ void main() {
     await tester.pumpAndSettle();
     await result;
     expect(find.text('profile-a'), findsNothing);
-  });
-
-  testWidgets(
-    'requestDisclaimerConsent maps agree, exit, and back to a boolean',
-    (tester) async {
-      await _pumpHost(tester);
-
-      final agreed = requestDisclaimerConsent();
-      await tester.pumpAndSettle();
-      expect(find.text('Data collection and privacy'), findsOneWidget);
-      await _agreeAndRestate(tester);
-      expect(await agreed, isTrue);
-
-      final declined = requestDisclaimerConsent();
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Exit'));
-      await tester.pumpAndSettle();
-      expect(await declined, isFalse);
-
-      final dismissed = requestDisclaimerConsent();
-      await tester.pumpAndSettle();
-      rootNavigatorKey.currentState!.pop();
-      await tester.pumpAndSettle();
-      expect(await dismissed, isFalse);
-    },
-  );
-
-  testWidgets('disclaimer consent on mobile can agree without scrolling', (
-    tester,
-  ) async {
-    await _pumpHost(tester, size: const Size(400, 800));
-
-    final agreed = requestDisclaimerConsent();
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: find.byType(FilledButton),
-        matching: find.text('Agree'),
-      ),
-      findsOneWidget,
-    );
-    expect(_disclaimerAgreeButton(tester).onPressed, isNotNull);
-
-    await _agreeAndRestate(tester);
-    expect(await agreed, isTrue);
-  });
-
-  testWidgets(
-    'disclaimer consent on desktop keeps the title clear of the window corner',
-    (tester) async {
-      await _pumpHost(tester);
-
-      final agreed = requestDisclaimerConsent();
-      await tester.pumpAndSettle();
-
-      final view = find.byType(DisclaimerView);
-      expect(
-        find.descendant(of: view, matching: find.byType(AppBar)),
-        findsNothing,
-        reason:
-            'the macOS traffic lights sit over the top-left corner, where an '
-            'app bar puts its back button, and backing out declines anyway',
-      );
-      expect(
-        tester
-            .getTopLeft(
-              find.descendant(of: view, matching: find.text('Disclaimer')),
-            )
-            .dy,
-        greaterThanOrEqualTo(macOSTrafficLightsArea.height),
-      );
-      expect(
-        find.descendant(
-          of: find.byType(FilledButton),
-          matching: find.text('Agree'),
-        ),
-        findsOneWidget,
-      );
-
-      await tester.tap(find.text('Exit'));
-      await tester.pumpAndSettle();
-      expect(await agreed, isFalse);
-    },
-  );
-
-  testWidgets('disclaimer agree is unlocked before the terms are scrolled', (
-    tester,
-  ) async {
-    await _pumpHost(tester);
-
-    final agreed = requestDisclaimerConsent();
-    await tester.pumpAndSettle();
-    expect(_disclaimerAgreeButton(tester).onPressed, isNotNull);
-
-    await _agreeAndRestate(tester);
-    expect(await agreed, isTrue);
-  });
-
-  testWidgets('disclaimer agree waits for the statement to be restated', (
-    tester,
-  ) async {
-    await _pumpHost(tester);
-
-    final agreed = requestDisclaimerConsent();
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Agree'));
-    await tester.pumpAndSettle();
-    expect(find.text('Restate the statement'), findsOneWidget);
-    expect(_restateConfirmButton(tester).onPressed, isNull);
-
-    final field = find.byType(TextField);
-    await tester.enterText(field, 'The Software itself');
-    await tester.pump();
-    expect(find.text('Does not match the statement'), findsNothing);
-    expect(_restateConfirmButton(tester).onPressed, isNull);
-
-    await tester.enterText(field, 'The Software itself provides');
-    await tester.pump();
-    expect(find.text('Does not match the statement'), findsOneWidget);
-
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(find.text('Restate the statement'), findsNothing);
-    expect(find.byType(DisclaimerView), findsOneWidget);
-
-    await tester.tap(find.text('Agree'));
-    await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
-    await tester.enterText(field, '${_noServiceStatement(tester)}\n');
-    await tester.pump();
-    expect(_restateConfirmButton(tester).onPressed, isNotNull);
-    await tester.tap(find.text('Confirm'));
-    await tester.pumpAndSettle();
-    expect(await agreed, isTrue);
-  });
-
-  testWidgets('on a remote, agree waits for the statement to be checked', (
-    tester,
-  ) async {
-    await _pumpHost(tester, remote: true);
-
-    final agreed = requestDisclaimerConsent();
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Agree'));
-    await tester.pumpAndSettle();
-    expect(find.text('Confirm the statement'), findsOneWidget);
-    expect(find.byType(TextField), findsNothing);
-    expect(_restateConfirmButton(tester).onPressed, isNull);
-
-    await tester.tap(find.text('I have read and understand this statement'));
-    await tester.pump();
-    expect(_restateConfirmButton(tester).onPressed, isNotNull);
-    await tester.tap(find.text('Confirm'));
-    await tester.pumpAndSettle();
-    expect(await agreed, isTrue);
-  });
-
-  testWidgets('restating keeps the statement selectable without a shortcut', (
-    tester,
-  ) async {
-    await _pumpHost(tester);
-
-    final agreed = requestDisclaimerConsent();
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Agree'));
-    await tester.pumpAndSettle();
-
-    final statement = _noServiceStatement(tester);
-    expect(
-      find.byWidgetPredicate(
-        (widget) => widget is SelectableText && widget.data == statement,
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.byType(IconButton),
-      ),
-      findsNothing,
-    );
-    final field = find.byType(TextField);
-    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
-
-    await tester.showKeyboard(field);
-    tester.testTextInput.updateEditingValue(
-      const TextEditingValue(
-        text: 'The Softwarexy',
-        composing: TextRange(start: 12, end: 14),
-      ),
-    );
-    await tester.pump();
-    expect(find.text('Does not match the statement'), findsNothing);
-
-    tester.testTextInput.updateEditingValue(
-      const TextEditingValue(text: 'The Softwarexy'),
-    );
-    await tester.pump();
-    expect(find.text('Does not match the statement'), findsOneWidget);
-
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Exit'));
-    await tester.pumpAndSettle();
-    expect(await agreed, isFalse);
-  });
-
-  testWidgets('DisclaimerView without consent shows no agree or exit', (
-    tester,
-  ) async {
-    await _pumpHost(tester, homeBuilder: (_) => const DisclaimerView());
-
-    expect(find.text('Disclaimer'), findsWidgets);
-    expect(find.text('Agree'), findsNothing);
-    expect(find.text('Exit'), findsNothing);
   });
 
   testWidgets(

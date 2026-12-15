@@ -42,8 +42,6 @@ const minTextScale = 0.8;
 
 const safeModeBuild = bool.fromEnvironment('SAFE_MODE');
 
-const disclaimerVersion = 1;
-
 String _privateSocketPath() {
   final runtime = Platform.environment['XDG_RUNTIME_DIR'];
   final String base;
