@@ -244,7 +244,9 @@ mod tests {
         assert!(is_allowed_core_address(&format!(
             "/run/user/1000/SeasonCat/{id}.sock"
         )));
-        assert!(is_allowed_core_address(&format!("/tmp/SeasonCat/{id}.sock")));
+        assert!(is_allowed_core_address(&format!(
+            "/tmp/SeasonCat/{id}.sock"
+        )));
         assert!(!is_allowed_core_address("/tmp/SeasonCatSocket_4821.sock"));
         assert!(!is_allowed_core_address(&format!("/tmp/{id}.sock")));
         assert!(!is_allowed_core_address(&format!("/tmp/SeasonCat/{id}")));
