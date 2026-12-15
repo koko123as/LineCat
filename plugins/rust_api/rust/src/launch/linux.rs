@@ -67,8 +67,15 @@ mod tests {
     #[test]
     fn writes_the_entry_the_launch_at_startup_builds_wrote() {
         let home = temp_home("write");
-        let write =
-            |enabled| write_autostart(&home, "SeasonCat", "SeasonCat", "/opt/SeasonCat/SeasonCat", enabled);
+        let write = |enabled| {
+            write_autostart(
+                &home,
+                "SeasonCat",
+                "SeasonCat",
+                "/opt/SeasonCat/SeasonCat",
+                enabled,
+            )
+        };
         assert!(write(true));
 
         let file = home.join(".config/autostart/SeasonCat.desktop");
