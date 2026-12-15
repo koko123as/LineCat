@@ -182,9 +182,15 @@ begin
 end;
 
 // path_provider names these folders after CompanyName and ProductName in
-// windows/runner/Runner.rc.
+// windows/runner/Runner.rc. com.follow\clash is where releases before the
+// identifier became com.season.cat kept them; the app moves it on first start,
+// but an install that never started the new version still has it.
 procedure RemoveUserData;
 begin
+  DelTree(ExpandConstant('{userappdata}\com.season\cat'), True, True, True);
+  DelTree(ExpandConstant('{localappdata}\com.season\cat'), True, True, True);
+  RemoveDir(ExpandConstant('{userappdata}\com.season'));
+  RemoveDir(ExpandConstant('{localappdata}\com.season'));
   DelTree(ExpandConstant('{userappdata}\com.follow\clash'), True, True, True);
   DelTree(ExpandConstant('{localappdata}\com.follow\clash'), True, True, True);
   RemoveDir(ExpandConstant('{userappdata}\com.follow'));

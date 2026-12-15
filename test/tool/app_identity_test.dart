@@ -44,7 +44,8 @@ void main() {
   });
 
   test('Windows names the installer, folders and data directory', () {
-    const productDirectory = 'clash';
+    const companyDirectory = 'com.season';
+    const productDirectory = 'cat';
     const binary = appName;
     expect(
       _read('windows/CMakeLists.txt'),
@@ -52,9 +53,15 @@ void main() {
     );
     final runner = _read('windows/runner/Runner.rc');
     expect(runner, contains('"FileDescription", "$appName"'));
+    expect(runner, contains('"CompanyName", "$companyDirectory"'));
     expect(runner, contains('"ProductName", "$productDirectory"'));
     expect(runner, contains('"OriginalFilename", "$binary.exe"'));
-    expect(runner, contains('"InternalName", "clash"'));
+    expect(runner, contains('"InternalName", "$productDirectory"'));
+    expect(
+      '$companyDirectory.$productDirectory',
+      packageName,
+      reason: 'path_provider names the data directory after these two',
+    );
     expect(
       _read('windows/runner/main.cpp'),
       contains('window.Create(L"$appName"'),
@@ -66,12 +73,15 @@ void main() {
     expect(installer['executable_name'], '$binary.exe');
     expect(installer['app_id'], '728B3532-C74B-4870-9068-BE70FE12A3E6');
     expect(installer['install_dir_name'], isNull);
+    final setup = _read('windows/packaging/exe/inno_setup.iss');
     expect(
-      _read('windows/packaging/exe/inno_setup.iss'),
-      contains(
-        r'{userappdata}\com.follow\'
-        '$productDirectory',
-      ),
+      setup,
+      contains('{userappdata}\\$companyDirectory\\$productDirectory'),
+    );
+    expect(
+      setup,
+      contains(r'{userappdata}\com.follow\clash'),
+      reason: 'uninstalling still clears data the old identifier kept',
     );
   });
 
@@ -108,9 +118,12 @@ void main() {
       _read('android/common/src/main/res/values/strings.xml'),
       contains('<string name="app_name">$appName</string>'),
     );
+    final gradle = _read('android/app/build.gradle.kts');
+    expect(gradle, contains('namespace = "$packageName"'));
     expect(
-      _read('android/app/build.gradle.kts'),
-      contains('applicationId = "$packageName"'),
+      gradle,
+      contains('applicationId = "season.us.ci.cat"'),
+      reason: 'installed copies upgrade in place only under the same id',
     );
   });
 }
