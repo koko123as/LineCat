@@ -39,7 +39,7 @@ void main() {
   late String hidden;
 
   setUp(() {
-    repo = Directory.systemTemp.createTempSync('flclash-changelog-verify-');
+    repo = Directory.systemTemp.createTempSync('seasoncat-changelog-verify-');
     git = Git(workingDirectory: repo.path);
     run(['init', '--quiet', '--initial-branch=main']);
     run(['config', 'user.email', 'changelog-test@example.com']);

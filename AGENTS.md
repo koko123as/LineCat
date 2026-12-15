@@ -38,7 +38,7 @@ Read these only when the task touches their area:
 - A comment carries only what the code cannot say; never restate, narrate the change, or keep commented-out code. The
   `comment-density` gate fails a file whose added lines exceed 5% standalone comments. See Comments in
   [rules.md](.agents/rules.md).
-- Start FlClash on the host only as a safe mode build, and end only processes you started, by recorded pid; never kill
+- Start SeasonCat on the host only as a safe mode build, and end only processes you started, by recorded pid; never kill
   by name. See Running the App Locally in [rules.md](.agents/rules.md).
 - Use `flutter test`, not `dart test`. Run code generation after changing models, providers, or the database schema,
   and never edit generated files.

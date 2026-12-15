@@ -1,8 +1,8 @@
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/providers/config.dart';
-import 'package:fl_clash/state.dart';
-import 'package:fl_clash/views/developer.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/providers/app.dart';
+import 'package:season_cat/providers/config.dart';
+import 'package:season_cat/state.dart';
+import 'package:season_cat/views/developer.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

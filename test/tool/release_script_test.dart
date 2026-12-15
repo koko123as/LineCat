@@ -25,7 +25,7 @@ void main() {
   }
 
   setUp(() {
-    repo = Directory.systemTemp.createTempSync('flclash-release-');
+    repo = Directory.systemTemp.createTempSync('seasoncat-release-');
     Directory(p.join(repo.path, 'tool')).createSync();
     File('tool/release.sh').copySync(p.join(repo.path, 'tool', 'release.sh'));
     File(

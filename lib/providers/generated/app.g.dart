@@ -139,17 +139,17 @@ final class HostCredentialProvider
 
 String _$hostCredentialHash() => r'0d794c42d6a603928abcdbe2bb6ca5faba9bde78';
 
-/// Android: su is there and granted FlClash's last request.
+/// Android: su is there and granted SeasonCat's last request.
 
 @ProviderFor(rootAccess)
 final rootAccessProvider = RootAccessProvider._();
 
-/// Android: su is there and granted FlClash's last request.
+/// Android: su is there and granted SeasonCat's last request.
 
 final class RootAccessProvider
     extends $FunctionalProvider<AsyncValue<bool>, bool, FutureOr<bool>>
     with $FutureModifier<bool>, $FutureProvider<bool> {
-  /// Android: su is there and granted FlClash's last request.
+  /// Android: su is there and granted SeasonCat's last request.
   RootAccessProvider._()
     : super(
         from: null,

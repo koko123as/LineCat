@@ -3,24 +3,24 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:fl_clash/common/app_localizations.dart';
-import 'package:fl_clash/common/app_update.dart';
-import 'package:fl_clash/common/exception.dart';
-import 'package:fl_clash/common/l10n_labels.dart';
-import 'package:fl_clash/common/request.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/features/form/form.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/pages/editor.dart';
-import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/state.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/views/about.dart';
-import 'package:fl_clash/views/config/rules.dart';
-import 'package:fl_clash/views/config/scripts.dart';
-import 'package:fl_clash/views/profiles/extend/added_rules.dart';
-import 'package:fl_clash/views/proxies/proxies.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:season_cat/common/app_localizations.dart';
+import 'package:season_cat/common/app_update.dart';
+import 'package:season_cat/common/exception.dart';
+import 'package:season_cat/common/l10n_labels.dart';
+import 'package:season_cat/common/request.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/features/form/form.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/pages/editor.dart';
+import 'package:season_cat/providers/providers.dart';
+import 'package:season_cat/state.dart';
+import 'package:season_cat/ui/icons/icons.dart';
+import 'package:season_cat/views/about.dart';
+import 'package:season_cat/views/config/rules.dart';
+import 'package:season_cat/views/config/scripts.dart';
+import 'package:season_cat/views/profiles/extend/added_rules.dart';
+import 'package:season_cat/views/proxies/proxies.dart';
+import 'package:season_cat/widgets/widgets.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -146,7 +146,7 @@ void main() {
     // AboutView reads globalState.packageInfo, which only the real app bootstrap
     // populates.
     globalState.packageInfo = PackageInfo(
-      appName: 'FlClash',
+      appName: 'SeasonCat',
       packageName: 'com.follow.clash',
       version: '0.0.0',
       buildNumber: '1',

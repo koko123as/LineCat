@@ -385,7 +385,7 @@ jobs:
   version:
     name: Version
     # Releases publish where the release links point: the public repository.
-    if: &release github.repository == 'concord-net/FlClash' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: &release github.repository == 'koko123as/LineCat' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.tag.outputs.version }}
@@ -649,7 +649,7 @@ jobs:
             -e "s|VERSION|$version|g" \
             -e "s|ARM_SHA256|$arm_sha|g" \
             -e "s|AMD_SHA256|$amd_sha|g" \
-            ./.github/homebrew_cask_template.rb > ./brew/Casks/flclash.rb
+            ./.github/homebrew_cask_template.rb > ./brew/Casks/seasoncat.rb
 
       - name: Push to Homebrew tap
         if: ${{ env.IS_STABLE == 'true' }}
@@ -681,7 +681,7 @@ jobs:
         with:
           source-directory: ./tmp/
           destination-github-username: chen08209
-          destination-repository-name: FlClash-fdroid-repo
+          destination-repository-name: SeasonCat-fdroid-repo
           user-name: 'chen08029'
           user-email: 'chen08209@gmail.com'
           target-branch: main

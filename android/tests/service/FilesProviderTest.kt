@@ -13,7 +13,7 @@ class FilesProviderTest {
         assertTrue(isProtectedFilesProviderPath(root, File(root, "database.sqlite")))
         assertTrue(isProtectedFilesProviderPath(root, File(root, "database.sqlite-wal")))
         assertTrue(isProtectedFilesProviderPath(root, File(root, "shared_preferences.json")))
-        assertTrue(isProtectedFilesProviderPath(root, File(root, "FlClash.lock")))
+        assertTrue(isProtectedFilesProviderPath(root, File(root, "SeasonCat.lock")))
         assertTrue(isProtectedFilesProviderPath(root, File(root, "mitm/ca.key")))
         assertTrue(isProtectedFilesProviderPath(root, File(root, "mitm/ca.crt")))
         assertTrue(isProtectedFilesProviderPath(root, File(root, "mitm/.ca.key.123.tmp")))

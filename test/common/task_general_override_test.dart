@@ -1,6 +1,6 @@
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yaml/yaml.dart';
 
@@ -23,7 +23,7 @@ Future<YamlMap> _configOf(PatchClashConfig patchConfig) async {
       proxyGroups: const [],
       rules: const [],
       addedRules: const [],
-      defaultUA: 'FlClash-Test',
+      defaultUA: 'SeasonCat-Test',
     ),
   );
   return loadYaml(result.yaml) as YamlMap;

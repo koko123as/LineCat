@@ -2,8 +2,8 @@
 
 import 'dart:io';
 
-import 'package:fl_clash/common/context.dart';
-import 'package:fl_clash/common/system.dart';
+import 'package:season_cat/common/context.dart';
+import 'package:season_cat/common/system.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
@@ -1065,7 +1065,7 @@ extension RulePayloadErrorExt on RulePayloadError {
 enum TailnetPhase {
   off,
 
-  /// The network only runs while FlClash does.
+  /// The network only runs while SeasonCat does.
   idle,
   connecting,
   needsLogin,

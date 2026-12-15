@@ -1,6 +1,6 @@
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/views/proxies/common.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/views/proxies/common.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:freezed_annotation/freezed_annotation.dart'

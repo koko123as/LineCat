@@ -1,6 +1,6 @@
 // Material's shape morphs as cubic pairs in a unit square, written by
 // flutter test --update-goldens test/tool/site_shapes_test.dart
-globalThis.FlClashShapes = {
+globalThis.SeasonCatShapes = {
   start: [
     [0.976,0.345,0.981,0.363,0.986,0.38,0.99,0.398,0.885,0.279,0.894,0.296,0.907,0.311,0.923,0.323],
     [0.99,0.398,1.003,0.465,1.003,0.535,0.99,0.602,0.923,0.323,0.985,0.371,1,0.458,0.958,0.524],

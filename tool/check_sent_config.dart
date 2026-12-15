@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 const _usage = '''
-Checks that Concord takes every key FlClash sends it.
+Checks that Concord takes every key SeasonCat sends it.
 
 usage: dart tool/check_sent_config.dart
 

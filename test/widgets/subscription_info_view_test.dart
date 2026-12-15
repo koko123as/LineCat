@@ -1,6 +1,6 @@
-import 'package:fl_clash/common/app_localizations.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:season_cat/common/app_localizations.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

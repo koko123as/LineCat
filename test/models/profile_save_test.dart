@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/state.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' show isWithin;
@@ -142,7 +142,7 @@ void main() {
       addTearDown(container.dispose);
       globalState.container = container;
       globalState.packageInfo = PackageInfo(
-        appName: 'FlClash',
+        appName: 'SeasonCat',
         packageName: 'com.follow.clash',
         version: '1.0.0',
         buildNumber: '1',

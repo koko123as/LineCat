@@ -1,10 +1,10 @@
 import 'dart:io';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/common/mitm_trust.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/plugins/app.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/common/mitm_trust.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/plugins/app.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -32,7 +32,7 @@ final _ca = MitmCertificate(
   fingerprint:
       '56:84:B9:9A:4C:8E:9C:B4:F3:63:94:25:A5:D2:B6:1C:'
       '2D:4B:05:C6:53:15:36:26:8B:AC:4A:2F:D7:37:8D:17',
-  subject: 'FlClash CA TEST0001',
+  subject: 'SeasonCat CA TEST0001',
   notBefore: DateTime.utc(2026, 10, 24),
   notAfter: DateTime.utc(2126, 9, 30),
 );
@@ -423,7 +423,7 @@ void main() {
         expect(await store().remove(_ca), MitmRemoveOutcome.removed);
 
         expect(elevated, [
-          ['/bin/sh', '-c', LinuxMitmTrustStore.removeScript, 'flclash'],
+          ['/bin/sh', '-c', LinuxMitmTrustStore.removeScript, 'seasoncat'],
         ]);
       });
 
@@ -553,7 +553,7 @@ void main() {
           '/bin/sh',
           '-c',
           LinuxMitmTrustStore.installScript,
-          'flclash',
+          'seasoncat',
           pemPath,
         ],
       ]);

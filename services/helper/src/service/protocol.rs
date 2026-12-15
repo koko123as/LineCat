@@ -2,11 +2,11 @@ use http::uri::Authority;
 use serde::{Deserialize, Serialize};
 
 #[cfg(not(target_os = "linux"))]
-const CORE_PIPE_PREFIX: &str = r"\\.\pipe\FlClashCore_";
+const CORE_PIPE_PREFIX: &str = r"\\.\pipe\SeasonCatCore_";
 #[cfg(target_os = "linux")]
 const CORE_SOCKET_SUFFIX: &str = ".sock";
 
-pub(super) const PROTOCOL_VERSION_HEADER: &str = "x-flclash-helper-protocol";
+pub(super) const PROTOCOL_VERSION_HEADER: &str = "x-seasoncat-helper-protocol";
 #[cfg(windows)]
 pub(super) const PROTOCOL_VERSION: &str = "10";
 #[cfg(not(windows))]
@@ -153,12 +153,12 @@ pub(super) fn is_allowed_core_address(address: &str) -> bool {
 /// without one; `ensure_owner_socket` checks who owns what it finds there.
 #[cfg(target_os = "linux")]
 fn is_core_socket_directory(directory: &str) -> bool {
-    if directory == "/tmp/FlClash" {
+    if directory == "/tmp/SeasonCat" {
         return true;
     }
     let Some(user) = directory
         .strip_prefix("/run/user/")
-        .and_then(|rest| rest.strip_suffix("/FlClash"))
+        .and_then(|rest| rest.strip_suffix("/SeasonCat"))
     else {
         return false;
     };
@@ -220,20 +220,20 @@ mod tests {
     #[test]
     fn only_accepts_random_core_pipe_namespace() {
         assert!(is_allowed_core_address(
-            r"\\.\pipe\FlClashCore_0123456789abcdef0123456789abcdef"
+            r"\\.\pipe\SeasonCatCore_0123456789abcdef0123456789abcdef"
         ));
-        assert!(!is_allowed_core_address(r"\\.\pipe\FlClashCore"));
+        assert!(!is_allowed_core_address(r"\\.\pipe\SeasonCatCore"));
         assert!(!is_allowed_core_address(
             r"\\.\pipe\Other_0123456789abcdef0123456789abcdef"
         ));
         assert!(!is_allowed_core_address(
-            r"\\.\pipe\FlClashCore_0123456789abcdef"
+            r"\\.\pipe\SeasonCatCore_0123456789abcdef"
         ));
         assert!(!is_allowed_core_address(
-            r"\\.\pipe\FlClashCore_0123456789abcdef0123456789abcdeg"
+            r"\\.\pipe\SeasonCatCore_0123456789abcdef0123456789abcdeg"
         ));
         assert!(!is_allowed_core_address(
-            r"\\.\pipe\FlClashCore_ABCDEF0123456789abcdef0123456789"
+            r"\\.\pipe\SeasonCatCore_ABCDEF0123456789abcdef0123456789"
         ));
     }
 
@@ -242,29 +242,29 @@ mod tests {
     fn only_accepts_random_core_socket_namespace() {
         let id = "0123456789abcdef0123456789abcdef";
         assert!(is_allowed_core_address(&format!(
-            "/run/user/1000/FlClash/{id}.sock"
+            "/run/user/1000/SeasonCat/{id}.sock"
         )));
-        assert!(is_allowed_core_address(&format!("/tmp/FlClash/{id}.sock")));
-        assert!(!is_allowed_core_address("/tmp/FlClashSocket_4821.sock"));
+        assert!(is_allowed_core_address(&format!("/tmp/SeasonCat/{id}.sock")));
+        assert!(!is_allowed_core_address("/tmp/SeasonCatSocket_4821.sock"));
         assert!(!is_allowed_core_address(&format!("/tmp/{id}.sock")));
-        assert!(!is_allowed_core_address(&format!("/tmp/FlClash/{id}")));
+        assert!(!is_allowed_core_address(&format!("/tmp/SeasonCat/{id}")));
         assert!(!is_allowed_core_address(&format!(
-            "/run/user//FlClash/{id}.sock"
+            "/run/user//SeasonCat/{id}.sock"
         )));
         assert!(!is_allowed_core_address(&format!(
-            "/run/user/1000/../FlClash/{id}.sock"
+            "/run/user/1000/../SeasonCat/{id}.sock"
         )));
         assert!(!is_allowed_core_address(&format!(
-            "/run/user/1000/FlClash/x/{id}.sock"
+            "/run/user/1000/SeasonCat/x/{id}.sock"
         )));
         assert!(!is_allowed_core_address(&format!(
             "/run/user/1000/Other/{id}.sock"
         )));
         assert!(!is_allowed_core_address(
-            "/run/user/1000/FlClash/0123456789abcdef.sock"
+            "/run/user/1000/SeasonCat/0123456789abcdef.sock"
         ));
         assert!(!is_allowed_core_address(
-            "/run/user/1000/FlClash/ABCDEF0123456789abcdef0123456789.sock"
+            "/run/user/1000/SeasonCat/ABCDEF0123456789abcdef0123456789.sock"
         ));
     }
 }

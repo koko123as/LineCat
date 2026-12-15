@@ -1,9 +1,9 @@
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/l10n/l10n.dart';
-import 'package:fl_clash/models/models.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/l10n/l10n.dart';
+import 'package:season_cat/models/models.dart';
 import 'package:flutter/widgets.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:season_cat/ui/icons/icons.dart';
+import 'package:season_cat/widgets/widgets.dart';
 
 /// A rule as a profile writes it, type and payload on one line.
 String trackerRuleLine(AppLocalizations appLocalizations, TrackerInfo info) {

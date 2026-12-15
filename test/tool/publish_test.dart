@@ -154,7 +154,7 @@ void main() {
     expect(telegramReleaseMessage('owner/repo', 'v1.2.0-pre.2+1'), {
       'chat_id': telegramChannel,
       'text':
-          'FlClash v1.2.0-pre.2+1\n'
+          'SeasonCat v1.2.0-pre.2+1\n'
           'https://github.com/owner/repo/releases/tag/v1.2.0-pre.2+1',
     });
   });

@@ -2,10 +2,10 @@
 import 'dart:convert';
 import 'dart:ffi' show Abi;
 
-const releaseFilePrefix = 'FlClash';
+const releaseFilePrefix = 'SeasonCat';
 
 /// The Core executable beside the app, without the platform's extension.
-const coreFileName = 'FlClashCore';
+const coreFileName = 'SeasonCatCore';
 
 enum ReleaseOs { windows, macos, linux, android }
 

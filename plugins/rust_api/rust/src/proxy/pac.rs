@@ -133,7 +133,7 @@ mod tests {
     #[test]
     fn serves_the_script_at_its_path_whatever_the_query() {
         let reply = text(response(
-            "GET /flclash.pac?v=3 HTTP/1.1\r\n",
+            "GET /seasoncat.pac?v=3 HTTP/1.1\r\n",
             "function x() {}",
         ));
         assert!(reply.starts_with("HTTP/1.1 200 OK\r\n"));
@@ -143,7 +143,7 @@ mod tests {
 
     #[test]
     fn answers_head_without_a_body() {
-        let reply = text(response("HEAD /flclash.pac HTTP/1.1\r\n", "abc"));
+        let reply = text(response("HEAD /seasoncat.pac HTTP/1.1\r\n", "abc"));
         assert!(reply.contains("Content-Length: 3\r\n"));
         assert!(reply.ends_with("\r\n\r\n"));
     }
@@ -151,8 +151,8 @@ mod tests {
     #[test]
     fn refuses_other_paths_methods_and_an_unset_script() {
         assert!(text(response("GET / HTTP/1.1\r\n", "abc")).starts_with("HTTP/1.1 404"));
-        assert!(text(response("GET /flclash.pac HTTP/1.1\r\n", "")).starts_with("HTTP/1.1 404"));
-        assert!(text(response("POST /flclash.pac HTTP/1.1\r\n", "abc")).starts_with("HTTP/1.1 405"));
+        assert!(text(response("GET /seasoncat.pac HTTP/1.1\r\n", "")).starts_with("HTTP/1.1 404"));
+        assert!(text(response("POST /seasoncat.pac HTTP/1.1\r\n", "abc")).starts_with("HTTP/1.1 405"));
     }
 
     #[test]
@@ -167,7 +167,7 @@ mod tests {
             .unwrap();
         let mut stream = TcpStream::connect(address).unwrap();
         stream
-            .write_all(b"GET /flclash.pac HTTP/1.1\r\nHost: x\r\n\r\n")
+            .write_all(b"GET /seasoncat.pac HTTP/1.1\r\nHost: x\r\n\r\n")
             .unwrap();
         let mut reply = String::new();
         stream.read_to_string(&mut reply).unwrap();

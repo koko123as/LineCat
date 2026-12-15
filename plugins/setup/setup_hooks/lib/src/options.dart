@@ -22,7 +22,7 @@ class BuildConfig {
   static const _defaults = BuildConfig(
     concordDir: 'concord',
     coreBundleId: 'com.follow.clash.core',
-    productName: 'FlClash',
+    productName: 'SeasonCat',
     helperDir: 'services/helper',
   );
 

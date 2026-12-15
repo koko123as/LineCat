@@ -1,4 +1,4 @@
-import 'package:fl_clash/enum/enum.dart';
+import 'package:season_cat/enum/enum.dart';
 
 /// A calendar day as `yyyymmdd`, in the zone the traffic was recorded in.
 int usageDay(DateTime time) => time.year * 10000 + time.month * 100 + time.day;

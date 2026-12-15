@@ -1,14 +1,14 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/custom_profile_issues.dart';
-import 'package:fl_clash/models/custom_proxy_names.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/database.dart';
-import 'package:fl_clash/providers/state.dart';
-import 'package:fl_clash/views/profiles/custom/custom_proxy_fields.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/models/custom_profile_issues.dart';
+import 'package:season_cat/models/custom_proxy_names.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/providers/database.dart';
+import 'package:season_cat/providers/state.dart';
+import 'package:season_cat/views/profiles/custom/custom_proxy_fields.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';

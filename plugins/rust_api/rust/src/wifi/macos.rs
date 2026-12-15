@@ -22,7 +22,7 @@ thread_local! {
 define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "FlClashWifiLocationDelegate"]
+    #[name = "SeasonCatWifiLocationDelegate"]
     struct LocationDelegate;
 
     unsafe impl NSObjectProtocol for LocationDelegate {}

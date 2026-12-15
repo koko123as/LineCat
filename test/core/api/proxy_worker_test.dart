@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 
-import 'package:fl_clash/core/api/core_client.dart';
-import 'package:fl_clash/core/api/rpc_core_api.dart';
-import 'package:fl_clash/core/core.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
+import 'package:season_cat/core/api/core_client.dart';
+import 'package:season_cat/core/api/rpc_core_api.dart';
+import 'package:season_cat/core/core.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:freezed_annotation/freezed_annotation.dart'
     show EqualUnmodifiableListView;

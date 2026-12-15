@@ -1,7 +1,7 @@
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/views/connection/requests.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/views/connection/requests.dart';
+import 'package:season_cat/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 
 enum DashboardFeed {

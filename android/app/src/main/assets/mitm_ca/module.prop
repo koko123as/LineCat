@@ -1,6 +1,6 @@
-id=flclash_mitm_ca
-name=FlClash MITM CA
+id=seasoncat_mitm_ca
+name=SeasonCat MITM CA
 version=1
 versionCode=1
-author=FlClash
-description=Adds FlClash's MITM certificate to the system's trusted CAs.
+author=SeasonCat
+description=Adds SeasonCat's MITM certificate to the system's trusted CAs.

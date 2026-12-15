@@ -2,25 +2,25 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/core/api/channels/ffi_channel.dart';
-import 'package:fl_clash/core/core.dart';
-import 'package:fl_clash/database/database.dart' as db;
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/manager/android_manager.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/plugins/service.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/core/api/channels/ffi_channel.dart';
+import 'package:season_cat/core/core.dart';
+import 'package:season_cat/database/database.dart' as db;
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/manager/android_manager.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/plugins/service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
-import 'package:fl_clash/providers/action.dart';
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/providers/config.dart';
-import 'package:fl_clash/providers/core.dart';
-import 'package:fl_clash/providers/database.dart';
-import 'package:fl_clash/providers/http.dart';
-import 'package:fl_clash/providers/state.dart';
-import 'package:fl_clash/providers/tailnet.dart';
-import 'package:fl_clash/state.dart';
+import 'package:season_cat/providers/action.dart';
+import 'package:season_cat/providers/app.dart';
+import 'package:season_cat/providers/config.dart';
+import 'package:season_cat/providers/core.dart';
+import 'package:season_cat/providers/database.dart';
+import 'package:season_cat/providers/http.dart';
+import 'package:season_cat/providers/state.dart';
+import 'package:season_cat/providers/tailnet.dart';
+import 'package:season_cat/state.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -2887,7 +2887,7 @@ void main() {
       loadAppLocalizations(const Locale('en'));
       originalAppliedConfig = globalState.appliedConfig;
       globalState.packageInfo = PackageInfo(
-        appName: 'FlClash',
+        appName: 'SeasonCat',
         packageName: 'com.follow.clash',
         version: '0.0.0',
         buildNumber: '0',
@@ -3301,7 +3301,7 @@ void main() {
       test(
         'disconnected service keeps proxy and the primary button only stops',
         () async {
-          String proxy() => FlClashHttpOverrides.findProxyFor(
+          String proxy() => SeasonCatHttpOverrides.findProxyFor(
             scoped,
             Uri.https('example.test', '/'),
           );
@@ -3342,7 +3342,7 @@ void main() {
         expect(scoped.read(isStartProvider), isTrue);
         expect(scoped.read(runTimeProvider), isNull);
         expect(
-          FlClashHttpOverrides.findProxyFor(
+          SeasonCatHttpOverrides.findProxyFor(
             scoped,
             Uri.https('example.test', '/'),
           ),

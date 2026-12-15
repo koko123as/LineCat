@@ -1,15 +1,15 @@
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/l10n/l10n.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/views/about.dart';
-import 'package:fl_clash/views/access.dart';
-import 'package:fl_clash/views/backup_and_restore.dart';
-import 'package:fl_clash/views/config/general.dart';
-import 'package:fl_clash/views/hotkey.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/l10n/l10n.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/providers/providers.dart';
+import 'package:season_cat/ui/icons/icons.dart';
+import 'package:season_cat/views/about.dart';
+import 'package:season_cat/views/access.dart';
+import 'package:season_cat/views/backup_and_restore.dart';
+import 'package:season_cat/views/config/general.dart';
+import 'package:season_cat/views/hotkey.dart';
+import 'package:season_cat/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

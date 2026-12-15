@@ -1,9 +1,9 @@
-import 'package:fl_clash/common/app_ports.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/ui/icons/app_glyphs.dart';
-import 'package:fl_clash/views/profiles/edit.dart';
-import 'package:fl_clash/views/views.dart';
+import 'package:season_cat/common/app_ports.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/ui/icons/app_glyphs.dart';
+import 'package:season_cat/views/profiles/edit.dart';
+import 'package:season_cat/views/views.dart';
 import 'package:flutter/widgets.dart' show BuildContext;
 
 class Navigation implements NavigationPort {

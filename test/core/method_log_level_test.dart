@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:fl_clash/core/api/errors.dart';
-import 'package:fl_clash/enum/enum.dart';
+import 'package:season_cat/core/api/errors.dart';
+import 'package:season_cat/enum/enum.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

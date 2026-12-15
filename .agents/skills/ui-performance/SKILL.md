@@ -1,6 +1,6 @@
 ---
 name: ui-performance
-description: Use when a FlClash page, sheet, list, menu, or transition drops frames or feels slow, when asked to lower UI-thread, raster, or idle load, or when deciding whether work belongs in an isolate.
+description: Use when a SeasonCat page, sheet, list, menu, or transition drops frames or feels slow, when asked to lower UI-thread, raster, or idle load, or when deciding whether work belongs in an isolate.
 ---
 
 # UI Performance
@@ -31,7 +31,7 @@ description: Use when a FlClash page, sheet, list, menu, or transition drops fra
 
 ## Probes
 
-A probe is scratch: write it in the scratchpad, copy it under `test/` to reach `package:fl_clash` and
+A probe is scratch: write it in the scratchpad, copy it under `test/` to reach `package:season_cat` and
 `test/helpers/`, and run and delete it in one command so a crash leaves nothing in the checkout. Compare against the
 base by writing `git show HEAD:<file>` over the file and restoring your version afterwards, never with `git stash`:
 another session may share the checkout.
@@ -86,7 +86,7 @@ ones counts cannot show:
   `ext.flutter.profileWidgetBuilds` with `ext.flutter.profileRenderObjectLayouts` names the widgets inside a heavy
   one, at a cost to its time. `adb` needs `ANDROID_SERIAL` when another session runs an emulator.
 - macOS: a probe app made with `flutter create` that holds only the `prism_ui` or `lib/ui` files under test builds a
-  profile in about half a minute and starts no Core. A profile build of FlClash itself shares the installed app's data
+  profile in about half a minute and starts no Core. A profile build of SeasonCat itself shares the installed app's data
   and single-instance lock, so give it another bundle id and drop its URL scheme first, and run it under Running the
   App Locally in `.agents/rules.md`. On Apple silicon `FrameTiming` raster excludes GPU time; use Metal System Trace for that. Compare
   variants inside one binary, alternating several rounds and taking the median, under enough load (many popups at

@@ -1,10 +1,10 @@
 import 'dart:typed_data';
 
-import 'package:fl_clash/core/api/connection_book.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/views/connection/connection_poller.dart';
+import 'package:season_cat/core/api/connection_book.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/providers/providers.dart';
+import 'package:season_cat/views/connection/connection_poller.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -4,8 +4,8 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:collection/collection.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/models/models.dart';
 import 'package:flutter/widgets.dart';
 
 import 'layout.dart';
@@ -13,29 +13,29 @@ import 'system.dart';
 
 /// Subscription servers match it in the User-Agent and the Helper accepts a
 /// Core socket only under a directory of this name.
-const appName = 'FlClash';
+const appName = 'SeasonCat';
 
 /// The status card's glow while su is granted stays off until the card shows
 /// something that needs root again.
 const suAccessGlowShown = false;
 
-const appHelperService = 'FlClashHelperService';
+const appHelperService = 'SeasonCatHelperService';
 const coreManifestName = 'manifest.json';
 const browserUa =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 const packageName = 'com.follow.clash';
 final unixSocketPath = _privateSocketPath();
-final windowsPipeName = '\\\\.\\pipe\\FlClashCore_${_randomId()}';
+final windowsPipeName = '\\\\.\\pipe\\SeasonCatCore_${_randomId()}';
 const helperPort = 47890;
 const helperServiceKey =
     'SYSTEM\\CurrentControlSet\\Services\\$appHelperService';
 const helperPortKey = '$helperServiceKey\\Runtime';
 const helperPortValue = 'Port';
-const helperSocketPath = '/run/flclash/helper.sock';
-const helperUnitName = 'flclash-helper.service';
+const helperSocketPath = '/run/seasoncat/helper.sock';
+const helperUnitName = 'seasoncat-helper.service';
 const helperUnitPath = '/etc/systemd/system/$helperUnitName';
-const linuxUrlHandlerDesktopId = 'flclash-url-handler.desktop';
-const helperProtocolVersionHeader = 'x-flclash-helper-protocol';
+const linuxUrlHandlerDesktopId = 'seasoncat-url-handler.desktop';
+const helperProtocolVersionHeader = 'x-seasoncat-helper-protocol';
 final helperProtocolVersion = Platform.isWindows ? '10' : '7';
 const maxTextScale = 1.4;
 const minTextScale = 0.8;
@@ -141,7 +141,7 @@ const systemDnsRecordKey = 'system_dns_record';
 const bootRecordKey = 'boot_record';
 const appliedConfigMd5Key = 'applied_config_md5';
 const hostCredentialKey = 'host_credential';
-const repository = 'concord-net/FlClash';
+const repository = 'koko123as/LineCat';
 const maxMobileWidth = 600;
 const maxLaptopWidth = 840;
 const defaultTestUrl = 'https://www.gstatic.com/generate_204';

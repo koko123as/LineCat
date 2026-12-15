@@ -1,6 +1,6 @@
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/features/connection/http_requests.dart';
-import 'package:fl_clash/models/models.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/features/connection/http_requests.dart';
+import 'package:season_cat/models/models.dart';
 
 const captureWindow = 100;
 

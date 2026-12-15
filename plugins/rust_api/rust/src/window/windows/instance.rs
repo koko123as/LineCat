@@ -70,7 +70,7 @@ fn instance_name(prefix: &str) -> Vec<u16> {
 pub fn activate_message() -> u32 {
     static MESSAGE: OnceLock<u32> = OnceLock::new();
     *MESSAGE.get_or_init(|| {
-        let name = instance_name("flclash.activate:");
+        let name = instance_name("seasoncat.activate:");
         unsafe { RegisterWindowMessageW(name.as_ptr()) }
     })
 }
@@ -78,7 +78,7 @@ pub fn activate_message() -> u32 {
 // The handle stays open for the life of the process. An elevated owner's
 // mutex is denied to a non-elevated launch: taken all the same.
 fn claim_instance() -> bool {
-    let name = instance_name("Local\\flclash.instance:");
+    let name = instance_name("Local\\seasoncat.instance:");
     let mutex = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
     let error = unsafe { GetLastError() };
     if mutex.is_null() {
@@ -153,7 +153,7 @@ fn running_window() -> HWND {
 }
 
 #[no_mangle]
-pub extern "C" fn flclash_find_running_window() -> HWND {
+pub extern "C" fn seasoncat_find_running_window() -> HWND {
     let deadline = std::time::Instant::now() + WINDOW_WAIT;
     loop {
         if claim_instance() {
@@ -199,7 +199,7 @@ fn send_until_handled(
 }
 
 #[no_mangle]
-pub extern "C" fn flclash_forward_links(window: HWND) {
+pub extern "C" fn seasoncat_forward_links(window: HWND) {
     if window.is_null() {
         return;
     }
@@ -217,7 +217,7 @@ pub extern "C" fn flclash_forward_links(window: HWND) {
 }
 
 #[no_mangle]
-pub extern "C" fn flclash_activate_window(window: HWND) {
+pub extern "C" fn seasoncat_activate_window(window: HWND) {
     if window.is_null() {
         return;
     }
@@ -242,9 +242,9 @@ mod tests {
 
     #[test]
     fn executable_paths_compare_without_case() {
-        let path: Vec<u16> = r"C:\Program Files\FlClash\FlClash.exe"
+        let path: Vec<u16> = r"C:\Program Files\SeasonCat\SeasonCat.exe"
             .encode_utf16()
             .collect();
-        assert_eq!(lowercase(&path), r"c:\program files\flclash\flclash.exe");
+        assert_eq!(lowercase(&path), r"c:\program files\seasoncat\seasoncat.exe");
     }
 }

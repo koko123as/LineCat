@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:fl_clash/common/common.dart';
+import 'package:season_cat/common/common.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart';
 
@@ -13,7 +13,7 @@ void main() {
   late Set<String> files;
 
   setUpAll(() async {
-    home = Directory.systemTemp.createTempSync('flclash-backup-rules-');
+    home = Directory.systemTemp.createTempSync('seasoncat-backup-rules-');
     await useAppPaths(home);
     final name = basename(await appPath.usageDatabasePath);
     files = {name, '$name-wal', '$name-shm', '$name-journal'};

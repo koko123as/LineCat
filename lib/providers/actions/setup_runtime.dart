@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:clock/clock.dart' show clock;
-import 'package:fl_clash/enum/enum.dart';
+import 'package:season_cat/enum/enum.dart';
 
 const _trafficLapse = Duration(milliseconds: 1500);
 const _closestBeats = Duration(milliseconds: 500);

@@ -6,7 +6,7 @@ The Core is Concord, the Rust core in the `concord/` submodule (see Concord Core
 
 Android lib mode:
 
-- `cargoCore` in the `:core` Gradle module builds Concord's `libconcord.so`, which speaks only C, and FlClash's
+- `cargoCore` in the `:core` Gradle module builds Concord's `libconcord.so`, which speaks only C, and SeasonCat's
   JNI glue `libcore_jni.so` (`android/core/jni`) over it, per ABI. The JNI surface is the five entries of `Mobile`
   (`android/core/src/main/java/com/follow/clash/core/mobile/Mobile.kt`: `openSession`, `sendFrame`, `closeSession`,
   `setPlatformHost`, `adoptFd`). `NativeCore` is its only caller, and
@@ -25,12 +25,12 @@ Android lib mode:
 
 Desktop core mode:
 
-- The Concord core (`FlClashCore`) runs as a separate process.
+- The Concord core (`SeasonCatCore`) runs as a separate process.
 - `rust_api`'s `ipc` module provides the native local-IPC primitives: a Unix domain socket on macOS/Linux and a named pipe
   on Windows, served by an `IpcServer` handle. Dart owns the transport state, RPC correlation, process ownership, and
   lifecycle convergence above those primitives. The server is a byte pipe: the mutual HMAC that proves both ends hold
   the session token (`lib/core/desktop/ipc_auth.dart`, `IpcHandshake`) runs in Dart before `TransportConnected`, and the
-  Core side is `concord_ipc::initiate`. Unix sockets live in `<base>/FlClash/<128-bit hex>.sock`, where `<base>` is `$XDG_RUNTIME_DIR` on Linux only if it is `/run/user/<uid>` (otherwise `/tmp`, which the Helper's strict namespace requires) and `$XDG_RUNTIME_DIR` or the system temp directory on macOS;
+  Core side is `concord_ipc::initiate`. Unix sockets live in `<base>/SeasonCat/<128-bit hex>.sock`, where `<base>` is `$XDG_RUNTIME_DIR` on Linux only if it is `/run/user/<uid>` (otherwise `/tmp`, which the Helper's strict namespace requires) and `$XDG_RUNTIME_DIR` or the system temp directory on macOS;
   `ipc/access.rs` creates that directory `0700` and refuses one that is not the app user's alone.
 - `lib/core/service.dart` (`CoreService`) is the composition root. It wires the IPC transport, launcher selection,
   lifecycle controller, RPC client, and crash-event bridge, and holds no lifecycle logic of its own.
@@ -94,7 +94,7 @@ it on Android, where the seccomp policy kills the process for `settimeofday`.
 
 TUN is the exception to covering the raw struct. The network settings own only `Tun.coreJson` (`enable`, `device`
 and `auto-route` always on), spread last over the profile's section and patched again on every
-`updateConfig`, so `TunOverrideKey` offers only keys outside it that work in FlClash's TUN. Its keys exist app-wide
+`updateConfig`, so `TunOverrideKey` offers only keys outside it that work in SeasonCat's TUN. Its keys exist app-wide
 (`PatchClashConfig.tunOverride` with `tunOverrideKeys`, listed in the network page's TUN section as `OverrideEntry`
 rows and added from its last row, as a custom group's options are) for every profile, and per custom profile, whose own keys `ProfileOverrides.overAppTun` lays over the app-wide ones. MTU,
 congestion control, strict route and the route lists are such keys on desktop, so a profile's own values apply unless
@@ -105,7 +105,7 @@ appends the private ranges to whatever `route-exclude-address` results. `dns-hij
 that value. A key sing-tun reads on some platforms only is listed only there
 (`_isRead` in `lib/views/config/tun.dart`): strict route on Linux and Windows, the interface, user ID and port filters
 on Linux. Concord runs one userspace stack, takes Linux offload whenever it can and loads no geodata files, so
-FlClash offers no TUN stack, GSO or `geodata-loader` and drops them from a saved config. Route address sets are left out: sing-tun applies them only through `auto-redirect`.
+SeasonCat offers no TUN stack, GSO or `geodata-loader` and drops them from a saved config. Route address sets are left out: sing-tun applies them only through `auto-redirect`.
 `test/models/tun_override_test.dart` fails if a key comes to overlap `Tun.coreJson`. Android starts its VPN without
 the section, so TUN is listed on desktop only. Being a part of the section, the page has no quick
 edit; see Quick Edit.
@@ -150,7 +150,7 @@ after a Concord bump `dart run tool/generate_concord_tiers.dart` rewrites it, wh
 checks. Fields the schema has no tiers for, inside proxies and listeners, are listed by hand.
 
 An open external controller always has a secret, because mihomo serves a controller with an empty one to every local
-user and, through CORS, to any page the user visits. `PatchClashConfig.secret` is that secret and it belongs to FlClash,
+user and, through CORS, to any page the user visits. `PatchClashConfig.secret` is that secret and it belongs to SeasonCat,
 as the address does: the task writes it over whatever the profile carries, and `ConfigPatch.host` hands the same value
 to a running Core, which restarts the controller when it changes. `ensureControllerSecret` keeps the pair consistent
 (an open controller gets a generated secret, a closed one drops it, so every opening rotates it) and runs where a
@@ -165,7 +165,7 @@ it does not isolate programs already running there, so on Android any app holdin
 the outbound IP. The opt-in answer is the local authentication setting (`NetworkProps.authentication`), which spans
 four paths that must stay in sync: `_makeRealProfileTask` writes the credentials into `authentication` and force-clears
 `skip-auth-prefixes` so a profile cannot silently exempt loopback; `ConfigPatch.authentication` applies the same list
-to a running core; `FlClashHttpOverrides` sends the credentials with the app's own proxied requests; and `sharedState`
+to a running core; `SeasonCatHttpOverrides` sends the credentials with the app's own proxied requests; and `sharedState`
 withholds the Android VPN system proxy declaration because `ProxyInfo` cannot carry credentials (TUN still captures that
 traffic). Desktop system proxy is deliberately not gated — dropping it would leak traffic direct, so the setting's
 description tells users to supply credentials manually instead.
@@ -182,8 +182,8 @@ A process running as the same account is not stopped. It can ask the Helper to s
 against a socket or pipe it owns, or run a setuid Core against a port it listens on, and so become the host that drives
 a privileged Core: `core.init` chooses the home directory every path check anchors on, and `config.read`,
 `profile.base`, `profile.outbounds` and a `config.setup` or `profile.build` base read any path.
-The Core connects to whatever address it is given and cannot tell that host from FlClash. An account check cannot
-distinguish it from a same-account process that can already read FlClash's memory and files. This remains a user-to-root
+The Core connects to whatever address it is given and cannot tell that host from SeasonCat. An account check cannot
+distinguish it from a same-account process that can already read SeasonCat's memory and files. This remains a user-to-root
 or user-to-SYSTEM privilege escalation, not a complete security fix. An open external
 controller is inside the same boundary: its secret is stored under the account, and `/upgrade` stays mounted (it fetches
 fixed MetaCubeX release URLs, not caller-chosen code). mihomo's `IsSafePath` compares paths lexically, so a symlink inside
@@ -244,7 +244,7 @@ transport learns from the request context it dials with; clients are offered it 
 client that offers nothing the engine speaks is relayed as is. gRPC bodies are never rewritten, so their framing and
 trailers pass through.
 
-Turning a module on asks first when it declares scripts FlClash runs (`declaredScriptLines`) or when `asksConsent`
+Turning a module on asks first when it declares scripts SeasonCat runs (`declaredScriptLines`) or when `asksConsent`
 holds: it changes network settings, skips certificate verification for some hosts, or sets client source addresses
 (`acceptMitmModule` in `lib/features/mitm/module_editor.dart`). A module added with either starts off; an update
 keeps whether it is on. None of this has met users: settle its interaction, listed in the MITM section of the core
@@ -474,7 +474,7 @@ Quick Settings, notification, revoke, and Always-on VPN paths converge on the sa
   its own target, following accepted policy changes. The listener queue orders the short receipts and this
   handoff. Android reads options and awaits the run outside the queue. Desktop sends settle inside the queue
   and can retry across Core restart.
-- Android may create an Always-on `VpnService` through `onStartCommand()` without FlClash's bound-service path. The service
+- Android may create an Always-on `VpnService` through `onStartCommand()` without SeasonCat's bound-service path. The service
   sends the explicit, permission-protected `VPN_START_REQUESTED` broadcast to `ServiceBroadcastReceiver`, which routes it
   through `ServiceStateMachine.handleBroadcast` to `handleStartAction()` so Core/configuration and the normal binding
   are restored before TUN is treated as ready.
@@ -496,10 +496,10 @@ Quick Settings, notification, revoke, and Always-on VPN paths converge on the sa
 
 ### Concord Core
 
-`concord/` is the Rust core: its own git repository (remote `concord-net/concord`), checked out in the FlClash root and not
+`concord/` is the Rust core: its own git repository (remote `concord-net/concord`), checked out in the SeasonCat root and not
 tracked by it. It reads Clash YAML and speaks JSON-RPC 2.0 on every platform. `concord_dir` in `build_config.yaml` names
 the workspace (default `concord`). Both platforms build the Core with Concord's `cargo run -p xtask -- dist`: on desktop
-`plugins/setup/setup_hooks/lib/src/dist.dart` runs it and the hook publishes the `concord` it builds as `FlClashCore`; on Android the `:core` module's `cargoCore` task runs it per ABI for `libconcord.so` and builds the JNI
+`plugins/setup/setup_hooks/lib/src/dist.dart` runs it and the hook publishes the `concord` it builds as `SeasonCatCore`; on Android the `:core` module's `cargoCore` task runs it per ABI for `libconcord.so` and builds the JNI
 glue in `android/core/jni` over its C ABI. Both builds set `CONCORD_PRODUCT_NAME` from `product_name`, the name Concord gives the MITM CA and the
 Android TUN device. `concord-api` (`concord/crates/api`) is the typed service crate over `concord-rpc`.
 
@@ -511,7 +511,7 @@ called there or listed as not called by Dart.
 The behaviors Dart depends on without the method signatures showing them are listed with their tests in
 `concord/.agents/behaviour-checklist.md`. Concord's internals (crate layers, data path, performance standard, benchmarks,
 known gaps against Go) are documented in the Concord repository itself, from `concord/AGENTS.md`; this file keeps only
-how FlClash builds, hosts and talks to it.
+how SeasonCat builds, hosts and talks to it.
 
 ## Core Protocol And Event Delivery
 
@@ -561,7 +561,7 @@ included (`cached`), carrying the upstream that answered and the `initiator` (`a
 
 A dial that asks for the same `dialer-proxy` it is already dialing through would loop, so the resolver's tunnel refuses
 it with `DialerLoop` and the Core raises a `dialerLoop` event, which the app shows as an error notice whether or not logs
-are captured. The custom profile pages flag only the loops FlClash can follow on its own, through a group's own list or
+are captured. The custom profile pages flag only the loops SeasonCat can follow on its own, through a group's own list or
 an `include-all-proxies` that no filter, exclude filter or exclude type narrows; what filters and providers pick,
 including provider proxies that carry their own `dialer-proxy`, is left to this guard.
 
@@ -717,14 +717,14 @@ Riverpod's automatic retry is off because a retry after an HTTP 429 spends the s
 
 The UI comes in two layers, plus the app's own widgets:
 
-- `prism_ui`, a path dependency on the submodule `plugins/prism_ui` (repository `chen08209/prism_ui`), is the UI library; `prism_ui/lib/` paths in these docs are in that submodule: the components and design tokens that know nothing of FlClash. Shapes,
+- `prism_ui`, a path dependency on the submodule `plugins/prism_ui` (repository `chen08209/prism_ui`), is the UI library; `prism_ui/lib/` paths in these docs are in that submodule: the components and design tokens that know nothing of SeasonCat. Shapes,
   surfaces, motion, colors, the scaffold's layout (`PrismScaffold`, `ScaffoldBar`, `AppBar`), sheets, popups, list rows and groups, buttons, glass, and the glyph engine with the few
   glyphs the components draw themselves (`Glyphs`). It ships no app assets and names nothing from the app; its own
   shader goes with it as `packages/prism_ui/shaders/liquid_glass.frag`. A change to it lands and publishes there
   first, then this app moves its version constraint. Its `pubspec.yaml`
-  is the boundary: it cannot import `package:fl_clash`, Riverpod, or
+  is the boundary: it cannot import `package:season_cat`, Riverpod, or
   anything else it does not declare.
-- `lib/ui/` is what FlClash adds on top: the app's glyphs (`AppGlyphs`), the fonts it bundles (`FontFamily`,
+- `lib/ui/` is what SeasonCat adds on top: the app's glyphs (`AppGlyphs`), the fonts it bundles (`FontFamily`,
   `toJetBrainsMono`), the illustrations of its empty pages (`NullStatusIllustration`), the delay colors,
   `ProfileIdProvider`, and the page chrome built on the package's slots: `Scaffold` in `ui/scaffold/` (search, sort
   mode, keywords, action folding, form sheet foot) and `ListItem` (rows that open a page, menu or dialog). Its barrel `ui/ui.dart` re-exports `prism_ui`, and `ui/icons/icons.dart` re-exports the
@@ -1977,7 +1977,7 @@ timeout back into `UpdatingKeys`, and do not widen the disconnect reset to every
 
 ## Safe Mode
 
-`--dart-define=SAFE_MODE=true` builds a FlClash that never changes the host network, so a development build can run
+`--dart-define=SAFE_MODE=true` builds a SeasonCat that never changes the host network, so a development build can run
 next to an installed one. It is a compile-time constant with two faces: `safeModeBuild` in `lib/common/constant.dart`
 for the process-wide handles that exist before the provider container, and `safeModeProvider` in
 `lib/providers/app.dart` for everything reached through Riverpod, which is also what tests override. Settings are never
@@ -1999,7 +1999,7 @@ rewritten; each owner reads the flag where it would otherwise act:
   macOS or Android debug build has its own bundle id) and would restore from its record.
 - Login item: the `autoLaunch` handle in `lib/common/launch.dart` is `null`, so neither the boot sync nor the setting
   listener registers the build's executable or removes the installed app's entry, which on Windows is the same
-  `FlClash` value in the user's Run key.
+  `SeasonCat` value in the user's Run key.
 - Privileged Core: `CoreService` resolves the launcher with `hasHelper: false`, which is the direct child-process path
   on every desktop platform; the Helper keeps managing the installed app's Core.
 - Core listeners: `SetupAction` never calls `startEngine` or `stopEngine`, for a run or for an on-demand
@@ -2071,8 +2071,8 @@ failed Helper build therefore leaves the last whole set installed. The rename is
 build is rerun. The hook never changes or removes a published set, since nothing knows when the last install reading
 it is done: it reuses a set whose members still have their bytes and permissions, as Concord's dist reuses its own
 output, and fails naming the directory to delete when they do not. Old sets stay until someone deletes
-`libclash/<target>/` (`.agents/commands.md`). The file names are fixed: `FlClashCore` (`coreFileName` in
-`lib/common/release_asset.dart`) and `FlClashHelperService` (`appHelperService`), which `artifact_set.dart` repeats;
+`libclash/<target>/` (`.agents/commands.md`). The file names are fixed: `SeasonCatCore` (`coreFileName` in
+`lib/common/release_asset.dart`) and `SeasonCatHelperService` (`appHelperService`), which `artifact_set.dart` repeats;
 `test/core/desktop/helper_service_key_test.dart` checks them, the layout root, `current` and `manifest.json` against
 the fields CMake, Xcode and the installer actually use. Every
 desktop platform also gets Concord's Tailscale library (`libconcord_tsnet.dylib`, `libconcord_tsnet.so`,
@@ -2084,7 +2084,7 @@ packaging checks the bundled Core still names the bundled library's hash:
   one `cargoCore` task, builds `libcore_jni.so` against it, and copies exactly the three named files of this run's ABIs
   into its cleared output, failing on a missing one, so an ABI left out of a later build leaves nothing behind. The library is unpinned there: the APK
   signature and the app-private library directory protect it.
-- macOS: a standalone `FlClashCore` and the library, both in `Contents/MacOS`, from the set `libclash/macos/current`
+- macOS: a standalone `SeasonCatCore` and the library, both in `Contents/MacOS`, from the set `libclash/macos/current`
   names; its `manifest.json` lists the two and stays out of the bundle. dist signs the
   library ad hoc before the Core hashes it, and `Copy Core` copies it without re-signing, so the bytes the Core pins are the ones it loads
   when TUN mode makes it setuid root. `Release.xcconfig` pins release and profile `ARCHS` to the host because
@@ -2095,7 +2095,7 @@ packaging checks the bundled Core still names the bundled library's hash:
   app and the Core. The hook builds the Core and library for whichever slice Flutter asks for, into the same
   `libclash/macos/`. The `Stage Core` phase copies the set after the hook may have published a new one and fails when none
   is published or a file lacks a slice for `ARCHS`, so a skipped hook cannot stage a stale Core silently.
-- Linux and Windows: `FlClashCore`, the library, the Rust `FlClashHelperService`, and a `manifest.json` holding
+- Linux and Windows: `SeasonCatCore`, the library, the Rust `SeasonCatHelperService`, and a `manifest.json` holding
   `coreSha256` and listing all four, in one set under `libclash/<Flutter target platform>/` (`libclash/windows-arm64/`), which CMake reads as
   `libclash/${FLUTTER_TARGET_PLATFORM}`, so building one architecture never rewrites another's artifacts and a skipped
   hook still finds its own; the Core builds before the Helper because the Helper embeds its hash, and the set is
@@ -2125,7 +2125,7 @@ Windows helper integrity/version check:
 - Flutter reads the Core SHA256 from the bundled `manifest.json` and sends it with `/ping`. Debug, Profile, and Release
   builds use the same Helper protocol and may use TUN through the same flow.
 - `/ping` is loopback-only and requires no request token. The Helper compares the requested SHA256 with its embedded value
-  and checks that the fixed `FlClashCore.exe` beside it exists; `/start` performs the actual Core SHA256 verification before
+  and checks that the fixed `SeasonCatCore.exe` beside it exists; `/start` performs the actual Core SHA256 verification before
   every launch. The response includes the running Helper path and protocol header; Dart checks both against the current
   installation (on Windows the path of the copy under Program Files, and that its bytes equal the packaged Helper's).
   The launcher selects the Helper only when `/ping` reports ready; any other readiness (missing manifest,
@@ -2141,7 +2141,7 @@ Windows helper integrity/version check:
   launch path did not already have. `manifestMissing` is the one readiness that is surfaced to the user, because it
   means the installation itself is incomplete.
 - Flutter creates a 128-bit lowercase-hex session ID and uses it as the random named-pipe suffix. `/start` receives only
-  that address and session ID, validates the fixed `FlClashCore_<session>` namespace, starts the fixed Core beside the
+  that address and session ID, validates the fixed `SeasonCatCore_<session>` namespace, starts the fixed Core beside the
   Helper, and returns the same session ID plus the spawned PID. Flutter verifies both the session and named-pipe peer PID.
 - `/stop` requires the same session ID. A missing process returns `notRunning`; a different owner returns
   `sessionMismatch` without terminating that process. Session IDs are ownership tokens for lifecycle safety, not a claim
@@ -2161,7 +2161,7 @@ Windows helper integrity/version check:
 Build configuration defaults live in `plugins/setup/setup_hooks/lib/src/options.dart` and can be overridden via the root
 `build_config.yaml`, which holds `concord_dir`, `core_bundle_id`, `product_name` and `helper_dir`. On macOS the hook hands dist a plist with `core_bundle_id`, which it links into the Core as its
 `__info_plist`, so codesign signs the
-Core under that identifier instead of `FlClashCore-<hash>`; macOS 27 shows a Core that is not root the sockets of other
+Core under that identifier instead of `SeasonCatCore-<hash>`; macOS 27 shows a Core that is not root the sockets of other
 processes, which `PROCESS-NAME` rules need, only when its identifier contains a dot.
 
 ### Packaging
@@ -2175,11 +2175,11 @@ and step without building, for any platform.
   Linux binary name and window class come from `BINARY_NAME` and `APPLICATION_ID` in `linux/CMakeLists.txt`.
   `windows/packaging/exe/inno_setup.iss` takes `{{NAME}}` placeholders, filled by `innoVariables`, and nothing else.
 - Names come from `releaseAssetName` in `lib/common/release_asset.dart`, which the in-app updater also uses:
-  `FlClash-<version>-<os>-<arch>[-<form>].<ext>`. The version is the `v*` tag on `HEAD` without its `v` and with `+`
+  `SeasonCat-<version>-<os>-<arch>[-<form>].<ext>`. The version is the `v*` tag on `HEAD` without its `v` and with `+`
   turned into `.` (GitHub rewrites `+` in asset names), else `<pubspec version>-nightly.<commit date>.<sha7>`. The
   packager refuses a tag that is not `vX.Y.Z` or `vX.Y.Z-pre.N[+M]`, such as an old `-rs.N` one. The form is `setup`
   or `portable` on Windows and absent elsewhere.
-- Each run writes `dist/manifest.json` and `FlClash-<version>-SHA256SUMS`. The release job merges the per-platform
+- Each run writes `dist/manifest.json` and `SeasonCat-<version>-SHA256SUMS`. The release job merges the per-platform
   runs with `dart run tool/package.dart merge`, checks the result with `check` (Release File Names in `commands.md`),
   and its release notes, Homebrew cask and F-Droid copy read names from the merged manifest.
 - Kept from the fork's patches: package trees normalized to 0755/0644 before `dpkg-deb`, `rpmbuild` and
@@ -2241,13 +2241,13 @@ library, in every variant and whether or not Flutter started the build. The task
 
 - `setup`: build-time harness for the Concord core and the Rust helper, driven by a Dart build hook; no runtime Dart API.
 - `proxy`: system proxy configuration. On Windows the package installer and uninstaller kill the app, and then run
-  `FlClash.exe --clear-stale-proxy`, the installer once the new files are in place; the runner hands it to the plugin
-  before any engine starts, and it turns off only a proxy still set to FlClash's `127.0.0.1:<port>` with nothing
+  `SeasonCat.exe --clear-stale-proxy`, the installer once the new files are in place; the runner hands it to the plugin
+  before any engine starts, and it turns off only a proxy still set to SeasonCat's `127.0.0.1:<port>` with nothing
   listening on that port. In the app `SystemProxyQueue` sets the system proxy when the Core starts with it on, and
   stops it on a stop or exit only when this run set it, since a stop also clears a proxy, PAC or auto-detect setting
   someone else made. Nothing is stored, so a launch leaves alone the proxy a crashed run left.
 - `rust_api`: runtime Flutter Rust Bridge FFI package built through Native Assets. See below.
-- `window`: desktop window control for Linux, macOS and Windows. Written for FlClash; replaced the
+- `window`: desktop window control for Linux, macOS and Windows. Written for SeasonCat; replaced the
   `window_manager` fork. See below.
 - `code_forge`: the text editor behind `EditorPage`, derived from upstream `code_forge`. See below.
 
@@ -2307,7 +2307,7 @@ folding, caret, gutter and pointer code sit in `lib/code_forge/code_area/` part 
   the fold, and a caret put there any other way opens it.
 - The controller reaches the mounted editor only through the `CodeForgeView` it attaches, which the editor's state
   implements by forwarding to its renderer.
-- FlClash supplies the suggestion popup, context menu and scrollbar; the package has no built-in versions of them.
+- SeasonCat supplies the suggestion popup, context menu and scrollbar; the package has no built-in versions of them.
   It also passes the vertical scroll controller, `sheetScrollController`, so the editor in a sheet grows and closes
   the sheet as a list does.
 - `Rope` keeps its length and line count between its own `insert` and `delete`, which every edit goes through, so
@@ -2330,18 +2330,18 @@ a top-left origin on every platform; Windows converts with `GetDpiForWindow`. Ev
 nothing is shown natively).
 
 - Threading: every `api/window.rs` function is an ordinary asynchronous bridge call that hands its work to the
-  platform's main thread and waits for it there: a job posted to the top-level window (a registered `flclash.window.job`
+  platform's main thread and waits for it there: a job posted to the top-level window (a registered `seasoncat.window.job`
   message) on Windows, the main dispatch queue on macOS, a GLib idle source on Linux. None is `#[frb(sync)]`, though
   Flutter 3.50 runs the UI isolate on that thread: a resize or a drag runs a nested loop that services engine tasks,
   which must not find Dart in the middle of an FFI call. State lives in a thread-local on the main thread in `Cell`s,
   never borrowed across a platform call, because those calls re-enter the module's own handlers synchronously.
 - Finding the window and its messages: Windows' runner loads `rust_api.dll` before the engine (`windows/runner/rust_api.h`)
   and keeps it, so Dart's later load gets the same module. `FlutterWindow::MessageHandler` calls the exported
-  `flclash_window_message` after `HandleTopLevelWindowProc`, where a plugin's top-level delegate ran, rather than
+  `seasoncat_window_message` after `HandleTopLevelWindowProc`, where a plugin's top-level delegate ran, rather than
   `SetWindowSubclass`, which would run first and consume the minimize `WM_SIZE` before the runner forwards it to the
   engine. The first message records the top-level `HWND`; `ensureInitialized` finds the `FLUTTERVIEW` child. macOS takes
   the `NSApp` window whose content view controller is a `FlutterViewController` and becomes its delegate; the
-  `AppDelegate` posts `FlClashApplicationShouldTerminate` and `FlClashApplicationReopen` notifications that the module
+  `AppDelegate` posts `SeasonCatApplicationShouldTerminate` and `SeasonCatApplicationReopen` notifications that the module
   observes. Linux takes the toplevel whose child is the `FlView`, connects GTK signals, and adds an `activate-window`
   action to the `GApplication`, which the runner activates when a relaunch reaches the running instance.
 - Messages that need an answer at once (`WM_NCCALCSIZE`, `WM_NCHITTEST`, `WM_GETMINMAXINFO`, `WM_CLOSE`,
@@ -2386,10 +2386,10 @@ nothing is shown natively).
   resizes, and on Windows 10 under an accent effect, which has no such row, the top edge does not. Mica extends the
   whole frame, under which DWM would draw its own caption buttons, so a hidden title bar under Mica clears `WS_SYSMENU`.
   Fullscreen is emulated: the module raises `enterFullScreen` and `leaveFullScreen` itself and mutes `WM_SIZE` while it
-  is on. Single instance: the runner calls the exported `flclash_find_running_window`, `flclash_forward_links` and
-  `flclash_activate_window` before any engine exists; the activate message is registered from the executable path and
+  is on. Single instance: the runner calls the exported `seasoncat_find_running_window`, `seasoncat_forward_links` and
+  `seasoncat_activate_window` before any engine exists; the activate message is registered from the executable path and
   allowed through UIPI, with the links' `WM_COPYDATA`, so a non-elevated launcher reaches an elevated instance.
-  `flclash_find_running_window` first claims a session-local mutex named from the same path: a launch that finds it
+  `seasoncat_find_running_window` first claims a session-local mutex named from the same path: a launch that finds it
   taken waits up to ten seconds for the other instance's window instead of exiting on the data-directory lock with its
   link, and an elevated owner's mutex, which a non-elevated launch is denied, counts as taken. The runner's window
   exists before its engine, and a message it gets until then is dropped with the default answer 0, so each link and the
@@ -2397,10 +2397,10 @@ nothing is shown natively).
 - Links (`package:rust_api/link.dart`, which replaced `app_links`) share one buffer in `window/link.rs`: a link that
   arrives while no Dart listener can take it waits for the next listener, so each is delivered once. The first listen
   adds the process's own `://` arguments on Windows and Linux. A relaunch forwards its arguments: on Windows by
-  `WM_COPYDATA` from `flclash_forward_links`; on Linux the runner's `command_line` handler activates the `open-link`
-  action, or holds them under the `flclash-pending-links` object data until the module adds it. On macOS the app
+  `WM_COPYDATA` from `seasoncat_forward_links`; on Linux the runner's `command_line` handler activates the `open-link`
+  action, or holds them under the `seasoncat-pending-links` object data until the module adds it. On macOS the app
   delegate installs the `kAEGetURL` handler in `applicationWillFinishLaunching`, holds events until the module calls
-  `takePendingLinks`, and posts `FlClashApplicationOpenLink` after. Android links come from `LinkPlugin`, which holds
+  `takePendingLinks`, and posts `SeasonCatApplicationOpenLink` after. Android links come from `LinkPlugin`, which holds
   the launch intent and any `onNewIntent` link until Dart calls `takeLinks`. Registering the schemes is not part of
   this; `LinkManager` drops any scheme outside `protocolSchemes`.
 - Linux: GTK drops the placement of an unmapped window, so `hide` saves the geometry and the `map-event` handler
@@ -2486,9 +2486,9 @@ UTF-8 bytes rather than a `String` so that decoding them stays off the UI isolat
   with a current-thread tokio runtime, so it needs neither GTK nor libappindicator: a left click is
   `TrayIconActivated`, the host shows the menu on a right click, and GNOME shows the item only with the AppIndicator
   extension.
-- `launch/` covers how the system starts the app. Autostart is the `FlClash` value in the user's Run key plus its
+- `launch/` covers how the system starts the app. Autostart is the `SeasonCat` value in the user's Run key plus its
   `StartupApproved\Run` flag on Windows, `SMAppService.mainApp` on macOS 13 and later (nothing on macOS 12), and
-  `$HOME/.config/autostart/FlClash.desktop` on Linux: the entries the `launch_at_startup` fork wrote, in its value
+  `$HOME/.config/autostart/SeasonCat.desktop` on Linux: the entries the `launch_at_startup` fork wrote, in its value
   format (the Windows Run value is the bare unquoted path), so an entry an older build registered reads as enabled
   and is removed on disable. `SMAppService` is not tied to a thread, so these are plain worker-pool calls. It also
   registers the `clash` URL schemes under `HKCU\Software\Classes` on Windows, and `readLocalMachineDword` is the
@@ -2537,9 +2537,9 @@ UTF-8 bytes rather than a `String` so that decoding them stays off the UI isolat
   each start adds a new `?v=` query so a system that caches PAC files by URL fetches the edited script. On
   Windows a hidden top-level window on its own thread turns a proxy this run set back off at `WM_ENDSESSION`, since
   shutdown kills the process before the Dart exit path runs. The package installer and uninstaller kill the app and
-  then run `FlClash.exe --clear-stale-proxy`, the installer once the new files are in place; the runner loads
-  `rust_api.dll` and calls its exported `flclash_clear_stale_proxy` before any engine starts, which turns off only a
-  proxy or `/flclash.pac` URL still set to FlClash's `127.0.0.1:<port>` with nothing listening on that port. In the app
+  then run `SeasonCat.exe --clear-stale-proxy`, the installer once the new files are in place; the runner loads
+  `rust_api.dll` and calls its exported `seasoncat_clear_stale_proxy` before any engine starts, which turns off only a
+  proxy or `/seasoncat.pac` URL still set to SeasonCat's `127.0.0.1:<port>` with nothing listening on that port. In the app
   `SystemProxyQueue` (`lib/common/proxy.dart`) sets the system proxy when the Core starts with it on, and stops it on
   a stop or exit only when this run set it, since a stop also clears a proxy, PAC or auto-detect setting someone else
   made. Nothing is stored, so a launch leaves alone the proxy a crashed run left.
@@ -2590,7 +2590,7 @@ after calculating the SHA256 of the Core produced for the active Flutter configu
 
 The helper owns its Windows Service Control Manager lifecycle through two elevated commands:
 
-- `FlClashHelperService.exe install --owner-pid <pid>` reads the account of that process (the app, which Dart names with
+- `SeasonCatHelperService.exe install --owner-pid <pid>` reads the account of that process (the app, which Dart names with
   its own PID because the elevated installer may be another administrator), stops and removes any stale registration,
   copies itself, the Core and the Core's library (the names the setup hook gives the Helper build beside the Core
   SHA256, so no manifest on disk is read) to `%ProgramFiles%\<service name>` (the shell's Program Files folder, not
@@ -2600,7 +2600,7 @@ The helper owns its Windows Service Control Manager lifecycle through two elevat
   the app was unpacked to is the user's to choose and other accounts may write it, so the SYSTEM service and the Core
   it starts never run from there; `verify_install_dir` checks the copy, which Program Files passes by inheritance,
   and nothing writes a custom ACL. A service started without an owner exits instead of serving anyone.
-- `FlClashHelperService.exe uninstall` stops the service, waits for shutdown, removes its registration and the copy
+- `SeasonCatHelperService.exe uninstall` stops the service, waits for shutdown, removes its registration and the copy
   under Program Files, and is also used by the Windows package installer and uninstaller. An update therefore
   unregisters the service and deletes the copy, and the next TUN authorization installs a fresh one; a portable copy
   has no such step, so `HelperClient` also compares the installed Helper with the packaged one and treats a
@@ -2615,23 +2615,23 @@ Elevation goes through `pkexec` so polkit raises the system prompt. When pkexec 
 polkit agent runs (common under tiling window managers), it falls back to `sudo`: cached credentials first, then a
 password the app asks for and hands to `sudo -S` on stdin. A 126 means the user dismissed the polkit dialog and is final.
 
-- `FlClashHelperService install`, run through `LinuxElevation` (`lib/common/linux_elevation.dart`), writes
-  `/etc/systemd/system/flclash-helper.service` for the current executable path and enables and restarts it. It reads
+- `SeasonCatHelperService install`, run through `LinuxElevation` (`lib/common/linux_elevation.dart`), writes
+  `/etc/systemd/system/seasoncat-helper.service` for the current executable path and enables and restarts it. It reads
   `PKEXEC_UID`/`SUDO_UID` to learn who asked, and refuses to install without one — there would be no account to grant
   the socket to. It also refuses a Helper whose binary or directory is not root-owned and non-writable (a unit runs it
   as root at every boot, so an unpacked bundle would be a standing escalation), and refuses to replace a unit already
   installed for a different UID rather than restart the service out from under that account.
 - That ownership check is why `tool/package.dart` normalizes the packaging tree to 0755/0644 before
   `dpkg-deb`, `rpmbuild` and `appimagetool` run: they record modes verbatim, and Ubuntu's per-user default umask
-  of 002 would otherwise ship `/opt/FlClash` as 0775, which the installer rejects as group-writable.
+  of 002 would otherwise ship `/opt/SeasonCat` as 0775, which the installer rejects as group-writable.
 - The rpm spec sets `debug_package` and `__os_install_post` to nil for the same reason: rpmbuild's find-debuginfo and
-  brp-strip rewrite `FlClashCore`, and a Core whose SHA256 no longer matches the Helper's embedded value is refused at
+  brp-strip rewrite `SeasonCatCore`, and a Core whose SHA256 no longer matches the Helper's embedded value is refused at
   `/start`, which silently degrades every launch to the direct Core.
-- `FlClashHelperService uninstall` disables the unit, removes it and reloads systemd.
-- The unit carries `Group=` (the owner's primary GID), `RuntimeDirectory=flclash`, the owner's UID/GID in
-  `FLCLASH_HELPER_OWNER_UID`/`_GID`, a double-quoted `ExecStart=` with `%` escaped, and `Restart=on-failure` under a
+- `SeasonCatHelperService uninstall` disables the unit, removes it and reloads systemd.
+- The unit carries `Group=` (the owner's primary GID), `RuntimeDirectory=seasoncat`, the owner's UID/GID in
+  `SEASONCAT_HELPER_OWNER_UID`/`_GID`, a double-quoted `ExecStart=` with `%` escaped, and `Restart=on-failure` under a
   start limit so a broken unit ends up failed instead of restarting forever. The helper serves
-  `/run/flclash/helper.sock` at mode `0660`, additionally drops any connection whose `SO_PEERCRED` UID is not the
+  `/run/seasoncat/helper.sock` at mode `0660`, additionally drops any connection whose `SO_PEERCRED` UID is not the
   owner's, logs and retries an `accept` failure instead of letting hyper end the server, and handles SIGTERM so
   `systemctl stop` still runs its own Core teardown.
 - `/start` additionally requires the Core address to be a socket owned by the owner UID before spawning, since the
@@ -2658,7 +2658,7 @@ validates it against the SHA256 embedded only in the Helper, and keeps that hand
 it never hashes the Core. Protocol version 7 (9 on Windows; the session ID doubles as the Core's IPC token, so an
 older Helper must be reinstalled) uses 32-character lowercase-hex session ownership:
 
-- `GET /ping?coreSha256=...` returns the current Helper executable path with `x-flclash-helper-protocol` when the
+- `GET /ping?coreSha256=...` returns the current Helper executable path with `x-seasoncat-helper-protocol` when the
   requested SHA matches.
 - `POST /start` rejects unknown JSON fields and validates `{address, sessionId}` and, on Linux, the socket owner, which
   leaves a running Core alone. Each independent launch attempt uses a fresh `sessionId`. Under the one manager lock it
@@ -2679,10 +2679,10 @@ older Helper must be reinstalled) uses 32-character lowercase-hex session owners
 `/start` and `/stop` take at most 4096 bytes and need a `Content-Length` (HTTP 413 and 411 otherwise); `HelperClient`
 always sends one. All endpoints reject `Origin` headers and non-local `Host` values, preventing browser requests and DNS
 rebinding through an owner-account browser, which would otherwise pass the Windows account check. The accepted
-authorities are `127.0.0.1`, `localhost` and the Linux Unix-socket placeholder `FlClashHelperService`. The Helper grants
+authorities are `127.0.0.1`, `localhost` and the Linux Unix-socket placeholder `SeasonCatHelperService`. The Helper grants
 no CORS access.
 
-Endpoints bind only to `127.0.0.1` on Windows and to `/run/flclash/helper.sock` on Linux, and do not use
+Endpoints bind only to `127.0.0.1` on Windows and to `/run/seasoncat/helper.sock` on Linux, and do not use
 request-token authentication. The Windows port is picked by the system, because Hyper-V and WinNAT reserve ranges that
 can cover any fixed one, and published as the `Port` DWORD of a volatile `Runtime` key under the service's own registry
 key, which only administrators can write; `HelperClient` reads it per request and falls back to 47890, where a Helper
@@ -2692,8 +2692,8 @@ connection through the TCP table to the process holding its client end and drops
 owner SID the service was registered with. The Windows Core runs as SYSTEM and dials whatever pipe `/start` names, so
 without that check any local account would host a SYSTEM Core. What no per-connection check closes is a process that
 runs as the owner itself, on either platform. Lifecycle safety also comes from the fixed executable/hash, the strict
-address namespace (`\\.\pipe\FlClashCore_<32 hex>` on Windows, `/run/user/<uid>/FlClash/<32 hex>.sock` or
-`/tmp/FlClash/<32 hex>.sock` on Linux, the directory owned by the Helper owner and closed to others), the session-scoped
+address namespace (`\\.\pipe\SeasonCatCore_<32 hex>` on Windows, `/run/user/<uid>/SeasonCat/<32 hex>.sock` or
+`/tmp/SeasonCat/<32 hex>.sock` on Linux, the directory owned by the Helper owner and closed to others), the session-scoped
 stop contract, Dart-side peer-PID verification on Windows and, on Unix, the Core socket that `plugins/rust_api` sets to
 mode `0600` in a `0700` directory so only the owning user (and the root-effective Core) can connect, and the transport
 handshake that a listener without the token cannot complete. When the Helper service itself shuts down, it marks shutdown monotonically so no new `/start` can commit, clears any

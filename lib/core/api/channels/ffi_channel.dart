@@ -4,7 +4,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
-import 'package:fl_clash/core/api/frame_channel.dart';
+import 'package:season_cat/core/api/frame_channel.dart';
 
 /// The C ABI of `libconcord.so` that sessions go through.
 abstract interface class ConcordLibrary {

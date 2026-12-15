@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:fl_clash/core/core.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/providers/mitm.dart';
-import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/state.dart';
-import 'package:fl_clash/views/config/tailscale.dart';
-import 'package:fl_clash/views/dashboard/widgets/live_status.dart';
+import 'package:season_cat/core/core.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/providers/mitm.dart';
+import 'package:season_cat/providers/providers.dart';
+import 'package:season_cat/state.dart';
+import 'package:season_cat/views/config/tailscale.dart';
+import 'package:season_cat/views/dashboard/widgets/live_status.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

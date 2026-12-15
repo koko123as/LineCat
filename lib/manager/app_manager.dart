@@ -1,14 +1,14 @@
 import 'dart:async';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/common/system_dns.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/mitm.dart';
-import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/state.dart';
-import 'package:fl_clash/ui/ui.dart';
-import 'package:fl_clash/widgets/icon.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/common/system_dns.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/providers/mitm.dart';
+import 'package:season_cat/providers/providers.dart';
+import 'package:season_cat/state.dart';
+import 'package:season_cat/ui/ui.dart';
+import 'package:season_cat/widgets/icon.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

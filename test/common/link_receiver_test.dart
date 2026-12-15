@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:fl_clash/common/link_receiver.dart';
+import 'package:season_cat/common/link_receiver.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _texts = (
@@ -40,7 +40,7 @@ Future<(int, String)> _request(
 
 void main() {
   group('lanAddress', () {
-    test('skips loopback, link-local and FlClash TUN addresses', () {
+    test('skips loopback, link-local and SeasonCat TUN addresses', () {
       expect(
         LinkReceiver.lanAddress([
           for (final value in [

@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:fl_clash/core/api/core_api.dart';
-import 'package:fl_clash/core/api/dto.dart';
-import 'package:fl_clash/core/api/rpc_core_api.dart';
-import 'package:fl_clash/enum/enum.dart';
+import 'package:season_cat/core/api/core_api.dart';
+import 'package:season_cat/core/api/dto.dart';
+import 'package:season_cat/core/api/rpc_core_api.dart';
+import 'package:season_cat/enum/enum.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'schema_core.dart';

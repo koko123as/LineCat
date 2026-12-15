@@ -223,7 +223,7 @@ mod tests {
     fn private_directory() -> Directory {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let directory = std::env::temp_dir().join(format!(
-            "flclash-ipc-{}-{}",
+            "seasoncat-ipc-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed),
         ));

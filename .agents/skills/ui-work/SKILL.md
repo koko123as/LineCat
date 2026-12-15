@@ -1,6 +1,6 @@
 ---
 name: ui-work
-description: Use when changing FlClash Flutter UI, widgets, screens, color and surface styling, icons or glyphs, shapes and corner radii, navigation surfaces, async feedback, or user-facing interactions.
+description: Use when changing SeasonCat Flutter UI, widgets, screens, color and surface styling, icons or glyphs, shapes and corner radii, navigation surfaces, async feedback, or user-facing interactions.
 ---
 
 # UI Work
@@ -23,7 +23,7 @@ dialogs, and interaction behavior.
 - `.agents/rules.md` is binding here: the lint set (`child:` last, `const`, final locals), the superellipse corner API,
   and the widget-test facts under Testing Rules (`pumpAndSettle` never returns on `EditorView`, `dispose()` must not
   await, auto-dispose providers need a container-level hold, platform decisions are passed in as parameters).
-- A component that knows nothing of FlClash goes in the `prism_ui` package, the submodule `plugins/prism_ui`; what FlClash adds to it without reading app
+- A component that knows nothing of SeasonCat goes in the `prism_ui` package, the submodule `plugins/prism_ui`; what SeasonCat adds to it without reading app
   state (its glyphs, fonts, page illustrations) goes in `lib/ui/`; one built for an app feature goes in
   `lib/widgets/`. The UI Layer section of `.agents/architecture.md` draws the boundary and says how a `prism_ui`
   component gets app state.

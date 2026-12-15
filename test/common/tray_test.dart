@@ -1,4 +1,4 @@
-import 'package:fl_clash/common/tray.dart';
+import 'package:season_cat/common/tray.dart';
 import 'package:test/test.dart';
 
 void main() {

@@ -1,12 +1,12 @@
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/core/service_probe.dart';
-import 'package:fl_clash/features/features.dart';
-import 'package:fl_clash/providers/outbound_ip.dart';
-import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/providers/routed_probe.dart';
-import 'package:fl_clash/providers/service_status.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/core/service_probe.dart';
+import 'package:season_cat/features/features.dart';
+import 'package:season_cat/providers/outbound_ip.dart';
+import 'package:season_cat/providers/providers.dart';
+import 'package:season_cat/providers/routed_probe.dart';
+import 'package:season_cat/providers/service_status.dart';
+import 'package:season_cat/ui/icons/icons.dart';
+import 'package:season_cat/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

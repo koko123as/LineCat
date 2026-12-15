@@ -16,8 +16,8 @@ use tokio::signal::unix::{signal, SignalKind};
 
 const UNIT_PATH: &str = env!("HELPER_UNIT_PATH");
 const SOCKET_PATH: &str = env!("HELPER_SOCKET_PATH");
-const OWNER_UID_ENV: &str = "FLCLASH_HELPER_OWNER_UID";
-const OWNER_GID_ENV: &str = "FLCLASH_HELPER_OWNER_GID";
+const OWNER_UID_ENV: &str = "SEASONCAT_HELPER_OWNER_UID";
+const OWNER_GID_ENV: &str = "SEASONCAT_HELPER_OWNER_GID";
 const SOCKET_MODE: u32 = 0o660;
 const ACCEPT_RETRY_DELAY: Duration = Duration::from_secs(1);
 
@@ -163,7 +163,7 @@ fn quoted_unit_argument(path: &Path) -> String {
 fn unit_contents(executable: &Path, owner: Owner) -> String {
     format!(
         "[Unit]\n\
-         Description=FlClash Helper starts the FlClash Core with the privileges TUN mode needs.\n\
+         Description=SeasonCat Helper starts the SeasonCat Core with the privileges TUN mode needs.\n\
          After=nftables.service iptables.service\n\
          StartLimitIntervalSec=60\n\
          StartLimitBurst=5\n\
@@ -393,17 +393,17 @@ mod tests {
     #[test]
     fn unit_names_the_owner_and_the_helper_it_starts() {
         let unit = unit_contents(
-            Path::new("/opt/FlClash/FlClashHelperService"),
+            Path::new("/opt/SeasonCat/SeasonCatHelperService"),
             Owner {
                 uid: 1000,
                 gid: 1001,
             },
         );
 
-        assert!(unit.contains("ExecStart=\"/opt/FlClash/FlClashHelperService\"\n"));
+        assert!(unit.contains("ExecStart=\"/opt/SeasonCat/SeasonCatHelperService\"\n"));
         assert!(unit.contains("Group=1001\n"));
-        assert!(unit.contains("Environment=FLCLASH_HELPER_OWNER_UID=1000\n"));
-        assert!(unit.contains("Environment=FLCLASH_HELPER_OWNER_GID=1001\n"));
+        assert!(unit.contains("Environment=SEASONCAT_HELPER_OWNER_UID=1000\n"));
+        assert!(unit.contains("Environment=SEASONCAT_HELPER_OWNER_GID=1001\n"));
         let directory = Path::new(SOCKET_PATH).parent().unwrap();
         let directory = directory.strip_prefix("/run").unwrap().display();
         assert!(unit.contains(&format!("RuntimeDirectory={directory}\n")));
@@ -423,7 +423,7 @@ mod tests {
     #[test]
     fn reads_the_owner_back_out_of_an_installed_unit() {
         let unit = unit_contents(
-            Path::new("/opt/FlClash/FlClashHelperService"),
+            Path::new("/opt/SeasonCat/SeasonCatHelperService"),
             Owner {
                 uid: 1000,
                 gid: 1001,

@@ -1,9 +1,9 @@
 import 'package:collection/collection.dart';
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/features/form/form.dart';
-import 'package:fl_clash/l10n/l10n.dart';
-import 'package:fl_clash/models/models.dart' hide FileInfo;
-import 'package:fl_clash/providers/providers.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/features/form/form.dart';
+import 'package:season_cat/l10n/l10n.dart';
+import 'package:season_cat/models/models.dart' hide FileInfo;
+import 'package:season_cat/providers/providers.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart';

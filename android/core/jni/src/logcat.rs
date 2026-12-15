@@ -2,7 +2,7 @@ use std::ffi::{CStr, CString, c_char, c_int};
 
 const ANDROID_LOG_WARN: c_int = 5;
 const ANDROID_LOG_ERROR: c_int = 6;
-const TAG: &CStr = c"FlClash";
+const TAG: &CStr = c"SeasonCat";
 
 #[link(name = "log")]
 unsafe extern "C" {

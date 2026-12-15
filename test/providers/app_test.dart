@@ -1,12 +1,12 @@
 import 'dart:typed_data';
 
-import 'package:fl_clash/common/fixed.dart';
-import 'package:fl_clash/core/controller.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/providers/config.dart';
-import 'package:fl_clash/providers/core.dart';
+import 'package:season_cat/common/fixed.dart';
+import 'package:season_cat/core/controller.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/providers/app.dart';
+import 'package:season_cat/providers/config.dart';
+import 'package:season_cat/providers/core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';

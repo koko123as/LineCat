@@ -33,7 +33,7 @@ pub(in super::super) struct MenuIvars {
 define_class!(
     #[unsafe(super(NSMenu, NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "FlClashTrayMenu"]
+    #[name = "SeasonCatTrayMenu"]
     #[ivars = MenuIvars]
     pub(in super::super) struct TrayMenu;
 
@@ -211,7 +211,7 @@ fn symbol(name: &str, size: f64, weight: NSFontWeight) -> Retained<NSImage> {
 define_class!(
     #[unsafe(super(NSView, NSResponder, NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "FlClashTrayMenuItemView"]
+    #[name = "SeasonCatTrayMenuItemView"]
     #[ivars = ItemContent]
     struct ItemView;
 

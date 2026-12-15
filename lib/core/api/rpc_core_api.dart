@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:fl_clash/common/constant.dart';
-import 'package:fl_clash/enum/enum.dart';
+import 'package:season_cat/common/constant.dart';
+import 'package:season_cat/enum/enum.dart';
 
 import 'core_api.dart';
 import 'core_client.dart';

@@ -69,7 +69,7 @@ private class Session {
  */
 class CoreClient(
     private val transport: FrameTransport,
-    private val clientName: String = "flclash-service",
+    private val clientName: String = "seasoncat-service",
     private val clientVersion: String = "",
     private val timeoutMillis: Long = 30_000,
     private val asyncTimeoutMillis: Long = 180_000,

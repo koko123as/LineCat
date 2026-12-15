@@ -3,9 +3,9 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:collection/collection.dart';
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/l10n/l10n.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/l10n/l10n.dart';
 import 'package:flutter/widgets.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:prism_ui/icons/glyph.dart';
@@ -837,7 +837,7 @@ abstract class MitmModule with _$MitmModule {
     @Default({}) Map<String, String> resources,
     String? system,
 
-    /// Its scripts FlClash runs, which turning it on asks about first.
+    /// Its scripts SeasonCat runs, which turning it on asks about first.
     @Default(0) int scripts,
 
     /// Network changes, skipped verification or limited clients, which

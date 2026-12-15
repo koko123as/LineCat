@@ -3,18 +3,18 @@ import 'dart:io';
 
 import 'package:clock/clock.dart' show clock;
 import 'package:code_forge/code_forge.dart' show CodeForgeControllerEditing;
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/core/core.dart';
-import 'package:fl_clash/enum/enum.dart' show EditorFontSize;
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/pages/editor.dart';
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/providers/config.dart';
-import 'package:fl_clash/providers/core.dart';
-import 'package:fl_clash/state.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/views/proxies/providers.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/core/core.dart';
+import 'package:season_cat/enum/enum.dart' show EditorFontSize;
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/pages/editor.dart';
+import 'package:season_cat/providers/app.dart';
+import 'package:season_cat/providers/config.dart';
+import 'package:season_cat/providers/core.dart';
+import 'package:season_cat/state.dart';
+import 'package:season_cat/ui/icons/icons.dart';
+import 'package:season_cat/views/proxies/providers.dart';
+import 'package:season_cat/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -83,7 +83,7 @@ void main() {
   setUpAll(() async {
     await initEditorNative();
     mocks = coreMocks();
-    home = Directory.systemTemp.createTempSync('flclash-providers-');
+    home = Directory.systemTemp.createTempSync('seasoncat-providers-');
   });
 
   setUp(() => reset(mocks.api));

@@ -1,4 +1,4 @@
-import 'package:fl_clash/providers/usage.dart';
+import 'package:season_cat/providers/usage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

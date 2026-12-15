@@ -7,7 +7,7 @@ platform sends with every setting changed, and from the Core's
 Whether a key takes effect is what `make core-sent-config`
 reports through `concord -t`, not this table.
 
-| Key | FlClash setting | Sent on | Concord tier | mihomo default |
+| Key | SeasonCat setting | Sent on | Concord tier | mihomo default |
 | --- | --- | --- | --- | --- |
 | `allow-lan` | general | android, macos, windows, linux | T0 | `false` |
 | `authentication` | network | android, macos, windows, linux | T0 | `[]` |

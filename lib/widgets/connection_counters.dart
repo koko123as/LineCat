@@ -1,6 +1,6 @@
-import 'package:fl_clash/core/api/connection_book.dart';
-import 'package:fl_clash/providers/core.dart';
-import 'package:fl_clash/widgets/active_polling.dart';
+import 'package:season_cat/core/api/connection_book.dart';
+import 'package:season_cat/providers/core.dart';
+import 'package:season_cat/widgets/active_polling.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Holds the Core's connection counters on while the page this state belongs to

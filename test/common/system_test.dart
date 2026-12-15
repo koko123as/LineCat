@@ -1,8 +1,8 @@
 import 'dart:io';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/core/desktop/privilege.dart';
-import 'package:fl_clash/enum/enum.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/core/desktop/privilege.dart';
+import 'package:season_cat/enum/enum.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/app_paths.dart';
@@ -128,7 +128,7 @@ void main() {
     });
 
     test('passes a path containing spaces through untouched', () {
-      const path = '/Users/a b/FlClash.app/Contents/MacOS/FlClashCore';
+      const path = '/Users/a b/SeasonCat.app/Contents/MacOS/SeasonCatCore';
       for (final isMacOS in [true, false]) {
         final arguments = CorePrivilege.statArguments(path, isMacOS: isMacOS);
         expect(arguments.last, path);
@@ -308,10 +308,10 @@ void main() {
   group('elevation shells', () {
     test('macOS hands the Core to the admin group and nobody else', () {
       expect(
-        CorePrivilege.macOSElevationShell('/Apps/Fl Clash/core'),
-        "[ -f '/Apps/Fl Clash/core' ] && [ ! -L '/Apps/Fl Clash/core' ] && "
-        "chown -h root:admin '/Apps/Fl Clash/core' && "
-        "chmod 4750 '/Apps/Fl Clash/core'",
+        CorePrivilege.macOSElevationShell('/Apps/Season Cat/core'),
+        "[ -f '/Apps/Season Cat/core' ] && [ ! -L '/Apps/Season Cat/core' ] && "
+        "chown -h root:admin '/Apps/Season Cat/core' && "
+        "chmod 4750 '/Apps/Season Cat/core'",
       );
     });
 
@@ -326,17 +326,17 @@ void main() {
 
     test('Linux hands the Core to the requesting user\'s group', () {
       final shell = CorePrivilege.linuxElevationShell(
-        '/opt/FlClash/FlClashCore',
+        '/opt/SeasonCat/SeasonCatCore',
       );
 
       expect(
         shell,
         startsWith(r'group=$(id -g "${PKEXEC_UID:-$SUDO_UID}") && '),
       );
-      expect(shell, contains("[ -f '/opt/FlClash/FlClashCore' ]"));
-      expect(shell, contains("[ ! -L '/opt/FlClash/FlClashCore' ]"));
+      expect(shell, contains("[ -f '/opt/SeasonCat/SeasonCatCore' ]"));
+      expect(shell, contains("[ ! -L '/opt/SeasonCat/SeasonCatCore' ]"));
       expect(shell, contains(r'chown -h "root:$group" '));
-      expect(shell, endsWith("chmod 4750 '/opt/FlClash/FlClashCore'"));
+      expect(shell, endsWith("chmod 4750 '/opt/SeasonCat/SeasonCatCore'"));
     });
 
     test('neither leaves execute to others', () {

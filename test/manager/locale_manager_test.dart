@@ -1,5 +1,5 @@
-import 'package:fl_clash/manager/locale_manager.dart';
-import 'package:fl_clash/providers/app.dart';
+import 'package:season_cat/manager/locale_manager.dart';
+import 'package:season_cat/providers/app.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

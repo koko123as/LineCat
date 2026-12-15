@@ -144,7 +144,7 @@ object Core {
         return InetSocketAddress(InetAddress.getByName(host), uri.port)
     }
 
-    private const val TAG = "FlClash"
+    private const val TAG = "SeasonCat"
 }
 
 // The certificate's answer completes on the Core's frame thread, and the trust check reads the device's key store.

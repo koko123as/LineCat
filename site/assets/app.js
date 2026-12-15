@@ -5,7 +5,7 @@
   const PLATFORM_NAMES = { android: 'Android', windows: 'Windows', macos: 'macOS', linux: 'Linux' };
   const PAGE = 15;
   const { REPO, FIRST_PAGE, parseChangelog, translate, formatDate, changelogMeta, timelineHtml } =
-    globalThis.FlClashSite;
+    globalThis.SeasonCatSite;
   const SITE = new URL('..', document.currentScript.src);
 
   const root = document.documentElement;
@@ -124,7 +124,7 @@
 
   // tool/package.dart check parses these names from this file to hold each release to them.
   function assetName(release, id) {
-    return `FlClash-${release.version}-${id}`;
+    return `SeasonCat-${release.version}-${id}`;
   }
 
   function assetHref(release, name) {
@@ -390,7 +390,7 @@
           ),
         ];
       case 'macos':
-        return [tip('tipBrewTitle', 'tipBrew', commandBlock('brew tap chen08209/tap\nbrew install --cask flclash'))];
+        return [tip('tipBrewTitle', 'tipBrew', commandBlock('brew tap chen08209/tap\nbrew install --cask seasoncat'))];
       case 'linux':
         return [tip('tipTrayTitle', 'tipTray')];
       default:
@@ -597,7 +597,7 @@
 
   function rememberLang(lang) {
     try {
-      localStorage.setItem('flclash.lang', lang);
+      localStorage.setItem('seasoncat.lang', lang);
     } catch {}
   }
 

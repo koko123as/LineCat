@@ -1,11 +1,11 @@
 import 'dart:ui' as ui;
 
-import 'package:fl_clash/features/form/form.dart';
-import 'package:fl_clash/models/common.dart';
-import 'package:fl_clash/pages/editor.dart';
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:season_cat/features/form/form.dart';
+import 'package:season_cat/models/common.dart';
+import 'package:season_cat/pages/editor.dart';
+import 'package:season_cat/providers/app.dart';
+import 'package:season_cat/ui/icons/icons.dart';
+import 'package:season_cat/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

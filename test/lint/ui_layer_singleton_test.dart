@@ -18,7 +18,7 @@ const _forbidden = <String, String>{
       'reach Core through coreHandlerProvider, not the global singleton',
   r'(?<![\w.])coreLib\b':
       'reach Core through providers (coreHandlerProvider / separateCoreProvider), not the global coreLib',
-  r'''^\s*import\s+['"](?:package:fl_clash/)?(?:\.\./)*plugins/app\.dart['"]''':
+  r'''^\s*import\s+['"](?:package:season_cat/)?(?:\.\./)*plugins/app\.dart['"]''':
       'reach Android app plugin methods through systemActionProvider, not lib/plugins/app.dart',
 };
 

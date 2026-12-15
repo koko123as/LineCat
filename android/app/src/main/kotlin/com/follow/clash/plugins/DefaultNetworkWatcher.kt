@@ -125,7 +125,7 @@ class DefaultNetworkWatcher(
         registered = false
     }
 
-    // FlClash's tunnel follows the system default and the request excludes VPNs,
+    // SeasonCat's tunnel follows the system default and the request excludes VPNs,
     // so the best match is what that tunnel runs over.
     private fun watchUnderlying() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || watchingUnderlying) return

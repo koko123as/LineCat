@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:fl_clash/common/lock.dart';
-import 'package:fl_clash/common/path.dart';
+import 'package:season_cat/common/lock.dart';
+import 'package:season_cat/common/path.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart';
 
@@ -9,9 +9,9 @@ void main() {
   late Directory home;
 
   setUp(() {
-    home = Directory.systemTemp.createTempSync('flclash-lock-');
+    home = Directory.systemTemp.createTempSync('seasoncat-lock-');
     SingleInstanceLock.resolvePath = () async =>
-        join(home.path, 'FlClash.lock');
+        join(home.path, 'SeasonCat.lock');
   });
 
   tearDown(() async {
@@ -27,7 +27,7 @@ void main() {
   test(
     'acquiring holds the lock file the second instance would test',
     () async {
-      final path = join(home.path, 'FlClash.lock');
+      final path = join(home.path, 'SeasonCat.lock');
       expect(File(path).existsSync(), isFalse);
 
       expect(await SingleInstanceLock().acquire(), isTrue);
@@ -44,7 +44,7 @@ void main() {
 
   test('an unusable lock path is reported, not thrown', () async {
     SingleInstanceLock.resolvePath = () async =>
-        join(home.path, 'missing-dir', 'FlClash.lock');
+        join(home.path, 'missing-dir', 'SeasonCat.lock');
 
     expect(
       await SingleInstanceLock().acquire(),
@@ -56,7 +56,7 @@ void main() {
   });
 
   test('a path that is a directory is reported, not thrown', () async {
-    final directory = Directory(join(home.path, 'FlClash.lock'))
+    final directory = Directory(join(home.path, 'SeasonCat.lock'))
       ..createSync(recursive: true);
     SingleInstanceLock.resolvePath = () async => directory.path;
 

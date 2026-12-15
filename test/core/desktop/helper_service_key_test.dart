@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/common/release_asset.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/common/release_asset.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yaml/yaml.dart';
 
@@ -73,7 +73,7 @@ void main() {
           'set(core_manifest_file \\"\\\${core_set_dir}/$manifest\\")',
         ],
         'windows/packaging/exe/inno_setup.iss': [
-          '-Name FlClash,$coreFileName,$appHelperService -ErrorAction',
+          '-Name SeasonCat,$coreFileName,$appHelperService -ErrorAction',
           "ExpandConstant('{app}\\\\$exe')",
         ],
       }.entries) {

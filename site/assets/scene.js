@@ -5,7 +5,7 @@
   const $ = (selector) => document.querySelector(selector);
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const wide = matchMedia('(min-width: 960px)');
-  const { start: START_MORPH, enter: ENTER_MORPH, cycle: CYCLE_MORPHS } = globalThis.FlClashShapes;
+  const { start: START_MORPH, enter: ENTER_MORPH, cycle: CYCLE_MORPHS } = globalThis.SeasonCatShapes;
   // The app's theme colours the page steps through; graphite is left out, as a grey start button reads as disabled.
   const ACCENTS = ['vermilion', 'blue', 'purple', 'pink', 'red', 'orange', 'yellow', 'green'];
   // AppGlyphs.playPause in lib/ui/icons/app_glyphs.dart, on its 24-unit grid: the play corners, and each half of

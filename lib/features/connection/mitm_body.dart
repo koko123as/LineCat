@@ -1,13 +1,13 @@
 import 'dart:convert';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/common/mitm_body.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/l10n/l10n.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/pages/editor.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/common/mitm_body.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/l10n/l10n.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/pages/editor.dart';
+import 'package:season_cat/ui/icons/icons.dart';
+import 'package:season_cat/widgets/widgets.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/widgets.dart';
 

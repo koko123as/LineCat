@@ -2,22 +2,22 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/native.dart';
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/core/core.dart';
-import 'package:fl_clash/database/usage.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/manager/core_manager.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/plugins/service.dart';
-import 'package:fl_clash/providers/action.dart';
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/providers/config.dart';
-import 'package:fl_clash/providers/core.dart';
-import 'package:fl_clash/providers/database.dart';
-import 'package:fl_clash/providers/mitm.dart';
-import 'package:fl_clash/providers/state.dart';
-import 'package:fl_clash/state.dart';
-import 'package:fl_clash/ui/ui.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/core/core.dart';
+import 'package:season_cat/database/usage.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/manager/core_manager.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/plugins/service.dart';
+import 'package:season_cat/providers/action.dart';
+import 'package:season_cat/providers/app.dart';
+import 'package:season_cat/providers/config.dart';
+import 'package:season_cat/providers/core.dart';
+import 'package:season_cat/providers/database.dart';
+import 'package:season_cat/providers/mitm.dart';
+import 'package:season_cat/providers/state.dart';
+import 'package:season_cat/state.dart';
+import 'package:season_cat/ui/ui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1946,7 +1946,7 @@ void main() {
 
     Future<ProviderContainer> connected(WidgetTester tester) async {
       globalState.packageInfo = PackageInfo(
-        appName: 'FlClash',
+        appName: 'SeasonCat',
         packageName: 'com.follow.clash',
         version: '0.0.0',
         buildNumber: '1',
@@ -2363,7 +2363,7 @@ void main() {
     'applying the first batch import logs the active profile label once setup starts',
     (tester) async {
       globalState.packageInfo = PackageInfo(
-        appName: 'FlClash',
+        appName: 'SeasonCat',
         packageName: 'com.follow.clash',
         version: '0.0.0',
         buildNumber: '1',
@@ -2588,7 +2588,7 @@ void main() {
       'change of it, and a controller 0 warns once a profile applies',
       (tester) async {
         globalState.packageInfo = PackageInfo(
-          appName: 'FlClash',
+          appName: 'SeasonCat',
           packageName: 'com.follow.clash',
           version: '0.0.0',
           buildNumber: '1',
@@ -2839,7 +2839,7 @@ void main() {
       'failure skips fallback general state and mixed port 0 warning',
       (tester) async {
         globalState.packageInfo = PackageInfo(
-          appName: 'FlClash',
+          appName: 'SeasonCat',
           packageName: 'com.follow.clash',
           version: '0.0.0',
           buildNumber: '1',

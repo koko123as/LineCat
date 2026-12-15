@@ -1,6 +1,6 @@
-import 'package:fl_clash/common/mixin.dart';
-import 'package:fl_clash/core/service_probe.dart';
-import 'package:fl_clash/models/models.dart';
+import 'package:season_cat/common/mixin.dart';
+import 'package:season_cat/core/service_probe.dart';
+import 'package:season_cat/models/models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 

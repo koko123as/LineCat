@@ -653,10 +653,10 @@ mod tests {
     use std::io;
 
     #[cfg(not(target_os = "linux"))]
-    const ALLOWED_CORE_ADDRESS: &str = r"\\.\pipe\FlClashCore_0123456789abcdef0123456789abcdef";
+    const ALLOWED_CORE_ADDRESS: &str = r"\\.\pipe\SeasonCatCore_0123456789abcdef0123456789abcdef";
     #[cfg(target_os = "linux")]
     const ALLOWED_CORE_ADDRESS: &str =
-        "/run/user/1000/FlClash/0123456789abcdef0123456789abcdef.sock";
+        "/run/user/1000/SeasonCat/0123456789abcdef0123456789abcdef.sock";
 
     async fn response_bytes(response: HttpResponse) -> Bytes {
         response.into_body().collect().await.unwrap().to_bytes()
@@ -684,7 +684,7 @@ mod tests {
 
     #[tokio::test]
     async fn ping_returns_running_helper_path_for_verified_core() {
-        let response = ping_response(Ok(PathBuf::from("FlClashHelperService.exe")));
+        let response = ping_response(Ok(PathBuf::from("SeasonCatHelperService.exe")));
 
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
@@ -693,7 +693,7 @@ mod tests {
         );
         assert_eq!(
             response_bytes(response).await,
-            Bytes::from_static(b"FlClashHelperService.exe")
+            Bytes::from_static(b"SeasonCatHelperService.exe")
         );
     }
 
@@ -933,9 +933,9 @@ mod tests {
             let dir = {
                 let run_dir = PathBuf::from(format!("/run/user/{uid}"));
                 if run_dir.is_dir() {
-                    run_dir.join("FlClash")
+                    run_dir.join("SeasonCat")
                 } else {
-                    PathBuf::from("/tmp/FlClash")
+                    PathBuf::from("/tmp/SeasonCat")
                 }
             };
             std::fs::create_dir_all(&dir).expect("create Core socket directory");
@@ -946,10 +946,10 @@ mod tests {
             let _ = std::fs::remove_file(&path);
             let listener =
                 std::os::unix::net::UnixListener::bind(&path).expect("bind test Core socket");
-            let prev_uid = std::env::var_os("FLCLASH_HELPER_OWNER_UID");
-            let prev_gid = std::env::var_os("FLCLASH_HELPER_OWNER_GID");
-            std::env::set_var("FLCLASH_HELPER_OWNER_UID", uid.to_string());
-            std::env::set_var("FLCLASH_HELPER_OWNER_GID", gid.to_string());
+            let prev_uid = std::env::var_os("SEASONCAT_HELPER_OWNER_UID");
+            let prev_gid = std::env::var_os("SEASONCAT_HELPER_OWNER_GID");
+            std::env::set_var("SEASONCAT_HELPER_OWNER_UID", uid.to_string());
+            std::env::set_var("SEASONCAT_HELPER_OWNER_GID", gid.to_string());
             Self {
                 path,
                 _listener: listener,
@@ -968,12 +968,12 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_file(&self.path);
             match &self.prev_uid {
-                Some(v) => std::env::set_var("FLCLASH_HELPER_OWNER_UID", v),
-                None => std::env::remove_var("FLCLASH_HELPER_OWNER_UID"),
+                Some(v) => std::env::set_var("SEASONCAT_HELPER_OWNER_UID", v),
+                None => std::env::remove_var("SEASONCAT_HELPER_OWNER_UID"),
             }
             match &self.prev_gid {
-                Some(v) => std::env::set_var("FLCLASH_HELPER_OWNER_GID", v),
-                None => std::env::remove_var("FLCLASH_HELPER_OWNER_GID"),
+                Some(v) => std::env::set_var("SEASONCAT_HELPER_OWNER_GID", v),
+                None => std::env::remove_var("SEASONCAT_HELPER_OWNER_GID"),
             }
         }
     }

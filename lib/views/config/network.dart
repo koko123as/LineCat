@@ -1,17 +1,17 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/common/mitm_network.dart';
-import 'package:fl_clash/core/desktop/privilege.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/features/form/form.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/config.dart';
-import 'package:fl_clash/providers/mitm.dart';
-import 'package:fl_clash/views/config/override.dart';
-import 'package:fl_clash/views/config/tun.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/common/mitm_network.dart';
+import 'package:season_cat/core/desktop/privilege.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/features/form/form.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/providers/config.dart';
+import 'package:season_cat/providers/mitm.dart';
+import 'package:season_cat/views/config/override.dart';
+import 'package:season_cat/views/config/tun.dart';
+import 'package:season_cat/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' show dirname, join;

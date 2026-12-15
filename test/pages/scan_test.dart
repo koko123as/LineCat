@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:fl_clash/common/app_localizations.dart';
-import 'package:fl_clash/pages/scan.dart';
-import 'package:fl_clash/pages/scan_overlay.dart';
-import 'package:fl_clash/providers/config.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:season_cat/common/app_localizations.dart';
+import 'package:season_cat/pages/scan.dart';
+import 'package:season_cat/pages/scan_overlay.dart';
+import 'package:season_cat/providers/config.dart';
+import 'package:season_cat/ui/icons/icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

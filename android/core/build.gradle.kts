@@ -265,7 +265,7 @@ val cargoCore =
         abis.set(cargoAbis.map { listOf(it.triple, it.abi, it.clangPrefix) })
         androidApi.set(libs.versions.minSdk.get().toInt())
         ndkDirectory.set(androidComponents.sdkComponents.ndkDirectory)
-        productName.set(buildConfig.map { it["product_name"] ?: "FlClash" })
+        productName.set(buildConfig.map { it["product_name"] ?: "SeasonCat" })
         outputDirectory.set(layout.buildDirectory.dir("cargo/jniLibs"))
     }
 

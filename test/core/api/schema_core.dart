@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:fl_clash/core/api/core_client.dart';
-import 'package:fl_clash/core/api/rpc_core_api.dart';
+import 'package:season_cat/core/api/core_client.dart';
+import 'package:season_cat/core/api/rpc_core_api.dart';
 
 import 'fake_channel.dart';
 

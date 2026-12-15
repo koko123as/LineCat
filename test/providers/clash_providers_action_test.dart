@@ -2,17 +2,17 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/core/core.dart';
-import 'package:fl_clash/database/database.dart' as db;
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/action.dart';
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/providers/config.dart';
-import 'package:fl_clash/providers/core.dart';
-import 'package:fl_clash/providers/database.dart';
-import 'package:fl_clash/providers/state.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/core/core.dart';
+import 'package:season_cat/database/database.dart' as db;
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/providers/action.dart';
+import 'package:season_cat/providers/app.dart';
+import 'package:season_cat/providers/config.dart';
+import 'package:season_cat/providers/core.dart';
+import 'package:season_cat/providers/database.dart';
+import 'package:season_cat/providers/state.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -61,7 +61,7 @@ void main() {
   late Exception? reloadError;
 
   setUpAll(() async {
-    home = Directory.systemTemp.createTempSync('flclash-providers-action-');
+    home = Directory.systemTemp.createTempSync('seasoncat-providers-action-');
     await useAppPaths(home);
   });
 

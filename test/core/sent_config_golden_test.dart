@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/core/api/mapping.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/core/api/mapping.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yaml/yaml.dart';
 
@@ -29,7 +29,7 @@ const _sections = {
   'profile',
 };
 
-/// Keys FlClash writes whatever the user sets.
+/// Keys SeasonCat writes whatever the user sets.
 const _fixed = {
   'external-controller',
   'secret',
@@ -159,7 +159,7 @@ Future<String> _sent(String os) async {
       proxyGroups: const [],
       rules: const [],
       addedRules: const [],
-      defaultUA: 'FlClash-Test',
+      defaultUA: 'SeasonCat-Test',
       authentication: const ['user:pass'],
     ),
   );
@@ -267,7 +267,7 @@ platform sends with every setting changed, and from the Core's
 Whether a key takes effect is what `make core-sent-config`
 reports through `concord -t`, not this table.
 
-| Key | FlClash setting | Sent on | Concord tier | mihomo default |
+| Key | SeasonCat setting | Sent on | Concord tier | mihomo default |
 | --- | --- | --- | --- | --- |
 ${rows.join('\n')}
 ''';

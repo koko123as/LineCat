@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:fl_clash/common/constant.dart';
-import 'package:fl_clash/common/datetime.dart';
-import 'package:fl_clash/common/future.dart';
-import 'package:fl_clash/common/release_asset.dart';
-import 'package:fl_clash/common/snowflake.dart';
-import 'package:fl_clash/common/system.dart';
+import 'package:season_cat/common/constant.dart';
+import 'package:season_cat/common/datetime.dart';
+import 'package:season_cat/common/future.dart';
+import 'package:season_cat/common/release_asset.dart';
+import 'package:season_cat/common/snowflake.dart';
+import 'package:season_cat/common/system.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
@@ -116,7 +116,7 @@ class AppPath {
 
   Future<String> get lockFilePath async {
     final homeDirPath = await appPath.homeDirPath;
-    return join(homeDirPath, 'FlClash.lock');
+    return join(homeDirPath, 'SeasonCat.lock');
   }
 
   Future<String> get configFilePath async {

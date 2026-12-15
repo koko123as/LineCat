@@ -54,7 +54,7 @@ else
   esac
 
   mkdir -p -m 700 /data/adb
-  staging=/data/adb/.flclash-cacerts.$$
+  staging=/data/adb/.seasoncat-cacerts.$$
   rm -rf "$staging"
   mkdir -m 700 "$staging"
   trap 'rm -rf "$staging"' EXIT

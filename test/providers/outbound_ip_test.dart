@@ -1,9 +1,9 @@
-import 'package:fl_clash/core/service_probe.dart';
-import 'package:fl_clash/core/core.dart';
-import 'package:fl_clash/providers/core.dart';
-import 'package:fl_clash/providers/outbound_ip.dart';
-import 'package:fl_clash/providers/route_state.dart';
-import 'package:fl_clash/providers/routed_probe.dart';
+import 'package:season_cat/core/service_probe.dart';
+import 'package:season_cat/core/core.dart';
+import 'package:season_cat/providers/core.dart';
+import 'package:season_cat/providers/outbound_ip.dart';
+import 'package:season_cat/providers/route_state.dart';
+import 'package:season_cat/providers/routed_probe.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/riverpod.dart';
 

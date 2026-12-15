@@ -1,16 +1,16 @@
 <div align="center">
 
-<img src="assets/images/icon.png" alt="FlClash" width="88">
+<img src="assets/images/icon.png" alt="SeasonCat" width="88">
 
-# FlClash
+# SeasonCat
 
 基于 Concord 内核的多平台代理客户端，简单易用，开源无广告。
 
 [English](README.md) · **简体中文**
 
-[![Release](https://img.shields.io/github/v/release/concord-net/FlClash?style=flat-square&label=release)](https://github.com/concord-net/FlClash/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/concord-net/FlClash/total?style=flat-square&logo=github)](https://github.com/concord-net/FlClash/releases)
-[![License](https://img.shields.io/github/license/concord-net/FlClash?style=flat-square)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/koko123as/LineCat?style=flat-square&label=release)](https://github.com/koko123as/LineCat/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/koko123as/LineCat/total?style=flat-square&logo=github)](https://github.com/koko123as/LineCat/releases)
+[![License](https://img.shields.io/github/license/koko123as/LineCat?style=flat-square)](LICENSE)
 [![Telegram](https://img.shields.io/badge/Telegram-channel-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/FlClash)
 
 [官网](https://concord-net.github.io/FlClash/zh) · [下载](#下载) · [更新日志](CHANGELOG.md) · [从源码构建](#从源码构建)
@@ -20,7 +20,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="snapshots/preview-dark.png">
-    <img alt="FlClash 在 MacBook 与手机上的仪表盘" src="snapshots/preview.png" width="92%">
+    <img alt="SeasonCat 在 MacBook 与手机上的仪表盘" src="snapshots/preview.png" width="92%">
   </picture>
 </p>
 
@@ -37,7 +37,7 @@
 
 ## 下载
 
-从 [GitHub Releases](https://github.com/concord-net/FlClash/releases/latest) 获取最新版本，或打开
+从 [GitHub Releases](https://github.com/koko123as/LineCat/releases/latest) 获取最新版本，或打开
 [官网](https://concord-net.github.io/FlClash/zh#download)，它会自动为你的设备选好安装包。
 
 | 平台 | 安装包 | 说明 |
@@ -49,20 +49,20 @@
 
 <p>
   <a href="https://chen08209.github.io/FlClash-fdroid-repo/repo?fingerprint=789D6D32668712EF7672F9E58DEEB15FBD6DCEEC5AE7A4371EA72F2AAE8A12FD"><img alt="Get it on F-Droid" src="snapshots/get-it-on-fdroid.svg" height="56"></a>
-  <a href="https://github.com/concord-net/FlClash/releases/latest"><img alt="Get it on GitHub" src="snapshots/get-it-on-github.svg" height="56"></a>
+  <a href="https://github.com/koko123as/LineCat/releases/latest"><img alt="Get it on GitHub" src="snapshots/get-it-on-github.svg" height="56"></a>
 </p>
 
 **Homebrew**
 
 ```bash
 brew tap chen08209/tap
-brew install --cask flclash
+brew install --cask seasoncat
 ```
 
 **macOS 首次打开**
 
 应用未经 Apple 公证，macOS 第一次会拒绝打开。拖进“应用程序”后运行
-`xattr -dr com.apple.quarantine /Applications/FlClash*.app`，或在“系统设置 > 隐私与安全性”里点“仍要打开”。之后的更新在应用内直接安装。
+`xattr -dr com.apple.quarantine /Applications/SeasonCat*.app`，或在“系统设置 > 隐私与安全性”里点“仍要打开”。之后的更新在应用内直接安装。
 
 **Linux 托盘图标**
 
@@ -70,12 +70,12 @@ brew install --cask flclash
 
 **无人值守的桌面环境**
 
-FlClash 要在免责声明被接受后才会启动核心。在容器等无人点击的环境里，可在应用的环境变量中设置
-`FLCLASH_ACCEPT_DISCLAIMER=1`，首次启动时即视为接受。
+SeasonCat 要在免责声明被接受后才会启动核心。在容器等无人点击的环境里，可在应用的环境变量中设置
+`SEASONCAT_ACCEPT_DISCLAIMER=1`，首次启动时即视为接受。
 
 ## 使用
 
-**通过链接导入配置。** 打开下面格式的链接，即可把订阅导入 FlClash。`clashmeta://` 和 `flclash://` 开头的链接同样可用。
+**通过链接导入配置。** 打开下面格式的链接，即可把订阅导入 SeasonCat。`clashmeta://` 和 `seasoncat://` 开头的链接同样可用。
 
 ```text
 clash://install-config?url=<经过 URL 编码的订阅链接>
@@ -101,8 +101,8 @@ adb shell am start -a com.follow.clash.action.TOGGLE
 以及通过 rustup 安装的 [Rust](https://rustup.rs/)。桌面端需要在对应系统上构建，Android 在任意系统上都能构建。
 
 ```bash
-git clone --recursive https://github.com/concord-net/FlClash.git
-cd FlClash
+git clone --recursive https://github.com/koko123as/LineCat.git
+cd SeasonCat
 flutter pub get
 dart run tool/package.dart android   # 或 windows、macos、linux
 ```
@@ -121,15 +121,15 @@ dart run tool/package.dart android   # 或 windows、macos、linux
 ## 支持
 
 给仓库点一个 Star 是支持项目最简单的方式。问题讨论和更新通知请关注 [Telegram 频道](https://t.me/FlClash)，
-Bug 与功能建议请提交到 [GitHub Issues](https://github.com/concord-net/FlClash/issues)。
+Bug 与功能建议请提交到 [GitHub Issues](https://github.com/koko123as/LineCat/issues)。
 
-<a href="https://star-history.com/#concord-net/FlClash&Date">
+<a href="https://star-history.com/#koko123as/LineCat&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=concord-net/FlClash&type=Date&theme=dark">
-    <img alt="Star history" src="https://api.star-history.com/svg?repos=concord-net/FlClash&type=Date" width="640">
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=koko123as/LineCat&type=Date&theme=dark">
+    <img alt="Star history" src="https://api.star-history.com/svg?repos=koko123as/LineCat&type=Date" width="640">
   </picture>
 </a>
 
 ## 许可证
 
-FlClash 以 [GPL-3.0 协议](LICENSE)发布。
+SeasonCat 以 [GPL-3.0 协议](LICENSE)发布。

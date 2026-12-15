@@ -1,7 +1,7 @@
 import 'dart:ffi' show Abi;
 import 'dart:io';
 
-import 'package:fl_clash/common/release_asset.dart';
+import 'package:season_cat/common/release_asset.dart';
 import 'package:path/path.dart' as p;
 
 import 'manifest.dart';
@@ -16,7 +16,7 @@ typedef ReleaseLookup = ({String reader, String name});
 const _desktopArches = ['amd64', 'arm64'];
 
 List<String> siteAssetNames(String script, String version) {
-  const naming = r'`FlClash-${release.version}-${id}`';
+  const naming = r'`SeasonCat-${release.version}-${id}`';
   if (!script.contains(naming)) {
     throw const PackageError(
       '$siteScript no longer builds names as $naming; '
@@ -36,7 +36,7 @@ List<String> siteAssetNames(String script, String version) {
   return [
     for (final id in ids)
       for (final expanded in _expandArch(id, r'${goArch(arch)}'))
-        'FlClash-$version-$expanded',
+        'SeasonCat-$version-$expanded',
   ];
 }
 

@@ -24,7 +24,7 @@ class AppDelegate: FlutterAppDelegate {
             return
         }
         if linksTaken {
-            NotificationCenter.default.post(name: .flClashApplicationOpenLink, object: link)
+            NotificationCenter.default.post(name: .seasonCatApplicationOpenLink, object: link)
         } else {
             pendingLinks.append(link)
         }
@@ -41,7 +41,7 @@ class AppDelegate: FlutterAppDelegate {
     }
 
     override func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        NotificationCenter.default.post(name: .flClashApplicationShouldTerminate, object: nil)
+        NotificationCenter.default.post(name: .seasonCatApplicationShouldTerminate, object: nil)
         return .terminateCancel
     }
 
@@ -50,14 +50,14 @@ class AppDelegate: FlutterAppDelegate {
     }
 
     override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        NotificationCenter.default.post(name: .flClashApplicationReopen, object: nil)
+        NotificationCenter.default.post(name: .seasonCatApplicationReopen, object: nil)
         return false
     }
 }
 
 // rust_api's window module observes these; the names are fixed there.
 extension Notification.Name {
-    static let flClashApplicationShouldTerminate = Notification.Name("FlClashApplicationShouldTerminate")
-    static let flClashApplicationReopen = Notification.Name("FlClashApplicationReopen")
-    static let flClashApplicationOpenLink = Notification.Name("FlClashApplicationOpenLink")
+    static let seasonCatApplicationShouldTerminate = Notification.Name("SeasonCatApplicationShouldTerminate")
+    static let seasonCatApplicationReopen = Notification.Name("SeasonCatApplicationReopen")
+    static let seasonCatApplicationOpenLink = Notification.Name("SeasonCatApplicationOpenLink")
 }

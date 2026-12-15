@@ -1,15 +1,15 @@
 import 'dart:async';
 
-import 'package:fl_clash/common/app_localizations.dart';
-import 'package:fl_clash/common/app_ports.dart';
-import 'package:fl_clash/common/constant.dart';
-import 'package:fl_clash/common/tray.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/manager/locale_manager.dart';
-import 'package:fl_clash/manager/tray_manager.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/state.dart';
+import 'package:season_cat/common/app_localizations.dart';
+import 'package:season_cat/common/app_ports.dart';
+import 'package:season_cat/common/constant.dart';
+import 'package:season_cat/common/tray.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/manager/locale_manager.dart';
+import 'package:season_cat/manager/tray_manager.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/providers/providers.dart';
+import 'package:season_cat/state.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -46,7 +46,7 @@ class _ShowingSystemAction extends SystemAction {
     return Tray.instance.show(
       const TraySpec(
         icon: TrayIcon.asset('assets/images/tray/unix/status_1.png'),
-        toolTip: 'FlClash',
+        toolTip: 'SeasonCat',
       ),
     );
   }

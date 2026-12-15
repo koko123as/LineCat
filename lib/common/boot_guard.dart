@@ -1,10 +1,10 @@
 import 'dart:math';
 
-import 'package:fl_clash/common/boot_record.dart';
-import 'package:fl_clash/common/preferences.dart';
-import 'package:fl_clash/common/print.dart';
-import 'package:fl_clash/common/system.dart';
-import 'package:fl_clash/enum/enum.dart';
+import 'package:season_cat/common/boot_record.dart';
+import 'package:season_cat/common/preferences.dart';
+import 'package:season_cat/common/print.dart';
+import 'package:season_cat/common/system.dart';
+import 'package:season_cat/enum/enum.dart';
 
 class BootGuard {
   final bool _supported;

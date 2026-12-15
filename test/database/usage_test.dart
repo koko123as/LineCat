@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
-import 'package:fl_clash/database/usage.dart';
+import 'package:season_cat/database/usage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' show basename;
 
@@ -326,16 +326,16 @@ void main() {
   });
 
   test("the Core's own traffic counts as this app's in every read", () async {
-    final flClash = basename(Platform.resolvedExecutable);
+    final seasonCat = basename(Platform.resolvedExecutable);
     await database.ingest(1, [
       _sample(first, app: 'concord', domain: 'dns.example', up: 10, down: 20),
-      _sample(first, app: flClash, up: 1, down: 2),
+      _sample(first, app: seasonCat, up: 1, down: 2),
       _sample(first, up: 4, down: 8),
     ]);
-    final own = (dimension: UsageDimension.app, name: flClash);
+    final own = (dimension: UsageDimension.app, name: seasonCat);
 
     expect(await database.ranking(UsageDimension.app, 20260301, 20260301), [
-      (name: flClash, up: 11, down: 22),
+      (name: seasonCat, up: 11, down: 22),
       (name: 'browser', up: 4, down: 8),
     ]);
     expect(await database.nameCount(UsageDimension.app, 20260301, 20260301), 2);
@@ -361,7 +361,7 @@ void main() {
         20260301,
         within: (dimension: UsageDimension.node, name: 'HK'),
       ),
-      [(name: flClash, up: 11, down: 22), (name: 'browser', up: 4, down: 8)],
+      [(name: seasonCat, up: 11, down: 22), (name: 'browser', up: 4, down: 8)],
     );
   });
 

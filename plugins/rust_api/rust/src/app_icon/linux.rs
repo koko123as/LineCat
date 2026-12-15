@@ -479,11 +479,11 @@ mod native {
             };
             unsafe { gdk_pixbuf_sys::gdk_pixbuf_fill(image, 0x3366_ccff) };
             let png = unsafe { encode(&Pixbuf(image)) }.unwrap();
-            std::fs::write(dir.join("flclash-probe.png"), png).unwrap();
+            std::fs::write(dir.join("seasoncat-probe.png"), png).unwrap();
             std::fs::write(
                 dir.join("icons.xml"),
-                r#"<gresources><gresource prefix="/org/flclash/probe/icons/48x48/apps">
-                <file>flclash-probe.png</file></gresource></gresources>"#,
+                r#"<gresources><gresource prefix="/org/seasoncat/probe/icons/48x48/apps">
+                <file>seasoncat-probe.png</file></gresource></gresources>"#,
             )
             .unwrap();
             let bundle = dir.join("icons.gresource");
@@ -503,11 +503,11 @@ mod native {
                 gio_sys::g_resources_register(resource);
                 gtk_sys::gtk_icon_theme_add_resource_path(
                     gtk_sys::gtk_icon_theme_get_default(),
-                    c"/org/flclash/probe/icons".as_ptr(),
+                    c"/org/seasoncat/probe/icons".as_ptr(),
                 );
             }
 
-            let png = render(Icon::Named("flclash-probe"), 32).unwrap().unwrap();
+            let png = render(Icon::Named("seasoncat-probe"), 32).unwrap().unwrap();
 
             assert!(png.starts_with(b"\x89PNG"));
             std::fs::remove_dir_all(dir).unwrap();

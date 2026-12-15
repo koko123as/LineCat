@@ -1,16 +1,16 @@
 import 'dart:io';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/common/dav_client.dart';
-import 'package:fl_clash/database/backup.dart';
-import 'package:fl_clash/database/database.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/action.dart';
-import 'package:fl_clash/providers/config.dart';
-import 'package:fl_clash/providers/core.dart';
-import 'package:fl_clash/providers/mitm.dart';
-import 'package:fl_clash/providers/state.dart' show mitmModuleSourcesOf;
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/common/dav_client.dart';
+import 'package:season_cat/database/backup.dart';
+import 'package:season_cat/database/database.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/providers/action.dart';
+import 'package:season_cat/providers/config.dart';
+import 'package:season_cat/providers/core.dart';
+import 'package:season_cat/providers/mitm.dart';
+import 'package:season_cat/providers/state.dart' show mitmModuleSourcesOf;
 import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart';

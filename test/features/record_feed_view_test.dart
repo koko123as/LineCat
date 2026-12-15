@@ -1,5 +1,5 @@
-import 'package:fl_clash/features/features.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:season_cat/features/features.dart';
+import 'package:season_cat/widgets/widgets.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

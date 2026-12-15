@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:fl_clash/common/release_asset.dart';
-import 'package:fl_clash/common/release_version.dart';
+import 'package:season_cat/common/release_asset.dart';
+import 'package:season_cat/common/release_version.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 

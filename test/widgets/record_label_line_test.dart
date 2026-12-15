@@ -1,6 +1,6 @@
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/features/connection/mitm_texts.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/features/connection/mitm_texts.dart';
+import 'package:season_cat/widgets/widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

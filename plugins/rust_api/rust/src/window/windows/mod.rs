@@ -99,7 +99,7 @@ thread_local! {
 fn job_message() -> u32 {
     static MESSAGE: OnceLock<u32> = OnceLock::new();
     *MESSAGE.get_or_init(|| {
-        let name: Vec<u16> = "flclash.window.job".encode_utf16().chain(Some(0)).collect();
+        let name: Vec<u16> = "seasoncat.window.job".encode_utf16().chain(Some(0)).collect();
         unsafe { RegisterWindowMessageW(name.as_ptr()) }
     })
 }
@@ -151,7 +151,7 @@ fn run_jobs() {
 /// `result` must be valid for a write, and the call must come from the
 /// thread that owns `hwnd`.
 #[no_mangle]
-pub unsafe extern "C" fn flclash_window_message(
+pub unsafe extern "C" fn seasoncat_window_message(
     hwnd: HWND,
     message: u32,
     wparam: WPARAM,

@@ -2,14 +2,14 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
-import 'package:fl_clash/common/app_localizations.dart';
-import 'package:fl_clash/common/constant.dart';
-import 'package:fl_clash/common/dialog.dart';
-import 'package:fl_clash/common/linux_elevation.dart';
-import 'package:fl_clash/common/path.dart';
-import 'package:fl_clash/common/print.dart';
-import 'package:fl_clash/common/system.dart';
-import 'package:fl_clash/enum/enum.dart';
+import 'package:season_cat/common/app_localizations.dart';
+import 'package:season_cat/common/constant.dart';
+import 'package:season_cat/common/dialog.dart';
+import 'package:season_cat/common/linux_elevation.dart';
+import 'package:season_cat/common/path.dart';
+import 'package:season_cat/common/print.dart';
+import 'package:season_cat/common/system.dart';
+import 'package:season_cat/enum/enum.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:prism_ui/banner.dart';
 

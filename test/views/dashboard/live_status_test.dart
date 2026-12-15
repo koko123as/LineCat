@@ -1,23 +1,23 @@
 import 'dart:convert';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/core/core.dart';
-import 'package:fl_clash/database/database.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/plugins/service.dart';
-import 'package:fl_clash/providers/mitm.dart';
-import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/state.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/views/dashboard/widgets/card.dart';
-import 'package:fl_clash/views/dashboard/widgets/config_warnings_status.dart';
-import 'package:fl_clash/views/dashboard/widgets/live_status.dart';
-import 'package:fl_clash/views/dashboard/widgets/live_status_builtin.dart';
-import 'package:fl_clash/views/dashboard/widgets/live_status_card.dart';
-import 'package:fl_clash/views/dashboard/widgets/live_status_deck.dart';
-import 'package:fl_clash/views/dashboard/widgets/live_status_focus.dart';
-import 'package:fl_clash/views/dashboard/widgets/tailnet_status.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/core/core.dart';
+import 'package:season_cat/database/database.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/plugins/service.dart';
+import 'package:season_cat/providers/mitm.dart';
+import 'package:season_cat/providers/providers.dart';
+import 'package:season_cat/state.dart';
+import 'package:season_cat/ui/icons/icons.dart';
+import 'package:season_cat/views/dashboard/widgets/card.dart';
+import 'package:season_cat/views/dashboard/widgets/config_warnings_status.dart';
+import 'package:season_cat/views/dashboard/widgets/live_status.dart';
+import 'package:season_cat/views/dashboard/widgets/live_status_builtin.dart';
+import 'package:season_cat/views/dashboard/widgets/live_status_card.dart';
+import 'package:season_cat/views/dashboard/widgets/live_status_deck.dart';
+import 'package:season_cat/views/dashboard/widgets/live_status_focus.dart';
+import 'package:season_cat/views/dashboard/widgets/tailnet_status.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -53,7 +53,7 @@ void main() {
     container.listen(appSettingProvider, (_, _) {});
     globalState.container = container;
     globalState.packageInfo = PackageInfo(
-      appName: 'FlClash',
+      appName: 'SeasonCat',
       packageName: 'com.follow.clash',
       version: '0.9.3',
       buildNumber: '1',

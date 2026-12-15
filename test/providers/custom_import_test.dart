@@ -2,19 +2,19 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/core/core.dart';
-import 'package:fl_clash/database/database.dart' as db;
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/custom_profile_import.dart';
-import 'package:fl_clash/models/custom_profile_issues.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/action.dart';
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/providers/core.dart';
-import 'package:fl_clash/providers/database.dart';
-import 'package:fl_clash/providers/state.dart';
-import 'package:fl_clash/state.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/core/core.dart';
+import 'package:season_cat/database/database.dart' as db;
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/models/custom_profile_import.dart';
+import 'package:season_cat/models/custom_profile_issues.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/providers/action.dart';
+import 'package:season_cat/providers/app.dart';
+import 'package:season_cat/providers/core.dart';
+import 'package:season_cat/providers/database.dart';
+import 'package:season_cat/providers/state.dart';
+import 'package:season_cat/state.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -1024,7 +1024,7 @@ rules: ["SUB-RULE,(NETWORK,tcp),sub", "MATCH,A"]
 
     setUp(() async {
       loadAppLocalizations(const Locale('en'));
-      home = Directory.systemTemp.createTempSync('flclash-custom-import-');
+      home = Directory.systemTemp.createTempSync('seasoncat-custom-import-');
       addTearDown(() => home.deleteSync(recursive: true));
       await useAppPaths(home);
       testDatabase = useTestDatabase();
@@ -1402,7 +1402,7 @@ mesh:
       test('${change == 'saved' ? 'F2217' : 'F2195'} a provider $change while '
           'queued is not written back', () async {
         globalState.packageInfo = PackageInfo(
-          appName: 'FlClash',
+          appName: 'SeasonCat',
           packageName: 'com.follow.clash',
           version: '1.0.0',
           buildNumber: '1',
@@ -1476,7 +1476,7 @@ proxy-groups:
       setUp(() async {
         TestWidgetsFlutterBinding.ensureInitialized();
         globalState.packageInfo = PackageInfo(
-          appName: 'FlClash',
+          appName: 'SeasonCat',
           packageName: 'com.follow.clash',
           version: '1.0.0',
           buildNumber: '1',
@@ -1616,7 +1616,7 @@ proxy-groups:
         test('F2208 an inline $kind provider $change while others download is '
             'not created again', () async {
           globalState.packageInfo = PackageInfo(
-            appName: 'FlClash',
+            appName: 'SeasonCat',
             packageName: 'com.follow.clash',
             version: '1.0.0',
             buildNumber: '1',

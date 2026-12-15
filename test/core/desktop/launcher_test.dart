@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:fl_clash/core/desktop/launcher.dart';
-import 'package:fl_clash/core/desktop/model.dart';
+import 'package:season_cat/core/desktop/launcher.dart';
+import 'package:season_cat/core/desktop/model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -20,7 +20,7 @@ void main() {
         arguments = valueArguments;
         return process;
       },
-      corePath: 'FlClashCore',
+      corePath: 'SeasonCatCore',
     );
 
     final lease = await launcher.start(
@@ -31,7 +31,7 @@ void main() {
 
     expect(lease.owner, CoreProcessOwner.direct);
     expect(lease.pid, 42);
-    expect(executable, 'FlClashCore');
+    expect(executable, 'SeasonCatCore');
     expect(arguments, ['test-address']);
     expect(process.stdinText, '0123456789abcdef0123456789abcdef\n');
     expect(process.stdinClosed, isTrue);
@@ -50,7 +50,7 @@ void main() {
           arguments = valueArguments;
           return process;
         },
-        corePath: 'FlClashCore',
+        corePath: 'SeasonCatCore',
       );
 
       await launcher.start(sessionId: sessionId, address: 'test-address');
@@ -65,7 +65,7 @@ void main() {
       .._stdin.failOnClose = true;
     final launcher = DirectCoreLauncher(
       startProcess: (_, _) async => process,
-      corePath: 'FlClashCore',
+      corePath: 'SeasonCatCore',
     );
 
     final lease = await launcher.start(
@@ -80,7 +80,7 @@ void main() {
     final process = _FakeProcess(pid: 42, exitCode: Completer<int>().future);
     final launcher = DirectCoreLauncher(
       startProcess: (_, _) async => process,
-      corePath: 'FlClashCore',
+      corePath: 'SeasonCatCore',
     );
     final lease = await launcher.start(
       sessionId: '0123456789abcdef0123456789abcdef',
@@ -100,7 +100,7 @@ void main() {
       };
     final launcher = DirectCoreLauncher(
       startProcess: (_, _) async => process,
-      corePath: 'FlClashCore',
+      corePath: 'SeasonCatCore',
     );
     final lease = await launcher.start(
       sessionId: '0123456789abcdef0123456789abcdef',
@@ -120,7 +120,7 @@ void main() {
     final process = _FakeProcess(pid: 42, exitCode: exitCode.future);
     final launcher = DirectCoreLauncher(
       startProcess: (_, _) async => process,
-      corePath: 'FlClashCore',
+      corePath: 'SeasonCatCore',
     );
     final lease = await launcher.start(
       sessionId: '0123456789abcdef0123456789abcdef',

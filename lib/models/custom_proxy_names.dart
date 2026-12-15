@@ -1,6 +1,6 @@
 import 'dart:collection';
 
-import 'package:fl_clash/models/models.dart';
+import 'package:season_cat/models/models.dart';
 
 /// Names the core registers before any proxy is parsed, so neither a proxy nor
 /// a group can take one.

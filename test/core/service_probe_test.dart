@@ -1,9 +1,9 @@
 import 'dart:convert';
 
-import 'package:fl_clash/common/constant.dart';
-import 'package:fl_clash/core/service_probe.dart';
-import 'package:fl_clash/core/core.dart';
-import 'package:fl_clash/models/models.dart';
+import 'package:season_cat/common/constant.dart';
+import 'package:season_cat/core/service_probe.dart';
+import 'package:season_cat/core/core.dart';
+import 'package:season_cat/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/core_mocks.dart';

@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:fl_clash/common/constant.dart';
-import 'package:fl_clash/common/preferences.dart';
-import 'package:fl_clash/common/print.dart';
-import 'package:fl_clash/common/system.dart';
-import 'package:fl_clash/enum/enum.dart';
+import 'package:season_cat/common/constant.dart';
+import 'package:season_cat/common/preferences.dart';
+import 'package:season_cat/common/print.dart';
+import 'package:season_cat/common/system.dart';
+import 'package:season_cat/enum/enum.dart';
 
 class SystemDnsRecord {
   final String service;

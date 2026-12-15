@@ -21,7 +21,7 @@ const ACTIVATE_ACTION: &CStr = c"activate-window";
 const OPEN_LINK_ACTION: &CStr = c"open-link";
 // Coupled to linux/runner/my_application.cc, which holds a relaunch's links
 // there until this module adds the action.
-const PENDING_LINKS: &CStr = c"flclash-pending-links";
+const PENDING_LINKS: &CStr = c"seasoncat-pending-links";
 const MINIMIZE_FOCUS_LOSS_MICROSECONDS: i64 = 500_000;
 const MAX_RESTORE_CORRECTIONS: u32 = 5;
 const LOGIN1: &str = "org.freedesktop.login1";

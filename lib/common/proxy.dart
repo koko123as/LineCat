@@ -1,11 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:fl_clash/common/constant.dart';
-import 'package:fl_clash/common/print.dart';
-import 'package:fl_clash/common/system.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart' show ProxyState;
+import 'package:season_cat/common/constant.dart';
+import 'package:season_cat/common/print.dart';
+import 'package:season_cat/common/system.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/models/models.dart' show ProxyState;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:rust_api/rust_api.dart' as rust_api;
 

@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/enum/enum.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/enum/enum.dart';
 
 import 'dto.dart';
 import 'errors.dart';
@@ -181,7 +181,7 @@ final class CoreClient {
         'core.hello',
         {
           'protocol': {'min': 1, 'max': 1},
-          'client': {'name': 'flclash', 'version': clientVersion},
+          'client': {'name': 'seasoncat', 'version': clientVersion},
           if (debug) 'capabilities': ['debug'],
         },
         (result) => HelloResult.fromJson(result as JsonMap),

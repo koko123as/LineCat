@@ -1,4 +1,4 @@
-import 'package:fl_clash/core/core.dart';
+import 'package:season_cat/core/core.dart';
 import 'package:mocktail/mocktail.dart';
 
 import 'core_mocks.dart';

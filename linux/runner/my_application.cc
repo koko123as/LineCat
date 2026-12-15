@@ -46,11 +46,11 @@ static void my_application_activate(GApplication* application) {
   if (use_header_bar) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
     gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "FlClash");
+    gtk_header_bar_set_title(header_bar, "SeasonCat");
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
   } else {
-    gtk_window_set_title(window, "FlClash");
+    gtk_window_set_title(window, "SeasonCat");
   }
 
   gtk_window_set_default_size(window, 680, 580);
@@ -102,10 +102,10 @@ static void forward_links(MyApplication* self, gchar** arguments) {
       continue;
     }
     auto* pending = static_cast<GPtrArray*>(
-        g_object_get_data(G_OBJECT(self), "flclash-pending-links"));
+        g_object_get_data(G_OBJECT(self), "seasoncat-pending-links"));
     if (pending == nullptr) {
       pending = g_ptr_array_new_with_free_func(g_free);
-      g_object_set_data_full(G_OBJECT(self), "flclash-pending-links", pending,
+      g_object_set_data_full(G_OBJECT(self), "seasoncat-pending-links", pending,
                              reinterpret_cast<GDestroyNotify>(g_ptr_array_unref));
     }
     g_ptr_array_add(pending, g_strdup(*argument));

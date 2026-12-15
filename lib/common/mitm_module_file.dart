@@ -3,9 +3,9 @@ import 'dart:convert';
 
 import 'package:collection/collection.dart';
 import 'package:crypto/crypto.dart';
-import 'package:fl_clash/common/string.dart';
-import 'package:fl_clash/common/yaml.dart';
-import 'package:fl_clash/models/models.dart';
+import 'package:season_cat/common/string.dart';
+import 'package:season_cat/common/yaml.dart';
+import 'package:season_cat/models/models.dart';
 import 'package:path/path.dart' as p;
 
 Map<String, String> mitmAttachments(MitmModule module) => {

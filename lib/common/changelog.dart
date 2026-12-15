@@ -1,12 +1,12 @@
 import 'dart:convert';
 
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/l10n/l10n.dart';
-import 'package:fl_clash/models/changelog.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/l10n/l10n.dart';
+import 'package:season_cat/models/changelog.dart';
 
 import 'print.dart';
 
-const releaseChangelogJsonMarker = '<!-- flclash:changelog:json';
+const releaseChangelogJsonMarker = '<!-- seasoncat:changelog:json';
 
 const _releaseChangelogJsonEndMarker = '-->';
 

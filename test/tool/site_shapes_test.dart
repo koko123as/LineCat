@@ -110,7 +110,7 @@ String _morph(Morph morph, String indent) {
 }
 
 String _script() {
-  final out = StringBuffer('${_header}globalThis.FlClashShapes = {\n');
+  final out = StringBuffer('${_header}globalThis.SeasonCatShapes = {\n');
   for (final MapEntry(:key, :value) in _morphs.entries) {
     if (key != 'cycle') {
       out.write('  $key: [\n${_morph(value.single, '    ')}\n  ],\n');

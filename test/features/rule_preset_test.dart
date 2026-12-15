@@ -1,7 +1,7 @@
-import 'package:fl_clash/common/app_localizations.dart';
-import 'package:fl_clash/features/form/rule_preset.dart';
-import 'package:fl_clash/models/clash_config.dart';
-import 'package:fl_clash/providers/app.dart';
+import 'package:season_cat/common/app_localizations.dart';
+import 'package:season_cat/features/form/rule_preset.dart';
+import 'package:season_cat/models/clash_config.dart';
+import 'package:season_cat/providers/app.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

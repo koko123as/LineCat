@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-const telegramChannel = '@FlClash';
+const telegramChannel = '@SeasonCat';
 
 Uri releasePageUri(String repository, String tag) {
   return Uri.https('github.com', '/$repository/releases/tag/$tag');
@@ -10,7 +10,7 @@ Uri releasePageUri(String repository, String tag) {
 Map<String, Object> telegramReleaseMessage(String repository, String tag) {
   return {
     'chat_id': telegramChannel,
-    'text': 'FlClash $tag\n${releasePageUri(repository, tag)}',
+    'text': 'SeasonCat $tag\n${releasePageUri(repository, tag)}',
   };
 }
 

@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:fl_clash/common/app_localizations.dart';
-import 'package:fl_clash/common/search.dart';
-import 'package:fl_clash/database/usage.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/usage_period.dart';
-import 'package:fl_clash/l10n/l10n.dart';
-import 'package:fl_clash/plugins/app.dart';
+import 'package:season_cat/common/app_localizations.dart';
+import 'package:season_cat/common/search.dart';
+import 'package:season_cat/database/usage.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/models/usage_period.dart';
+import 'package:season_cat/l10n/l10n.dart';
+import 'package:season_cat/plugins/app.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:riverpod_annotation/riverpod_annotation.dart';

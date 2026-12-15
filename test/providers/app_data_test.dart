@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:drift/drift.dart';
-import 'package:fl_clash/providers/app_data.dart';
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/database/database.dart' as db;
+import 'package:season_cat/providers/app_data.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/database/database.dart' as db;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart';
 
@@ -16,7 +16,7 @@ void main() {
   late Directory home;
 
   setUpAll(() async {
-    home = Directory.systemTemp.createTempSync('flclash-app-data-');
+    home = Directory.systemTemp.createTempSync('seasoncat-app-data-');
     await useAppPaths(home);
   });
 

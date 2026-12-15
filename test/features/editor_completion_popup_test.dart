@@ -1,5 +1,5 @@
 import 'package:code_forge/code_forge.dart';
-import 'package:fl_clash/features/editor/completion_popup.dart';
+import 'package:season_cat/features/editor/completion_popup.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

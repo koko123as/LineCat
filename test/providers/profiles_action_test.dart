@@ -1,13 +1,13 @@
 import 'dart:io';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/action.dart';
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/providers/core.dart';
-import 'package:fl_clash/providers/database.dart';
-import 'package:fl_clash/state.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/providers/action.dart';
+import 'package:season_cat/providers/app.dart';
+import 'package:season_cat/providers/core.dart';
+import 'package:season_cat/providers/database.dart';
+import 'package:season_cat/state.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,7 +29,7 @@ void main() {
 
   setUpAll(() async {
     loadAppLocalizations(const Locale('en'));
-    home = Directory.systemTemp.createTempSync('flclash-profiles-action-');
+    home = Directory.systemTemp.createTempSync('seasoncat-profiles-action-');
     await useAppPaths(home);
   });
 
@@ -210,7 +210,7 @@ void main() {
       'keeps the task number in the log and message when a subscription fails',
       (tester) async {
         globalState.packageInfo = PackageInfo(
-          appName: 'FlClash',
+          appName: 'SeasonCat',
           packageName: 'com.follow.clash',
           version: '1.0.0',
           buildNumber: '1',

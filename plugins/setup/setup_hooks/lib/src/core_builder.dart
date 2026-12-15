@@ -122,7 +122,7 @@ final class CoreBuilder implements Builder {
     if (!File(p.join(rootDir, 'pubspec.yaml')).existsSync()) {
       throw InfraError(
         message:
-            'The setup package must live at plugins/setup of the FlClash '
+            'The setup package must live at plugins/setup of the SeasonCat '
             'repository; $rootDir has no pubspec.yaml',
       );
     }

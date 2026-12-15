@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:collection/collection.dart' show mergeSort;
-import 'package:fl_clash/models/models.dart';
+import 'package:season_cat/models/models.dart';
 import 'package:freezed_annotation/freezed_annotation.dart'
     show EqualUnmodifiableListView;
 

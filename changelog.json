@@ -28,7 +28,7 @@
             {
               "id": "5e1d1d5",
               "scope": "core",
-              "text": "FlClash now runs on the Concord core, with smart groups, faster rule loading and a built-in Rust TUN stack on every platform"
+              "text": "SeasonCat now runs on the Concord core, with smart groups, faster rule loading and a built-in Rust TUN stack on every platform"
             },
             {
               "id": "503bd17",
@@ -689,7 +689,7 @@
             {
               "id": "6928521",
               "scope": "desktop",
-              "text": "Sidebar blur; Windows fixes; keeps system proxies FlClash didn't set"
+              "text": "Sidebar blur; Windows fixes; keeps system proxies SeasonCat didn't set"
             },
             {
               "id": "eaaf3e3",

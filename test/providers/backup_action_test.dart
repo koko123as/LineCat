@@ -2,14 +2,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive_io.dart';
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/database/backup.dart';
-import 'package:fl_clash/database/database.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/action.dart';
-import 'package:fl_clash/providers/config.dart';
-import 'package:fl_clash/providers/database.dart' show iconSetsProvider;
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/database/backup.dart';
+import 'package:season_cat/database/database.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/providers/action.dart';
+import 'package:season_cat/providers/config.dart';
+import 'package:season_cat/providers/database.dart' show iconSetsProvider;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
@@ -32,7 +32,7 @@ void main() {
   setUpAll(() async {
     await mockPreferences({'version': 1});
     loadAppLocalizations(const Locale('en'));
-    home = Directory.systemTemp.createTempSync('flclash-backup-action-');
+    home = Directory.systemTemp.createTempSync('seasoncat-backup-action-');
     await useAppPaths(home);
   });
 
@@ -62,7 +62,7 @@ void main() {
     late Directory kept;
 
     setUp(() {
-      kept = Directory.systemTemp.createTempSync('flclash-backup-kept-');
+      kept = Directory.systemTemp.createTempSync('seasoncat-backup-kept-');
       addTearDown(() => kept.deleteSync(recursive: true));
     });
 
@@ -714,7 +714,7 @@ void main() {
         ..createSync(recursive: true)
         ..writeAsStringSync('current');
       final added = File(await appPath.getProfilePath('42'));
-      final staging = Directory.systemTemp.createTempSync('flclash-staging-');
+      final staging = Directory.systemTemp.createTempSync('seasoncat-staging-');
       addTearDown(() => staging.deleteSync(recursive: true));
       for (final id in [41, 42]) {
         File(BackupEntries.resolve(staging.path, BackupEntries.profile(id)))

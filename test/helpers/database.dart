@@ -1,5 +1,5 @@
 import 'package:drift/native.dart';
-import 'package:fl_clash/database/database.dart' as db;
+import 'package:season_cat/database/database.dart' as db;
 import 'package:flutter_test/flutter_test.dart';
 
 /// Replaces [db.database] with an in-memory instance for the current test and

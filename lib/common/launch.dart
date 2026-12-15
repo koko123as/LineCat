@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:fl_clash/plugins/app.dart';
+import 'package:season_cat/plugins/app.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:rust_api/rust_api.dart' as rust_api;

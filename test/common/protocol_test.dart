@@ -1,12 +1,12 @@
-import 'package:fl_clash/common/constant.dart';
-import 'package:fl_clash/common/protocol.dart';
+import 'package:season_cat/common/constant.dart';
+import 'package:season_cat/common/protocol.dart';
 import 'package:test/test.dart';
 
 void main() {
   group('LinuxProtocolRegistrationPlan', () {
     const plan = LinuxProtocolRegistrationPlan(
       schemes: protocolSchemes,
-      executable: '/home/me/Apps/FlClash.AppImage',
+      executable: '/home/me/Apps/SeasonCat.AppImage',
       applicationsDir: '/home/me/.local/share/applications',
     );
 
@@ -21,9 +21,9 @@ void main() {
         'Type=Application\n'
         'Name=$appName\n'
         'NoDisplay=true\n'
-        'Exec="/home/me/Apps/FlClash.AppImage" %u\n'
+        'Exec="/home/me/Apps/SeasonCat.AppImage" %u\n'
         'MimeType=x-scheme-handler/clash;x-scheme-handler/clashmeta;'
-        'x-scheme-handler/flclash;\n',
+        'x-scheme-handler/seasoncat;\n',
       );
     });
 
@@ -33,13 +33,13 @@ void main() {
         linuxUrlHandlerDesktopId,
         'x-scheme-handler/clash',
         'x-scheme-handler/clashmeta',
-        'x-scheme-handler/flclash',
+        'x-scheme-handler/seasoncat',
       ]);
     });
 
     test('escapes reserved characters in the executable path', () {
       const plan = LinuxProtocolRegistrationPlan(
-        schemes: ['flclash'],
+        schemes: ['seasoncat'],
         executable: r'/opt/my "apps"/$HOME/100%/Fl`Clash\bin',
         applicationsDir: '/tmp',
       );

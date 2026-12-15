@@ -68,17 +68,17 @@ mod tests {
     fn writes_the_entry_the_launch_at_startup_builds_wrote() {
         let home = temp_home("write");
         let write =
-            |enabled| write_autostart(&home, "FlClash", "FlClash", "/opt/FlClash/FlClash", enabled);
+            |enabled| write_autostart(&home, "SeasonCat", "SeasonCat", "/opt/SeasonCat/SeasonCat", enabled);
         assert!(write(true));
 
-        let file = home.join(".config/autostart/FlClash.desktop");
+        let file = home.join(".config/autostart/SeasonCat.desktop");
         assert_eq!(
             fs::read_to_string(&file).unwrap(),
-            "[Desktop Entry]\nType=Application\nName=FlClash\n\
-             Comment=FlClash startup script\nExec=/opt/FlClash/FlClash\n\
+            "[Desktop Entry]\nType=Application\nName=SeasonCat\n\
+             Comment=SeasonCat startup script\nExec=/opt/SeasonCat/SeasonCat\n\
              StartupNotify=false\nTerminal=false\n",
         );
-        assert!(desktop_file(&home, "FlClash").exists());
+        assert!(desktop_file(&home, "SeasonCat").exists());
 
         assert!(write(false));
         assert!(!file.exists());

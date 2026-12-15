@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart';
 import 'package:yaml/yaml.dart';
@@ -11,12 +11,12 @@ import 'package:yaml/yaml.dart';
 void main() {
   test('encoding helpers round-trip structured data', () async {
     final encoded = jsonEncode({
-      'name': 'FlClash',
+      'name': 'SeasonCat',
       'values': [1, true, null],
     });
     final decoded = await decodeJSONTask<Map<String, dynamic>>(encoded);
 
-    expect(decoded['name'], 'FlClash');
+    expect(decoded['name'], 'SeasonCat');
     expect(decoded['values'], [1, true, null]);
     expect(await encodeYamlTask({'enabled': true}), contains('enabled: true'));
   });
@@ -130,7 +130,7 @@ void main() {
               customExit: true,
             ),
           ],
-          defaultUA: 'FlClash-Test',
+          defaultUA: 'SeasonCat-Test',
         ),
       );
       final config = loadYaml(result.yaml) as YamlMap;
@@ -138,7 +138,7 @@ void main() {
       expect(result.md5, hasLength(32));
       expect(config['mixed-port'], 7893);
       expect(config['allow-lan'], true);
-      expect(config['global-ua'], 'FlClash-Test');
+      expect(config['global-ua'], 'SeasonCat-Test');
       expect(config['profile']['store-selected'], false);
       expect(config['dns']['nameserver'], contains('1.1.1.1'));
       expect(config['dns']['nameserver'], isNot(contains('system://')));
@@ -209,7 +209,7 @@ void main() {
           addedRules:
               addedRules ??
               [exitRule('a.example', 'Media'), exitRule('b.example', 'AI')],
-          defaultUA: 'FlClash-Test',
+          defaultUA: 'SeasonCat-Test',
           exitTargets: exitTargets,
           outboundNames: outboundNames,
           defaultExitTarget: defaultExitTarget,
@@ -311,7 +311,7 @@ void main() {
           proxyGroups: const [],
           rules: const [],
           addedRules: const [],
-          defaultUA: 'FlClash-Test',
+          defaultUA: 'SeasonCat-Test',
           exitTargets: exitTargets,
           mitmModules: const [module],
         ),
@@ -369,7 +369,7 @@ void main() {
           ],
           rules: [Rule(ruleAction: RuleAction.MATCH, ruleTarget: 'Select')],
           addedRules: [],
-          defaultUA: 'FlClash-Test',
+          defaultUA: 'SeasonCat-Test',
           exitTargets: {'AI': 'Media'},
           mitmModules: [module],
         ),
@@ -406,7 +406,7 @@ void main() {
           proxyGroups: const [],
           rules: const [],
           addedRules: const [],
-          defaultUA: 'FlClash-Test',
+          defaultUA: 'SeasonCat-Test',
         ),
       );
       final config = loadYaml(result.yaml) as YamlMap;
@@ -433,7 +433,7 @@ void main() {
       proxyGroups: const [],
       rules: const [],
       addedRules: const [],
-      defaultUA: 'FlClash-Test',
+      defaultUA: 'SeasonCat-Test',
       authentication: const ['user:pass'],
     );
 
@@ -516,7 +516,7 @@ void main() {
         proxyGroups: const [],
         rules: const [],
         addedRules: const [],
-        defaultUA: 'FlClash-Test',
+        defaultUA: 'SeasonCat-Test',
       ),
     );
     final config = loadYaml(result.yaml) as YamlMap;
@@ -549,14 +549,14 @@ void main() {
               proxyGroups: const [],
               rules: const [],
               addedRules: const [],
-              defaultUA: 'FlClash-Test',
+              defaultUA: 'SeasonCat-Test',
               keepOverlay: keepOverlay,
             ),
           );
 
       final kept = await build(keepOverlay: true);
       expect(kept.overlay?['rules'], ['MATCH,DIRECT']);
-      expect(kept.overlay?['global-ua'], 'FlClash-Test');
+      expect(kept.overlay?['global-ua'], 'SeasonCat-Test');
       expect((await build(keepOverlay: false)).overlay, isNull);
     },
   );
@@ -576,7 +576,7 @@ void main() {
           proxyGroups: const [],
           rules: const [],
           addedRules: const [],
-          defaultUA: 'FlClash-Test',
+          defaultUA: 'SeasonCat-Test',
           safeMode: safeMode,
         ),
       );
@@ -613,7 +613,7 @@ void main() {
             proxyGroups: const [],
             rules: const [],
             addedRules: const [],
-            defaultUA: 'FlClash-Test',
+            defaultUA: 'SeasonCat-Test',
             safeMode: safeMode,
           ),
         );
@@ -644,7 +644,7 @@ void main() {
           proxyGroups: [],
           rules: [],
           addedRules: [],
-          defaultUA: 'FlClash-Test',
+          defaultUA: 'SeasonCat-Test',
         ),
       );
       final config = loadYaml(result.yaml) as YamlMap;
@@ -689,7 +689,7 @@ void main() {
             proxyGroups: const [],
             rules: const [],
             addedRules: const [],
-            defaultUA: 'FlClash-Test',
+            defaultUA: 'SeasonCat-Test',
             safeMode: safeMode,
           ),
         );
@@ -748,7 +748,7 @@ void main() {
           proxyGroups: const [],
           rules: const [],
           addedRules: const [],
-          defaultUA: 'FlClash-Test',
+          defaultUA: 'SeasonCat-Test',
         ),
       );
       final config = loadYaml(result.yaml) as YamlMap;
@@ -871,7 +871,7 @@ void main() {
           proxyGroups: const [],
           rules: const [],
           addedRules: const [],
-          defaultUA: 'FlClash-Test',
+          defaultUA: 'SeasonCat-Test',
         ),
       );
       return loadYaml(result.yaml) as YamlMap;
@@ -946,7 +946,7 @@ void main() {
           proxyGroups: const [],
           rules: const [],
           addedRules: const [],
-          defaultUA: 'FlClash-Test',
+          defaultUA: 'SeasonCat-Test',
           mitmModules: mitmModules,
         ),
       );
@@ -1153,7 +1153,7 @@ void main() {
             proxyGroups: const [],
             rules: const [],
             addedRules: const [],
-            defaultUA: 'FlClash-Test',
+            defaultUA: 'SeasonCat-Test',
             overrides: overrides,
             mitmModules: const [module],
           ),
@@ -1233,7 +1233,7 @@ void main() {
           proxyGroups: const [],
           rules: const [],
           addedRules: const [],
-          defaultUA: 'FlClash-Test',
+          defaultUA: 'SeasonCat-Test',
         ),
       );
       final config = loadYaml(result.yaml) as YamlMap;
@@ -1293,7 +1293,7 @@ void main() {
               ruleTarget: tailscaleOutbound,
             ),
           ],
-          defaultUA: 'FlClash-Test',
+          defaultUA: 'SeasonCat-Test',
           tailscale: tailscale,
         ),
       );

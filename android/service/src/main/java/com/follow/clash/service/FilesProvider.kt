@@ -150,5 +150,5 @@ internal fun isProtectedFilesProviderPath(root: File, file: File): Boolean {
     }
     return firstSegment.startsWith("database.sqlite") ||
         firstSegment == "shared_preferences.json" ||
-        firstSegment == "FlClash.lock"
+        firstSegment == "SeasonCat.lock"
 }

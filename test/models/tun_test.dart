@@ -1,4 +1,4 @@
-import 'package:fl_clash/models/models.dart';
+import 'package:season_cat/models/models.dart';
 import 'package:test/test.dart';
 
 import '../helpers/concord_config.dart';

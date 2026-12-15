@@ -5,12 +5,12 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
-import 'package:fl_clash/common/app_update.dart';
-import 'package:fl_clash/common/constant.dart';
-import 'package:fl_clash/common/exception.dart';
-import 'package:fl_clash/common/release_asset.dart';
-import 'package:fl_clash/common/request.dart';
-import 'package:fl_clash/enum/enum.dart';
+import 'package:season_cat/common/app_update.dart';
+import 'package:season_cat/common/constant.dart';
+import 'package:season_cat/common/exception.dart';
+import 'package:season_cat/common/release_asset.dart';
+import 'package:season_cat/common/request.dart';
+import 'package:season_cat/enum/enum.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _StalledHttpClient extends Fake implements HttpClient {
@@ -255,7 +255,7 @@ void main() {
         'body': ?body,
         'assets': [
           if (uploaded) {'name': updateChecksumsName(tag)},
-          {'name': 'FlClash-${releaseVersionOfTag(tag)}-android-arm64.apk'},
+          {'name': 'SeasonCat-${releaseVersionOfTag(tag)}-android-arm64.apk'},
         ],
       };
     }

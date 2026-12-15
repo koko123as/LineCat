@@ -1,4 +1,4 @@
-import 'package:fl_clash/core/api/dto.dart';
+import 'package:season_cat/core/api/dto.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 sealed class StateWrite {

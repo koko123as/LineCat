@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:fl_clash/providers/app_data.dart';
-import 'package:fl_clash/plugins/service.dart';
+import 'package:season_cat/providers/app_data.dart';
+import 'package:season_cat/plugins/service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart';
@@ -17,7 +17,7 @@ void main() {
   late Directory spool;
 
   setUpAll(() async {
-    home = Directory.systemTemp.createTempSync('flclash-app-data-');
+    home = Directory.systemTemp.createTempSync('seasoncat-app-data-');
     await useAppPaths(home);
     final support = await getApplicationSupportDirectory();
     spool = Directory(join(support.parent.path, 'no_backup', 'usage-spool'));

@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:fl_clash/common/release_asset.dart';
+import 'package:season_cat/common/release_asset.dart';
 
 import 'context.dart';
 import 'steps.dart';

@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:fl_clash/core/api/frame_channel.dart';
-import 'package:fl_clash/core/desktop/transport.dart';
+import 'package:season_cat/core/api/frame_channel.dart';
+import 'package:season_cat/core/desktop/transport.dart';
 
 final class SocketFrameChannel implements TargetedFrameChannel {
   final DesktopCoreTransport transport;

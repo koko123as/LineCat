@@ -1,20 +1,20 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:fl_clash/common/boot_record.dart';
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/common/launch.dart';
-import 'package:fl_clash/common/tray.dart';
-import 'package:fl_clash/common/window.dart';
-import 'package:fl_clash/database/database.dart';
-import 'package:fl_clash/database/migration.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/plugins/app.dart';
-import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/state.dart';
-import 'package:fl_clash/views/disclaimer.dart';
-import 'package:fl_clash/views/navigation.dart';
+import 'package:season_cat/common/boot_record.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/common/launch.dart';
+import 'package:season_cat/common/tray.dart';
+import 'package:season_cat/common/window.dart';
+import 'package:season_cat/database/database.dart';
+import 'package:season_cat/database/migration.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/models/models.dart';
+import 'package:season_cat/plugins/app.dart';
+import 'package:season_cat/providers/providers.dart';
+import 'package:season_cat/state.dart';
+import 'package:season_cat/views/disclaimer.dart';
+import 'package:season_cat/views/navigation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:dynamic_color/dynamic_color.dart';
@@ -245,7 +245,7 @@ class Bootstrap {
   /// up front: the core only starts after the disclaimer is accepted.
   bool get _isDisclaimerAcceptedByEnvironment =>
       system.isDesktop &&
-      Platform.environment['FLCLASH_ACCEPT_DISCLAIMER'] == '1';
+      Platform.environment['SEASONCAT_ACCEPT_DISCLAIMER'] == '1';
 
   /// Android's exit only finishes the activity, so Dart keeps running after
   /// [SystemAction.handleExit] returns and must not go on to start the app.

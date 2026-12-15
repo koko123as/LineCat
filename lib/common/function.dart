@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:fl_clash/enum/enum.dart';
+import 'package:season_cat/enum/enum.dart';
 import 'package:flutter/scheduler.dart';
 
 import 'print.dart';

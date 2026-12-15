@@ -1,15 +1,15 @@
 import 'dart:async';
 
 import 'package:drift/native.dart';
-import 'package:fl_clash/core/api/core_client.dart';
-import 'package:fl_clash/core/api/errors.dart';
-import 'package:fl_clash/core/api/rpc_core_api.dart';
-import 'package:fl_clash/database/usage.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/providers/action.dart';
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/providers/config.dart';
-import 'package:fl_clash/providers/core.dart';
+import 'package:season_cat/core/api/core_client.dart';
+import 'package:season_cat/core/api/errors.dart';
+import 'package:season_cat/core/api/rpc_core_api.dart';
+import 'package:season_cat/database/usage.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/providers/action.dart';
+import 'package:season_cat/providers/app.dart';
+import 'package:season_cat/providers/config.dart';
+import 'package:season_cat/providers/core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';

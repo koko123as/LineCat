@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import 'package:fl_clash/common/constant.dart';
-import 'package:fl_clash/models/models.dart';
+import 'package:season_cat/common/constant.dart';
+import 'package:season_cat/models/models.dart';
 import 'package:flutter/foundation.dart';
 
 import 'api/model_api.dart';

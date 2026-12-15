@@ -3,7 +3,7 @@ name = "core-jni"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "The JNI glue between FlClash's :core module and Concord's C ABI"
+description = "The JNI glue between SeasonCat's :core module and Concord's C ABI"
 
 [lib]
 crate-type = ["cdylib"]

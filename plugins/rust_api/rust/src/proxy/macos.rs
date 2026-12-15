@@ -244,7 +244,7 @@ mod tests {
     #[test]
     fn turns_the_manual_proxies_off_before_pointing_at_the_pac_url() {
         let target = Target::Pac {
-            url: "http://127.0.0.1:5/flclash.pac?v=0".into(),
+            url: "http://127.0.0.1:5/seasoncat.pac?v=0".into(),
         };
         let args: Vec<Vec<String>> = start_commands("Wi-Fi", &target)
             .into_iter()
@@ -259,7 +259,7 @@ mod tests {
                 vec![
                     "-setautoproxyurl",
                     "Wi-Fi",
-                    "http://127.0.0.1:5/flclash.pac?v=0"
+                    "http://127.0.0.1:5/seasoncat.pac?v=0"
                 ],
                 vec!["-setautoproxystate", "Wi-Fi", "on"],
             ]

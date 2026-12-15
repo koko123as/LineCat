@@ -1,9 +1,9 @@
 import 'dart:ui';
 
-import 'package:fl_clash/common/app_localizations.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/features/connection/connection.dart';
-import 'package:fl_clash/models/models.dart';
+import 'package:season_cat/common/app_localizations.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/features/connection/connection.dart';
+import 'package:season_cat/models/models.dart';
 import 'package:test/test.dart';
 
 void main() {

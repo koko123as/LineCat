@@ -90,7 +90,7 @@ fn clear_stale() -> bool {
 }
 
 #[no_mangle]
-pub extern "C" fn flclash_clear_stale_proxy() -> bool {
+pub extern "C" fn seasoncat_clear_stale_proxy() -> bool {
     clear_stale()
 }
 
@@ -320,7 +320,7 @@ fn watch_session_end() {
 fn run_session_window() {
     unsafe {
         let instance = GetModuleHandleW(null());
-        let class = wide("FlClashSystemProxySession");
+        let class = wide("SeasonCatSystemProxySession");
         let window_class = WNDCLASSW {
             lpfnWndProc: Some(session_window_proc),
             hInstance: instance,

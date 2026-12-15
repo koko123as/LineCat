@@ -27,7 +27,7 @@ fn without_wininet_local(bypass_domain: &[String]) -> Vec<&str> {
         .filter(|domain| domain.trim() != "<local>")
         .collect()
 }
-const PAC_PATH: &str = "/flclash.pac";
+const PAC_PATH: &str = "/seasoncat.pac";
 const PAC_PORT_PLACEHOLDER: &str = "%mixed-port%";
 
 /// What the system proxy points at: the mixed port itself, or a PAC script

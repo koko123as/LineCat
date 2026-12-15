@@ -3,9 +3,9 @@ import 'dart:io';
 
 import 'package:archive/archive_io.dart';
 import 'package:drift/native.dart';
-import 'package:fl_clash/common/constant.dart';
-import 'package:fl_clash/common/mitm_module_file.dart';
-import 'package:fl_clash/models/models.dart';
+import 'package:season_cat/common/constant.dart';
+import 'package:season_cat/common/mitm_module_file.dart';
+import 'package:season_cat/models/models.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 

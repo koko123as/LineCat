@@ -1,8 +1,8 @@
 import 'dart:math';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/ui/ui.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/ui/icons/icons.dart';
+import 'package:season_cat/ui/ui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 

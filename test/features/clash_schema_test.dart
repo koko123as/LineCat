@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:fl_clash/features/editor/clash_schema.dart';
+import 'package:season_cat/features/editor/clash_schema.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/generate_concord_tiers.dart';

@@ -1,4 +1,4 @@
-import 'package:fl_clash/core/api/channels/socket_channel.dart';
+import 'package:season_cat/core/api/channels/socket_channel.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../desktop/fakes.dart';

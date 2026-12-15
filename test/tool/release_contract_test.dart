@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:fl_clash/common/release_asset.dart';
+import 'package:season_cat/common/release_asset.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
@@ -64,22 +64,22 @@ Future<void> _writeRelease(String directory) async {
 void main() {
   test('reads the names the site asks for from its script', () {
     expect(siteAssetNames(_read(siteScript), _version), [
-      'FlClash-0.9.5-android-arm64.apk',
-      'FlClash-0.9.5-android-armv7.apk',
-      'FlClash-0.9.5-android-amd64.apk',
-      'FlClash-0.9.5-windows-amd64-setup.exe',
-      'FlClash-0.9.5-windows-arm64-setup.exe',
-      'FlClash-0.9.5-windows-amd64-portable.zip',
-      'FlClash-0.9.5-windows-arm64-portable.zip',
-      'FlClash-0.9.5-macos-arm64.dmg',
-      'FlClash-0.9.5-macos-amd64.dmg',
-      'FlClash-0.9.5-linux-amd64.deb',
-      'FlClash-0.9.5-linux-arm64.deb',
-      'FlClash-0.9.5-linux-amd64.rpm',
-      'FlClash-0.9.5-linux-arm64.rpm',
-      'FlClash-0.9.5-linux-amd64.AppImage',
-      'FlClash-0.9.5-linux-arm64.AppImage',
-      'FlClash-0.9.5-SHA256SUMS',
+      'SeasonCat-0.9.5-android-arm64.apk',
+      'SeasonCat-0.9.5-android-armv7.apk',
+      'SeasonCat-0.9.5-android-amd64.apk',
+      'SeasonCat-0.9.5-windows-amd64-setup.exe',
+      'SeasonCat-0.9.5-windows-arm64-setup.exe',
+      'SeasonCat-0.9.5-windows-amd64-portable.zip',
+      'SeasonCat-0.9.5-windows-arm64-portable.zip',
+      'SeasonCat-0.9.5-macos-arm64.dmg',
+      'SeasonCat-0.9.5-macos-amd64.dmg',
+      'SeasonCat-0.9.5-linux-amd64.deb',
+      'SeasonCat-0.9.5-linux-arm64.deb',
+      'SeasonCat-0.9.5-linux-amd64.rpm',
+      'SeasonCat-0.9.5-linux-arm64.rpm',
+      'SeasonCat-0.9.5-linux-amd64.AppImage',
+      'SeasonCat-0.9.5-linux-arm64.AppImage',
+      'SeasonCat-0.9.5-SHA256SUMS',
     ]);
   });
 
@@ -91,19 +91,19 @@ void main() {
     expect(
       names,
       containsAll([
-        'FlClash-0.9.5-windows-arm64-setup.exe',
-        'FlClash-0.9.5-windows-arm64-portable.zip',
-        'FlClash-0.9.5-linux-arm64.AppImage',
-        'FlClash-0.9.5-linux-arm64.deb',
-        'FlClash-0.9.5-linux-arm64.rpm',
+        'SeasonCat-0.9.5-windows-arm64-setup.exe',
+        'SeasonCat-0.9.5-windows-arm64-portable.zip',
+        'SeasonCat-0.9.5-linux-arm64.AppImage',
+        'SeasonCat-0.9.5-linux-arm64.deb',
+        'SeasonCat-0.9.5-linux-arm64.rpm',
       ]),
     );
   });
 
   test('reads both disk images of the Homebrew cask', () {
     expect(homebrewAssetNames(_read(homebrewCaskTemplate), _version), [
-      'FlClash-0.9.5-macos-arm64.dmg',
-      'FlClash-0.9.5-macos-amd64.dmg',
+      'SeasonCat-0.9.5-macos-arm64.dmg',
+      'SeasonCat-0.9.5-macos-amd64.dmg',
     ]);
   });
 
@@ -111,13 +111,13 @@ void main() {
     expect(
       updaterAssetNames(_version),
       unorderedEquals([
-        'FlClash-0.9.5-android-arm64.apk',
-        'FlClash-0.9.5-android-armv7.apk',
-        'FlClash-0.9.5-android-amd64.apk',
-        'FlClash-0.9.5-windows-amd64-setup.exe',
-        'FlClash-0.9.5-windows-arm64-setup.exe',
-        'FlClash-0.9.5-macos-arm64.dmg',
-        'FlClash-0.9.5-macos-amd64.dmg',
+        'SeasonCat-0.9.5-android-arm64.apk',
+        'SeasonCat-0.9.5-android-armv7.apk',
+        'SeasonCat-0.9.5-android-amd64.apk',
+        'SeasonCat-0.9.5-windows-amd64-setup.exe',
+        'SeasonCat-0.9.5-windows-arm64-setup.exe',
+        'SeasonCat-0.9.5-macos-arm64.dmg',
+        'SeasonCat-0.9.5-macos-amd64.dmg',
       ]),
     );
   });
@@ -132,7 +132,7 @@ void main() {
     );
     expect(
       () => homebrewAssetNames(
-        _read(homebrewCaskTemplate).replaceFirst('FlClash-', 'FlClash-LINE-'),
+        _read(homebrewCaskTemplate).replaceFirst('SeasonCat-', 'SeasonCat-LINE-'),
         _version,
       ),
       throwsA(isA<PackageError>()),
@@ -154,10 +154,10 @@ void main() {
     test('names each reader of a missing file', () async {
       await _writeRelease(temp.path);
       File(
-        p.join(temp.path, 'FlClash-0.9.5-windows-arm64-setup.exe'),
+        p.join(temp.path, 'SeasonCat-0.9.5-windows-arm64-setup.exe'),
       ).deleteSync();
 
-      const missing = 'FlClash-0.9.5-windows-arm64-setup.exe, which is missing';
+      const missing = 'SeasonCat-0.9.5-windows-arm64-setup.exe, which is missing';
       expect(releaseContractFailures(Directory.current.path, temp.path), [
         '$siteScript looks for $missing',
         '$releaseNotesTemplate looks for $missing',
@@ -167,7 +167,7 @@ void main() {
 
     test('catches a checksum file that misstates an installer', () async {
       await _writeRelease(temp.path);
-      final sums = File(p.join(temp.path, 'FlClash-0.9.5-SHA256SUMS'));
+      final sums = File(p.join(temp.path, 'SeasonCat-0.9.5-SHA256SUMS'));
       sums.writeAsStringSync(
         sums
             .readAsLinesSync()
@@ -181,7 +181,7 @@ void main() {
 
       const failure =
           'in-app updater finds no matching sha256 for '
-          'FlClash-0.9.5-android-arm64.apk in FlClash-0.9.5-SHA256SUMS';
+          'SeasonCat-0.9.5-android-arm64.apk in SeasonCat-0.9.5-SHA256SUMS';
       expect(releaseContractFailures(Directory.current.path, temp.path), [
         failure,
       ]);
@@ -190,7 +190,7 @@ void main() {
     test('catches an installer left from an earlier run that neither list '
         'names', () async {
       await _writeRelease(temp.path);
-      const stale = 'FlClash-0.9.5-android-arm64.apk';
+      const stale = 'SeasonCat-0.9.5-android-arm64.apk';
       writeManifest(temp.path, [
         for (final entry in readManifest(temp.path))
           if (entry.name != stale) entry,

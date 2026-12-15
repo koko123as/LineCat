@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui' show clampDouble, lerpDouble;
 
-import 'package:fl_clash/views/dashboard/style.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:season_cat/views/dashboard/style.dart';
+import 'package:season_cat/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/shapes/shapes.dart'
     show MaterialShapes, Morph, MorphToPathExtension;

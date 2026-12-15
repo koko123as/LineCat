@@ -16,8 +16,8 @@ final _directive = RegExp(
 );
 
 String _resolve(String uri, String from) {
-  if (uri.startsWith('package:fl_clash/')) {
-    return 'lib/${uri.substring('package:fl_clash/'.length)}';
+  if (uri.startsWith('package:season_cat/')) {
+    return 'lib/${uri.substring('package:season_cat/'.length)}';
   }
   if (uri.startsWith('dart:') || uri.startsWith('package:')) return uri;
   return p.normalize(p.join(p.dirname(from), uri));
@@ -74,7 +74,7 @@ void main() {
       offenders,
       isEmpty,
       reason:
-          'lib/ui holds what FlClash adds to prism_ui and knows nothing of the '
+          'lib/ui holds what SeasonCat adds to prism_ui and knows nothing of the '
           'app either. It may use lib/common files whose own imports stay out '
           'of the app, never the lib/common/common.dart barrel, and gets app '
           'state through ViewScope, MeasureScope and UiLocalizations instead:\n'

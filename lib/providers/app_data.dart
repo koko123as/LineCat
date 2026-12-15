@@ -1,10 +1,10 @@
 import 'dart:io';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/database/database.dart';
-import 'package:fl_clash/database/usage.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/plugins/service.dart';
+import 'package:season_cat/common/common.dart';
+import 'package:season_cat/database/database.dart';
+import 'package:season_cat/database/usage.dart';
+import 'package:season_cat/enum/enum.dart';
+import 'package:season_cat/plugins/service.dart';
 
 Future<void> clearAppData() async {
   await preferences.clearPreferences();

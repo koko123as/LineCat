@@ -1,5 +1,5 @@
-import 'package:fl_clash/common/app_update.dart';
-import 'package:fl_clash/common/release_version.dart';
+import 'package:season_cat/common/app_update.dart';
+import 'package:season_cat/common/release_version.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 ReleaseVersion _v(String tag) => ReleaseVersion.tryParse(tag)!;

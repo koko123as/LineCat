@@ -14,26 +14,26 @@ constexpr char kClearStaleProxyArgument[] = "--clear-stale-proxy";
 
 bool ClearStaleProxy() {
   const auto clear_stale_proxy =
-      RustApiFunction<bool (*)()>("flclash_clear_stale_proxy");
+      RustApiFunction<bool (*)()>("seasoncat_clear_stale_proxy");
   return clear_stale_proxy != nullptr && clear_stale_proxy();
 }
 
 HWND FindRunningWindow() {
   const auto find_running_window =
-      RustApiFunction<HWND (*)()>("flclash_find_running_window");
+      RustApiFunction<HWND (*)()>("seasoncat_find_running_window");
   return find_running_window == nullptr ? nullptr : find_running_window();
 }
 
 void ForwardLinks(HWND window) {
   if (const auto forward_links =
-          RustApiFunction<void (*)(HWND)>("flclash_forward_links")) {
+          RustApiFunction<void (*)(HWND)>("seasoncat_forward_links")) {
     forward_links(window);
   }
 }
 
 void ActivateWindow(HWND window) {
   if (const auto activate_window =
-          RustApiFunction<void (*)(HWND)>("flclash_activate_window")) {
+          RustApiFunction<void (*)(HWND)>("seasoncat_activate_window")) {
     activate_window(window);
   }
 }
@@ -70,7 +70,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"FlClash", origin, size)) {
+  if (!window.Create(L"SeasonCat", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

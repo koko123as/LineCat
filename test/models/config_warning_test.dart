@@ -1,6 +1,6 @@
-import 'package:fl_clash/core/api/dto.dart';
-import 'package:fl_clash/core/api/mapping.dart';
-import 'package:fl_clash/models/models.dart';
+import 'package:season_cat/core/api/dto.dart';
+import 'package:season_cat/core/api/mapping.dart';
+import 'package:season_cat/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 ConfigWarning _aboutNode(

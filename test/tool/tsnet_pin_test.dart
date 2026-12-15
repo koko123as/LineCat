@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:fl_clash/common/release_asset.dart';
+import 'package:season_cat/common/release_asset.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -48,20 +48,20 @@ void main() {
         (
           os: ReleaseOs.linux,
           bundle: 'build/linux/arm64/release/bundle',
-          core: 'FlClashCore',
+          core: 'SeasonCatCore',
           library: 'libconcord_tsnet.so',
         ),
         (
           os: ReleaseOs.windows,
           bundle: 'build/windows/arm64/runner/Release',
-          core: 'FlClashCore.exe',
+          core: 'SeasonCatCore.exe',
           library: 'concord_tsnet.dll',
         ),
         (
           os: ReleaseOs.macos,
           bundle:
-              'build/macos/Build/Products/Release/FlClash.app/Contents/MacOS',
-          core: 'FlClashCore',
+              'build/macos/Build/Products/Release/SeasonCat.app/Contents/MacOS',
+          core: 'SeasonCatCore',
           library: 'libconcord_tsnet.dylib',
         ),
       ];

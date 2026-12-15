@@ -5,9 +5,9 @@ import 'dart:isolate';
 
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
-import 'package:fl_clash/common/constant.dart';
-import 'package:fl_clash/common/print.dart';
-import 'package:fl_clash/enum/enum.dart';
+import 'package:season_cat/common/constant.dart';
+import 'package:season_cat/common/print.dart';
+import 'package:season_cat/enum/enum.dart';
 import 'package:path/path.dart' as p;
 import 'package:rust_api/rust_api.dart' as rust_api;
 

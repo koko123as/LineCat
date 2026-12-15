@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:fl_clash/common/constant.dart';
+import 'package:season_cat/common/constant.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yaml/yaml.dart';
 
@@ -10,7 +10,7 @@ YamlMap _yaml(String path) => loadYaml(_read(path)) as YamlMap;
 
 void main() {
   test('the app keeps its name', () {
-    expect(appName, 'FlClash');
+    expect(appName, 'SeasonCat');
     final installer = _yaml('windows/packaging/exe/make_config.yaml');
     expect(
       installer['display_name'],

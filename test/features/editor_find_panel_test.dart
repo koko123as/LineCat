@@ -1,5 +1,5 @@
 import 'package:code_forge/code_forge.dart';
-import 'package:fl_clash/pages/editor_find_panel.dart';
+import 'package:season_cat/pages/editor_find_panel.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

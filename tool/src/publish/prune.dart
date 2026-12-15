@@ -1,4 +1,4 @@
-import 'package:fl_clash/common/release_version.dart';
+import 'package:season_cat/common/release_version.dart';
 
 const keptPrereleases = 2;
 

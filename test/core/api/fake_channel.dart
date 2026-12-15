@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:fl_clash/core/api/frame_channel.dart';
+import 'package:season_cat/core/api/frame_channel.dart';
 
 class FakeFrameChannel implements TargetedFrameChannel {
   final _frames = StreamController<Uint8List>.broadcast(sync: true);

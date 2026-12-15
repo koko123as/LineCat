@@ -199,7 +199,7 @@ leaving a repo-wide policy as a comment reaches only the reader of that one file
 - Do not expose direct filesystem deletion APIs through Core or helper IPC; use
   a scope-specific cleanup API instead.
 - The desktop IPC socket in `plugins/rust_api` lives in a `0700` directory of the app user (`/run/user/<uid>` or `/tmp` on Linux, `$XDG_RUNTIME_DIR` or the
-  system temp directory on macOS, subdirectory `FlClash`, 128-bit random file name) and admits a Unix peer only when its
+  system temp directory on macOS, subdirectory `SeasonCat`, 128-bit random file name) and admits a Unix peer only when its
   effective uid is the app's own or root: the Core connects as root whenever it runs setuid for TUN or under the Linux
   Helper. A launch mode that runs the Core as any other user has to widen `admit` in `ipc/access.rs`, and Windows
   keeps its identity check on the Dart side, which compares the named-pipe peer PID with the Core it launched.
@@ -223,7 +223,7 @@ leaving a repo-wide policy as a comment reaches only the reader of that one file
   their probes and no reply to them lands; a `delay` event the Core had already sent still can. A Core that cannot be
   reached cancels the whole window, but a call past its guard drops only its own node, since a health-check timeout the
   config declares may outlast the guard.
-- Whether a key FlClash sends takes effect is what `concord -t` reports through `tool/check_sent_config.dart` and what
+- Whether a key SeasonCat sends takes effect is what `concord -t` reports through `tool/check_sent_config.dart` and what
   `test/core/sent_config_golden_test.dart` pins, never what a search for the key name suggests.
 
 ### Core Constants
@@ -248,7 +248,7 @@ which is a subscription.
   unconditional.
 - Recovery is graded: the first failed launch only skips `initStatus`, and `currentProfileId` is cleared only from
   `crashRecoveryClearThreshold` consecutive failures on. Do not let a single interrupted launch write to the config.
-- Desktop process ownership belongs to `DesktopCoreLifecycle`; do not start/kill `FlClashCore` from providers, widgets,
+- Desktop process ownership belongs to `DesktopCoreLifecycle`; do not start/kill `SeasonCatCore` from providers, widgets,
   managers, or ad hoc exit callbacks. Acquire and release it through a `CoreProcessLease`.
 - `CoreController.close()` and platform `close()` implementations are terminal and idempotent. Application shutdown must
   stay centralized in `SystemAction`/`SystemExitCoordinator`.
@@ -586,9 +586,9 @@ failure, disposal, and any timer boundary that changes visible state.
 
 ## Running the App Locally
 
-- An agent starts FlClash on the host only as a safe mode build (`--dart-define=SAFE_MODE=true`, see
+- An agent starts SeasonCat on the host only as a safe mode build (`--dart-define=SAFE_MODE=true`, see
   `.agents/commands.md`). A normal build takes over the host network, so the user runs it, never the agent.
-- Never end a FlClash process the agent did not start, and never kill by name (`pkill`, `killall`, a pattern on the
+- Never end a SeasonCat process the agent did not start, and never kill by name (`pkill`, `killall`, a pattern on the
   executable path): the user's own instance matches too. Record the pid of every process you launch, check with
   `ps -o pid,command -p <pid>` that its executable is your own build output, and end only that pid.
 - Only a macOS or Android debug build has its own data directory; every other build shares the installed app's data
