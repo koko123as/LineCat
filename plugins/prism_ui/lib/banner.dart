@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/color.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/liquid_glass.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/theme_data.dart';
@@ -634,12 +635,16 @@ class _BannerSurface extends StatelessWidget {
         child: content,
       );
     }
-    return Surface(
-      color: fill ?? surface.colorOf(colorScheme),
-      shadowColor: colorScheme.shadow.withValues(alpha: 0.6),
-      elevation: 3,
-      shape: AppShape.xl,
-      child: content,
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        shape: AppShape.xl,
+        shadows: colorScheme.neuFloating(),
+      ),
+      child: Surface(
+        color: fill ?? surface.colorOf(colorScheme),
+        shape: AppShape.xl,
+        child: content,
+      ),
     );
   }
 }

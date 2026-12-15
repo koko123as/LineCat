@@ -17,6 +17,7 @@ import 'package:prism_ui/divider.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/metrics.dart';
 import 'package:prism_ui/motion.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/press_region.dart';
 import 'package:prism_ui/press_surface.dart';
 import 'package:prism_ui/shape.dart';
@@ -361,7 +362,9 @@ class AnchoredPopupRoute<T> extends PopupRoute<T> {
               surfaceColor: SurfaceLevel.floatingOf(
                 colorScheme,
               ).colorOf(colorScheme),
-              shadows: menuShadows(colorScheme),
+              shadows: glass
+                  ? menuShadows(colorScheme)
+                  : colorScheme.neuFloating(),
               glass: glass
                   ? (
                       from: LiquidGlassStyle.regular(colorScheme),
@@ -2682,7 +2685,9 @@ class _PopupMenuState extends State<PopupMenu>
                               top: step.itemTop - level.top,
                               height: step.itemHeight,
                             ),
-                      shadows: menuShadows(colorScheme, shadow),
+                      shadows: glass == null
+                          ? colorScheme.neuFloating(shadow)
+                          : menuShadows(colorScheme, shadow),
                       fill: fill,
                       dim: colorScheme.surface.withValues(
                         alpha: math.min(0.4, _levelFadeStep * distance),

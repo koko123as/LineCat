@@ -90,6 +90,11 @@ extension NeuColorScheme on ColorScheme {
       ),
     ];
   }
+
+  /// The shadows of a menu, banner or sheet floating over the base, [share]
+  /// of the way out of it.
+  List<BoxShadow> neuFloating([double share = 1]) =>
+      neuRaised(NeuDepth.floating * share);
 }
 
 /// Paints the raised and recessed shadows of a soft part on a canvas, for

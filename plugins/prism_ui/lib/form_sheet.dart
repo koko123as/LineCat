@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/dialog.dart';
 import 'package:prism_ui/inherited.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/sheet.dart';
 import 'package:prism_ui/sheet_navigator.dart';
@@ -105,22 +106,28 @@ class _FormSheet extends StatelessWidget {
               ),
               child: SizedBox(
                 width: double.infinity,
-                child: Surface(
-                  color:
-                      backgroundColor ??
-                      SurfaceLevel.page.colorOf(theme.colorScheme),
-                  shape: formSheetShape,
-                  clipBehavior: Clip.antiAlias,
-                  // Read below the SafeArea, which took the system insets.
-                  child: Builder(
-                    builder: (context) => MediaQuery.removeViewInsets(
-                      context: context,
-                      removeBottom: true,
-                      child: SheetProvider(
-                        type: SheetType.formSheet,
-                        child: SheetDismissScope(
-                          handler: dismissHandler,
-                          child: Builder(builder: builder),
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    shape: formSheetShape,
+                    shadows: theme.colorScheme.neuFloating(),
+                  ),
+                  child: Surface(
+                    color:
+                        backgroundColor ??
+                        SurfaceLevel.page.colorOf(theme.colorScheme),
+                    shape: formSheetShape,
+                    clipBehavior: Clip.antiAlias,
+                    // Read below the SafeArea, which took the system insets.
+                    child: Builder(
+                      builder: (context) => MediaQuery.removeViewInsets(
+                        context: context,
+                        removeBottom: true,
+                        child: SheetProvider(
+                          type: SheetType.formSheet,
+                          child: SheetDismissScope(
+                            handler: dismissHandler,
+                            child: Builder(builder: builder),
+                          ),
                         ),
                       ),
                     ),

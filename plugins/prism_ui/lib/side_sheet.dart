@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/l10n.dart';
 import 'package:prism_ui/color.dart';
 import 'package:prism_ui/drag_back.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/sheet_navigator.dart';
 import 'package:prism_ui/surface.dart';
@@ -49,13 +50,15 @@ class _SideSheetState extends State<SideSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Surface(
-      key: _childKey,
-      color:
-          widget.backgroundColor ??
-          SurfaceLevel.page.colorOf(Theme.of(context).colorScheme),
-      shape: AppShape.none,
-      child: widget.builder(context),
+    final colorScheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(boxShadow: colorScheme.neuFloating()),
+      child: Surface(
+        key: _childKey,
+        color: widget.backgroundColor ?? SurfaceLevel.page.colorOf(colorScheme),
+        shape: AppShape.none,
+        child: widget.builder(context),
+      ),
     );
   }
 }

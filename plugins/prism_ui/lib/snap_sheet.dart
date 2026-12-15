@@ -9,6 +9,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/deferred_push.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/scroll_behavior.dart';
 import 'package:prism_ui/surface.dart';
 
@@ -1049,6 +1050,7 @@ class _KeyboardViewport extends StatelessWidget {
       presentation: route.animation!,
       cover: route.secondaryAnimation!,
       coverReach: route._coverReach,
+      neu: context.colorScheme.neu,
       child: child,
     );
   }
@@ -1064,6 +1066,7 @@ class _SheetViewport extends SingleChildRenderObjectWidget {
     required this.presentation,
     required this.cover,
     required this.coverReach,
+    required this.neu,
     required super.child,
   });
 
@@ -1074,6 +1077,9 @@ class _SheetViewport extends SingleChildRenderObjectWidget {
   final Animation<double> cover;
   final ValueListenable<double> coverReach;
 
+  /// Raises the sheet out of what it covers.
+  final NeuColors neu;
+
   @override
   RenderObject createRenderObject(BuildContext context) {
     return _RenderSheetViewport(
@@ -1083,6 +1089,7 @@ class _SheetViewport extends SingleChildRenderObjectWidget {
       presentation: presentation,
       cover: cover,
       coverReach: coverReach,
+      neu: neu,
     );
   }
 
@@ -1097,7 +1104,8 @@ class _SheetViewport extends SingleChildRenderObjectWidget {
       ..display = display
       ..presentation = presentation
       ..cover = cover
-      ..coverReach = coverReach;
+      ..coverReach = coverReach
+      ..neu = neu;
   }
 }
 
@@ -1110,12 +1118,14 @@ class _RenderSheetViewport extends RenderBox
     required Animation<double> presentation,
     required Animation<double> cover,
     required ValueListenable<double> coverReach,
+    required NeuColors neu,
   }) : _model = model,
        _keyboard = keyboard,
        _display = display,
        _presentation = presentation,
        _cover = cover,
-       _coverReach = coverReach;
+       _coverReach = coverReach,
+       _neu = neu;
 
   _SheetModel _model;
   double _keyboard;
@@ -1148,6 +1158,15 @@ class _RenderSheetViewport extends RenderBox
     }
     _keyboard = value;
     markNeedsLayout();
+  }
+
+  NeuColors _neu;
+  set neu(NeuColors value) {
+    if (value == _neu) {
+      return;
+    }
+    _neu = value;
+    markNeedsPaint();
   }
 
   BorderRadius? _display;
@@ -1315,11 +1334,19 @@ class _RenderSheetViewport extends RenderBox
       offset,
     ) {
       final card = Offset.zero & Size(size.width, foot);
+      final corners = floatingSheetRadius(_display, float);
+      NeuPainter.raised(
+        context.canvas,
+        card.shift(offset),
+        (rect) => Path()..addRSuperellipse(corners.toRSuperellipse(rect)),
+        _neu,
+        NeuDepth.floating,
+      );
       _clipLayer.layer = context.pushClipRSuperellipse(
         needsCompositing,
         offset,
         card,
-        floatingSheetRadius(_display, float).toRSuperellipse(card),
+        corners.toRSuperellipse(card),
         (context, offset) => context.paintChild(child, offset),
         oldLayer: _clipLayer.layer,
       );

@@ -2404,11 +2404,9 @@ void main() {
           return true;
         }),
       );
-      return shadow!.shift(
-        -menuShadows(
-          ColorScheme.fromSeed(seedColor: const Color(0xFF6750A4)),
-        ).single.offset,
-      );
+      // The first shadow drawn is the soft highlight, cast up and left.
+      final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF6750A4));
+      return shadow!.shift(-scheme.neuFloating().first.offset);
     }
 
     open();
