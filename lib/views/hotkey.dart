@@ -139,9 +139,10 @@ class _HotKeyIntro extends StatelessWidget {
         horizontal: context.listInsets.leading,
         vertical: listRowVerticalPadding,
       ),
-      decoration: ShapeDecoration(
-        color: context.raisedSurfaceLevel.colorOf(colorScheme),
+      decoration: NeuInsetDecoration(
         shape: AppShape.xl,
+        color: colorScheme.neu.recess,
+        colors: colorScheme.neu,
       ),
       child: Row(
         spacing: 14,
@@ -293,6 +294,9 @@ class _KeyCap extends StatelessWidget {
             ? colorScheme.errorContainer
             : context.raisedSurfaceLevel.colorOf(colorScheme),
         shape: isLarge ? AppShape.md : AppShape.sm,
+        shadows: isPlaceholder || isError
+            ? null
+            : colorScheme.neuRaised(NeuDepth.small),
       ),
       child: Align(
         widthFactor: 1,
@@ -422,13 +426,12 @@ class _HotKeyRecorderState extends ConsumerState<HotKeyRecorder> {
             .copyWith(color: colorScheme.onSurfaceVariant),
       );
     }
-    final level = context.raisedSurfaceLevel;
     return Container(
       constraints: const BoxConstraints(minHeight: 96),
       padding: const EdgeInsets.all(16),
       alignment: Alignment.center,
       decoration: ShapeDecoration(
-        color: level.colorOf(colorScheme),
+        color: colorScheme.neu.recess,
         shape: AppShape.md.copyWith(
           side: BorderSide(
             color: isError ? colorScheme.error : colorScheme.primary,
@@ -436,7 +439,7 @@ class _HotKeyRecorderState extends ConsumerState<HotKeyRecorder> {
           ),
         ),
       ),
-      child: SurfaceScope(level: level, child: content),
+      child: SurfaceScope(level: SurfaceLevel.inset, child: content),
     );
   }
 

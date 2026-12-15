@@ -176,8 +176,7 @@ class _ConditionDialogState<T extends Object>
     final fields = widget.controller.fields;
     final colorScheme = context.colorScheme;
     final fill =
-        InputDecorationTheme.of(context).fillColor ??
-        context.raisedSurfaceLevel.colorOf(colorScheme);
+        InputDecorationTheme.of(context).fillColor ?? colorScheme.neu.recess;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 16,

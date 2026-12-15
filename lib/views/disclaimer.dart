@@ -151,9 +151,10 @@ class _DisclaimerIntro extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: context.raisedSurfaceLevel.colorOf(colorScheme),
+      decoration: NeuInsetDecoration(
         shape: AppShape.xl,
+        color: colorScheme.neu.recess,
+        colors: colorScheme.neu,
       ),
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -204,6 +205,7 @@ class _DisclaimerTerm extends StatelessWidget {
                 decoration: ShapeDecoration(
                   color: context.raisedSurfaceLevel.colorOf(colorScheme),
                   shape: AppShape.full,
+                  shadows: colorScheme.neuRaised(NeuDepth.small),
                 ),
                 child: SizedBox.square(
                   dimension: _badgeSize,
@@ -402,10 +404,12 @@ class _RestateDialogState extends State<_RestateDialog> {
   }
 
   Widget _buildStatement(String statement) {
+    final colorScheme = context.colorScheme;
     return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: context.raisedSurfaceLevel.colorOf(context.colorScheme),
+      decoration: NeuInsetDecoration(
         shape: AppShape.lg,
+        color: colorScheme.neu.recess,
+        colors: colorScheme.neu,
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

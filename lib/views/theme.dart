@@ -409,6 +409,7 @@ class _FontFamilyItem extends ConsumerWidget {
     Widget card(VoidCallback onTap) => PressSurface(
       fill: cardColor,
       shape: AppShape.lg,
+      relief: SurfaceRelief(colors: colorScheme.neu, depth: NeuDepth.control),
       childFills: true,
       clipsChild: true,
       onPressed: onTap,

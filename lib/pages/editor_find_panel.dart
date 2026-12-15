@@ -55,7 +55,7 @@ class FindPanel extends StatelessWidget implements PreferredSizeWidget {
           padding: _findPanelPadding,
           color: context.surfaceLevel.colorOf(context.colorScheme),
           child: GooSurface(
-            color: context.raisedSurfaceLevel.colorOf(context.colorScheme),
+            color: context.colorScheme.neu.recess,
             child: LayoutBuilder(builder: _buildRows),
           ),
         ),

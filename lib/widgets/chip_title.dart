@@ -103,7 +103,7 @@ class ChipTitle extends StatelessWidget {
         if (chip != null)
           TonalChip(
             label: chip,
-            color: context.raisedSurfaceLevel.colorOf(colorScheme),
+            color: colorScheme.neu.recess,
             foregroundColor: colorScheme.onSurfaceVariant,
           ),
         if (showExpire && expire != null) ExpireChip(expire: expire),

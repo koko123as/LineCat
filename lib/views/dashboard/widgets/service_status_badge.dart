@@ -132,7 +132,7 @@ class ServiceBadge extends StatelessWidget {
     return CustomPaint(
       size: Size.square(size),
       painter: _BadgePainter(
-        color: color ?? context.raisedSurfaceLevel.colorOf(colorScheme),
+        color: color ?? colorScheme.neu.recess,
         radius: radius ?? AppCorner.fit(size),
         dot: dot,
         dotRadius: max(size / 10, 4),

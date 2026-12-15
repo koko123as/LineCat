@@ -294,9 +294,10 @@ class _StatTile extends StatelessWidget {
         horizontal: context.listInsets.leading,
         vertical: listRowVerticalPadding,
       ),
-      decoration: ShapeDecoration(
-        color: context.raisedSurfaceLevel.colorOf(colorScheme),
+      decoration: NeuInsetDecoration(
         shape: AppShape.all(AppCorner.lg),
+        color: colorScheme.neu.recess,
+        colors: colorScheme.neu,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

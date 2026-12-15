@@ -239,8 +239,7 @@ class _InitErrorScreenState extends State<InitErrorScreen> {
                               _ErrorSection(
                                 label: appLocalizations.stackTrace,
                                 text: widget.stack.toString(),
-                                backgroundColor: context.raisedSurfaceLevel
-                                    .colorOf(colorScheme),
+                                backgroundColor: colorScheme.neu.recess,
                                 style: AppTextStyle.footnote
                                     .of(context)
                                     .copyWith(

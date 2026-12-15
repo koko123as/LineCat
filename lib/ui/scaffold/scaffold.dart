@@ -539,7 +539,7 @@ class ScaffoldState extends State<Scaffold>
       glass: LiquidGlassScope.of(context)
           ? LiquidGlassStyle.regular(colorScheme)
           : null,
-      color: context.raisedSurfaceLevel.colorOf(colorScheme),
+      color: colorScheme.neu.recess,
       // The field's own buttons stay off the bar's button fills and glass.
       field: ButtonTheme(
         data: ButtonTheme.of(context),

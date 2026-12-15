@@ -645,9 +645,7 @@ class _GroupIcon extends ConsumerWidget {
                 alignment: Alignment.center,
                 padding: EdgeInsets.all(6.ap(context)),
                 decoration: ShapeDecoration(
-                  color: context.raisedSurfaceLevel.colorOf(
-                    context.colorScheme,
-                  ),
+                  color: context.colorScheme.neu.recess,
                   shape: AppShape.all(AppCorner.xl.ap(context) - _headerInset),
                 ),
                 clipBehavior: Clip.antiAlias,

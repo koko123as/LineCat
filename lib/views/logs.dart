@@ -417,7 +417,7 @@ class _LogTableHeader extends StatelessWidget {
     final shape = AppShape.all(_tableCorner);
     return DecoratedBox(
       decoration: ShapeDecoration(
-        color: context.raisedSurfaceLevel.colorOf(context.colorScheme),
+        color: context.colorScheme.neu.recess,
         shape: shape,
       ),
       child: TableColumnResizer(
@@ -505,9 +505,7 @@ class LogItem extends StatelessWidget {
         .copyWith(color: context.colorScheme.onSurfaceVariant);
     final payload = log.parsed;
     return PressSurface(
-      fill: striped
-          ? context.raisedSurfaceLevel.colorOf(context.colorScheme)
-          : const Color(0x00000000),
+      fill: striped ? context.colorScheme.neu.recess : const Color(0x00000000),
       shape: AppShape.all(_tableCorner),
       onPressed: onPressed,
       child: DefaultTextStyle.merge(

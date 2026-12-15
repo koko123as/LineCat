@@ -554,6 +554,10 @@ class _IconTile extends StatelessWidget {
                   fill: context.raisedSurfaceLevel.colorOf(colorScheme),
                   shape: AppShape.md,
                   clipsChild: true,
+                  relief: SurfaceRelief(
+                    colors: colorScheme.neu,
+                    depth: NeuDepth.control,
+                  ),
                   onPressed: onPressed,
                   child: SizedBox.square(
                     dimension: _iconPlateSize,

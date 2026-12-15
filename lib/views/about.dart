@@ -92,6 +92,7 @@ class AboutView extends ConsumerWidget {
             decoration: ShapeDecoration(
               color: context.raisedSurfaceLevel.colorOf(colorScheme),
               shape: AppShape.md,
+              shadows: colorScheme.neuRaised(NeuDepth.small),
             ),
             child: SizedBox.square(
               dimension: 40,
@@ -194,6 +195,7 @@ class _AboutHero extends StatelessWidget {
               decoration: ShapeDecoration(
                 color: context.raisedSurfaceLevel.colorOf(colorScheme),
                 shape: AppShape.all(AppCorner.fit(_logoSize)),
+                shadows: colorScheme.neuRaised(),
               ),
               child: Padding(
                 padding: const EdgeInsets.all(_logoInset),
@@ -223,7 +225,7 @@ class _AboutHero extends StatelessWidget {
               ),
               _Pill(
                 label: 'GPL-3.0',
-                color: context.raisedSurfaceLevel.colorOf(colorScheme),
+                color: colorScheme.neu.recess,
                 foregroundColor: colorScheme.onSurfaceVariant,
               ),
             ],

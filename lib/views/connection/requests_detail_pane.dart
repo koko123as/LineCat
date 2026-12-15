@@ -179,7 +179,7 @@ class _DetailCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final level = context.raisedSurfaceLevel;
-    return ClipRSuperellipse(
+    final clip = ClipRSuperellipse(
       borderRadius: AppRadius.all(AppCorner.xxl),
       child: ColoredBox(
         color: level.colorOf(context.colorScheme),
@@ -205,6 +205,13 @@ class _DetailCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        shape: AppShape.all(AppCorner.xxl),
+        shadows: context.colorScheme.neuRaised(),
+      ),
+      child: clip,
     );
   }
 }

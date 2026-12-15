@@ -347,7 +347,7 @@ class _ResourceItem extends StatelessWidget {
           : TonalChip(
               key: const ValueKey('chip'),
               label: chip,
-              color: context.raisedSurfaceLevel.colorOf(colorScheme),
+              color: colorScheme.neu.recess,
               foregroundColor: colorScheme.onSurfaceVariant,
             ),
     );

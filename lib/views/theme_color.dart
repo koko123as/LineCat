@@ -436,6 +436,7 @@ class _EyedropperBadge extends StatelessWidget {
         decoration: ShapeDecoration(
           color: context.raisedSurfaceLevel.colorOf(colorScheme),
           shape: AppShape.circle,
+          shadows: colorScheme.neuRaised(NeuDepth.small),
         ),
         child: Center(
           child: GlyphIcon(
@@ -473,6 +474,7 @@ class _AddColorButton extends StatelessWidget {
               decoration: ShapeDecoration(
                 color: context.raisedSurfaceLevel.colorOf(colorScheme),
                 shape: AppShape.circle,
+                shadows: colorScheme.neuRaised(NeuDepth.small),
               ),
               child: GlyphIcon(
                 AppGlyphs.add,

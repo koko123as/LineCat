@@ -125,6 +125,7 @@ class ConditionBlock<T extends Object> extends StatelessWidget {
         decoration: ShapeDecoration(
           color: level.colorOf(colorScheme),
           shape: AppShape.all(AppCorner.lg),
+          shadows: colorScheme.neuRaised(NeuDepth.control),
         ),
         child: SurfaceScope(
           level: level,
@@ -297,6 +298,7 @@ class _ConditionChip extends StatelessWidget {
       child: PressSurface(
         fill: context.raisedSurfaceLevel.colorOf(colorScheme),
         shape: AppShape.full,
+        relief: SurfaceRelief(colors: colorScheme.neu, depth: NeuDepth.small),
         inert: onPressed == null,
         onPressed: onPressed,
         child: Row(
