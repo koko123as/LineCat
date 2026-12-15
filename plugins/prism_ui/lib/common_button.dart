@@ -553,18 +553,22 @@ class OutlinedButton extends _LabelButton {
   @override
   ButtonStyle? _themeStyleOf(ButtonThemeData theme) => theme.outlined;
 
+  // Soft UI: in place of an outline the button stands out of the base it
+  // shares a color with, and an outline is left only while it is disabled.
   @override
   _LabelColors _colorsOf(ColorScheme colors) => (
     foreground: _disabledOr(colors, colors.primary),
-    background: const WidgetStatePropertyAll(Colors.transparent),
-    side: WidgetStateProperty.resolveWith(
-      (states) => BorderSide(
-        color: states.contains(WidgetState.disabled)
-            ? _faded(colors.onSurface, 0.12)
-            : colors.outline,
-      ),
+    background: WidgetStateProperty.resolveWith(
+      (states) => states.contains(WidgetState.disabled)
+          ? Colors.transparent
+          : colors.neu.base,
     ),
-    ringStandsOff: false,
+    side: WidgetStateProperty.resolveWith(
+      (states) => states.contains(WidgetState.disabled)
+          ? BorderSide(color: _faded(colors.onSurface, 0.12))
+          : BorderSide.none,
+    ),
+    ringStandsOff: true,
   );
 
   @override
