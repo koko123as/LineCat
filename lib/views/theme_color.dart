@@ -264,6 +264,7 @@ class _ColorSwatches extends ConsumerWidget {
       decoration: ShapeDecoration(
         color: level.colorOf(colorScheme),
         shape: AppShape.xl,
+        shadows: colorScheme.neuRaised(),
       ),
       child: SurfaceScope(
         level: level,
@@ -571,6 +572,7 @@ class _CustomColorPreview extends ConsumerWidget {
     final floatingBar = ref.watch(themeFloatingBarProvider);
     final liquidGlass = ref.watch(themeLiquidGlassProvider);
     final level = context.raisedSurfaceLevel;
+    final colorScheme = context.colorScheme;
     Widget screen(Brightness brightness) => ExcludeSemantics(
       child: SizedBox.fromSize(
         size: _screenSize * _scale,
@@ -594,8 +596,9 @@ class _CustomColorPreview extends ConsumerWidget {
     return Container(
       padding: EdgeInsets.all(context.listInsets.leading),
       decoration: ShapeDecoration(
-        color: level.colorOf(context.colorScheme),
+        color: level.colorOf(colorScheme),
         shape: AppShape.xl,
+        shadows: colorScheme.neuRaised(),
       ),
       child: SurfaceScope(
         level: level,

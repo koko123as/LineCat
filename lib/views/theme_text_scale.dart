@@ -66,9 +66,11 @@ class _ThemeTextScaleItemState extends ConsumerState<ThemeTextScaleItem> {
         ),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: ShapeDecoration(
-            color: level.next.colorOf(colorScheme),
+          decoration: NeuInsetDecoration(
             shape: AppShape.full,
+            color: level.next.colorOf(colorScheme),
+            colors: colorScheme.neu,
+            depth: NeuDepth.small,
           ),
           child: Text(
             percent,
@@ -176,6 +178,7 @@ class _ThemeTextScaleItemState extends ConsumerState<ThemeTextScaleItem> {
                 decoration: ShapeDecoration(
                   color: level.colorOf(colorScheme),
                   shape: AppShape.lg,
+                  shadows: colorScheme.neuRaised(),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

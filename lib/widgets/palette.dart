@@ -402,6 +402,7 @@ class _HsvSliders extends StatelessWidget {
       decoration: ShapeDecoration(
         color: level.colorOf(colorScheme),
         shape: AppShape.xl,
+        shadows: colorScheme.neuRaised(),
       ),
       child: SurfaceScope(
         level: level,
