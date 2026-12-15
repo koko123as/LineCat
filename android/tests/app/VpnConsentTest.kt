@@ -1,6 +1,6 @@
-package com.follow.clash.plugins
+package com.season.cat.plugins
 
-import com.follow.clash.VpnConsentRequest
+import com.season.cat.VpnConsentRequest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

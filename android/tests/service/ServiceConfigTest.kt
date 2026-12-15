@@ -1,6 +1,6 @@
-package com.follow.clash.service
+package com.season.cat.service
 
-import com.follow.clash.service.models.NotificationParams
+import com.season.cat.service.models.NotificationParams
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame

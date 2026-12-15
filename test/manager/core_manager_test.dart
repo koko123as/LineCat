@@ -1947,7 +1947,7 @@ void main() {
     Future<ProviderContainer> connected(WidgetTester tester) async {
       globalState.packageInfo = PackageInfo(
         appName: 'SeasonCat',
-        packageName: 'com.follow.clash',
+        packageName: 'com.season.cat',
         version: '0.0.0',
         buildNumber: '1',
       );
@@ -2364,7 +2364,7 @@ void main() {
     (tester) async {
       globalState.packageInfo = PackageInfo(
         appName: 'SeasonCat',
-        packageName: 'com.follow.clash',
+        packageName: 'com.season.cat',
         version: '0.0.0',
         buildNumber: '1',
       );
@@ -2589,7 +2589,7 @@ void main() {
       (tester) async {
         globalState.packageInfo = PackageInfo(
           appName: 'SeasonCat',
-          packageName: 'com.follow.clash',
+          packageName: 'com.season.cat',
           version: '0.0.0',
           buildNumber: '1',
         );
@@ -2840,7 +2840,7 @@ void main() {
       (tester) async {
         globalState.packageInfo = PackageInfo(
           appName: 'SeasonCat',
-          packageName: 'com.follow.clash',
+          packageName: 'com.season.cat',
           version: '0.0.0',
           buildNumber: '1',
         );

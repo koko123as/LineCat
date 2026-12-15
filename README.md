@@ -11,9 +11,8 @@ A multi-platform proxy client based on the Concord core. Simple to use, open sou
 [![Release](https://img.shields.io/github/v/release/koko123as/LineCat?style=flat-square&label=release)](https://github.com/koko123as/LineCat/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/koko123as/LineCat/total?style=flat-square&logo=github)](https://github.com/koko123as/LineCat/releases)
 [![License](https://img.shields.io/github/license/koko123as/LineCat?style=flat-square)](LICENSE)
-[![Telegram](https://img.shields.io/badge/Telegram-channel-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/FlClash)
 
-[Website](https://concord-net.github.io/FlClash) · [Download](#download) · [Changelog](CHANGELOG.md) · [Build from source](#build-from-source)
+[Website](https://koko123as.github.io/LineCat) · [Download](#download) · [Changelog](CHANGELOG.md) · [Build from source](#build-from-source)
 
 </div>
 
@@ -42,7 +41,7 @@ A multi-platform proxy client based on the Concord core. Simple to use, open sou
 ## Download
 
 Get the latest build from [GitHub Releases](https://github.com/koko123as/LineCat/releases/latest), or open the
-[website](https://concord-net.github.io/FlClash#download), which picks the right file for your device.
+[website](https://koko123as.github.io/LineCat#download), which picks the right file for your device.
 
 | Platform | Packages | Notes |
 | --- | --- | --- |
@@ -52,14 +51,14 @@ Get the latest build from [GitHub Releases](https://github.com/koko123as/LineCat
 | Linux | `.deb`, `.rpm` and AppImage, for x64 and ARM64 | See the tray note below. |
 
 <p>
-  <a href="https://chen08209.github.io/FlClash-fdroid-repo/repo?fingerprint=789D6D32668712EF7672F9E58DEEB15FBD6DCEEC5AE7A4371EA72F2AAE8A12FD"><img alt="Get it on F-Droid" src="snapshots/get-it-on-fdroid.svg" height="56"></a>
+  <a href="https://koko123as.github.io/SeasonCat-fdroid-repo/repo"><img alt="Get it on F-Droid" src="snapshots/get-it-on-fdroid.svg" height="56"></a>
   <a href="https://github.com/koko123as/LineCat/releases/latest"><img alt="Get it on GitHub" src="snapshots/get-it-on-github.svg" height="56"></a>
 </p>
 
 **Homebrew**
 
 ```bash
-brew tap chen08209/tap
+brew tap koko123as/tap
 brew install --cask seasoncat
 ```
 
@@ -92,15 +91,15 @@ clash://install-config?url=<URL-encoded subscription link>
 activity with one of these actions:
 
 ```text
-com.follow.clash.action.START
-com.follow.clash.action.STOP
-com.follow.clash.action.TOGGLE
+season.us.ci.cat.action.START
+season.us.ci.cat.action.STOP
+season.us.ci.cat.action.TOGGLE
 ```
 
 From a computer, the same works over adb:
 
 ```bash
-adb shell am start -a com.follow.clash.action.TOGGLE
+adb shell am start -a season.us.ci.cat.action.TOGGLE
 ```
 
 ## Build from source
@@ -129,8 +128,7 @@ Run `dart run tool/package.dart --help` for the remaining options, such as `--ta
 
 ## Support
 
-Starring the repository is the easiest way to support the project. Questions and announcements go to the
-[Telegram channel](https://t.me/FlClash); bugs and feature requests go to
+Starring the repository is the easiest way to support the project. Questions, bugs and feature requests go to
 [GitHub Issues](https://github.com/koko123as/LineCat/issues).
 
 <a href="https://star-history.com/#koko123as/LineCat&Date">

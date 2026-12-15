@@ -1,9 +1,9 @@
-package com.follow.clash
+package com.season.cat
 
-import com.follow.clash.core.CoreCallException
-import com.follow.clash.core.CoreClient
-import com.follow.clash.core.FrameReceiver
-import com.follow.clash.core.FrameTransport
+import com.season.cat.core.CoreCallException
+import com.season.cat.core.CoreClient
+import com.season.cat.core.FrameReceiver
+import com.season.cat.core.FrameTransport
 import com.google.gson.JsonParser
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi

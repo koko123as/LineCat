@@ -1,3 +1,3 @@
--keep class com.follow.clash.core.mobile.** { *; }
--keep class com.follow.clash.core.FrameReceiver { *; }
--keep class com.follow.clash.core.PlatformHost { *; }
+-keep class com.season.cat.core.mobile.** { *; }
+-keep class com.season.cat.core.FrameReceiver { *; }
+-keep class com.season.cat.core.PlatformHost { *; }

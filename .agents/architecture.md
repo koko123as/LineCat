@@ -8,7 +8,7 @@ Android lib mode:
 
 - `cargoCore` in the `:core` Gradle module builds Concord's `libconcord.so`, which speaks only C, and SeasonCat's
   JNI glue `libcore_jni.so` (`android/core/jni`) over it, per ABI. The JNI surface is the five entries of `Mobile`
-  (`android/core/src/main/java/com/follow/clash/core/mobile/Mobile.kt`: `openSession`, `sendFrame`, `closeSession`,
+  (`android/core/src/main/java/com/season/cat/core/mobile/Mobile.kt`: `openSession`, `sendFrame`, `closeSession`,
   `setPlatformHost`, `adoptFd`). `NativeCore` is its only caller, and
   `CoreClient` and `Core.kt` speak the typed JSON-RPC session over it.
 - Dart reaches the session through `FfiFrameChannel`, and lifecycle commands cross the `${packageName}/service`
@@ -2233,7 +2233,7 @@ library, in every variant and whether or not Flutter started the build. The task
   app's `minSdk`.
 - The task points the C and C++ compilers, `ar`, the linker and a CMake toolchain file at that NDK for `boring-sys`, and
   links libc++ statically because the APK ships no `libc++_shared.so`.
-- `android/core/consumer-rules.pro` keeps `com.follow.clash.core.mobile.**`, `FrameReceiver` and `PlatformHost`, the
+- `android/core/consumer-rules.pro` keeps `com.season.cat.core.mobile.**`, `FrameReceiver` and `PlatformHost`, the
   classes JNI looks up by name.
 - The CI `android` job compiles `:core` without Flutter, so it passes `-Ptarget-platform=android-arm64` to build one ABI.
 

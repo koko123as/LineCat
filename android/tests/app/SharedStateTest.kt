@@ -1,8 +1,8 @@
-package com.follow.clash.models
+package com.season.cat.models
 
-import com.follow.clash.common.AccessControlMode
-import com.follow.clash.sharedStateFrom
-import com.follow.clash.usageRecordingFrom
+import com.season.cat.common.AccessControlMode
+import com.season.cat.sharedStateFrom
+import com.season.cat.usageRecordingFrom
 import com.google.gson.Gson
 import com.google.gson.JsonParser
 import java.io.File

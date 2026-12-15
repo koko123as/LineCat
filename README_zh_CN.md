@@ -11,9 +11,8 @@
 [![Release](https://img.shields.io/github/v/release/koko123as/LineCat?style=flat-square&label=release)](https://github.com/koko123as/LineCat/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/koko123as/LineCat/total?style=flat-square&logo=github)](https://github.com/koko123as/LineCat/releases)
 [![License](https://img.shields.io/github/license/koko123as/LineCat?style=flat-square)](LICENSE)
-[![Telegram](https://img.shields.io/badge/Telegram-channel-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/FlClash)
 
-[官网](https://concord-net.github.io/FlClash/zh) · [下载](#下载) · [更新日志](CHANGELOG.md) · [从源码构建](#从源码构建)
+[官网](https://koko123as.github.io/LineCat/zh) · [下载](#下载) · [更新日志](CHANGELOG.md) · [从源码构建](#从源码构建)
 
 </div>
 
@@ -38,7 +37,7 @@
 ## 下载
 
 从 [GitHub Releases](https://github.com/koko123as/LineCat/releases/latest) 获取最新版本，或打开
-[官网](https://concord-net.github.io/FlClash/zh#download)，它会自动为你的设备选好安装包。
+[官网](https://koko123as.github.io/LineCat/zh#download)，它会自动为你的设备选好安装包。
 
 | 平台 | 安装包 | 说明 |
 | --- | --- | --- |
@@ -48,14 +47,14 @@
 | Linux | `.deb`、`.rpm` 和 AppImage，分 x64 与 ARM64 | 托盘依赖见下方说明。 |
 
 <p>
-  <a href="https://chen08209.github.io/FlClash-fdroid-repo/repo?fingerprint=789D6D32668712EF7672F9E58DEEB15FBD6DCEEC5AE7A4371EA72F2AAE8A12FD"><img alt="Get it on F-Droid" src="snapshots/get-it-on-fdroid.svg" height="56"></a>
+  <a href="https://koko123as.github.io/SeasonCat-fdroid-repo/repo"><img alt="Get it on F-Droid" src="snapshots/get-it-on-fdroid.svg" height="56"></a>
   <a href="https://github.com/koko123as/LineCat/releases/latest"><img alt="Get it on GitHub" src="snapshots/get-it-on-github.svg" height="56"></a>
 </p>
 
 **Homebrew**
 
 ```bash
-brew tap chen08209/tap
+brew tap koko123as/tap
 brew install --cask seasoncat
 ```
 
@@ -84,15 +83,15 @@ clash://install-config?url=<经过 URL 编码的订阅链接>
 **Android 自动化。** Tasker、MacroDroid 等应用可以用下面的 Action 启动 Activity，从而启动、停止或切换代理：
 
 ```text
-com.follow.clash.action.START
-com.follow.clash.action.STOP
-com.follow.clash.action.TOGGLE
+season.us.ci.cat.action.START
+season.us.ci.cat.action.STOP
+season.us.ci.cat.action.TOGGLE
 ```
 
 在电脑上也可以通过 adb 触发：
 
 ```bash
-adb shell am start -a com.follow.clash.action.TOGGLE
+adb shell am start -a season.us.ci.cat.action.TOGGLE
 ```
 
 ## 从源码构建
@@ -120,8 +119,8 @@ dart run tool/package.dart android   # 或 windows、macos、linux
 
 ## 支持
 
-给仓库点一个 Star 是支持项目最简单的方式。问题讨论和更新通知请关注 [Telegram 频道](https://t.me/FlClash)，
-Bug 与功能建议请提交到 [GitHub Issues](https://github.com/koko123as/LineCat/issues)。
+给仓库点一个 Star 是支持项目最简单的方式。问题讨论、Bug 与功能建议请提交到
+[GitHub Issues](https://github.com/koko123as/LineCat/issues)。
 
 <a href="https://star-history.com/#koko123as/LineCat&Date">
   <picture>

@@ -9,7 +9,7 @@ import 'package:riverpod/riverpod.dart';
 
 final _packageInfo = PackageInfo(
   appName: 'SeasonCat',
-  packageName: 'com.follow.clash',
+  packageName: 'com.season.cat',
   version: '1.2.3',
   buildNumber: '1',
 );

@@ -1403,7 +1403,7 @@ mesh:
           'queued is not written back', () async {
         globalState.packageInfo = PackageInfo(
           appName: 'SeasonCat',
-          packageName: 'com.follow.clash',
+          packageName: 'com.season.cat',
           version: '1.0.0',
           buildNumber: '1',
         );
@@ -1477,7 +1477,7 @@ proxy-groups:
         TestWidgetsFlutterBinding.ensureInitialized();
         globalState.packageInfo = PackageInfo(
           appName: 'SeasonCat',
-          packageName: 'com.follow.clash',
+          packageName: 'com.season.cat',
           version: '1.0.0',
           buildNumber: '1',
         );
@@ -1617,7 +1617,7 @@ proxy-groups:
             'not created again', () async {
           globalState.packageInfo = PackageInfo(
             appName: 'SeasonCat',
-            packageName: 'com.follow.clash',
+            packageName: 'com.season.cat',
             version: '1.0.0',
             buildNumber: '1',
           );
