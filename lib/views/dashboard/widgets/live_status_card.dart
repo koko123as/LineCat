@@ -177,9 +177,10 @@ class LiveStatusDeckCard extends ConsumerWidget {
       ),
     );
     final heroBox = DecoratedBox(
-      decoration: ShapeDecoration(
-        color: tint,
+      decoration: NeuInsetDecoration(
         shape: AppShape.all(liveStatusHeroCorner),
+        color: tint,
+        colors: colorScheme.neu,
       ),
       child: listScroll == null
           ? hero
