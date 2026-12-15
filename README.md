@@ -74,11 +74,6 @@ Security. Later updates install from inside the app.
 The tray icon is a StatusNotifierItem. KDE Plasma, XFCE and most panels show it as is; GNOME needs the
 AppIndicator and KStatusNotifierItem Support extension.
 
-**Unattended desktop**
-
-SeasonCat starts the core only after the disclaimer is accepted. Where nobody can click it, such as a container, set
-`SEASONCAT_ACCEPT_DISCLAIMER=1` in the app's environment to accept it on first launch.
-
 ## Usage
 
 **Import a profile from a link.** Opening a link in this form imports the subscription into SeasonCat. The `clashmeta://`

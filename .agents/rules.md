@@ -243,7 +243,7 @@ which is a subscription.
   `handledExitAt` so the same exit cannot be counted twice.
 - `BootGuard` is an Android-only mechanism and gates itself: on every other platform `evaluate`, `markRunning` and
   `markClosed` return without touching preferences. The desktop has no `ApplicationExitInfo` equivalent to attribute an
-  exit, so a bare sentinel there would read a window closed on the disclaimer dialog, or a session ended by shutdown,
+  exit, so a bare sentinel there would read a window closed during startup, or a session ended by shutdown,
   as a failed launch. Keep the platform check inside the guard; callers in `bootstrap.dart` and `SystemAction` stay
   unconditional.
 - Recovery is graded: the first failed launch only skips `initStatus`, and `currentProfileId` is cleared only from
