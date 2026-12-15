@@ -374,7 +374,7 @@
               'p',
               {},
               el('a', {
-                href: 'https://chen08209.github.io/FlClash-fdroid-repo/repo?fingerprint=789D6D32668712EF7672F9E58DEEB15FBD6DCEEC5AE7A4371EA72F2AAE8A12FD',
+                href: 'https://koko123as.github.io/SeasonCat-fdroid-repo/repo',
                 text: t('tipFdroidLink'),
               }),
             ),
@@ -390,7 +390,7 @@
           ),
         ];
       case 'macos':
-        return [tip('tipBrewTitle', 'tipBrew', commandBlock('brew tap chen08209/tap\nbrew install --cask seasoncat'))];
+        return [tip('tipBrewTitle', 'tipBrew', commandBlock('brew tap koko123as/tap\nbrew install --cask seasoncat'))];
       case 'linux':
         return [tip('tipTrayTitle', 'tipTray')];
       default:
