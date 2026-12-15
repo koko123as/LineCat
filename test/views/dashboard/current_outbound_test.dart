@@ -19,7 +19,6 @@ import 'package:season_cat/views/dashboard/widgets/status_card.dart';
 import 'package:season_cat/views/dashboard/widgets/su_access_glow.dart';
 import 'package:season_cat/widgets/widgets.dart';
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -1013,21 +1012,12 @@ void main() {
     Future<void> pumpCard(
       WidgetTester tester, {
       DashboardDensity density = DashboardDensity.standard,
-      bool glass = false,
     }) async {
       globalState.container = container;
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: TestApp(
-            child: LiquidGlassScope(
-              enabled: glass,
-              child: LiquidGlassHost(
-                enabled: glass,
-                child: _card(density: density),
-              ),
-            ),
-          ),
+          child: TestApp(child: _card(density: density)),
         ),
       );
       await tester.pump();
@@ -1074,34 +1064,6 @@ void main() {
       );
       expect(find.text(context.appLocalizations.suspended), findsOneWidget);
       expect(find.byGlyph(AppGlyphs.wifiOff), findsOneWidget);
-    });
-
-    testWidgets('on glass stays a solid fill that adds no pane to capture', (
-      tester,
-    ) async {
-      container = containerWith();
-      container.read(runTimeProvider.notifier).value = 1;
-      container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
-      await pumpCard(tester, glass: true);
-      await tester.pumpAndSettle();
-      expect(find.byType(LiquidGlass), findsNothing);
-
-      var frames = 0;
-      var snapshots = 0;
-      var panes = 0;
-      for (var i = 0; i < 2; i++) {
-        await tester.tap(startButton());
-        while (tester.binding.hasScheduledFrame) {
-          LiquidGlassDebug.lastCapture = null;
-          await tester.pump(const Duration(milliseconds: 16));
-          frames++;
-          final capture = LiquidGlassDebug.lastCapture;
-          snapshots += capture?.snapshots ?? 0;
-          panes = math.max(panes, capture?.panes.length ?? 0);
-        }
-      }
-      expect(frames, greaterThan(20));
-      expect((snapshots: snapshots, panes: panes), (snapshots: 0, panes: 0));
     });
 
     testWidgets('swells under a press', (tester) async {

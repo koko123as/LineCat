@@ -1082,9 +1082,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get filledIcons => 'Заполненные значки';
 
   @override
-  String get liquidGlass => 'Жидкое стекло';
-
-  @override
   String get keepAliveIntervalDesc => 'Интервал TCP keep-alive';
 
   @override
@@ -1129,9 +1126,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get standard => 'Стандартный';
-
-  @override
-  String get ultra => 'Максимум';
 
   @override
   String get loose => 'Свободный';
@@ -1776,15 +1770,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get cannotSave => 'Не удалось сохранить';
-
-  @override
-  String get navigationBarStyle => 'Нижняя панель';
-
-  @override
-  String get floating => 'Плавающая';
-
-  @override
-  String get docked => 'Закреплённая';
 
   @override
   String get slide => 'Сдвиг';

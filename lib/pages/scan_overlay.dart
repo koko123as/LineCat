@@ -212,7 +212,6 @@ class ScanTorchButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
-    final glass = TonalButtonTheme.glassOf(context);
     return ValueListenableBuilder<MobileScannerState>(
       valueListenable: controller,
       builder: (context, state, _) {
@@ -232,9 +231,9 @@ class ScanTorchButton extends StatelessWidget {
                 style: ButtonStyle.from(
                   fixedSize: const Size.square(_torchSize),
                   iconSize: _torchIconSize,
-                  backgroundColor: lit && !glass ? colorScheme.primary : null,
+                  backgroundColor: lit ? colorScheme.primary : null,
                   foregroundColor: lit ? colorScheme.onPrimary : null,
-                  ringStandsOff: lit && !glass,
+                  ringStandsOff: lit,
                 ),
                 onPressed: controller.toggleTorch,
                 icon: const GlyphIcon(AppGlyphs.torchOff),

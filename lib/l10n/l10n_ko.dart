@@ -1053,9 +1053,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get filledIcons => '채워진 아이콘';
 
   @override
-  String get liquidGlass => 'Liquid Glass';
-
-  @override
   String get keepAliveIntervalDesc => 'TCP 킵얼라이브 간격';
 
   @override
@@ -1099,9 +1096,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get standard => '표준';
-
-  @override
-  String get ultra => '최고';
 
   @override
   String get loose => '넓게';
@@ -1736,15 +1730,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get cannotSave => '저장할 수 없음';
-
-  @override
-  String get navigationBarStyle => '하단 바';
-
-  @override
-  String get floating => '플로팅';
-
-  @override
-  String get docked => '고정';
 
   @override
   String get slide => '슬라이드';

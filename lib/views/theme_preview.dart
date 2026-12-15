@@ -172,16 +172,8 @@ class _ThemeLivePreviewState extends ConsumerState<ThemeLivePreview>
       ThemeMode.system => MediaQuery.platformBrightnessOf(context),
     };
     final colorScheme = ref.watch(genColorSchemeProvider(brightness));
-    final floatingBar = ref.watch(
-      appSettingProvider.select((state) => state.floatingNavigationBar),
-    );
     final tabAnimation = ref.watch(
       appSettingProvider.select((state) => state.tabAnimation),
-    );
-    final liquidGlass = ref.watch(
-      themeSettingProvider.select(
-        (state) => state.liquidGlass != LiquidGlassMode.none,
-      ),
     );
     final corner = AppCorner.fit(_phoneWidth);
     return Container(
@@ -201,21 +193,15 @@ class _ThemeLivePreviewState extends ConsumerState<ThemeLivePreview>
             child: TweenAnimationBuilder<ColorScheme>(
               tween: _ColorSchemeTween(end: colorScheme),
               duration: _duration,
-              builder: (_, colorScheme, _) => AnimatedSwitcher(
-                duration: _duration,
-                child: AnimatedBuilder(
-                  key: ValueKey((floatingBar, liquidGlass)),
-                  animation: _slideCurve,
-                  builder: (_, _) => MiniScreen(
-                    colorScheme: colorScheme,
-                    floatingBar: floatingBar,
-                    liquidGlass: liquidGlass,
-                    selected: _selected,
-                    previous: _previous,
-                    progress: _previous == null ? 1 : _slideCurve.value,
-                    tabAnimation: tabAnimation,
-                    onSelect: _select,
-                  ),
+              builder: (_, colorScheme, _) => AnimatedBuilder(
+                animation: _slideCurve,
+                builder: (_, _) => MiniScreen(
+                  colorScheme: colorScheme,
+                  selected: _selected,
+                  previous: _previous,
+                  progress: _previous == null ? 1 : _slideCurve.value,
+                  tabAnimation: tabAnimation,
+                  onSelect: _select,
                 ),
               ),
             ),
@@ -236,8 +222,6 @@ class MiniScreen extends StatelessWidget {
   const MiniScreen({
     super.key,
     required this.colorScheme,
-    required this.floatingBar,
-    this.liquidGlass = false,
     this.selected = 0,
     this.previous,
     this.progress = 1,
@@ -248,12 +232,6 @@ class MiniScreen extends StatelessWidget {
   static const int destinationCount = 4;
 
   final ColorScheme colorScheme;
-  final bool floatingBar;
-
-  /// Draws a floating bar as glass; a docked one stays a fill, as the app's
-  /// does.
-  final bool liquidGlass;
-
   final int selected;
   final int? previous;
   final double progress;
@@ -266,8 +244,6 @@ class MiniScreen extends StatelessWidget {
       child: CustomPaint(
         painter: _MiniScreenPainter(
           colorScheme: colorScheme,
-          floatingBar: floatingBar,
-          liquidGlass: liquidGlass,
           selected: selected,
           previous: previous,
           progress: progress,
@@ -281,10 +257,7 @@ class MiniScreen extends StatelessWidget {
     }
     return LayoutBuilder(
       builder: (_, constraints) {
-        final geometry = _MiniGeometry(
-          constraints.biggest,
-          floatingBar: floatingBar,
-        );
+        final geometry = _MiniGeometry(constraints.biggest);
         return Stack(
           children: [
             sketch,
@@ -347,19 +320,10 @@ class _DiagonalClipper extends CustomClipper<Path> {
 }
 
 class _MiniGeometry {
-  _MiniGeometry(this.size, {required bool floatingBar})
-    : unit = size.width / 20 {
+  _MiniGeometry(this.size) : unit = size.width / 20 {
     margin = unit * 1.5;
-    final barHeight = floatingBar ? unit * 3.2 : unit * 3.6;
-    pageBottom = floatingBar ? 0 : barHeight;
-    bar = floatingBar
-        ? Rect.fromLTWH(
-            margin,
-            size.height - margin - barHeight,
-            size.width - margin * 2,
-            barHeight,
-          )
-        : Rect.fromLTWH(0, size.height - barHeight, size.width, barHeight);
+    pageBottom = unit * 3.6;
+    bar = Rect.fromLTWH(0, size.height - pageBottom, size.width, pageBottom);
   }
 
   final Size size;
@@ -372,8 +336,6 @@ class _MiniGeometry {
 class _MiniScreenPainter extends CustomPainter {
   const _MiniScreenPainter({
     required this.colorScheme,
-    required this.floatingBar,
-    required this.liquidGlass,
     required this.selected,
     required this.previous,
     required this.progress,
@@ -381,63 +343,30 @@ class _MiniScreenPainter extends CustomPainter {
   });
 
   final ColorScheme colorScheme;
-  final bool floatingBar;
-  final bool liquidGlass;
   final int selected;
   final int? previous;
   final double progress;
   final TabAnimation tabAnimation;
 
-  bool get _glass => floatingBar && liquidGlass;
-
   static _MiniPage _pageOf(int index) =>
       _MiniPage.values[index % _MiniPage.values.length];
 
-  static void _fill(
-    Canvas canvas,
-    Rect rect,
-    Color color,
-    ShapeBorder shape, {
-    List<BoxShadow>? shadows,
-    MaskFilter? blur,
-  }) {
-    if (blur != null) {
-      shape.paintInterior(
-        canvas,
-        rect,
-        Paint()
-          ..color = color
-          ..maskFilter = blur,
-      );
-      return;
-    }
-    ShapeDecoration(color: color, shape: shape, shadows: shadows)
+  static void _fill(Canvas canvas, Rect rect, Color color, ShapeBorder shape) {
+    ShapeDecoration(color: color, shape: shape)
         .createBoxPainter(() {})
         .paint(canvas, rect.topLeft, ImageConfiguration(size: rect.size));
   }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final geometry = _MiniGeometry(size, floatingBar: floatingBar);
+    final geometry = _MiniGeometry(size);
     _paintPages(canvas, geometry);
-    final unit = geometry.unit;
     final dock = SurfaceLevel.floatingOf(colorScheme).colorOf(colorScheme);
-    final shadow = BoxShadow(
-      color: colorScheme.shadow.withValues(alpha: 0.12),
-      blurRadius: unit,
-      offset: Offset(0, unit * 0.3),
-    );
-    if (_glass) {
-      _paintGlassBar(canvas, geometry, shadow);
-    } else if (floatingBar) {
-      _fill(canvas, geometry.bar, dock, AppShape.full, shadows: [shadow]);
-    } else {
-      canvas.drawRect(geometry.bar, Paint()..color = dock);
-    }
-    _paintDestinations(canvas, geometry.bar, unit);
+    canvas.drawRect(geometry.bar, Paint()..color = dock);
+    _paintDestinations(canvas, geometry.bar, geometry.unit);
   }
 
-  void _paintPages(Canvas canvas, _MiniGeometry geometry, {MaskFilter? blur}) {
+  void _paintPages(Canvas canvas, _MiniGeometry geometry) {
     final size = geometry.size;
     canvas.drawRect(
       Offset.zero & size,
@@ -447,17 +376,10 @@ class _MiniScreenPainter extends CustomPainter {
     canvas.clipRect(Offset.zero & size, doAntiAlias: false);
     final previous = this.previous;
     if (previous == null) {
-      _paintPage(canvas, geometry, selected, 0, blur: blur);
+      _paintPage(canvas, geometry, selected, 0);
     } else if (tabAnimation == TabAnimation.fade) {
-      _paintPage(
-        canvas,
-        geometry,
-        previous,
-        0,
-        opacity: 1 - progress,
-        blur: blur,
-      );
-      _paintPage(canvas, geometry, selected, 0, opacity: progress, blur: blur);
+      _paintPage(canvas, geometry, previous, 0, opacity: 1 - progress);
+      _paintPage(canvas, geometry, selected, 0, opacity: progress);
     } else {
       final direction = previous > selected ? -1 : 1;
       _paintPage(
@@ -465,69 +387,15 @@ class _MiniScreenPainter extends CustomPainter {
         geometry,
         previous,
         -direction * size.width * progress,
-        blur: blur,
       );
       _paintPage(
         canvas,
         geometry,
         selected,
         direction * size.width * (1 - progress),
-        blur: blur,
       );
     }
     canvas.restore();
-  }
-
-  /// The page frosted under a tint, ringed with light and casting its shadow
-  /// only outside, after what [LiquidGlass] does at full size.
-  void _paintGlassBar(Canvas canvas, _MiniGeometry geometry, BoxShadow shadow) {
-    final bar = geometry.bar;
-    final unit = geometry.unit;
-    final path = AppShape.full.getOuterPath(bar);
-    final style = LiquidGlassStyle.pill(colorScheme);
-    canvas
-      ..save()
-      ..clipPath(
-        Path()
-          ..fillType = PathFillType.evenOdd
-          ..addRect(bar.inflate(unit * 3))
-          ..addPath(path, Offset.zero),
-      );
-    AppShape.full.paintInterior(
-      canvas,
-      bar.shift(shadow.offset),
-      shadow.toPaint(),
-    );
-    // Each shape blurs on its own in one pass, where a blurred layer would
-    // cost an offscreen pass per sketch on every frame of the theme page.
-    canvas
-      ..restore()
-      ..save()
-      ..clipPath(path);
-    _paintPages(
-      canvas,
-      geometry,
-      blur: MaskFilter.blur(BlurStyle.normal, unit * 0.4),
-    );
-    final rimWidth = unit * 0.15;
-    canvas
-      ..drawPath(path, Paint()..color = style.tint)
-      ..drawPath(
-        AppShape.full.getOuterPath(bar.deflate(rimWidth / 2)),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = rimWidth
-          ..shader = LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Colors.white.withValues(alpha: style.rim),
-              Colors.white.withValues(alpha: style.rim * 0.15),
-              Colors.white.withValues(alpha: style.rim * 0.5),
-            ],
-          ).createShader(bar),
-      )
-      ..restore();
   }
 
   void _paintPage(
@@ -536,7 +404,6 @@ class _MiniScreenPainter extends CustomPainter {
     int index,
     double offset, {
     double opacity = 1,
-    MaskFilter? blur,
   }) {
     final alpha = Color.getAlphaFromOpacity(opacity);
     if (alpha == 0) {
@@ -561,17 +428,15 @@ class _MiniScreenPainter extends CustomPainter {
       colorScheme,
       geometry.unit,
       content,
-      blur: blur,
     ).paint(_pageOf(index));
     canvas.restore();
   }
 
   void _paintDestinations(Canvas canvas, Rect bar, double unit) {
     final cell = bar.width / MiniScreen.destinationCount;
-    final dark = colorScheme.brightness == Brightness.dark;
-    final indicator = _glass
-        ? colorScheme.onSurface.withValues(alpha: dark ? 0.14 : 0.08)
-        : SurfaceLevel.floatingOf(colorScheme).next.colorOf(colorScheme);
+    final indicator = SurfaceLevel.floatingOf(
+      colorScheme,
+    ).next.colorOf(colorScheme);
     for (var i = 0; i < MiniScreen.destinationCount; i++) {
       final center = Offset(bar.left + cell * i + cell / 2, bar.center.dy);
       final icon = center.translate(0, -unit * 0.4);
@@ -579,17 +444,7 @@ class _MiniScreenPainter extends CustomPainter {
       if (isSelected) {
         _fill(
           canvas,
-          floatingBar
-              ? Rect.fromCenter(
-                  center: center,
-                  width: cell - unit * 0.5,
-                  height: bar.height - unit * 0.5,
-                )
-              : Rect.fromCenter(
-                  center: icon,
-                  width: unit * 2.8,
-                  height: unit * 1.5,
-                ),
+          Rect.fromCenter(center: icon, width: unit * 2.8, height: unit * 1.5),
           indicator,
           AppShape.full,
         );
@@ -619,8 +474,6 @@ class _MiniScreenPainter extends CustomPainter {
   @override
   bool shouldRepaint(_MiniScreenPainter oldDelegate) {
     return oldDelegate.colorScheme != colorScheme ||
-        oldDelegate.floatingBar != floatingBar ||
-        oldDelegate.liquidGlass != liquidGlass ||
         oldDelegate.selected != selected ||
         oldDelegate.previous != previous ||
         oldDelegate.progress != progress ||
@@ -631,18 +484,13 @@ class _MiniScreenPainter extends CustomPainter {
 /// One page of a [MiniScreen] after the app's own, laid out in units of a
 /// twentieth of the screen's width from the top left of [content].
 class _PageSketch {
-  _PageSketch(
-    this.canvas,
-    this.colorScheme,
-    this.unit,
-    this.content, {
-    this.blur,
-  }) : width = content.width / unit,
-       card = SurfaceLevel.card.colorOf(colorScheme),
-       inset = SurfaceLevel.inset.colorOf(colorScheme),
-       text = colorScheme.onSurface.withValues(alpha: 0.72),
-       line = colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
-       faint = colorScheme.onSurfaceVariant.withValues(alpha: 0.16);
+  _PageSketch(this.canvas, this.colorScheme, this.unit, this.content)
+    : width = content.width / unit,
+      card = SurfaceLevel.card.colorOf(colorScheme),
+      inset = SurfaceLevel.inset.colorOf(colorScheme),
+      text = colorScheme.onSurface.withValues(alpha: 0.72),
+      line = colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
+      faint = colorScheme.onSurfaceVariant.withValues(alpha: 0.16);
 
   static const double _gap = 0.6;
 
@@ -650,7 +498,6 @@ class _PageSketch {
   final ColorScheme colorScheme;
   final double unit;
   final Rect content;
-  final MaskFilter? blur;
   final double width;
   final Color card;
   final Color inset;
@@ -682,17 +529,11 @@ class _PageSketch {
       AppShape.all(AppCorner.fit(unit * extent));
 
   void _block(Rect rect, Color color, {double extent = 5}) {
-    _MiniScreenPainter._fill(canvas, rect, color, _shape(extent), blur: blur);
+    _MiniScreenPainter._fill(canvas, rect, color, _shape(extent));
   }
 
   void _pill(double x, double y, double w, double h, Color color) {
-    _MiniScreenPainter._fill(
-      canvas,
-      _rect(x, y, w, h),
-      color,
-      AppShape.full,
-      blur: blur,
-    );
+    _MiniScreenPainter._fill(canvas, _rect(x, y, w, h), color, AppShape.full);
   }
 
   void _dot(double x, double y, double radius, Color color) {
@@ -701,7 +542,6 @@ class _PageSketch {
       _rect(x - radius, y - radius, radius * 2, radius * 2),
       color,
       AppShape.circle,
-      blur: blur,
     );
   }
 
@@ -728,9 +568,7 @@ class _PageSketch {
       ..drawCircle(
         _rect(buttonX, buttonY, 0, 0).topLeft,
         unit * 4.6,
-        Paint()
-          ..color = colorScheme.primary.withValues(alpha: 0.1)
-          ..maskFilter = blur,
+        Paint()..color = colorScheme.primary.withValues(alpha: 0.1),
       )
       ..restore();
     _dot(buttonX, buttonY, 1.8, colorScheme.primary);
@@ -814,19 +652,13 @@ class _PageSketch {
     canvas
       ..save()
       ..clipPath(_shape(2.9).getOuterPath(tile))
-      ..drawPath(
-        area,
-        Paint()
-          ..color = color.withValues(alpha: color.a * 0.2)
-          ..maskFilter = blur,
-      )
+      ..drawPath(area, Paint()..color = color.withValues(alpha: color.a * 0.2))
       ..drawPath(
         path,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = unit * 0.15
-          ..color = color
-          ..maskFilter = blur,
+          ..color = color,
       )
       ..restore();
   }
@@ -879,9 +711,7 @@ class _PageSketch {
         if (i < rows - 1) {
           canvas.drawRect(
             _rect(2.6, row + rowHeight - 0.03, width - 3.4, 0.06),
-            Paint()
-              ..color = faint
-              ..maskFilter = blur,
+            Paint()..color = faint,
           );
         }
       }

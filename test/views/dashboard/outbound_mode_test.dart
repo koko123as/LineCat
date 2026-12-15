@@ -111,19 +111,6 @@ void main() {
     expect(startRadiusOf(tester, Mode.direct), greaterThan(innerRadius));
   });
 
-  testWidgets('the modes keep their fills with glass on', (tester) async {
-    await pump(
-      tester,
-      const LiquidGlassScope(enabled: true, child: OutboundModeCard()),
-    );
-    final colorScheme = Theme.of(
-      tester.element(find.byType(OutboundModeCard)),
-    ).colorScheme;
-
-    expect(find.byType(LiquidGlass), findsNothing);
-    expect(decorationOf(tester, Mode.rule).color, colorScheme.primary);
-  });
-
   testWidgets('a pressed mode swells alone, over its neighbours', (
     tester,
   ) async {

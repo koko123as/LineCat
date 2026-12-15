@@ -1050,9 +1050,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get filledIcons => '填充图标';
 
   @override
-  String get liquidGlass => '液态玻璃';
-
-  @override
   String get keepAliveIntervalDesc => 'TCP保持活动间隔';
 
   @override
@@ -1096,9 +1093,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get standard => '标准';
-
-  @override
-  String get ultra => '极致';
 
   @override
   String get loose => '宽松';
@@ -1731,15 +1725,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cannotSave => '无法保存';
-
-  @override
-  String get navigationBarStyle => '底栏';
-
-  @override
-  String get floating => '悬浮';
-
-  @override
-  String get docked => '固定';
 
   @override
   String get slide => '滑动';

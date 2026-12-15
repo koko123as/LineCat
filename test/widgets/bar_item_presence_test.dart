@@ -500,55 +500,6 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('a held dock keeps its lens a level over its glass', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      TestApp(
-        wrapInProviderScope: true,
-        liquidGlass: LiquidGlassQuality.ultra,
-        child: Stack(
-          children: [
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: BarItemPresence.held(
-                child: NavigationDock(
-                  destinations: [
-                    for (final label in ['One', 'Two'])
-                      NavigationDockDestination(
-                        glyph: AppGlyphs.add,
-                        label: label,
-                      ),
-                  ],
-                  selectedIndex: 0,
-                  onSelected: (_) {},
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 500));
-
-    final bar = tester.getRect(find.byType(FloatingNavigationBar));
-    final gesture = await tester.startGesture(
-      Offset(bar.left + bar.width / 4, bar.center.dy),
-    );
-    for (var frame = 0; frame < 30; frame++) {
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-
-    final levels = LiquidGlassDebug.lastCapture!.panes.map(
-      (pane) => pane.level,
-    );
-    expect(levels, contains(1));
-    await gesture.up();
-    await tester.pumpAndSettle();
-  });
-
   testWidgets('a push between pages with back buttons keeps the button', (
     tester,
   ) async {

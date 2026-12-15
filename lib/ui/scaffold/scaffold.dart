@@ -536,11 +536,8 @@ class ScaffoldState extends State<Scaffold>
               ),
             )
           : null,
-      glass: LiquidGlassScope.of(context)
-          ? LiquidGlassStyle.regular(colorScheme)
-          : null,
       color: context.raisedSurfaceLevel.colorOf(colorScheme),
-      // The field's own buttons stay off the bar's button fills and glass.
+      // The field's own buttons stay off the bar's button fills.
       field: ButtonTheme(
         data: ButtonTheme.of(context),
         child: SearchField(
@@ -555,7 +552,6 @@ class ScaffoldState extends State<Scaffold>
 
   Widget _buildAppBarWrap(Widget appBar, {required bool barSearch}) {
     return TonalButtonTheme(
-      glass: LiquidGlassScope.of(context),
       child: Stack(
         key: _barKey,
         fit: StackFit.passthrough,

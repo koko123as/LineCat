@@ -2115,12 +2115,6 @@ abstract class AppLocalizations {
   /// **'Filled icons'**
   String get filledIcons;
 
-  /// No description provided for @liquidGlass.
-  ///
-  /// In en, this message translates to:
-  /// **'Liquid Glass'**
-  String get liquidGlass;
-
   /// No description provided for @keepAliveIntervalDesc.
   ///
   /// In en, this message translates to:
@@ -2210,12 +2204,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Standard'**
   String get standard;
-
-  /// No description provided for @ultra.
-  ///
-  /// In en, this message translates to:
-  /// **'Ultra'**
-  String get ultra;
 
   /// No description provided for @loose.
   ///
@@ -3464,24 +3452,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Can\'t save'**
   String get cannotSave;
-
-  /// No description provided for @navigationBarStyle.
-  ///
-  /// In en, this message translates to:
-  /// **'Bottom bar'**
-  String get navigationBarStyle;
-
-  /// No description provided for @floating.
-  ///
-  /// In en, this message translates to:
-  /// **'Floating'**
-  String get floating;
-
-  /// No description provided for @docked.
-  ///
-  /// In en, this message translates to:
-  /// **'Docked'**
-  String get docked;
 
   /// No description provided for @slide.
   ///

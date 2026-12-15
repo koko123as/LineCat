@@ -1291,21 +1291,6 @@ abstract final class AppGlyphs {
     GlyphCircle(14.6, 19.8, 1.1, role: GlyphRole.line, solid: true),
   ]);
 
-  static const liquidGlass = Glyph([
-    GlyphPath(
-      'M12 3.4C14.6 6.2 18.4 10.2 18.4 14.4A6.4 6.4 0 0 1 5.6 14.4'
-      'C5.6 10.2 9.4 6.2 12 3.4Z',
-    ),
-    GlyphArc(
-      12,
-      14.4,
-      3.4,
-      math.pi * 0.6,
-      math.pi * 0.36,
-      role: GlyphRole.detail,
-    ),
-  ]);
-
   static const font = Glyph([
     GlyphPolyline([
       GlyphVertex(5.2, 19.6),

@@ -214,7 +214,6 @@ void main() {
         expect(theme.colorStyle, ColorStyle.vivid);
         expect(theme.themeMode, ThemeMode.dark);
         expect(theme.pureBlack, isTrue);
-        expect(theme.liquidGlass, LiquidGlassMode.ultra);
         expect(theme.fontFamily, 'Beta Serif');
         expect(store.savedConfig, config);
         expect(store.version, Migration.currentVersion);
@@ -239,22 +238,20 @@ void main() {
         expect(later.events, ['getConfigMap', 'getVersion']);
       });
 
-      test('keeps standard glass on the ultra tier it became, once', () async {
-        Future<LiquidGlassMode> upgrade(String mode, int from) async {
+      test('drops a removed liquid glass setting through every step', () async {
+        for (final mode in ['none', 'standard', 'ultra']) {
           final configMap = _createConfigMap();
           (configMap['themeProps']! as Map<String, Object?>)['liquidGlass'] =
               mode;
           final store = _FakeMigrationStore(
             configMap: configMap,
             version: Migration.currentVersion,
-            upgradeVersion: from,
+            upgradeVersion: 1,
           );
-          return (await Migration(store: store).run()).themeProps.liquidGlass;
+          final config = await Migration(store: store).run();
+          expect(config.themeProps.toJson(), isNot(contains('liquidGlass')));
+          expect(store.upgradeVersion, Migration.upgradeVersion);
         }
-
-        expect(await upgrade('standard', 1), LiquidGlassMode.ultra);
-        expect(await upgrade('none', 1), LiquidGlassMode.none);
-        expect(await upgrade('standard', 2), LiquidGlassMode.standard);
       });
 
       test('moves presets picked before to the current system colors, '
