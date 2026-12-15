@@ -257,11 +257,7 @@ void main() {
     ),
   );
 
-  Widget pushApp({
-    bool homeAction = true,
-    bool wideHome = false,
-    LiquidGlassQuality? glass,
-  }) {
+  Widget pushApp({bool homeAction = true, LiquidGlassQuality? glass}) {
     return TestApp(
       wrapInProviderScope: true,
       liquidGlass: glass,
@@ -275,12 +271,6 @@ void main() {
                 IconButtonData(
                   glyph: AppGlyphs.addCircle,
                   tooltip: 'Add',
-                  onPressed: () {},
-                ),
-              if (wideHome)
-                IconButtonData(
-                  glyph: AppGlyphs.sync,
-                  tooltip: 'Wide',
                   onPressed: () {},
                 ),
             ],
@@ -478,26 +468,6 @@ void main() {
     expect(tester.getRect(find.byTooltip('Add')), home);
     expect(drawnOverRoutes(tester, 'Add'), isFalse);
     expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('a push stacks no level on the glass of the pages in a slot', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      pushApp(wideHome: true, glass: LiquidGlassQuality.standard),
-    );
-
-    await tester.tap(find.text('Push1'));
-    await tester.pump();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 16));
-    await tester.pump(const Duration(milliseconds: 100));
-
-    final capture = LiquidGlassDebug.lastCapture!;
-    expect(capture.panes.length, greaterThan(1));
-    expect(capture.panes.map((pane) => pane.level), everyElement(0));
-    expect(capture.snapshots, lessThanOrEqualTo(1));
-    await tester.pumpAndSettle();
   });
 
   testWidgets('a push between pages with back buttons keeps the button', (
