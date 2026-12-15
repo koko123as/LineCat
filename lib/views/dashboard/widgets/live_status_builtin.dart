@@ -416,7 +416,11 @@ class _Node extends StatelessWidget {
           SizedBox.square(
             dimension: size,
             child: DecoratedBox(
-              decoration: ShapeDecoration(color: fill, shape: AppShape.circle),
+              decoration: ShapeDecoration(
+                color: fill,
+                shape: AppShape.circle,
+                shadows: context.colorScheme.neuRaised(NeuDepth.small / 2),
+              ),
               child: Center(child: GlyphIcon(glyph, size: 22, color: color)),
             ),
           ),

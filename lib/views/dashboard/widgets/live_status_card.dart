@@ -354,6 +354,7 @@ class LiveStatusBadgeHero extends StatelessWidget {
                 decoration: ShapeDecoration(
                   color: color,
                   shape: AppShape.circle,
+                  shadows: context.colorScheme.neuRaised(NeuDepth.small / 2),
                 ),
                 child: Center(
                   child: GlyphIcon(
@@ -392,6 +393,7 @@ class LiveStatusHeroChip extends StatelessWidget {
       decoration: ShapeDecoration(
         color: SurfaceLevel.floatingOf(colorScheme).colorOf(colorScheme),
         shape: AppShape.full,
+        shadows: colorScheme.neuRaised(NeuDepth.small / 2),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),

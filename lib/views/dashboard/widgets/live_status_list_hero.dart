@@ -61,11 +61,9 @@ class LiveStatusListHero extends StatelessWidget {
         spacing: _gap,
         children: [
           for (final (i, item) in shown.indexed)
-            DecoratedBox(
-              decoration: ShapeDecoration(
-                color: fill,
-                shape: _rowShape(i, last),
-              ),
+            _RaisedRow(
+              fill: fill,
+              shape: _rowShape(i, last),
               child: SizedBox(
                 height: _rowHeight,
                 child: Padding(
@@ -155,22 +153,22 @@ class LiveStatusListHero extends StatelessWidget {
       final ends = line == lines[i].length - 1;
       return Padding(
         padding: EdgeInsets.only(bottom: ends && i < count - 1 ? _gap : 0),
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            color: fill,
-            shape: AppShape.vertical(
-              top: line >= 0
-                  ? 0
-                  : i == 0
-                  ? _outerCorner
-                  : _innerCorner,
-              bottom: !ends
-                  ? 0
-                  : i == count - 1
-                  ? _outerCorner
-                  : _innerCorner,
-            ),
+        child: _RaisedRow(
+          fill: fill,
+          shape: AppShape.vertical(
+            top: line >= 0
+                ? 0
+                : i == 0
+                ? _outerCorner
+                : _innerCorner,
+            bottom: !ends
+                ? 0
+                : i == count - 1
+                ? _outerCorner
+                : _innerCorner,
           ),
+          joinsAbove: line >= 0,
+          joinsBelow: !ends,
           child: line < 0
               ? head(i)
               : Padding(
@@ -241,6 +239,77 @@ class LiveStatusListHero extends StatelessWidget {
       },
     );
   }
+}
+
+/// A row raised just off the hero, its edges shared with the lines of the
+/// same entry left without shadow so the entry reads as one part.
+class _RaisedRow extends StatelessWidget {
+  const _RaisedRow({
+    required this.fill,
+    required this.shape,
+    this.joinsAbove = false,
+    this.joinsBelow = false,
+    required this.child,
+  });
+
+  final Color fill;
+  final ShapeBorder shape;
+  final bool joinsAbove;
+  final bool joinsBelow;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      painter: _RaisedRowPainter(
+        fill: fill,
+        shape: shape,
+        colors: context.colorScheme.neu,
+        joinsAbove: joinsAbove,
+        joinsBelow: joinsBelow,
+      ),
+      child: child,
+    );
+  }
+}
+
+class _RaisedRowPainter extends CustomPainter {
+  const _RaisedRowPainter({
+    required this.fill,
+    required this.shape,
+    required this.colors,
+    required this.joinsAbove,
+    required this.joinsBelow,
+  });
+
+  final Color fill;
+  final ShapeBorder shape;
+  final NeuColors colors;
+  final bool joinsAbove;
+  final bool joinsBelow;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    NeuPainter.raised(
+      canvas,
+      rect,
+      shape.getOuterPath,
+      colors,
+      NeuDepth.small / 2,
+      joinsAbove: joinsAbove,
+      joinsBelow: joinsBelow,
+    );
+    canvas.drawPath(shape.getOuterPath(rect), Paint()..color = fill);
+  }
+
+  @override
+  bool shouldRepaint(_RaisedRowPainter oldDelegate) =>
+      oldDelegate.fill != fill ||
+      oldDelegate.shape != shape ||
+      oldDelegate.colors != colors ||
+      oldDelegate.joinsAbove != joinsAbove ||
+      oldDelegate.joinsBelow != joinsBelow;
 }
 
 /// Gives a card that measures its content a height the rows are sure to
