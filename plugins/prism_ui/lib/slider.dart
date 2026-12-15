@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/context.dart';
+import 'package:prism_ui/neu.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/theme_data.dart';
 import 'package:prism_ui/typography.dart';
@@ -343,20 +344,29 @@ class _GappedSliderShape extends SliderShape {
     Color color, {
     required bool roundsLeft,
     required bool roundsRight,
+    double recess = 0,
   }) {
     if (rect.width <= 0) {
       return;
     }
-    canvas.drawRSuperellipse(
-      RSuperellipse.fromRectAndCorners(
-        rect,
-        topLeft: roundsLeft ? _outerRadius : _innerRadius,
-        bottomLeft: roundsLeft ? _outerRadius : _innerRadius,
-        topRight: roundsRight ? _outerRadius : _innerRadius,
-        bottomRight: roundsRight ? _outerRadius : _innerRadius,
-      ),
-      Paint()..color = color,
+    final shape = RSuperellipse.fromRectAndCorners(
+      rect,
+      topLeft: roundsLeft ? _outerRadius : _innerRadius,
+      bottomLeft: roundsLeft ? _outerRadius : _innerRadius,
+      topRight: roundsRight ? _outerRadius : _innerRadius,
+      bottomRight: roundsRight ? _outerRadius : _innerRadius,
     );
+    canvas.drawRSuperellipse(shape, Paint()..color = color);
+    if (recess > 0) {
+      NeuPainter.inset(
+        canvas,
+        rect,
+        Path()..addRSuperellipse(shape),
+        _colors.neu,
+        NeuDepth.small,
+        strength: recess,
+      );
+    }
   }
 
   @override
@@ -377,9 +387,8 @@ class _GappedSliderShape extends SliderShape {
     final active = enabled
         ? _colors.primary
         : _colors.onSurface.withValues(alpha: 0.38);
-    final inactive = enabled
-        ? _colors.secondaryContainer
-        : _colors.onSurface.withValues(alpha: 0.12);
+    final inactive = _colors.neu.recess;
+    final recess = enabled ? 1.0 : 0.4;
     final (leftColor, rightColor) = ltr
         ? (active, inactive)
         : (inactive, active);
@@ -392,6 +401,7 @@ class _GappedSliderShape extends SliderShape {
       leftColor,
       roundsLeft: true,
       roundsRight: false,
+      recess: ltr ? 0 : recess,
     );
     _paintTrack(
       canvas,
@@ -399,11 +409,12 @@ class _GappedSliderShape extends SliderShape {
       rightColor,
       roundsLeft: false,
       roundsRight: true,
+      recess: ltr ? recess : 0,
     );
     if (divisions != null && divisions > 0) {
       final activeTick = enabled ? _colors.onPrimary : _colors.onInverseSurface;
       final inactiveTick = enabled
-          ? _colors.onSecondaryContainer
+          ? _colors.onSurfaceVariant
           : _colors.onSurface;
       for (var i = 0; i <= divisions; i++) {
         final tickX = thumbInset + travel * (i / divisions);
