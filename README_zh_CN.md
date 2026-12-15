@@ -11,7 +11,6 @@
 [![Release](https://img.shields.io/github/v/release/koko123as/LineCat?style=flat-square&label=release)](https://github.com/koko123as/LineCat/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/koko123as/LineCat/total?style=flat-square&logo=github)](https://github.com/koko123as/LineCat/releases)
 [![License](https://img.shields.io/github/license/koko123as/LineCat?style=flat-square)](LICENSE)
-[![Telegram](https://img.shields.io/badge/Telegram-channel-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/FlClash)
 
 [官网](https://koko123as.github.io/LineCat/zh) · [下载](#下载) · [更新日志](CHANGELOG.md) · [从源码构建](#从源码构建)
 
@@ -120,8 +119,8 @@ dart run tool/package.dart android   # 或 windows、macos、linux
 
 ## 支持
 
-给仓库点一个 Star 是支持项目最简单的方式。问题讨论和更新通知请关注 [Telegram 频道](https://t.me/FlClash)，
-Bug 与功能建议请提交到 [GitHub Issues](https://github.com/koko123as/LineCat/issues)。
+给仓库点一个 Star 是支持项目最简单的方式。问题讨论、Bug 与功能建议请提交到
+[GitHub Issues](https://github.com/koko123as/LineCat/issues)。
 
 <a href="https://star-history.com/#koko123as/LineCat&Date">
   <picture>

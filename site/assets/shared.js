@@ -88,7 +88,6 @@ globalThis.SeasonCatSite = (() => {
       footUpdated: 'This page updates with every release.',
       footUi: 'Interface built with',
       footReleases: 'Releases',
-      footTelegram: 'Telegram channel',
       stars: (n) => `${n} stars on GitHub`,
     },
     zh: {
@@ -162,7 +161,6 @@ globalThis.SeasonCatSite = (() => {
       footUpdated: '本页随每次发布自动更新。',
       footUi: '界面基于',
       footReleases: '发布页',
-      footTelegram: 'Telegram 频道',
       stars: (n) => `GitHub 上有 ${n} 个星标`,
     },
   };

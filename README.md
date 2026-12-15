@@ -11,7 +11,6 @@ A multi-platform proxy client based on the Concord core. Simple to use, open sou
 [![Release](https://img.shields.io/github/v/release/koko123as/LineCat?style=flat-square&label=release)](https://github.com/koko123as/LineCat/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/koko123as/LineCat/total?style=flat-square&logo=github)](https://github.com/koko123as/LineCat/releases)
 [![License](https://img.shields.io/github/license/koko123as/LineCat?style=flat-square)](LICENSE)
-[![Telegram](https://img.shields.io/badge/Telegram-channel-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/FlClash)
 
 [Website](https://koko123as.github.io/LineCat) · [Download](#download) · [Changelog](CHANGELOG.md) · [Build from source](#build-from-source)
 
@@ -129,8 +128,7 @@ Run `dart run tool/package.dart --help` for the remaining options, such as `--ta
 
 ## Support
 
-Starring the repository is the easiest way to support the project. Questions and announcements go to the
-[Telegram channel](https://t.me/FlClash); bugs and feature requests go to
+Starring the repository is the easiest way to support the project. Questions, bugs and feature requests go to
 [GitHub Issues](https://github.com/koko123as/LineCat/issues).
 
 <a href="https://star-history.com/#koko123as/LineCat&Date">
