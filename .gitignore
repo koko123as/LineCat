@@ -81,3 +81,6 @@ devtools_options.yaml
 .fvmrc
 /coverage/lcov.info
 
+
+# UI screenshots rendered by the screenshots workflow
+screenshot_test/goldens/

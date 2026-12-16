@@ -1,0 +1,78 @@
+name: screenshots
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'screenshot_test/**'
+      - '.github/workflows/screenshots.yaml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.50.2'
+
+jobs:
+  screenshots:
+    name: UI screenshots
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: plugins/rust_api/rust
+          cache-directories: .dart_tool/hooks_runner
+          save-if: false
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev
+
+      - name: Fetch CJK fonts
+        run: |
+          mkdir -p "$RUNNER_TEMP/fonts"
+          for weight in Regular Medium Bold; do
+            curl -fsSL -o "$RUNNER_TEMP/fonts/NotoSansSC-$weight.otf" \
+              "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF/SC/NotoSansSC-$weight.otf"
+          done
+          ls -l "$RUNNER_TEMP/fonts"
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Skip the Core build hook
+        run: |
+          yq -i '.hooks.user_defines.setup.build_assets = false' pubspec.yaml
+
+      - name: Render screenshots
+        env:
+          SCREENSHOT_FONTS: ${{ runner.temp }}/fonts
+        run: flutter test screenshot_test --update-goldens --reporter expanded
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots
+          path: screenshot_test/goldens/*.png
+          if-no-files-found: warn
