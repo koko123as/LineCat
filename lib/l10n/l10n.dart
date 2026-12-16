@@ -3453,6 +3453,24 @@ abstract class AppLocalizations {
   /// **'Can\'t save'**
   String get cannotSave;
 
+  /// No description provided for @navigationBarStyle.
+  ///
+  /// In en, this message translates to:
+  /// **'Bottom bar'**
+  String get navigationBarStyle;
+
+  /// No description provided for @floating.
+  ///
+  /// In en, this message translates to:
+  /// **'Floating'**
+  String get floating;
+
+  /// No description provided for @docked.
+  ///
+  /// In en, this message translates to:
+  /// **'Docked'**
+  String get docked;
+
   /// No description provided for @slide.
   ///
   /// In en, this message translates to:

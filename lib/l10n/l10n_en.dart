@@ -1771,6 +1771,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cannotSave => 'Can\'t save';
 
   @override
+  String get navigationBarStyle => 'Bottom bar';
+
+  @override
+  String get floating => 'Floating';
+
+  @override
+  String get docked => 'Docked';
+
+  @override
   String get slide => 'Slide';
 
   @override

@@ -1791,6 +1791,15 @@ class AppLocalizationsFr extends AppLocalizations {
   String get cannotSave => 'Enregistrement impossible';
 
   @override
+  String get navigationBarStyle => 'Barre inférieure';
+
+  @override
+  String get floating => 'Flottante';
+
+  @override
+  String get docked => 'Ancrée';
+
+  @override
   String get slide => 'Glissement';
 
   @override

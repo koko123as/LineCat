@@ -1727,6 +1727,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cannotSave => '无法保存';
 
   @override
+  String get navigationBarStyle => '底栏';
+
+  @override
+  String get floating => '悬浮';
+
+  @override
+  String get docked => '固定';
+
+  @override
   String get slide => '滑动';
 
   @override

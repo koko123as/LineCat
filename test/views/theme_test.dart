@@ -331,6 +331,20 @@ void main() {
   group('home navigation', () {
     AppSettingProps readSetting() => container.read(appSettingProvider);
 
+    testWidgets('picks a floating or docked bottom bar', (tester) async {
+      await pumpThemeView(tester);
+
+      expect(readSetting().floatingNavigationBar, isTrue);
+
+      await tester.tap(find.text('Docked'));
+      await tester.pumpAndSettle();
+      expect(readSetting().floatingNavigationBar, isFalse);
+
+      await tester.tap(find.text('Floating'));
+      await tester.pumpAndSettle();
+      expect(readSetting().floatingNavigationBar, isTrue);
+    });
+
     testWidgets('picks a sliding or fading tab switch', (tester) async {
       await pumpThemeView(tester);
 

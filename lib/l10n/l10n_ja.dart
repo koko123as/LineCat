@@ -1731,6 +1731,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get cannotSave => '保存できません';
 
   @override
+  String get navigationBarStyle => 'ボトムバー';
+
+  @override
+  String get floating => 'フローティング';
+
+  @override
+  String get docked => '固定';
+
+  @override
   String get slide => 'スライド';
 
   @override

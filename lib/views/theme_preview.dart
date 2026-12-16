@@ -172,6 +172,9 @@ class _ThemeLivePreviewState extends ConsumerState<ThemeLivePreview>
       ThemeMode.system => MediaQuery.platformBrightnessOf(context),
     };
     final colorScheme = ref.watch(genColorSchemeProvider(brightness));
+    final floatingBar = ref.watch(
+      appSettingProvider.select((state) => state.floatingNavigationBar),
+    );
     final tabAnimation = ref.watch(
       appSettingProvider.select((state) => state.tabAnimation),
     );
@@ -193,15 +196,20 @@ class _ThemeLivePreviewState extends ConsumerState<ThemeLivePreview>
             child: TweenAnimationBuilder<ColorScheme>(
               tween: _ColorSchemeTween(end: colorScheme),
               duration: _duration,
-              builder: (_, colorScheme, _) => AnimatedBuilder(
-                animation: _slideCurve,
-                builder: (_, _) => MiniScreen(
-                  colorScheme: colorScheme,
-                  selected: _selected,
-                  previous: _previous,
-                  progress: _previous == null ? 1 : _slideCurve.value,
-                  tabAnimation: tabAnimation,
-                  onSelect: _select,
+              builder: (_, colorScheme, _) => AnimatedSwitcher(
+                duration: _duration,
+                child: AnimatedBuilder(
+                  key: ValueKey(floatingBar),
+                  animation: _slideCurve,
+                  builder: (_, _) => MiniScreen(
+                    colorScheme: colorScheme,
+                    floatingBar: floatingBar,
+                    selected: _selected,
+                    previous: _previous,
+                    progress: _previous == null ? 1 : _slideCurve.value,
+                    tabAnimation: tabAnimation,
+                    onSelect: _select,
+                  ),
                 ),
               ),
             ),
@@ -222,6 +230,7 @@ class MiniScreen extends StatelessWidget {
   const MiniScreen({
     super.key,
     required this.colorScheme,
+    required this.floatingBar,
     this.selected = 0,
     this.previous,
     this.progress = 1,
@@ -232,6 +241,7 @@ class MiniScreen extends StatelessWidget {
   static const int destinationCount = 4;
 
   final ColorScheme colorScheme;
+  final bool floatingBar;
   final int selected;
   final int? previous;
   final double progress;
@@ -244,6 +254,7 @@ class MiniScreen extends StatelessWidget {
       child: CustomPaint(
         painter: _MiniScreenPainter(
           colorScheme: colorScheme,
+          floatingBar: floatingBar,
           selected: selected,
           previous: previous,
           progress: progress,
@@ -257,7 +268,10 @@ class MiniScreen extends StatelessWidget {
     }
     return LayoutBuilder(
       builder: (_, constraints) {
-        final geometry = _MiniGeometry(constraints.biggest);
+        final geometry = _MiniGeometry(
+          constraints.biggest,
+          floatingBar: floatingBar,
+        );
         return Stack(
           children: [
             sketch,
@@ -320,10 +334,19 @@ class _DiagonalClipper extends CustomClipper<Path> {
 }
 
 class _MiniGeometry {
-  _MiniGeometry(this.size) : unit = size.width / 20 {
+  _MiniGeometry(this.size, {required bool floatingBar})
+    : unit = size.width / 20 {
     margin = unit * 1.5;
-    pageBottom = unit * 3.6;
-    bar = Rect.fromLTWH(0, size.height - pageBottom, size.width, pageBottom);
+    final barHeight = floatingBar ? unit * 3.2 : unit * 3.6;
+    pageBottom = floatingBar ? 0 : barHeight;
+    bar = floatingBar
+        ? Rect.fromLTWH(
+            margin,
+            size.height - margin - barHeight,
+            size.width - margin * 2,
+            barHeight,
+          )
+        : Rect.fromLTWH(0, size.height - barHeight, size.width, barHeight);
   }
 
   final Size size;
@@ -336,6 +359,7 @@ class _MiniGeometry {
 class _MiniScreenPainter extends CustomPainter {
   const _MiniScreenPainter({
     required this.colorScheme,
+    required this.floatingBar,
     required this.selected,
     required this.previous,
     required this.progress,
@@ -343,6 +367,7 @@ class _MiniScreenPainter extends CustomPainter {
   });
 
   final ColorScheme colorScheme;
+  final bool floatingBar;
   final int selected;
   final int? previous;
   final double progress;
@@ -351,19 +376,35 @@ class _MiniScreenPainter extends CustomPainter {
   static _MiniPage _pageOf(int index) =>
       _MiniPage.values[index % _MiniPage.values.length];
 
-  static void _fill(Canvas canvas, Rect rect, Color color, ShapeBorder shape) {
-    ShapeDecoration(color: color, shape: shape)
+  static void _fill(
+    Canvas canvas,
+    Rect rect,
+    Color color,
+    ShapeBorder shape, {
+    List<BoxShadow>? shadows,
+  }) {
+    ShapeDecoration(color: color, shape: shape, shadows: shadows)
         .createBoxPainter(() {})
         .paint(canvas, rect.topLeft, ImageConfiguration(size: rect.size));
   }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final geometry = _MiniGeometry(size);
+    final geometry = _MiniGeometry(size, floatingBar: floatingBar);
     _paintPages(canvas, geometry);
+    final unit = geometry.unit;
     final dock = SurfaceLevel.floatingOf(colorScheme).colorOf(colorScheme);
-    canvas.drawRect(geometry.bar, Paint()..color = dock);
-    _paintDestinations(canvas, geometry.bar, geometry.unit);
+    if (floatingBar) {
+      final shadow = BoxShadow(
+        color: colorScheme.shadow.withValues(alpha: 0.12),
+        blurRadius: unit,
+        offset: Offset(0, unit * 0.3),
+      );
+      _fill(canvas, geometry.bar, dock, AppShape.full, shadows: [shadow]);
+    } else {
+      canvas.drawRect(geometry.bar, Paint()..color = dock);
+    }
+    _paintDestinations(canvas, geometry.bar, unit);
   }
 
   void _paintPages(Canvas canvas, _MiniGeometry geometry) {
@@ -444,7 +485,17 @@ class _MiniScreenPainter extends CustomPainter {
       if (isSelected) {
         _fill(
           canvas,
-          Rect.fromCenter(center: icon, width: unit * 2.8, height: unit * 1.5),
+          floatingBar
+              ? Rect.fromCenter(
+                  center: center,
+                  width: cell - unit * 0.5,
+                  height: bar.height - unit * 0.5,
+                )
+              : Rect.fromCenter(
+                  center: icon,
+                  width: unit * 2.8,
+                  height: unit * 1.5,
+                ),
           indicator,
           AppShape.full,
         );
@@ -474,6 +525,7 @@ class _MiniScreenPainter extends CustomPainter {
   @override
   bool shouldRepaint(_MiniScreenPainter oldDelegate) {
     return oldDelegate.colorScheme != colorScheme ||
+        oldDelegate.floatingBar != floatingBar ||
         oldDelegate.selected != selected ||
         oldDelegate.previous != previous ||
         oldDelegate.progress != progress ||

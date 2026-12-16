@@ -1212,18 +1212,24 @@ void main() {
       expect(const ThemeProps().toJson(), isNot(contains('schemeVariant')));
     });
 
-    test('ignores the removed liquid glass and floating bar settings', () {
+    test('ignores the removed liquid glass setting', () {
       for (final value in [true, false, 'none', 'standard', 'ultra']) {
         final theme = ThemeProps.fromJson({'liquidGlass': value});
         expect(theme, ThemeProps.fromJson(const {}));
         expect(theme.toJson(), isNot(contains('liquidGlass')));
       }
+    });
+
+    test('keeps the floating bottom bar choice, floating by default', () {
+      expect(AppSettingProps.fromJson(const {}).floatingNavigationBar, isTrue);
       for (final value in [true, false]) {
-        final setting = AppSettingProps.fromJson({
-          'floatingNavigationBar': value,
-        });
-        expect(setting, AppSettingProps.fromJson(const {}));
-        expect(setting.toJson(), isNot(contains('floatingNavigationBar')));
+        expect(
+          roundTrip(
+            AppSettingProps(floatingNavigationBar: value).toJson,
+            AppSettingProps.fromJson,
+          ).floatingNavigationBar,
+          value,
+        );
       }
     });
   });

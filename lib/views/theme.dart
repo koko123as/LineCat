@@ -34,6 +34,8 @@ class ThemeView extends StatelessWidget {
           const SizedBox(height: infoSectionSpacing),
           const ThemePrimaryColorItem(),
           const SizedBox(height: infoSectionSpacing),
+          const _NavigationBarItem(),
+          const SizedBox(height: infoSectionSpacing),
           const _TabAnimationItem(),
           const SizedBox(height: infoSectionSpacing),
           if (system.isMacOS || system.isWindows) ...const [
@@ -60,11 +62,14 @@ class _ThemeModeItem extends ConsumerWidget {
     final themeMode = ref.watch(
       themeSettingProvider.select((state) => state.themeMode),
     );
+    final floatingBar = ref.watch(themeFloatingBarProvider);
     final light = MiniScreen(
       colorScheme: ref.watch(genColorSchemeProvider(Brightness.light)),
+      floatingBar: floatingBar,
     );
     final dark = MiniScreen(
       colorScheme: ref.watch(genColorSchemeProvider(Brightness.dark)),
+      floatingBar: floatingBar,
     );
     return PreviewChoiceGroup<ThemeMode>(
       info: Info(label: appLocalizations.themeMode, glyph: AppGlyphs.sun),
@@ -106,11 +111,13 @@ class _PureBlackItem extends ConsumerWidget {
     final pureBlack = ref.watch(
       themeSettingProvider.select((state) => state.pureBlack),
     );
+    final floatingBar = ref.watch(themeFloatingBarProvider);
     Widget preview(bool pureBlack) => MiniScreenThumb(
       screen: MiniScreen(
         colorScheme: ref.watch(
           genColorSchemeProvider(Brightness.dark, pureBlack: pureBlack),
         ),
+        floatingBar: floatingBar,
       ),
     );
     return PreviewChoiceGroup<bool>(
@@ -140,6 +147,45 @@ class _PureBlackItem extends ConsumerWidget {
   }
 }
 
+class _NavigationBarItem extends ConsumerWidget {
+  const _NavigationBarItem();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appLocalizations = context.appLocalizations;
+    final floatingBar = ref.watch(themeFloatingBarProvider);
+    final colorScheme = context.colorScheme;
+    return PreviewChoiceGroup<bool>(
+      info: Info(
+        label: appLocalizations.navigationBarStyle,
+        glyph: AppGlyphs.layers,
+      ),
+      value: floatingBar,
+      choices: [
+        PreviewChoice(
+          value: true,
+          label: appLocalizations.floating,
+          pictogram: MiniScreenThumb(
+            screen: MiniScreen(colorScheme: colorScheme, floatingBar: true),
+          ),
+        ),
+        PreviewChoice(
+          value: false,
+          label: appLocalizations.docked,
+          pictogram: MiniScreenThumb(
+            screen: MiniScreen(colorScheme: colorScheme, floatingBar: false),
+          ),
+        ),
+      ],
+      onChanged: (value) {
+        ref
+            .read(appSettingProvider.notifier)
+            .update((state) => state.copyWith(floatingNavigationBar: value));
+      },
+    );
+  }
+}
+
 class _TabAnimationItem extends ConsumerWidget {
   const _TabAnimationItem();
 
@@ -149,10 +195,12 @@ class _TabAnimationItem extends ConsumerWidget {
     final tabAnimation = ref.watch(
       appSettingProvider.select((state) => state.tabAnimation),
     );
+    final floatingBar = ref.watch(themeFloatingBarProvider);
     final colorScheme = context.colorScheme;
     Widget switching(TabAnimation tabAnimation) => MiniScreenThumb(
       screen: MiniScreen(
         colorScheme: colorScheme,
+        floatingBar: floatingBar,
         selected: 1,
         previous: 0,
         progress: 0.55,

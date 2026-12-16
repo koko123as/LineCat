@@ -12,6 +12,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'theme_preview.dart';
 
+final themeFloatingBarProvider = appSettingProvider.select(
+  (state) => state.floatingNavigationBar,
+);
+
 class ThemeResetButton extends StatelessWidget {
   const ThemeResetButton({super.key, required this.onPressed});
 
@@ -557,6 +561,7 @@ class _CustomColorPreview extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final floatingBar = ref.watch(themeFloatingBarProvider);
     final level = context.raisedSurfaceLevel;
     Widget screen(Brightness brightness) => ExcludeSemantics(
       child: SizedBox.fromSize(
@@ -570,6 +575,7 @@ class _CustomColorPreview extends ConsumerWidget {
                 colorScheme: ref.watch(
                   genColorSchemeProvider(brightness, color: color),
                 ),
+                floatingBar: floatingBar,
               ),
             ),
           ),

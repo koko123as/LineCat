@@ -1772,6 +1772,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get cannotSave => 'Не удалось сохранить';
 
   @override
+  String get navigationBarStyle => 'Нижняя панель';
+
+  @override
+  String get floating => 'Плавающая';
+
+  @override
+  String get docked => 'Закреплённая';
+
+  @override
   String get slide => 'Сдвиг';
 
   @override
