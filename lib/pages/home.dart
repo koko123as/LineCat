@@ -104,7 +104,7 @@ class _HomeShell extends ConsumerWidget {
                     visible: showBar && floating,
                     child: BarItemPresence.held(
                       child: _NavigationPadding(
-                        child: NavigationDock(
+                        child: PlainNavigationDock(
                           destinations: [
                             for (final item in navigationItems)
                               NavigationDockDestination(

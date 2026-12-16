@@ -93,16 +93,16 @@ void main() {
 
     expect(globalState.navigatorKey.currentContext, isNotNull);
     expect(container.read(viewSizeProvider), const Size(1200, 800));
-    expect(find.byType(FloatingNavigationBar), findsNothing);
+    expect(find.byType(PlainDockBar), findsNothing);
 
     await tester.pump();
 
     expect(find.byType(NavigationSidebar), findsOneWidget);
-    expect(find.byType(FloatingNavigationBar), findsNothing);
+    expect(find.byType(PlainDockBar), findsNothing);
 
     await tester.pump(const Duration(milliseconds: 150));
 
-    expect(find.byType(FloatingNavigationBar), findsNothing);
+    expect(find.byType(PlainDockBar), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -204,7 +204,7 @@ void main() {
       await tester.pump();
       expect(find.text('count: 1'), findsOneWidget);
       expect(find.byType(NavigationSidebar), findsOneWidget);
-      expect(find.byType(FloatingNavigationBar), findsNothing);
+      expect(find.byType(PlainDockBar), findsNothing);
 
       for (var width = 1180.0; width >= 500; width -= 20) {
         tester.view.physicalSize = Size(width, 800);
@@ -215,7 +215,7 @@ void main() {
 
       expect(find.text('count: 1'), findsOneWidget);
       expect(find.byType(NavigationSidebar), findsOneWidget);
-      expect(find.byType(FloatingNavigationBar), findsOneWidget);
+      expect(find.byType(PlainDockBar), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 150));
       expect(tester.takeException(), isNull);
 
@@ -229,7 +229,7 @@ void main() {
 
       await tester.pump(const Duration(milliseconds: 301));
       expect(find.byType(NavigationSidebar), findsNothing);
-      expect(find.byType(FloatingNavigationBar), findsOneWidget);
+      expect(find.byType(PlainDockBar), findsOneWidget);
 
       tester.view.physicalSize = const Size(1200, 800);
       container.read(viewSizeProvider.notifier).value = const Size(1200, 800);
@@ -237,11 +237,11 @@ void main() {
 
       expect(find.text('count: 1'), findsOneWidget);
       expect(find.byType(NavigationSidebar), findsOneWidget);
-      expect(find.byType(FloatingNavigationBar), findsOneWidget);
+      expect(find.byType(PlainDockBar), findsOneWidget);
 
       await tester.pump(const Duration(milliseconds: 301));
       expect(find.byType(NavigationSidebar), findsOneWidget);
-      expect(find.byType(FloatingNavigationBar), findsNothing);
+      expect(find.byType(PlainDockBar), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -423,7 +423,7 @@ void main() {
       );
       await tester.pump();
       expect(find.byType(ToolsView), findsOneWidget);
-      expect(find.byType(FloatingNavigationBar), findsOneWidget);
+      expect(find.byType(PlainDockBar), findsOneWidget);
 
       for (var width = 520.0; width <= 1200; width += 20) {
         tester.view.physicalSize = Size(width, 800);
@@ -727,11 +727,10 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.byType(FloatingNavigationBar), findsOneWidget);
+    expect(find.byType(PlainDockBar), findsOneWidget);
 
-    FloatingNavigationBar navBar() => tester.widget<FloatingNavigationBar>(
-      find.byType(FloatingNavigationBar),
-    );
+    PlainDockBar navBar() =>
+        tester.widget<PlainDockBar>(find.byType(PlainDockBar));
 
     await tester.tap(_glyph(AppGlyphs.tools));
     await tester.pumpAndSettle();
@@ -741,8 +740,7 @@ void main() {
 
     bool focusInNav() {
       final context = FocusManager.instance.primaryFocus?.context;
-      return context?.findAncestorWidgetOfExactType<FloatingNavigationBar>() !=
-          null;
+      return context?.findAncestorWidgetOfExactType<PlainDockBar>() != null;
     }
 
     for (var i = 0; i < 20 && !focusInNav(); i++) {
@@ -825,9 +823,8 @@ void main() {
     await tester.tap(_glyph(AppGlyphs.proxies));
     await tester.pumpAndSettle();
 
-    int selectedIndex() => tester
-        .widget<FloatingNavigationBar>(find.byType(FloatingNavigationBar))
-        .selectedIndex;
+    int selectedIndex() =>
+        tester.widget<PlainDockBar>(find.byType(PlainDockBar)).selectedIndex;
 
     expect(selectedIndex(), 1);
     expect(find.text('page:proxies active:true'), findsOneWidget);
@@ -1021,7 +1018,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.byType(FloatingNavigationBar), findsNothing);
+    expect(find.byType(PlainDockBar), findsNothing);
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.text('page:dashboard inset:0.0'), findsOneWidget);
 
@@ -1038,7 +1035,7 @@ void main() {
         .update((state) => state.copyWith(floatingNavigationBar: true));
     await tester.pumpAndSettle();
     expect(find.byType(NavigationBar), findsNothing);
-    expect(find.byType(FloatingNavigationBar), findsOneWidget);
+    expect(find.byType(PlainDockBar), findsOneWidget);
     expect(find.textContaining('page:tools inset:'), findsOneWidget);
     expect(find.text('page:tools inset:0.0'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -1094,7 +1091,7 @@ void main() {
     await tester.pump();
 
     final dockInset = NavigationDock.insetOf(
-      tester.element(find.byType(NavigationDock)),
+      tester.element(find.byType(PlainNavigationDock)),
     );
     final bodyBottom = tester
         .getRect(find.byKey(const ValueKey('body')))
@@ -2604,7 +2601,7 @@ void main() {
             MediaQuery.paddingOf(kept),
             EdgeInsets.only(left: width <= 600 ? 10 : 0, bottom: 24),
           );
-          expect(find.byType(FloatingNavigationBar), findsNothing);
+          expect(find.byType(PlainDockBar), findsNothing);
           expect(find.byType(NavigationBar), findsNothing);
           expect(results, isEmpty);
         }
@@ -2612,13 +2609,13 @@ void main() {
         Navigator.of(tester.element(page)).pop('done');
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
-        expect(find.byType(NavigationDock), findsNothing);
+        expect(find.byType(PlainNavigationDock), findsNothing);
         expect(find.byType(NavigationBar), findsNothing);
         await tester.pumpAndSettle();
         expect(page, findsNothing);
         expect(results, ['done']);
         expect(
-          find.byType(floating ? FloatingNavigationBar : NavigationBar),
+          find.byType(floating ? PlainDockBar : NavigationBar),
           findsOneWidget,
         );
         final opener = tester.element(find.text('Open page'));
@@ -2780,7 +2777,7 @@ void main() {
       Navigator.of(first).pop('one');
       await tester.pumpAndSettle();
       await resize(tester, container, 500);
-      expect(find.byType(FloatingNavigationBar), findsOneWidget);
+      expect(find.byType(PlainDockBar), findsOneWidget);
       await resize(tester, container, 1200);
       labels.toPage(PageLabel.logs);
       await tester.pumpAndSettle();
@@ -2840,7 +2837,7 @@ void main() {
       await tester.tap(finish);
       await tester.pumpAndSettle();
       expect(results, ['done']);
-      expect(find.byType(FloatingNavigationBar), findsOneWidget);
+      expect(find.byType(PlainDockBar), findsOneWidget);
     });
 
     testWidgets('a new page pushed during exit keeps the destination', (
@@ -2861,7 +2858,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('next'), findsOneWidget);
       expect(Navigator.of(tester.element(find.text('next'))), same(navigator));
-      expect(find.byType(FloatingNavigationBar), findsNothing);
+      expect(find.byType(PlainDockBar), findsNothing);
       navigator.pop();
       await resize(tester, container, 1200);
       expect(
@@ -2881,7 +2878,7 @@ void main() {
         isTrue,
       );
       await resize(tester, container, 500);
-      expect(find.byType(FloatingNavigationBar), findsOneWidget);
+      expect(find.byType(PlainDockBar), findsOneWidget);
       await tester.tap(_glyph(AppGlyphs.tools));
       await tester.pumpAndSettle();
       expect(container.read(shownPageLabelProvider), PageLabel.tools);
