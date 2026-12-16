@@ -19,6 +19,7 @@ import 'package:vector_graphics/vector_graphics_compat.dart'
 import 'card.dart';
 
 const _ipChipGap = 4.0;
+const _codeChipGap = 4.0;
 
 const _flagMask =
     '<mask id="a"><circle cx="256" cy="256" r="256" fill="#fff"/></mask>'
@@ -117,12 +118,19 @@ class OutboundExitRow extends StatelessWidget {
     return Row(
       spacing: 12,
       children: [
-        _CountryBadge(
-          flag: flag,
-          size: badgeSize,
-          active: active,
-          checking: checking,
-          onRefresh: onRefresh,
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: _codeChipGap,
+          children: [
+            _CountryBadge(
+              flag: flag,
+              size: badgeSize,
+              active: active,
+              checking: checking,
+              onRefresh: onRefresh,
+            ),
+            _CountryCode(flag: flag, large: large),
+          ],
         ),
         Expanded(
           child: Column(
@@ -367,9 +375,59 @@ class _CircleFlag extends StatelessWidget {
       renderingStrategy: RenderingStrategy.raster,
       semanticsLabel: code.toUpperCase(),
       placeholderBuilder: (_) => SkeletonPill(width: size, height: size),
-      imageBuilder: (_, flag) => _MarkShadow(child: flag),
+      imageBuilder: (_, flag) => _MarkShadow(
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: DashboardColors.of(context).tone2,
+            shape: AppShape.circle,
+          ),
+          child: SizedBox.square(
+            dimension: size,
+            // The flag sits small inside its disc, half as wide.
+            child: Padding(padding: EdgeInsets.all(size / 4), child: flag),
+          ),
+        ),
+      ),
       errorBuilder: (_, _, _) => _MarkShadow(child: fallback),
     );
+  }
+}
+
+double _codeChipHeight(bool large) => large ? 22 : 20;
+
+/// The country's code under its flag, as the data spells it.
+class _CountryCode extends StatelessWidget {
+  const _CountryCode({required this.flag, required this.large});
+
+  final ExitFlag flag;
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) {
+    final height = _codeChipHeight(large);
+    return switch (flag) {
+      AwaitedFlag() => SkeletonPill(width: 28, height: height),
+      CountryFlag(:final code) => ExcludeSemantics(
+        child: Container(
+          height: height,
+          constraints: BoxConstraints(minWidth: height),
+          padding: const EdgeInsets.symmetric(horizontal: 7),
+          alignment: Alignment.center,
+          decoration: ShapeDecoration(
+            color: DashboardColors.of(context).tone,
+            shape: AppShape.full,
+          ),
+          child: Text(
+            code.toUpperCase(),
+            maxLines: 1,
+            style: AppTextStyle.caption2
+                .of(context, emphasized: true)
+                .copyWith(color: context.colorScheme.onSurfaceVariant),
+          ),
+        ),
+      ),
+      UnknownFlag() => SizedBox(height: height),
+    };
   }
 }
 

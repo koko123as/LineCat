@@ -789,6 +789,38 @@ void main() {
       expect(find.byGlyph(AppGlyphs.proxies), findsOneWidget);
     });
 
+    testWidgets('names the country in a chip under its small flag', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app((_, _) async => _residential, density: DashboardDensity.mobile),
+      );
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(commonDuration));
+      await tester.pump();
+
+      expect(_flag('GB'), findsOneWidget);
+      expect(find.text('GB'), findsOneWidget);
+      final flag = tester.getRect(_flag('GB'));
+      final code = tester.getRect(find.text('GB'));
+      expect(flag.width, lessThanOrEqualTo(32));
+      expect(code.top, greaterThanOrEqualTo(flag.bottom));
+      expect(code.center.dx, closeTo(flag.center.dx, 1));
+      expect(tester.getRect(find.text(_ip)).left, greaterThan(code.right));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('leaves the code out until a country is known', (tester) async {
+      await tester.pumpWidget(movableApp());
+      await tester.pump();
+
+      ipsOf(tester).moveTo('');
+      await tester.pump();
+
+      expect(find.text('GB'), findsNothing);
+      expect(find.byGlyph(AppGlyphs.proxies), findsOneWidget);
+    });
+
     testWidgets('fits a phone', (tester) async {
       await tester.pumpWidget(
         _app((_, _) async => _residential, density: DashboardDensity.mobile),
