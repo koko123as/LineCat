@@ -138,13 +138,16 @@ class AppEnvManager extends ConsumerWidget {
 
   const AppEnvManager({super.key, required this.child});
 
+  @visibleForTesting
+  static bool debugBuild = kDebugMode;
+
   String? _bannerMessage({required bool safeMode}) {
     if (safeMode) {
       return 'SAFE MODE';
     }
     // Release prereleases look exactly like stable builds; only local debug
     // runs of a non-stable env keep a corner marker.
-    return kDebugMode && globalState.isPre ? 'DEBUG' : null;
+    return debugBuild && globalState.isPre ? 'DEBUG' : null;
   }
 
   @override
