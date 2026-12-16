@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,9 +27,9 @@ import 'package:season_cat/views/theme.dart';
 import '../test/helpers/test_app.dart';
 import '../test/helpers/test_profiles.dart';
 
-// Renders the screens CI publishes as images: run with
-// `flutter test screenshot_test --update-goldens` and SCREENSHOT_FONTS naming
-// a directory of CJK font files.
+// Renders the screens CI publishes as images into screenshot_test/goldens:
+// run `flutter test screenshot_test` with SCREENSHOT_FONTS naming a directory
+// of CJK font files.
 
 const _sans = 'ScreenshotSans';
 const _ip = '203.0.113.9';
@@ -170,11 +172,25 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
-Future<void> _capture(String name) =>
-    expectLater(find.byKey(_shot), matchesGoldenFile('goldens/$name.png'));
+Future<void> _capture(WidgetTester tester, String name) async {
+  final boundary = tester.renderObject<RenderRepaintBoundary>(
+    find.byKey(_shot),
+  );
+  await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 3);
+    final png = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    final file = File('screenshot_test/goldens/$name.png');
+    await file.parent.create(recursive: true);
+    await file.writeAsBytes(png!.buffer.asUint8List());
+  });
+}
 
 void main() {
-  setUpAll(_loadFonts);
+  setUpAll(() async {
+    WidgetsApp.debugAllowBannerOverride = false;
+    await _loadFonts();
+  });
 
   for (final floating in [true, false]) {
     testWidgets('home with a ${floating ? 'floating' : 'fixed'} bottom bar', (
@@ -193,7 +209,7 @@ void main() {
           .update((state) => state.copyWith(floatingNavigationBar: floating));
       await _settle(tester);
 
-      await _capture(floating ? '01_home_floating' : '02_home_fixed');
+      await _capture(tester, floating ? '01_home_floating' : '02_home_fixed');
       expect(tester.takeException(), isNull);
     });
   }
@@ -206,7 +222,7 @@ void main() {
       overrides: [profilesProvider.overrideWith(TestProfiles.new)],
     );
 
-    await _capture('03_theme');
+    await _capture(tester, '03_theme');
     expect(tester.takeException(), isNull);
   });
 
@@ -218,7 +234,7 @@ void main() {
       overrides: _statusOverrides(),
     );
 
-    await _capture('04_status_card_jp');
+    await _capture(tester, '04_status_card_jp');
     expect(find.text('JP'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -245,7 +261,7 @@ void main() {
         wrap: (child) => AppEnvManager(child: child),
       );
 
-      await _capture(debugBuild ? '06_pre_debug' : '05_pre_release');
+      await _capture(tester, debugBuild ? '06_pre_debug' : '05_pre_release');
       expect(find.byType(Banner), debugBuild ? findsOneWidget : findsNothing);
       expect(tester.takeException(), isNull);
     });

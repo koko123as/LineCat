@@ -67,7 +67,7 @@ jobs:
       - name: Render screenshots
         env:
           SCREENSHOT_FONTS: ${{ runner.temp }}/fonts
-        run: flutter test screenshot_test --update-goldens --reporter expanded
+        run: flutter test screenshot_test --reporter expanded
 
       - name: Upload screenshots
         if: always()
