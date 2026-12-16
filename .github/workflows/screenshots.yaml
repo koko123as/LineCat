@@ -43,18 +43,12 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
-      - name: Install Linux build dependencies
+      - name: Install Linux build dependencies and CJK fonts
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev
-
-      - name: Fetch CJK fonts
-        run: |
+          sudo apt-get install -y libgtk-3-dev fonts-noto-cjk
           mkdir -p "$RUNNER_TEMP/fonts"
-          for weight in Regular Medium Bold; do
-            curl -fsSL -o "$RUNNER_TEMP/fonts/NotoSansSC-$weight.otf" \
-              "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF/SC/NotoSansSC-$weight.otf"
-          done
+          find /usr/share/fonts -name 'NotoSansCJK-*.ttc' -exec cp {} "$RUNNER_TEMP/fonts" \;
           ls -l "$RUNNER_TEMP/fonts"
 
       - name: Install dependencies
