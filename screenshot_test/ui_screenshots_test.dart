@@ -83,15 +83,15 @@ Future<void> _loadFonts() async {
   await loader.load();
 }
 
-List<Override> _statusOverrides() => [
+List<Override> _statusOverrides({String country = 'JP'}) => [
   profilesProvider.overrideWithValue(const [_profile]),
   suspendProvider.overrideWithValue(false),
   rootAccessProvider.overrideWith((_) async => false),
   outboundIpProbeProvider.overrideWithBuild(
-    (_, _) => const RoutedProbeState({
+    (_, _) => RoutedProbeState({
       routedOutbound: ProbeEntry(
         phase: ProbePhase.fresh,
-        value: IpInfo(ip: _ip, countryCode: 'JP'),
+        value: IpInfo(ip: _ip, countryCode: country),
       ),
     }),
   ),
@@ -238,6 +238,21 @@ void main() {
 
     await _capture(tester, '04_status_card_jp');
     expect(find.text('JP'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('status card with a flag that has no white field', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      child: _statusPage(),
+      size: const Size(390, 420),
+      overrides: _statusOverrides(country: 'US'),
+    );
+
+    await _capture(tester, '07_status_card_us');
+    expect(find.text('US'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
