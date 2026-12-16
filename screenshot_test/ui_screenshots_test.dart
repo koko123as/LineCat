@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:riverpod/misc.dart' show Override;
 import 'package:season_cat/core/service_probe.dart' show routedOutbound;
 import 'package:season_cat/enum/enum.dart';
 import 'package:season_cat/manager/app_manager.dart';
