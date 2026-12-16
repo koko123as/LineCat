@@ -13,5 +13,6 @@ class SeasonCatApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         UsageCollector.launch()
+        TileService.syncWithRunState(this)
     }
 }

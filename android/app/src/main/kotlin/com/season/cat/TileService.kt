@@ -1,8 +1,11 @@
 package com.season.cat
 
 import android.annotation.SuppressLint
+import android.content.ComponentName
+import android.content.Context
 import android.os.Build
 import android.service.quicksettings.Tile
+import com.season.cat.common.GlobalState
 import com.season.cat.common.QuickAction
 import com.season.cat.common.quickIntent
 import com.season.cat.common.toPendingIntent
@@ -59,6 +62,28 @@ class TileService : android.service.quicksettings.TileService() {
         } else {
             @Suppress("DEPRECATION")
             startActivityAndCollapse(intent)
+        }
+    }
+
+    companion object {
+        /**
+         * The tile only collects [ServiceState.runState] while SystemUI listens, so a switch made
+         * inside the app would leave the cached tile stale until the shade is pulled down.
+         * Asking SystemUI to bind on every change lets [onStartListening] repaint it.
+         */
+        fun syncWithRunState(context: Context) {
+            val component = ComponentName(context, TileService::class.java)
+            GlobalState.launch {
+                // A StateFlow already skips repeats, so every value here is a change.
+                ServiceState.runState.collect {
+                    try {
+                        android.service.quicksettings.TileService.requestListeningState(context, component)
+                    } catch (e: Exception) {
+                        // Some OEMs throw here, e.g. when the tile was never added.
+                        GlobalState.log("Unable to request tile listening state: $e")
+                    }
+                }
+            }
         }
     }
 }
