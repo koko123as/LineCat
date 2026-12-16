@@ -627,6 +627,7 @@ jobs:
         run: dart run tool/package.dart check dist
 
       - name: Release
+        id: release
         uses: softprops/action-gh-release@v2
         with:
           files: ./dist/*
@@ -695,8 +696,10 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: dart tool/publish.dart telegram "$TAG"
 
-      # Runs last, so a failed cleanup holds back no announcement or package.
+      # Runs last, so a failed cleanup holds back no announcement or package,
+      # and runs even when the Telegram post fails, once the release is up.
       - name: Delete superseded prereleases
+        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
