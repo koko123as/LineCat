@@ -249,6 +249,20 @@ Finder _markShadow() => find.descendant(
   ),
 );
 
+Finder _badgeDisc() => find.descendant(
+  of: _badge(),
+  matching: find.byWidgetPredicate(
+    (widget) => switch (widget) {
+      DecoratedBox(
+        position: DecorationPosition.background,
+        decoration: ShapeDecoration(:final color?),
+      ) =>
+        color.a > 0,
+      _ => false,
+    },
+  ),
+);
+
 double _rootGlow(WidgetTester tester) {
   final paint = tester.widget<CustomPaint>(
     find
@@ -614,15 +628,39 @@ void main() {
 
       expect(_badgeSkeleton(), findsOneWidget);
       final held = tester.getSize(_badgeSkeleton());
-      expect(_markShadow(), findsNothing);
 
       flags.release.complete();
       await tester.runAsync(() => Future<void>.delayed(commonDuration));
       await tester.pump();
 
       expect(_badgeSkeleton(), findsNothing);
-      expect(tester.getSize(_markShadow()), held);
+      expect(tester.getSize(_flag('GB')), held);
     });
+
+    testWidgets(
+      'fills its circle with the round flag, with nothing behind it',
+      (tester) async {
+        await tester.pumpWidget(
+          _app((_, _) async => _residential, density: DashboardDensity.mobile),
+        );
+        await tester.pump();
+        await tester.runAsync(() => Future<void>.delayed(commonDuration));
+        await tester.pump();
+
+        final badge = tester.getSize(_badge());
+        final flag = tester.getRect(_flag('GB'));
+        expect(flag.size, badge);
+        expect(flag.width, 32);
+        expect(_markShadow(), findsNothing);
+        expect(_badgeDisc(), findsNothing);
+        expect(
+          find.descendant(of: _flag('GB'), matching: find.byType(Padding)),
+          findsNothing,
+        );
+        expect(find.text('GB'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('has a flag asset for the country, or a globe', (tester) async {
       Future<ByteData> flag(String code) =>

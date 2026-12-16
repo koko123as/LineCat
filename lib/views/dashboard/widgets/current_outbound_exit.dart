@@ -329,7 +329,7 @@ class _CountryBadgeState extends State<_CountryBadge> {
                       size: size,
                       fallback: unknown,
                     ),
-                    UnknownFlag() => _MarkShadow(child: unknown),
+                    UnknownFlag() => unknown,
                   },
                   Positioned.fill(
                     child: OverflowBox(
@@ -375,20 +375,10 @@ class _CircleFlag extends StatelessWidget {
       renderingStrategy: RenderingStrategy.raster,
       semanticsLabel: code.toUpperCase(),
       placeholderBuilder: (_) => SkeletonPill(width: size, height: size),
-      imageBuilder: (_, flag) => _MarkShadow(
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            color: DashboardColors.of(context).tone2,
-            shape: AppShape.circle,
-          ),
-          child: SizedBox.square(
-            dimension: size,
-            // The flag sits small inside its disc, half as wide.
-            child: Padding(padding: EdgeInsets.all(size / 4), child: flag),
-          ),
-        ),
-      ),
-      errorBuilder: (_, _, _) => _MarkShadow(child: fallback),
+      // The round flag itself fills the circle edge to edge, as FlClash draws
+      // it: no disc, ring or shadow behind it.
+      imageBuilder: (_, flag) => SizedBox.square(dimension: size, child: flag),
+      errorBuilder: (_, _, _) => fallback,
     );
   }
 }
@@ -428,23 +418,6 @@ class _CountryCode extends StatelessWidget {
       ),
       UnknownFlag() => SizedBox(height: height),
     };
-  }
-}
-
-class _MarkShadow extends StatelessWidget {
-  const _MarkShadow({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        shape: AppShape.circle,
-        shadows: DashboardShadows.mark(context),
-      ),
-      child: child,
-    );
   }
 }
 
