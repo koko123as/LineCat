@@ -31,6 +31,18 @@ void main() {
     expect(find.byType(Banner), findsNothing);
   });
 
+  testWidgets('a debug run of a prerelease env is marked DEBUG', (
+    tester,
+  ) async {
+    globalState.appEnv = 'pre';
+    addTearDown(() => globalState.appEnv = 'stable');
+
+    await pump(tester, safeMode: false);
+
+    final banner = tester.widget<Banner>(find.byType(Banner));
+    expect(banner.message, 'DEBUG');
+  });
+
   testWidgets('a safe mode build is bannered on any channel', (tester) async {
     await pump(tester, safeMode: true);
 
