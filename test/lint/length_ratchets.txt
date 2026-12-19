@@ -61,7 +61,7 @@ file-lines test/providers/state_derived_test.dart 1767
 file-lines test/views/access_test.dart 922
 file-lines test/views/clash_providers_view_test.dart 635
 file-lines test/views/custom_profile_edit_test.dart 1111
-file-lines test/views/dashboard/current_outbound_test.dart 1593
+file-lines test/views/dashboard/current_outbound_test.dart 1594
 file-lines test/views/dashboard/edit_test.dart 1320
 file-lines test/views/dashboard/live_status_test.dart 2091
 file-lines test/views/dashboard/profiles_card_test.dart 697

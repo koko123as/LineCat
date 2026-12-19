@@ -2,8 +2,8 @@
 
 Read this only when changing the glass: the panes, their capture, the shader or which surfaces wear it.
 
-`ThemeProps.liquidGlass` picks a `LiquidGlassMode`, `none` by default, and reaches widgets as `LiquidGlassScope`, on for
-`standard` and `ultra` with that `LiquidGlassQuality`, from `PrismApp`'s `liquidGlass`. With it on, `Scaffold`
+SeasonCat has no liquid glass setting: the app leaves `PrismApp`'s `liquidGlass` unset, so `LiquidGlassScope` is off and
+the panes below are drawn only where a test turns them on with a `LiquidGlassQuality`. With it on, `Scaffold`
 passes `glass` to the bar's `TonalButtonTheme`,
 which puts a `LiquidGlass` pane behind each button through `ButtonStyle.backgroundBuilder` and one behind a
 `TonalButtonGroup`; the navigation dock's bar and lifted lens become panes as well, and so do a `GooSurface`, which

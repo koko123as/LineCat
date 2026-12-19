@@ -767,7 +767,8 @@ void main() {
       try {
         ipsOf(tester).recheck();
         await tester.pump();
-        expect(flagPaints, isPositive);
+        // The flag keeps its own fade layer; the ring leaves it unpainted.
+        expect(flagPaints, 0);
         await tester.pump(const Duration(milliseconds: 50));
         flagPaints = 0;
         await tester.pump(const Duration(milliseconds: 100));
