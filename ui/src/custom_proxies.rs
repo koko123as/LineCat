@@ -704,6 +704,12 @@ pub static FIELDS: &[Field] = &[
         "握手超时（秒）",
     ),
     e(
+        "handshakeOnly",
+        &["handshake-only"],
+        Toggle,
+        "固定出口（仅握手走前置代理）",
+    ),
+    e(
         "keepAliveInterval",
         &["keep-alive-interval"],
         Number,
@@ -1592,6 +1598,7 @@ impl CustomProxy {
                 any(&["hysteria", "tuic", "shadowquic"])
             }
             "handshakeTimeout" => any(&["hysteria2", "masque", "openvpn"]),
+            "handshakeOnly" => t == "masque",
             "keepAliveInterval" | "quicVersions" => t == "shadowquic",
             "initialStreamWindow"
             | "maxStreamWindow"
@@ -2491,6 +2498,17 @@ mod tests {
     }
 
     #[test]
+    fn handshake_only_is_a_masque_switch() {
+        let m = proxy(json!({"name": "m", "type": "masque"}));
+        assert!(names(&m.options()).contains(&"handshakeOnly"));
+        let on = m.with_field(field_ref("handshakeOnly"), Some(true.into()));
+        assert_eq!(on.definition["handshake-only"], true);
+        let wg = on.with_type("wireguard");
+        assert!(!names(&wg.options()).contains(&"handshakeOnly"));
+        assert!(wg.definition.get("handshake-only").is_none());
+    }
+
+    #[test]
     fn openvpn_and_naive_read_their_own_keys() {
         let o = proxy(json!({"name": "o", "type": "openvpn"}));
         assert_eq!(names(&o.fields()), ["ca", "username", "password"]);
@@ -2893,6 +2911,7 @@ serverIp text+ ip
 heartbeatInterval number+ heartbeat-interval
 requestTimeout number+ request-timeout
 handshakeTimeout number+ handshake-timeout
+handshakeOnly toggle+ handshake-only
 keepAliveInterval number+ keep-alive-interval
 quicVersions list+ quic-versions
 maxUdpRelayPacketSize number+ max-udp-relay-packet-size

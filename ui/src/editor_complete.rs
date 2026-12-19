@@ -1068,6 +1068,14 @@ mod tests {
     }
 
     #[test]
+    fn a_masque_proxy_completes_its_handshake_only_switch() {
+        let text = "proxies:\n  - name: w\n    type: masque\n    handshake-o|";
+        assert!(labels(at(CONFIG, text)).contains(&"handshake-only".to_string()));
+        let value = "proxies:\n  - name: w\n    type: masque\n    handshake-only: t|";
+        assert_eq!(labels(at(CONFIG, value)), ["true"]);
+    }
+
+    #[test]
     fn rules_complete_types_and_policies() {
         let text = "proxy-groups:\n  - name: Auto\n    type: url-test\nrules:\n  - DOMAIN-SU|";
         let c = at(CONFIG, text).unwrap();
