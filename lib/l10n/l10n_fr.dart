@@ -516,11 +516,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get systemProxy => 'Proxy système';
 
   @override
-  String get safeMode => 'Mode sans échec';
+  String get developerNoSystemChanges =>
+      'Ne modifie pas les réglages du système';
 
   @override
-  String safeModeAppTitle(Object appName) {
-    return '$appName (mode sans échec)';
+  String developerAppTitle(Object appName) {
+    return '$appName Developer';
   }
 
   @override
@@ -1752,9 +1753,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get none => 'Aucun';
 
   @override
-  String get advancedConfig => 'Configuration avancée';
-
-  @override
   String get addRule => 'Ajouter une règle';
 
   @override
@@ -1768,6 +1766,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get customExit => 'Sortie personnalisée';
+
+  @override
+  String get existingExits => 'Sorties existantes';
 
   @override
   String get inputExitName => 'Saisissez le nom de la sortie';
@@ -2303,9 +2304,6 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get customProfile => 'Personnalisé';
-
-  @override
-  String get customResources => 'Personnalisé';
 
   @override
   String get unknownNetworkError => 'Erreur réseau inconnue';
@@ -3877,6 +3875,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get usedShort => 'utilisé';
 
   @override
+  String get proxyGroupsShort => 'Groupes';
+
+  @override
   String profileUpdatedAt(Object time) {
     return 'Mis à jour $time';
   }
@@ -4405,8 +4406,8 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String mitmExitModules(Object modules) {
-    return 'Des modules : $modules';
+  String mitmExitProfileNote(Object name) {
+    return 'Ce réglage concerne uniquement « $name ». Chaque profil a son propre réglage.';
   }
 
   @override
@@ -4650,6 +4651,14 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible de lire les hôtes de ce module';
 
   @override
+  String mitmModuleReadFailed(Object error) {
+    return 'Lecture impossible : $error';
+  }
+
+  @override
+  String get mitmModuleFileMissing => 'Fichier du module introuvable';
+
+  @override
   String get skipServerCertVerify =>
       'Ignorer la vérification du certificat serveur';
 
@@ -4711,6 +4720,13 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get updateInstallFailed =>
       'Impossible d\'installer la mise à jour. Vous pouvez la télécharger depuis la page de publication.';
+
+  @override
+  String get updateInstallPermissionRequired => 'Autorisation requise';
+
+  @override
+  String get updateInstallPermissionDesc =>
+      'SeasonCat n’est pas encore autorisé à installer des applications, Android bloquerait donc cette mise à jour. Activez « Installer des applis inconnues » pour SeasonCat dans les réglages système, puis revenez installer la mise à jour.';
 
   @override
   String get updateNotVerified =>
@@ -4960,9 +4976,6 @@ class AppLocalizationsFr extends AppLocalizations {
       'Les conditions d’un même champ en demandent une seule, celles de champs différents toutes.';
 
   @override
-  String get meshNetworks => 'Réseau maillé';
-
-  @override
   String get enableTailscale => 'Activer Tailscale';
 
   @override
@@ -5002,6 +5015,10 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get tailnetStartHint =>
       'Tailscale se connectera automatiquement au démarrage du service SeasonCat.';
+
+  @override
+  String get tailnetSuspendedDesc =>
+      'Tailscale se connectera automatiquement à la fin de la suspension de SeasonCat.';
 
   @override
   String get tailnetRetryHint =>
@@ -5056,6 +5073,21 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get tailnetRouting => 'Routage';
+
+  @override
+  String get tailnetInboundPorts => 'Ports entrants';
+
+  @override
+  String get tailnetInboundPortsNote =>
+      'Les appareils de votre tailnet peuvent accéder à ces ports de cet appareil via son adresse Tailscale.';
+
+  @override
+  String get tailnetInboundPortInvalid =>
+      'Saisissez des ports de 1 à 65535, séparés par des virgules.';
+
+  @override
+  String get tailnetInboundTcpReserved =>
+      'Le port TCP 1 est utilisé par Tailscale.';
 
   @override
   String get tailnetOfficial => 'Tailscale';
@@ -5272,4 +5304,32 @@ class AppLocalizationsFr extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get profileResources => 'Ressources de profil';
+
+  @override
+  String get resourcesBasic => 'De base';
+
+  @override
+  String get resourcesAdvanced => 'Avancées';
+
+  @override
+  String get coreGroup => 'Cœur';
+
+  @override
+  String get mitmTrustUnknown => 'État inconnu';
+
+  @override
+  String get certificate => 'Certificat';
+
+  @override
+  String get mitmNoCertificateTip =>
+      'Le déchiffrement HTTPS nécessite un certificat racine que SeasonCat génère sur cet appareil.';
+
+  @override
+  String get generate => 'Générer';
+
+  @override
+  String get mitmTrustNotGenerated => 'Non généré';
 }

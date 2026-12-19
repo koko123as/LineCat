@@ -4,7 +4,7 @@ import 'package:season_cat/common/window.dart';
 import 'package:season_cat/models/config.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rust_api/window.dart';
+import 'package:native/window.dart';
 
 import '../helpers/fake_desktop_window.dart';
 

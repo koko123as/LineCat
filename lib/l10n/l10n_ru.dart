@@ -508,11 +508,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get systemProxy => 'Системный прокси';
 
   @override
-  String get safeMode => 'Безопасный режим';
+  String get developerNoSystemChanges => 'Не изменяет системные настройки';
 
   @override
-  String safeModeAppTitle(Object appName) {
-    return '$appName (Безопасный режим)';
+  String developerAppTitle(Object appName) {
+    return '$appName Developer';
   }
 
   @override
@@ -1733,9 +1733,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get none => 'Нет';
 
   @override
-  String get advancedConfig => 'Расширенная конфигурация';
-
-  @override
   String get addRule => 'Добавить правило';
 
   @override
@@ -1749,6 +1746,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get customExit => 'Свой выход';
+
+  @override
+  String get existingExits => 'Существующие выходы';
 
   @override
   String get inputExitName => 'Введите название выхода';
@@ -2280,9 +2280,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get customProfile => 'Пользовательский';
-
-  @override
-  String get customResources => 'Пользовательские';
 
   @override
   String get unknownNetworkError => 'Неизвестная сетевая ошибка';
@@ -3845,6 +3842,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get usedShort => 'использовано';
 
   @override
+  String get proxyGroupsShort => 'Группы';
+
+  @override
   String profileUpdatedAt(Object time) {
     return 'Обновлено $time';
   }
@@ -4361,8 +4361,8 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String mitmExitModules(Object modules) {
-    return 'Из модулей: $modules';
+  String mitmExitProfileNote(Object name) {
+    return 'Настройка действует только для профиля «$name». У каждого профиля своя настройка.';
   }
 
   @override
@@ -4602,6 +4602,14 @@ class AppLocalizationsRu extends AppLocalizations {
   String get mitmModuleHostsUnread => 'Не удалось прочитать хосты этого модуля';
 
   @override
+  String mitmModuleReadFailed(Object error) {
+    return 'Не удалось прочитать: $error';
+  }
+
+  @override
+  String get mitmModuleFileMissing => 'Файл модуля не найден';
+
+  @override
   String get skipServerCertVerify => 'Пропускать проверку сертификата сервера';
 
   @override
@@ -4659,6 +4667,13 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get updateInstallFailed =>
       'Не удалось установить обновление. Его можно скачать на странице релиза.';
+
+  @override
+  String get updateInstallPermissionRequired => 'Требуется разрешение';
+
+  @override
+  String get updateInstallPermissionDesc =>
+      'У SeasonCat ещё нет разрешения на установку приложений, поэтому Android заблокирует это обновление. Включите «Установка неизвестных приложений» для SeasonCat в настройках системы, затем вернитесь и установите обновление.';
 
   @override
   String get updateNotVerified =>
@@ -4908,9 +4923,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Условия по одному полю объединяются через «или», по разным полям — через «и».';
 
   @override
-  String get meshNetworks => 'Mesh-сеть';
-
-  @override
   String get enableTailscale => 'Включить Tailscale';
 
   @override
@@ -4949,6 +4961,10 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get tailnetStartHint =>
       'Tailscale подключится автоматически после запуска службы SeasonCat.';
+
+  @override
+  String get tailnetSuspendedDesc =>
+      'Tailscale подключится автоматически, когда SeasonCat выйдет из режима приостановки.';
 
   @override
   String get tailnetRetryHint =>
@@ -5003,6 +5019,20 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get tailnetRouting => 'Маршрутизация';
+
+  @override
+  String get tailnetInboundPorts => 'Входящие порты';
+
+  @override
+  String get tailnetInboundPortsNote =>
+      'Устройства вашего tailnet могут подключаться к этим портам данного устройства по его адресу Tailscale.';
+
+  @override
+  String get tailnetInboundPortInvalid =>
+      'Введите порты от 1 до 65535 через запятую.';
+
+  @override
+  String get tailnetInboundTcpReserved => 'TCP-порт 1 занят Tailscale.';
 
   @override
   String get tailnetOfficial => 'Tailscale';
@@ -5220,4 +5250,32 @@ class AppLocalizationsRu extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get profileResources => 'Ресурсы профилей';
+
+  @override
+  String get resourcesBasic => 'Основные';
+
+  @override
+  String get resourcesAdvanced => 'Расширенные';
+
+  @override
+  String get coreGroup => 'Ядро';
+
+  @override
+  String get mitmTrustUnknown => 'Статус неизвестен';
+
+  @override
+  String get certificate => 'Сертификат';
+
+  @override
+  String get mitmNoCertificateTip =>
+      'Для расшифровки HTTPS нужен корневой сертификат, который SeasonCat создаёт на этом устройстве.';
+
+  @override
+  String get generate => 'Создать';
+
+  @override
+  String get mitmTrustNotGenerated => 'Не создан';
 }

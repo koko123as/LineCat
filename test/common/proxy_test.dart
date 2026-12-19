@@ -5,7 +5,7 @@ import 'package:season_cat/common/proxy.dart';
 import 'package:season_cat/common/system.dart' show ProcessRunner;
 import 'package:season_cat/models/models.dart' show ProxyState;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rust_api/rust_api.dart' show ProxyCommand;
+import 'package:native/native.dart' show ProxyCommand;
 
 class _FakeProxy implements SystemProxy {
   final List<String> calls = [];

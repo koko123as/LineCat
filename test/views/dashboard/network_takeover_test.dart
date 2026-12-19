@@ -1,4 +1,5 @@
 import 'package:season_cat/common/common.dart';
+import 'package:season_cat/models/app.dart';
 import 'package:season_cat/providers/app.dart';
 import 'package:season_cat/providers/config.dart';
 import 'package:season_cat/providers/database.dart';
@@ -126,6 +127,26 @@ void main() {
       expect(testCase.read(container), !testCase.initial);
     });
   }
+
+  testWidgets('a TUN this run disabled reads off, and turning it on asks '
+      'again', (tester) async {
+    container
+        .read(patchClashConfigProvider.notifier)
+        .update((state) => state.copyWith.tun(enable: true));
+    container.read(tunAuthorizationStateProvider.notifier).value =
+        const TunDisabled();
+    await pumpCard(tester, const NetworkTakeoverCard());
+    final tun = switchOf(_rowCases[1]);
+
+    expect(tester.widget<DashboardSwitch>(tun).value, isFalse);
+
+    await tester.tap(tun);
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<DashboardSwitch>(tun).value, isTrue);
+    expect(container.read(tunAuthorizationStateProvider), isA<TunUnasked>());
+    expect(container.read(patchClashConfigProvider).tun.enable, isTrue);
+  });
 
   testWidgets('a row says what it is set to', (tester) async {
     await pumpCard(tester, const NetworkTakeoverCard());

@@ -2,8 +2,10 @@ package com.season.cat.core
 
 import com.season.cat.core.mobile.Mobile
 
-fun interface FrameReceiver {
+interface FrameReceiver {
     fun onFrame(frame: ByteArray): Boolean
+
+    fun onClosed()
 }
 
 interface PlatformHost {

@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'tailscale_devices.dart';
 
+part 'tailscale_inbound.dart';
 part 'tailscale_status.dart';
 
 Future<void> _updateTailscale(
@@ -81,23 +82,18 @@ ConfigToggleItem _tailscaleToggle({
 
 /// The Core refuses the whole config for any other scheme.
 String? validateControlUrl(String? value, AppLocalizations appLocalizations) {
-  final uri = Uri.tryParse(value ?? '');
-  return uri != null &&
-          (uri.isScheme('http') || uri.isScheme('https')) &&
-          uri.host.isNotEmpty
+  return httpUri(value ?? '') != null
       ? null
       : appLocalizations.urlTip(appLocalizations.controlServer);
 }
 
-class TailscaleEntry extends ConsumerWidget {
+class TailscaleEntry extends StatelessWidget {
   const TailscaleEntry({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final phase = ref.watch(tailnetPhaseProvider);
+  Widget build(BuildContext context) {
     return ListItem.open(
       title: Text(context.appLocalizations.tailscale),
-      subtitle: Text(phase.label),
       leading: const GlyphIcon(AppGlyphs.computer),
       widget: const TailscaleView(),
     );
@@ -114,19 +110,14 @@ class TailscaleView extends StatelessWidget {
     final l = context.appLocalizations;
     return Scaffold(
       title: l.tailnetSettings,
-      body: ListView(
-        padding: context.listInsets.page(
-          top: context.sectionsTopPadding,
-          bottom: context.listInsets.margin + context.bottomInset,
-        ),
+      body: SectionsView(
+        bottom: context.listInsets.margin,
         children: [
           Consumer(
             builder: (context, ref, _) {
               final tun = (isAndroid ?? system.isAndroid)
                   ? ref.watch(vpnSettingProvider.select((s) => s.enable))
-                  : ref.watch(
-                      patchClashConfigProvider.select((s) => s.tun.enable),
-                    );
+                  : ref.watch(effectiveTunProvider);
               return generateSection(
                 footer: tun ? null : l.meshTunOffNote,
                 items: [
@@ -181,6 +172,7 @@ class TailscaleView extends StatelessWidget {
               );
             },
           ),
+          const _InboundPortsSection(),
           generateSection(
             title: l.signIn,
             items: const [_ServerOrName(hostname: false), _AuthKeyItem()],

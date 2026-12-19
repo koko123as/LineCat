@@ -494,11 +494,11 @@ class AppLocalizationsKo extends AppLocalizations {
   String get systemProxy => '시스템 프록시';
 
   @override
-  String get safeMode => '안전 모드';
+  String get developerNoSystemChanges => '시스템 설정을 변경하지 않음';
 
   @override
-  String safeModeAppTitle(Object appName) {
-    return '$appName (안전 모드)';
+  String developerAppTitle(Object appName) {
+    return '$appName Developer';
   }
 
   @override
@@ -1693,9 +1693,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get none => '없음';
 
   @override
-  String get advancedConfig => '고급 구성';
-
-  @override
   String get addRule => '규칙 추가';
 
   @override
@@ -1709,6 +1706,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get customExit => '사용자 지정 출구';
+
+  @override
+  String get existingExits => '기존 출구';
 
   @override
   String get inputExitName => '출구 이름을 입력하세요';
@@ -2231,9 +2231,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get customProfile => '사용자 지정';
-
-  @override
-  String get customResources => '사용자 지정';
 
   @override
   String get unknownNetworkError => '알 수 없는 네트워크 오류';
@@ -3748,6 +3745,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get usedShort => '사용';
 
   @override
+  String get proxyGroupsShort => '그룹';
+
+  @override
   String profileUpdatedAt(Object time) {
     return '$time 업데이트';
   }
@@ -4253,8 +4253,8 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String mitmExitModules(Object modules) {
-    return '모듈: $modules';
+  String mitmExitProfileNote(Object name) {
+    return '현재 프로필 “$name”에만 적용되며 프로필을 전환하면 해당 프로필의 설정을 따릅니다.';
   }
 
   @override
@@ -4480,6 +4480,14 @@ class AppLocalizationsKo extends AppLocalizations {
   String get mitmModuleHostsUnread => '이 모듈의 호스트 이름을 읽을 수 없습니다';
 
   @override
+  String mitmModuleReadFailed(Object error) {
+    return '읽지 못함: $error';
+  }
+
+  @override
+  String get mitmModuleFileMissing => '모듈 파일을 찾을 수 없음';
+
+  @override
   String get skipServerCertVerify => '서버 인증서 검증 건너뛰기';
 
   @override
@@ -4535,6 +4543,13 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get updateInstallFailed =>
       '업데이트를 설치할 수 없습니다. 릴리스 페이지에서 직접 다운로드할 수 있습니다.';
+
+  @override
+  String get updateInstallPermissionRequired => '권한이 필요합니다';
+
+  @override
+  String get updateInstallPermissionDesc =>
+      'SeasonCat에 아직 앱 설치 권한이 없어 Android가 이 업데이트를 차단합니다. 시스템 설정에서 SeasonCat의 “출처를 알 수 없는 앱 설치”를 켠 다음 돌아와서 업데이트를 설치하세요.';
 
   @override
   String get updateNotVerified => '다운로드한 업데이트를 확인할 수 없습니다.';
@@ -4767,9 +4782,6 @@ class AppLocalizationsKo extends AppLocalizations {
       '같은 필드의 조건은 하나만 맞으면 되고, 다른 필드의 조건은 모두 맞아야 합니다.';
 
   @override
-  String get meshNetworks => '메시 네트워크';
-
-  @override
   String get enableTailscale => 'Tailscale 사용';
 
   @override
@@ -4806,6 +4818,10 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get tailnetStartHint => 'SeasonCat 서비스가 시작되면 Tailscale이 자동으로 연결됩니다.';
+
+  @override
+  String get tailnetSuspendedDesc =>
+      'SeasonCat의 일시 중지가 끝나면 Tailscale이 자동으로 연결됩니다.';
 
   @override
   String get tailnetRetryHint => '다시 시도하면 재연결 없이 Tailscale 상태만 다시 확인합니다.';
@@ -4857,6 +4873,19 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get tailnetRouting => '라우팅';
+
+  @override
+  String get tailnetInboundPorts => '인바운드 포트';
+
+  @override
+  String get tailnetInboundPortsNote =>
+      'tailnet의 기기는 이 기기의 Tailscale 주소를 통해 이 포트에 접속할 수 있습니다.';
+
+  @override
+  String get tailnetInboundPortInvalid => '1~65535 범위의 포트를 쉼표로 구분해 입력하세요.';
+
+  @override
+  String get tailnetInboundTcpReserved => 'TCP 포트 1은 Tailscale이 사용합니다.';
 
   @override
   String get tailnetOfficial => 'Tailscale 공식';
@@ -5061,4 +5090,32 @@ class AppLocalizationsKo extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get profileResources => '프로필 리소스';
+
+  @override
+  String get resourcesBasic => '기본';
+
+  @override
+  String get resourcesAdvanced => '고급';
+
+  @override
+  String get coreGroup => '코어';
+
+  @override
+  String get mitmTrustUnknown => '상태 알 수 없음';
+
+  @override
+  String get certificate => '인증서';
+
+  @override
+  String get mitmNoCertificateTip =>
+      'HTTPS를 복호화하려면 SeasonCat가 이 기기에서 생성하는 루트 인증서가 필요합니다.';
+
+  @override
+  String get generate => '생성';
+
+  @override
+  String get mitmTrustNotGenerated => '생성되지 않음';
 }

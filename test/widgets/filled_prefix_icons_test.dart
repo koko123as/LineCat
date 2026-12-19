@@ -4,7 +4,7 @@ import 'package:season_cat/models/models.dart';
 import 'package:season_cat/providers/providers.dart';
 import 'package:season_cat/state.dart';
 import 'package:season_cat/ui/icons/icons.dart';
-import 'package:season_cat/views/config/advanced.dart';
+import 'package:season_cat/views/profiles/resources.dart';
 import 'package:season_cat/views/hotkey.dart';
 import 'package:season_cat/views/navigation.dart';
 import 'package:season_cat/views/tools.dart';
@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/glyph_finders.dart';
 import '../helpers/host_scaffold.dart';
+import '../helpers/mitm_fakes.dart';
 import '../helpers/test_app.dart';
 
 void main() {
@@ -23,6 +24,7 @@ void main() {
   setUp(() {
     container = ProviderContainer(
       overrides: [
+        noMitmCertificate,
         navigationItemsStateProvider.overrideWithValue(
           NavigationItemsState(value: Navigation().getItems(openLogs: true)),
         ),
@@ -411,10 +413,10 @@ void main() {
         .read(appSettingProvider.notifier)
         .update((s) => s.copyWith(developerMode: true));
     await show(tester, const ToolsView());
-    expectVariedGlyphSections([4, 6]);
+    expectVariedGlyphSections([4, 3, 5, 5]);
     for (final hidden in [AppGlyphs.logs, AppGlyphs.requests]) {
       expectVariedGlyphSections(
-        [3, 5],
+        [3, 3, 5, 4],
         hidden: {hidden, AppGlyphs.keyboard, AppGlyphs.appsList},
       );
     }
@@ -422,13 +424,13 @@ void main() {
         .read(appSettingProvider.notifier)
         .update((s) => s.copyWith(developerMode: false));
     await tester.pumpAndSettle();
-    expectVariedGlyphSections([4, 6]);
+    expectVariedGlyphSections([4, 3, 5, 5]);
     expect(glyphToneOf(AppGlyphs.appsList), GlyphTone.connection);
   });
 
   testWidgets('long settings sections vary their glyph tones', (tester) async {
-    await show(tester, const AdvancedConfigView());
-    expectVariedGlyphSections([4, 4, 4]);
+    await show(tester, const ProfileResourcesView());
+    expectVariedGlyphSections([4]);
     await show(tester, const HotKeyView());
     expectVariedGlyphSections([3, 4, 3]);
     await show(tester, RulePresetSheet(onAdd: (_) {}));
