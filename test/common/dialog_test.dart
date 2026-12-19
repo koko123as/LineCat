@@ -16,7 +16,9 @@ import '../helpers/host_scaffold.dart';
 
 Future<ProviderContainer> _pumpHost(
   WidgetTester tester, {
+  Widget Function(Widget child)? homeBuilder,
   Size size = const Size(1000, 800),
+  bool remote = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -31,7 +33,11 @@ Future<ProviderContainer> _pumpHost(
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: const TestApp(child: HostScaffold(body: SizedBox.shrink())),
+      child: TestApp(
+        remoteFocus: remote,
+        homeBuilder: homeBuilder ?? (child) => child,
+        child: const HostScaffold(body: SizedBox.shrink()),
+      ),
     ),
   );
   await tester.pump();

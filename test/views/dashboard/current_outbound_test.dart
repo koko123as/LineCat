@@ -20,7 +20,6 @@ import 'package:season_cat/views/dashboard/widgets/status_card.dart';
 import 'package:season_cat/views/dashboard/widgets/su_access_glow.dart';
 import 'package:season_cat/widgets/widgets.dart';
 import 'dart:async';
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';

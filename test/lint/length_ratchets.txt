@@ -45,7 +45,7 @@ file-lines test/pages/scan_test.dart 850
 file-lines test/plugins/code_forge/editing_test.dart 1697
 file-lines test/plugins/code_forge/folding_test.dart 855
 file-lines test/plugins/code_forge/painting_test.dart 654
-file-lines test/providers/action_test.dart 1401
+file-lines test/providers/action_test.dart 1400
 file-lines test/providers/app_test.dart 682
 file-lines test/providers/backup_action_test.dart 989
 file-lines test/providers/clash_providers_action_test.dart 909
@@ -61,9 +61,9 @@ file-lines test/providers/state_derived_test.dart 1767
 file-lines test/views/access_test.dart 922
 file-lines test/views/clash_providers_view_test.dart 635
 file-lines test/views/custom_profile_edit_test.dart 1111
-file-lines test/views/dashboard/current_outbound_test.dart 1594
+file-lines test/views/dashboard/current_outbound_test.dart 1593
 file-lines test/views/dashboard/edit_test.dart 1320
-file-lines test/views/dashboard/live_status_test.dart 2095
+file-lines test/views/dashboard/live_status_test.dart 2091
 file-lines test/views/dashboard/profiles_card_test.dart 697
 file-lines test/views/dashboard/run_status_test.dart 631
 file-lines test/views/dashboard/service_status_test.dart 1321

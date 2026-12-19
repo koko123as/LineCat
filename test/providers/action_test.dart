@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:season_cat/bootstrap.dart';
 import 'package:season_cat/common/app_localizations.dart';
-import 'package:season_cat/common/constant.dart';
 import 'package:season_cat/common/path.dart';
 import 'package:season_cat/common/app_ports.dart';
 import 'package:season_cat/core/core.dart';
