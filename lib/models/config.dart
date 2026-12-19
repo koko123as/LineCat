@@ -612,6 +612,17 @@ abstract class ThemeProps with _$ThemeProps {
 }
 
 @freezed
+abstract class TailscaleInbound with _$TailscaleInbound {
+  const factory TailscaleInbound({
+    @Default([]) List<int> tcp,
+    @Default([]) List<int> udp,
+  }) = _TailscaleInbound;
+
+  factory TailscaleInbound.fromJson(Map<String, Object?> json) =>
+      _$TailscaleInboundFromJson(json);
+}
+
+@freezed
 abstract class Tailscale with _$Tailscale {
   const factory Tailscale({
     @Default(false) bool enable,
@@ -622,6 +633,7 @@ abstract class Tailscale with _$Tailscale {
     @Default(false) bool acceptRoutes,
     @Default('') String exitNode,
     @Default(false) bool exitNodeAllowLanAccess,
+    @Default(TailscaleInbound()) TailscaleInbound inbound,
   }) = _Tailscale;
 
   factory Tailscale.fromJson(Map<String, Object?> json) =>
@@ -630,7 +642,16 @@ abstract class Tailscale with _$Tailscale {
 
 const tailscaleOutbound = 'TAILSCALE';
 
+List<String> meshOutboundsOf(bool tailscale) => [
+  if (tailscale) tailscaleOutbound,
+];
+
 extension TailscaleExt on Tailscale {
+  List<String> get outbounds => meshOutboundsOf(enable);
+
+  TailscaleInbound openInbound({required bool developerBuild}) =>
+      enable && !developerBuild ? inbound : const TailscaleInbound();
+
   Future<Tailscale> withDefaultHostname(
     Future<String> Function() defaultHostname,
   ) async {

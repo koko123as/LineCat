@@ -8,7 +8,6 @@ import 'package:dio/dio.dart' show CancelToken, DioException;
 import 'package:season_cat/core/desktop/privilege.dart';
 import 'package:season_cat/database/backup.dart';
 import 'package:season_cat/models/custom_profile_import.dart';
-import 'package:season_cat/models/custom_profile_issues.dart';
 import 'package:season_cat/models/custom_proxy_names.dart';
 import 'package:season_cat/providers/app_data.dart';
 import 'package:season_cat/common/common.dart';
@@ -23,7 +22,11 @@ import 'package:season_cat/enum/enum.dart';
 import 'package:season_cat/models/models.dart';
 import 'package:season_cat/plugins/app.dart';
 import 'package:season_cat/plugins/service.dart';
+import 'package:season_cat/providers/actions/setup_apply.dart';
+import 'package:season_cat/providers/actions/setup_profile.dart';
+import 'package:season_cat/providers/actions/setup_run.dart';
 import 'package:season_cat/providers/actions/setup_runtime.dart';
+import 'package:season_cat/providers/actions/setup_service.dart';
 import 'package:season_cat/providers/actions/system_exit.dart';
 import 'package:season_cat/providers/mitm.dart';
 import 'package:season_cat/providers/providers.dart';
@@ -36,13 +39,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' show basename, basenameWithoutExtension, join;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+export 'package:season_cat/providers/actions/setup_apply.dart' show SetupResult;
+export 'package:season_cat/providers/actions/setup_run.dart'
+    show VpnRestartTarget;
+
 part 'actions/common.dart';
 part 'actions/setup.dart';
-part 'actions/setup_profile.dart';
-part 'actions/setup_apply.dart';
 part 'actions/setup_tun.dart';
 part 'actions/setup_restart.dart';
-part 'actions/setup_run.dart';
+part 'actions/setup_tailnet.dart';
 part 'actions/run_clock.dart';
 part 'actions/core_general.dart';
 part 'actions/backup.dart';

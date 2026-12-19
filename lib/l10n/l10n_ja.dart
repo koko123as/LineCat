@@ -495,11 +495,11 @@ class AppLocalizationsJa extends AppLocalizations {
   String get systemProxy => 'システムプロキシ';
 
   @override
-  String get safeMode => 'セーフモード';
+  String get developerNoSystemChanges => 'システム設定を変更しません';
 
   @override
-  String safeModeAppTitle(Object appName) {
-    return '$appName（セーフモード）';
+  String developerAppTitle(Object appName) {
+    return '$appName Developer';
   }
 
   @override
@@ -1692,9 +1692,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get none => 'なし';
 
   @override
-  String get advancedConfig => '詳細設定';
-
-  @override
   String get addRule => 'ルールを追加';
 
   @override
@@ -1708,6 +1705,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get customExit => 'カスタム出口';
+
+  @override
+  String get existingExits => '既存の出口';
 
   @override
   String get inputExitName => '出口名を入力してください';
@@ -2175,9 +2175,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get customProfile => 'カスタム';
-
-  @override
-  String get customResources => 'カスタム';
 
   @override
   String get unknownNetworkError => '不明なネットワークエラー';
@@ -3676,6 +3673,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get usedShort => '使用済み';
 
   @override
+  String get proxyGroupsShort => 'グループ';
+
+  @override
   String profileUpdatedAt(Object time) {
     return '$timeに更新';
   }
@@ -4171,8 +4171,8 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String mitmExitModules(Object modules) {
-    return 'モジュール：$modules';
+  String mitmExitProfileNote(Object name) {
+    return '現在のプロファイル「$name」にのみ適用され、切り替えると各プロファイルの設定が使われます。';
   }
 
   @override
@@ -4396,6 +4396,14 @@ class AppLocalizationsJa extends AppLocalizations {
   String get mitmModuleHostsUnread => 'このモジュールのホスト名を読み込めませんでした';
 
   @override
+  String mitmModuleReadFailed(Object error) {
+    return '読み込めません: $error';
+  }
+
+  @override
+  String get mitmModuleFileMissing => 'モジュールファイルが見つかりません';
+
+  @override
   String get skipServerCertVerify => 'サーバー証明書の検証をスキップ';
 
   @override
@@ -4451,6 +4459,13 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get updateInstallFailed => '更新をインストールできませんでした。リリースページからダウンロードできます。';
+
+  @override
+  String get updateInstallPermissionRequired => '権限が必要です';
+
+  @override
+  String get updateInstallPermissionDesc =>
+      'SeasonCat にはまだアプリをインストールする権限がないため、Android はこのアップデートをブロックします。システム設定で SeasonCat の「不明なアプリのインストール」をオンにしてから、戻ってアップデートをインストールしてください。';
 
   @override
   String get updateNotVerified => 'ダウンロードした更新を検証できませんでした。';
@@ -4683,9 +4698,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get httpConditionTip => '同じフィールドの条件はいずれか一つ、異なるフィールドの条件はすべてに一致します。';
 
   @override
-  String get meshNetworks => 'メッシュネットワーク';
-
-  @override
   String get enableTailscale => 'Tailscale を有効にする';
 
   @override
@@ -4722,6 +4734,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get tailnetStartHint => 'SeasonCat サービスの起動後に Tailscale が自動的に接続します。';
+
+  @override
+  String get tailnetSuspendedDesc => 'SeasonCat の一時停止が終わると、Tailscale は自動的に接続します。';
 
   @override
   String get tailnetRetryHint => '再試行すると、再接続せずに Tailscale の状態を再取得します。';
@@ -4773,6 +4788,19 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get tailnetRouting => 'ルーティング';
+
+  @override
+  String get tailnetInboundPorts => '着信ポート';
+
+  @override
+  String get tailnetInboundPortsNote =>
+      'tailnet のデバイスは、このデバイスの Tailscale アドレス経由でこれらのポートに接続できます。';
+
+  @override
+  String get tailnetInboundPortInvalid => '1～65535 のポートをカンマ区切りで入力してください。';
+
+  @override
+  String get tailnetInboundTcpReserved => 'TCP ポート 1 は Tailscale が使用しています。';
 
   @override
   String get tailnetOfficial => 'Tailscale 公式';
@@ -4975,4 +5003,32 @@ class AppLocalizationsJa extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get profileResources => 'プロファイルリソース';
+
+  @override
+  String get resourcesBasic => '基本';
+
+  @override
+  String get resourcesAdvanced => '詳細';
+
+  @override
+  String get coreGroup => 'コア';
+
+  @override
+  String get mitmTrustUnknown => '状態不明';
+
+  @override
+  String get certificate => '証明書';
+
+  @override
+  String get mitmNoCertificateTip =>
+      'HTTPS の復号には、SeasonCat がこの端末で生成するルート証明書が必要です。';
+
+  @override
+  String get generate => '生成';
+
+  @override
+  String get mitmTrustNotGenerated => '未生成';
 }
