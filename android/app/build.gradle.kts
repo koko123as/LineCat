@@ -30,6 +30,15 @@ val localProperties = Properties().apply {
     }
 }
 
+val testIdSuffix = (rootProject.findProperty("appIdSuffix") as String?)
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?.also {
+        if (!Regex("^(\\.[a-z][a-z0-9_]*)+$").matches(it)) {
+            throw GradleException("appIdSuffix $it is not a package suffix like .test")
+        }
+    }
+
 val releaseStoreFile = file("keystore.jks")
 val releaseStorePassword = localProperties.getProperty("storePassword")
 val releaseKeyAlias = localProperties.getProperty("keyAlias")
@@ -44,6 +53,10 @@ android {
     compileSdk = libs.versions.compileSdk.get().toInt()
     ndkVersion = libs.versions.ndkVersion.get()
 
+    buildFeatures {
+        resValues = testIdSuffix != null
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -56,6 +69,10 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
         targetAbis?.let { ndk { abiFilters += it } }
+        testIdSuffix?.let {
+            applicationIdSuffix = it
+            resValue("string", "app_name", "SeasonCat Test")
+        }
     }
 
     signingConfigs {

@@ -704,6 +704,12 @@ pub static FIELDS: &[Field] = &[
         "握手超时（秒）",
     ),
     e(
+        "handshakeOnly",
+        &["handshake-only"],
+        Toggle,
+        "固定出口（仅握手走前置代理）",
+    ),
+    e(
         "keepAliveInterval",
         &["keep-alive-interval"],
         Number,
@@ -1592,6 +1598,7 @@ impl CustomProxy {
                 any(&["hysteria", "tuic", "shadowquic"])
             }
             "handshakeTimeout" => any(&["hysteria2", "masque", "openvpn"]),
+            "handshakeOnly" => t == "masque",
             "keepAliveInterval" | "quicVersions" => t == "shadowquic",
             "initialStreamWindow"
             | "maxStreamWindow"
@@ -2428,7 +2435,7 @@ mod tests {
     fn the_table_names_each_field_once() {
         let mut seen = HashSet::new();
         assert!(FIELDS.iter().all(|f| seen.insert(f.name)));
-        assert_eq!(FIELDS.len(), 251);
+        assert_eq!(FIELDS.len(), 252);
         assert_eq!(TYPES.len(), 28);
         assert_eq!(section_of(field_ref("wsHost")), Section::Transport);
         assert_eq!(section_of(field_ref("privateKey")), Section::Authentication);
@@ -2488,6 +2495,17 @@ mod tests {
         assert!(tuic.with_type("wireguard").definition.get("ip").is_none());
         let vless = proxy(json!({"type": "vless", "ip": "10.0.0.2"}));
         assert_eq!(vless.with_type("wireguard").definition["ip"], "10.0.0.2");
+    }
+
+    #[test]
+    fn handshake_only_is_a_masque_switch() {
+        let m = proxy(json!({"name": "m", "type": "masque"}));
+        assert!(names(&m.options()).contains(&"handshakeOnly"));
+        let on = m.with_field(field_ref("handshakeOnly"), Some(true.into()));
+        assert_eq!(on.definition["handshake-only"], true);
+        let wg = on.with_type("wireguard");
+        assert!(!names(&wg.options()).contains(&"handshakeOnly"));
+        assert!(wg.definition.get("handshake-only").is_none());
     }
 
     #[test]
@@ -2893,6 +2911,7 @@ serverIp text+ ip
 heartbeatInterval number+ heartbeat-interval
 requestTimeout number+ request-timeout
 handshakeTimeout number+ handshake-timeout
+handshakeOnly toggle+ handshake-only
 keepAliveInterval number+ keep-alive-interval
 quicVersions list+ quic-versions
 maxUdpRelayPacketSize number+ max-udp-relay-packet-size

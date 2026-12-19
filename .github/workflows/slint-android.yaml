@@ -12,6 +12,11 @@ on:
     tags:
       - 'v*-rs.*'
   workflow_dispatch:
+    inputs:
+      test_suffix:
+        description: applicationId suffix for a test APK that installs beside the release (e.g. .masque); empty builds the release package
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -185,9 +190,13 @@ jobs:
         working-directory: android
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          TEST_SUFFIX: ${{ inputs.test_suffix }}
         run: |
+          if [ -n "$TEST_SUFFIX" ] && [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "::error::a tag build cannot carry a test suffix"; exit 1
+          fi
           gradle --no-daemon -q printVersion -Ptarget-platform=android-arm64 | tee ../gradle-version.txt
-          gradle --no-daemon :app:assembleRelease -Ptarget-platform=android-arm64
+          gradle --no-daemon :app:assembleRelease -Ptarget-platform=android-arm64 ${TEST_SUFFIX:+"-PappIdSuffix=$TEST_SUFFIX"}
 
       - name: Check and hash the APK
         id: apk

@@ -146,7 +146,9 @@ make comment-density FILES="path ..."
 - `slint-android.yaml` runs on pushes to `main`, on `v*-rs.*` tags and by hand. Its `apk` job runs the UI crate's
   format check and tests, builds and checks `libseasoncat_ui.so`, builds the release APK, checks that it
   carries the UI library, the Core and the geo data, checks its version and signer, and uploads the artifact
-  `seasoncat-slint-arm64-v8a` (`SeasonCat-slint-arm64-v8a.apk` and its `.sha256`).
+  `seasoncat-slint-arm64-v8a` (`SeasonCat-slint-arm64-v8a.apk` and its `.sha256`). Started by hand with
+  `test_suffix` (e.g. `.masque`), it passes `-PappIdSuffix` to Gradle: the APK gets that applicationId suffix and
+  the label `SeasonCat Test`, so it installs beside the release; a tag build refuses a suffix.
 - `issue-gate.yaml` labels an incomplete issue, and a daily sweep closes issues left incomplete and locks old closed
   ones.
 
