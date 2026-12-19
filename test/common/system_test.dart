@@ -434,7 +434,10 @@ void main() {
 
     test('counts a service an older Helper left as not installed', () {
       expect(registered('"$copy" --owner-sid $sid'), isTrue);
-      expect(registered(r'"C:\w\SeasonCat\SeasonCatHelperService.exe"'), isFalse);
+      expect(
+        registered(r'"C:\w\SeasonCat\SeasonCatHelperService.exe"'),
+        isFalse,
+      );
       expect(registered('"$copy"'), isFalse);
     });
 
