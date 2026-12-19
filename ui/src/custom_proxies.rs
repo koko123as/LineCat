@@ -2435,7 +2435,7 @@ mod tests {
     fn the_table_names_each_field_once() {
         let mut seen = HashSet::new();
         assert!(FIELDS.iter().all(|f| seen.insert(f.name)));
-        assert_eq!(FIELDS.len(), 251);
+        assert_eq!(FIELDS.len(), 252);
         assert_eq!(TYPES.len(), 28);
         assert_eq!(section_of(field_ref("wsHost")), Section::Transport);
         assert_eq!(section_of(field_ref("privateKey")), Section::Authentication);
