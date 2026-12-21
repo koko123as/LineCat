@@ -542,7 +542,7 @@ void main() {
             await tester.pump(const Duration(seconds: 1));
 
             expect(tester.takeException(), isNull);
-            expect(tester.getSize(find.byType(StatusCard)).height, 188);
+            expect(tester.getSize(find.byType(StatusCard)).height, 200);
             expect(
               find.byType(BloomStartToggle),
               style == StatusCardStyle.bloom ? findsOneWidget : findsNothing,

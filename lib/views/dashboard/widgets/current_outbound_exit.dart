@@ -151,7 +151,9 @@ class OutboundExitRow extends StatelessWidget {
             ),
             SizedBox(
               height: _chipHeight(large),
-              child: Center(child: _CountryCode(flag: flag, large: large)),
+              child: Center(
+                child: _CountryCode(flag: flag, large: large),
+              ),
             ),
           ],
         ),
