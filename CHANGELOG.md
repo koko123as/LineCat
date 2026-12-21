@@ -29,6 +29,10 @@
 - **concord** Support older v1 and v2 client certificates for OpenVPN nodes (b614879)
 - **concord** Update the Firefox and Safari TLS fingerprints (eef933b)
 - **concord** Report every wrongly typed key when a profile is read (f277735)
+- **dashboard** The dashboard exit flag is smaller, fills its round badge, and shows the country code under it, centred on the address (8872878)
+- **icon** The app icon is the SeasonCat cat (c066ca0)
+- **about** The About page no longer shows the disclaimer, the Telegram link or the contributors section (4c08de4)
+- **desktop** On desktop, data kept under the former app identifier is carried over on the first start (21e2c08)
 
 **Bug Fixes**
 
@@ -82,6 +86,9 @@
 - **editor** Fix Escape and typing in the input method being taken by the wrong page (117c1bc)
 - **dashboard** The dashboard status cards work with the keyboard and D-pad on every device (3556939)
 - **core** Startup failures show their reason on every platform (f1192cd)
+- **proxies** The proxies page keeps the delay test beside search, and Scroll to selected comes first in its menu (b456c15)
+- **android** The quick settings tile updates as soon as the VPN starts or stops from inside the app (df0198d)
+- **core** Fix a timed-out core watch still delivering an event after it was reported lost (d05a5a9)
 
 **Performance**
 
