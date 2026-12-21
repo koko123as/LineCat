@@ -648,6 +648,7 @@ class _CountryCode extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final height = _codeChipHeight(large);
+    final text = _chipText(large: large);
     return switch (flag) {
       AwaitedFlag() => SkeletonPill(width: 28, height: height),
       CountryFlag(:final code) => ExcludeSemantics(
@@ -663,7 +664,7 @@ class _CountryCode extends StatelessWidget {
           child: Text(
             code.toUpperCase(),
             maxLines: 1,
-            style: _chipText(large: large)
+            style: text
                 .of(context, emphasized: true)
                 .toTabular
                 .copyWith(color: context.colorScheme.onSurfaceVariant),
