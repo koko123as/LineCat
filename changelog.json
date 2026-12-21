@@ -165,6 +165,33 @@
               "id": "f277735",
               "scope": "concord",
               "text": "Report every wrongly typed key when a profile is read"
+            },
+            {
+              "id": "8872878",
+              "scope": "dashboard",
+              "text": "The dashboard exit flag is smaller, fills its round badge, and shows the country code under it, centred on the address",
+              "merges": [
+                "6d74ecd",
+                "27e7d5f"
+              ]
+            },
+            {
+              "id": "c066ca0",
+              "scope": "icon",
+              "text": "The app icon is the SeasonCat cat"
+            },
+            {
+              "id": "4c08de4",
+              "scope": "about",
+              "text": "The About page no longer shows the disclaimer, the Telegram link or the contributors section",
+              "merges": [
+                "5f43ba6"
+              ]
+            },
+            {
+              "id": "21e2c08",
+              "scope": "desktop",
+              "text": "On desktop, data kept under the former app identifier is carried over on the first start"
             }
           ]
         },
@@ -437,6 +464,21 @@
               "id": "f1192cd",
               "scope": "core",
               "text": "Startup failures show their reason on every platform"
+            },
+            {
+              "id": "b456c15",
+              "scope": "proxies",
+              "text": "The proxies page keeps the delay test beside search, and Scroll to selected comes first in its menu"
+            },
+            {
+              "id": "df0198d",
+              "scope": "android",
+              "text": "The quick settings tile updates as soon as the VPN starts or stops from inside the app"
+            },
+            {
+              "id": "d05a5a9",
+              "scope": "core",
+              "text": "Fix a timed-out core watch still delivering an event after it was reported lost"
             }
           ]
         },
@@ -460,7 +502,11 @@
         "dcda299",
         "05abff3",
         "435faa4",
-        "56666e7"
+        "56666e7",
+        "f3e0a83",
+        "4de6946",
+        "b79cdf8",
+        "2a640fe"
       ]
     },
     {
