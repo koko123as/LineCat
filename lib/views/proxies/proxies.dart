@@ -113,6 +113,16 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
     ];
   }
 
+  PopupMenuItem _locateItem() {
+    return PopupMenuItem(
+      glyph: AppGlyphs.locate,
+      label: context.appLocalizations.scrollToSelected,
+      onPressed: () {
+        _proxiesTabKey.currentState?.scrollToGroupSelected();
+      },
+    );
+  }
+
   IconButtonData _delayAction() {
     final isDelayTesting = ref.watch(currentGroupDelayTestingProvider);
     return IconButtonData(
@@ -158,19 +168,19 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
           currentGroupsStateProvider.select((state) => state.value.isEmpty),
         );
     final picker = widget.picker;
-    final mobile = ViewScope.isMobileOf(context);
-    final locate = IconButtonData(
-      glyph: AppGlyphs.locate,
-      onPressed: () => _proxiesTabKey.currentState?.scrollToGroupSelected(),
-      tooltip: context.appLocalizations.scrollToSelected,
-    );
-    final delay = _isTab && (picker || !mobile) ? _delayAction() : null;
+    // SeasonCat keeps the delay test beside search on every screen, and
+    // scrolling to the selected proxy first in the menu.
+    final delay = _isTab ? _delayAction() : null;
+    final menuItems = [
+      if (_isTab) _locateItem(),
+      ..._buildMenuItems(context, style),
+    ];
     return Scaffold(
       isLoading: isLoading || !isInit,
       resizeToAvoidBottomInset: false,
-      searchActions: [if (_isTab) delay ?? locate],
-      iconActions: [?delay, if (_isTab && !picker) locate],
-      menuItems: picker ? const [] : _buildMenuItems(context, style),
+      primaryAction: delay,
+      searchActions: [?delay],
+      menuItems: picker ? const [] : menuItems,
       title: context.appLocalizations.proxies,
       searchState: AppBarSearchState(onSearch: _onSearch),
       body: switch (style.type) {
