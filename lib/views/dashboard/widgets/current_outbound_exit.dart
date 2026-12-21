@@ -35,25 +35,20 @@ double outboundExitHeight(
   required AppTextStyle ip,
   required double badgeSize,
   required bool large,
-}) =>
-    _addressLineHeight(context, ip: ip, badgeSize: badgeSize) +
-    _ipChipGap +
-    _chipLineHeight(large);
+}) {
+  return _addressLine(context, ip, badgeSize) + _ipChipGap + _chipHeight(large);
+}
 
 // The flag and the address share one line, centred on each other.
-double _addressLineHeight(
-  BuildContext context, {
-  required AppTextStyle ip,
-  required double badgeSize,
-}) => math.max(ip.leading * DashboardDensityScope.scaleOf(context), badgeSize);
-
-// The country's code and the address's chips share one line too.
-double _chipLineHeight(bool large) =>
-    math.max(_chipHeight(large), _codeChipHeight(large));
+double _addressLine(BuildContext context, AppTextStyle ip, double badge) {
+  final height = ip.leading * DashboardDensityScope.scaleOf(context);
+  return math.max(height, badge);
+}
 
 // The text of every chip under the address, the country's code with them.
-AppTextStyle _chipText({required bool large}) =>
-    large ? AppTextStyle.footnote : AppTextStyle.caption1;
+AppTextStyle _chipText(bool large) {
+  return large ? AppTextStyle.footnote : AppTextStyle.caption1;
+}
 
 sealed class ExitFlag {
   const ExitFlag();
@@ -133,12 +128,7 @@ class OutboundExitRow extends StatelessWidget {
             style: style.copyWith(color: colorScheme.error),
           )
         : SkeletonText(width: 140, style: style);
-    final addressLine = _addressLineHeight(
-      context,
-      ip: ipStyle,
-      badgeSize: badgeSize,
-    );
-    final chipLine = _chipLineHeight(large);
+    final line = _addressLine(context, ipStyle, badgeSize);
     return Row(
       spacing: 12,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -148,7 +138,7 @@ class OutboundExitRow extends StatelessWidget {
           spacing: _ipChipGap,
           children: [
             SizedBox(
-              height: addressLine,
+              height: line,
               child: Center(
                 child: _CountryBadge(
                   flag: flag,
@@ -160,7 +150,7 @@ class OutboundExitRow extends StatelessWidget {
               ),
             ),
             SizedBox(
-              height: chipLine,
+              height: _chipHeight(large),
               child: Center(child: _CountryCode(flag: flag, large: large)),
             ),
           ],
@@ -168,33 +158,30 @@ class OutboundExitRow extends StatelessWidget {
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: _ipChipGap,
             children: [
               SizedBox(
-                height: addressLine,
+                height: line,
                 child: Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: ip,
                 ),
               ),
-              SizedBox(
-                height: chipLine,
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: failed
-                      ? Text(
-                          appLocalizations.tapIconToRetry,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: DashboardText.label(context),
-                        )
-                      : _IpChips(
-                          quality: quality,
-                          loading: loading,
-                          large: large,
-                        ),
-                ),
-              ),
+              const SizedBox(height: _ipChipGap),
+              if (failed)
+                SizedBox(
+                  height: _chipHeight(large),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      appLocalizations.tapIconToRetry,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: DashboardText.label(context),
+                    ),
+                  ),
+                )
+              else
+                _IpChips(quality: quality, loading: loading, large: large),
             ],
           ),
         ),
@@ -249,7 +236,7 @@ class _IpChips extends StatelessWidget {
                 child: DashboardChip(
                   label: quality.type.shortLabel(context),
                   large: large,
-                  text: _chipText(large: large),
+                  text: _chipText(large),
                 ),
               ),
               if (quality.level case final level?)
@@ -263,7 +250,7 @@ class _IpChips extends StatelessWidget {
               DashboardChip(
                 label: context.appLocalizations.ipTypeUnknown,
                 large: large,
-                text: _chipText(large: large),
+                text: _chipText(large),
               ),
             ],
           },
@@ -292,7 +279,7 @@ class _QualityChip extends StatelessWidget {
           IpQualityLevel.risky => DashboardChipTone.error,
         },
         large: large,
-        text: _chipText(large: large),
+        text: _chipText(large),
       ),
     );
   }
@@ -648,7 +635,7 @@ class _CountryCode extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final height = _codeChipHeight(large);
-    final text = _chipText(large: large);
+    final text = _chipText(large);
     return switch (flag) {
       AwaitedFlag() => SkeletonPill(width: 28, height: height),
       CountryFlag(:final code) => ExcludeSemantics(
