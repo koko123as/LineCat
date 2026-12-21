@@ -54,7 +54,10 @@ class _AddedRulesContentState extends ConsumerState<AddedRulesContent> {
   Future<void> _handleAddOrUpdate([Rule? rule]) async {
     final res = await showFormSheet<Rule>(
       context: context,
-      builder: (_) => RuleForm(rule: rule, pickTarget: _pickTarget),
+      props: nestedPagedSheetProps,
+      builder: (_) => NestedPagedSheet(
+        builder: (_) => RuleForm(rule: rule, pickTarget: _pickTarget),
+      ),
     );
     if (res == null) {
       return;
@@ -675,46 +678,42 @@ class _EditGlobalAddedRulesState extends ConsumerState<_EditGlobalAddedRules> {
           child: Builder(
             builder: (context) => CustomScrollView(
               slivers: [
-                SliverToBoxAdapter(
-                  child: SizedBox(height: context.contentTopPadding),
-                ),
-                if (_query.isEmpty) ...[
-                  SliverPadding(
-                    padding: context.listInsets.page(),
-                    sliver: SliverToBoxAdapter(
-                      child: generateGroup([
-                        ListItem.open(
-                          title: Text(appLocalizations.goToConfigureAddedRules),
-                          widget: const AddedRulesView(),
+                SliverSections(
+                  bottom: 16,
+                  slivers: [
+                    if (_query.isEmpty)
+                      SliverToBoxAdapter(
+                        child: generateSection(
+                          items: [
+                            ListItem.open(
+                              title: Text(
+                                appLocalizations.goToConfigureAddedRules,
+                              ),
+                              widget: const AddedRulesView(),
+                            ),
+                          ],
                         ),
-                      ]),
+                      ),
+                    const SliverToBoxAdapter(child: ListSectionGap()),
+                    SliverFixedExtentList.builder(
+                      itemExtent: ruleItemHeight,
+                      itemBuilder: (context, index) {
+                        final rule = rules[index];
+                        final position = ItemPosition.get(index, rules.length);
+                        return ItemPositionProvider(
+                          position: position,
+                          child: RuleStatusItem(
+                            status: !disabledRuleIds.contains(rule.id),
+                            rule: rule,
+                            onChange: (status) {
+                              _handleChange(!status, rule.id);
+                            },
+                          ),
+                        );
+                      },
+                      itemCount: rules.length,
                     ),
-                  ),
-                  const SliverToBoxAdapter(child: ListSectionGap()),
-                ],
-                SliverPadding(
-                  padding: context.listInsets.page(),
-                  sliver: SliverFixedExtentList.builder(
-                    itemExtent: ruleItemHeight,
-                    itemBuilder: (context, index) {
-                      final rule = rules[index];
-                      final position = ItemPosition.get(index, rules.length);
-                      return ItemPositionProvider(
-                        position: position,
-                        child: RuleStatusItem(
-                          status: !disabledRuleIds.contains(rule.id),
-                          rule: rule,
-                          onChange: (status) {
-                            _handleChange(!status, rule.id);
-                          },
-                        ),
-                      );
-                    },
-                    itemCount: rules.length,
-                  ),
-                ),
-                SliverToBoxAdapter(
-                  child: SizedBox(height: 16 + context.bottomInset),
+                  ],
                 ),
               ],
             ),

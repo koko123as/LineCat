@@ -327,6 +327,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get update => '更新';
 
   @override
+  String get updatingProfiles => 'プロファイルを更新中';
+
+  @override
   String get add => '追加';
 
   @override
@@ -493,6 +496,11 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get systemProxy => 'システムプロキシ';
+
+  @override
+  String systemProxyFailed(Object reason) {
+    return 'システムプロキシの設定に失敗しました：$reason';
+  }
 
   @override
   String get developerNoSystemChanges => 'システム設定を変更しません';
@@ -2271,6 +2279,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get delayTest => '遅延テスト';
 
   @override
+  String get testingDelay => '遅延をテスト中';
+
+  @override
   String get proxyGroupEmpty => 'プロキシグループが空です';
 
   @override
@@ -2547,6 +2558,25 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get invalidDscpContent => 'DSCP マークは 63 を超えられません';
+
+  @override
+  String vpnAddress(Object family) {
+    return '$family アドレス（CIDR）';
+  }
+
+  @override
+  String invalidVpnAddress(Object family) {
+    return '有効な $family アドレスとプレフィックスを入力してください。';
+  }
+
+  @override
+  String get vpnAddressHint => 'カスタムアドレスは fake-ip の範囲外にしてください。';
+
+  @override
+  String get vpnAddressSpace4 => 'IP と DNS（+1）に使えるホストが必要です';
+
+  @override
+  String get vpnAddressSpace6 => 'DNS（+1）がサブネット範囲外です';
 
   @override
   String get invalidCidrContent =>
@@ -4876,10 +4906,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get meshExitNodeNote =>
       '出口ノードは、ルールやプロキシグループが TAILSCALE に向けた通信にのみ使われます。';
-
-  @override
-  String get meshSubnetBypassNote =>
-      'プライベートアドレスをバイパス中は、10.0.0.0/8 と 192.168.0.0/16 のサブネットルートは SeasonCat を経由しません。';
 
   @override
   String get deviceName => 'デバイス名';

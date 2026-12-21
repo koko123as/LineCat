@@ -328,6 +328,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get update => 'Update';
 
   @override
+  String get updatingProfiles => 'Updating profiles';
+
+  @override
   String get add => 'Add';
 
   @override
@@ -507,6 +510,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get systemProxy => 'System proxy';
+
+  @override
+  String systemProxyFailed(Object reason) {
+    return 'Failed to set the system proxy: $reason';
+  }
 
   @override
   String get developerNoSystemChanges => 'Does not change system settings';
@@ -2376,6 +2384,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get delayTest => 'Delay test';
 
   @override
+  String get testingDelay => 'Testing latency';
+
+  @override
   String get proxyGroupEmpty => 'Proxy group is empty';
 
   @override
@@ -2663,6 +2674,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get invalidDscpContent => 'A DSCP mark cannot exceed 63';
+
+  @override
+  String vpnAddress(Object family) {
+    return '$family CIDR';
+  }
+
+  @override
+  String invalidVpnAddress(Object family) {
+    return 'Enter a valid $family address and prefix.';
+  }
+
+  @override
+  String get vpnAddressHint =>
+      'Keep custom addresses outside the fake-ip range.';
+
+  @override
+  String get vpnAddressSpace4 => 'IP and DNS (+1) need two usable hosts.';
+
+  @override
+  String get vpnAddressSpace6 => 'DNS (+1) falls outside this subnet.';
 
   @override
   String get invalidCidrContent =>
@@ -5110,10 +5141,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get meshExitNodeNote =>
       'The exit node only carries traffic that rules or proxy groups send to TAILSCALE.';
-
-  @override
-  String get meshSubnetBypassNote =>
-      'While private addresses are bypassed, subnet routes in 10.0.0.0/8 and 192.168.0.0/16 do not go through SeasonCat.';
 
   @override
   String get deviceName => 'Device name';

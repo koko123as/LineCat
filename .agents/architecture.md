@@ -261,11 +261,11 @@ callers must not try to reuse a closed platform implementation.
   the config waits for a restart in progress, or fails when there is none. Once disabled,
   `requestAdmin` passes without asking again, and the failure banner shows when it flips. Only one request is out at a
   time: TUN turned on again while one is out, even after a fault disabled it, waits on that request, whose answer or
-  exception is settled once, by its own caller. The dashboard, settings and tray switches show
-  `effectiveTunProvider`, the saved setting unless this run disabled it, the tray and the hotkey toggle from it, and
-  all of them write through `SetupAction.setTun`: turning on a TUN this run disabled clears that and asks again, so
-  each attempt that fails shows its banner and the switch reads off again. A restart of the app retries too. The copy
-  says TUN is not used this run, never that the switch was turned off.
+  exception is settled once, by its own caller. The dashboard, settings and tray switches show the saved
+  `tun.enable` option. The tray and hotkey toggle that option, and the mesh page uses it for the TUN off note.
+  The color tray icon follows the TUN value in `updateParamsProvider` for this run.
+  Disabling TUN for this run stays internal. Only the banner reports the failure. All switches write through
+  `SetupAction.setTun`. Turning TUN off and back on retries authorization, as does restarting the app.
 - `SetupAction.restartCore()`, which `CoreAction.restartCore()` forwards to, coalesces overlapping callers behind one
   worker and one `CoreRestart`; every caller waits for its final result. `CoreAction` takes part only to replace the
   Core (`_relaunch`) and to show a restart that threw as stopped (`_markStopped`). What is pending is one step:
@@ -833,13 +833,16 @@ pixel-aligned stroke of Windows' 10-pixel caption glyphs on every platform.
 
 ## App Bar Actions
 
-`Scaffold` (`lib/ui/scaffold/`) keeps at most three buttons in sight in its bar, the overflow menu button included. A page hands it
-what may fold as data: `primaryAction`, `iconActions`, `menuItems`, and `searchActions` while searching; custom widgets
-passed through `actions` never fold. Past three, two buttons stay beside the overflow menu: the search button when
-there is one, then foldable actions, primary action first;
-everything else goes into one overflow menu, primary action first, and a folded action that is loading shows as a
-disabled item. The bar reads as one button group of two beside a single button: the overflow menu button when
-something folds, otherwise the last action, so the proxies list shows a search and delay test group beside the menu.
+`Scaffold` (`lib/ui/scaffold/`) shows at most three bar buttons in the mobile view and four in other views,
+including the overflow menu button. `ViewScope.isMobileOf` follows the view width, so a narrow desktop window
+also uses the mobile limit. A page supplies foldable actions through `primaryAction`, `iconActions`, `menuItems`
+and, while searching, `searchActions`. Custom widgets in `actions` never fold. When actions overflow, reserve one
+button for the menu and keep search first, then the primary action, then as many other actions as fit. A folded
+action that is loading appears disabled. Group the first two buttons when possible and keep the menu separate.
+When three actions precede the menu and search leads, search stands alone and the next two form a group.
+On the proxies tab the mobile view shows search, locate and the menu, with a pull to test delays. Other views
+show search, a group with the filled delay bolt and locate, and the menu. The dashboard tab picker keeps
+the delay bolt at every width and omits locate.
 The bar holds `primaryAction` everywhere, a phone's home page above the fixed navigation bar included, and nothing in
 the app floats an action button: a secondary action such as selecting every app goes into `menuItems`. Saving or
 confirming, in a page, a side sheet or a form, is a check in `confirmationAction`, never among `iconActions`: it ends
@@ -1077,13 +1080,10 @@ title where it stands and grow the header so the buttons keep 6 dp clear of the 
 actions while shown. A group with a selection swaps them for delete and select all, never a text button.
 `generateSection` is the only section builder. Pages and sheets lay their groups inside `context.listInsets.page()`,
 the width rule of the Inset grouped list section in `.agents/ios-measurements.md`, never a literal margin.
-Every section keeps the same space above it, `ListSectionGap`, title or not, with its title standing in that space, and
-sections are never spaced where they are placed. A page or sheet that opens on a section lays its sections in
-`SectionsView` (`SliverSections` among other slivers), which owns the top: the first title lands where every page, the
-root tabs included, starts its content, and an untitled first section keeps a header's room so its card lands where a
-titled one's does, as iOS sizes a grouped list's first section either way. Only the first child opens the page; a
-widget that builds several sections passes that on with `SectionColumn`. An `ErrorBanner` stands in the `banner` slot,
-above the sections and outside that landing. A detail sheet (`DetailSheet`) and a list editor keep their own top.
+A grouped page or sheet starts at `contentTopPadding`. `SectionsView` and `SliverSections` mark the opening
+section after any banner. Its title or untitled card starts there without a gap. Subsequent sections get the
+usual spacing from `ListHeader` or `ListSectionGap`. Omit empty sections and use `SectionColumn` when a
+single child builds several sections. Keep an `ErrorBanner` in the banner slot, pinned for slivers.
 `generateGroup` gives the rows alone, for a group under a header its caller lays out, such as an `InfoHeader`.
 Such self-drawn sections stand `infoSectionSpacing` apart with their content `infoSectionContentGap` below the header,
 never `listSectionGap`. A row's own padding starts at `listInsets.leading` and ends a trailing glyph at

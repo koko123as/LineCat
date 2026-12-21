@@ -723,6 +723,12 @@ abstract class AppLocalizations {
   /// **'Update'**
   String get update;
 
+  /// No description provided for @updatingProfiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Updating profiles'**
+  String get updatingProfiles;
+
   /// No description provided for @add.
   ///
   /// In en, this message translates to:
@@ -1046,6 +1052,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'System proxy'**
   String get systemProxy;
+
+  /// No description provided for @systemProxyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to set the system proxy: {reason}'**
+  String systemProxyFailed(Object reason);
 
   /// No description provided for @developerNoSystemChanges.
   ///
@@ -4389,6 +4401,12 @@ abstract class AppLocalizations {
   /// **'Delay test'**
   String get delayTest;
 
+  /// No description provided for @testingDelay.
+  ///
+  /// In en, this message translates to:
+  /// **'Testing latency'**
+  String get testingDelay;
+
   /// No description provided for @proxyGroupEmpty.
   ///
   /// In en, this message translates to:
@@ -4910,6 +4928,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A DSCP mark cannot exceed 63'**
   String get invalidDscpContent;
+
+  /// No description provided for @vpnAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'{family} CIDR'**
+  String vpnAddress(Object family);
+
+  /// No description provided for @invalidVpnAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid {family} address and prefix.'**
+  String invalidVpnAddress(Object family);
+
+  /// No description provided for @vpnAddressHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep custom addresses outside the fake-ip range.'**
+  String get vpnAddressHint;
+
+  /// No description provided for @vpnAddressSpace4.
+  ///
+  /// In en, this message translates to:
+  /// **'IP and DNS (+1) need two usable hosts.'**
+  String get vpnAddressSpace4;
+
+  /// No description provided for @vpnAddressSpace6.
+  ///
+  /// In en, this message translates to:
+  /// **'DNS (+1) falls outside this subnet.'**
+  String get vpnAddressSpace6;
 
   /// No description provided for @invalidCidrContent.
   ///
@@ -8996,12 +9044,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The exit node only carries traffic that rules or proxy groups send to TAILSCALE.'**
   String get meshExitNodeNote;
-
-  /// No description provided for @meshSubnetBypassNote.
-  ///
-  /// In en, this message translates to:
-  /// **'While private addresses are bypassed, subnet routes in 10.0.0.0/8 and 192.168.0.0/16 do not go through SeasonCat.'**
-  String get meshSubnetBypassNote;
 
   /// No description provided for @deviceName.
   ///

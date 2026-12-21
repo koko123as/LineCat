@@ -361,12 +361,16 @@ class DashboardChip extends StatelessWidget {
     this.tone = DashboardChipTone.idle,
     this.dot = false,
     this.large = false,
+    this.text = AppTextStyle.caption1,
   });
 
   final String label;
   final DashboardChipTone tone;
   final bool dot;
   final bool large;
+
+  /// The label's size; a chip keeps its height whatever it is.
+  final AppTextStyle text;
 
   @override
   Widget build(BuildContext context) {
@@ -402,7 +406,7 @@ class DashboardChip extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: AppTextStyle.caption1
+              style: text
                   .of(context, emphasized: true)
                   .toTabular
                   .copyWith(color: foreground),

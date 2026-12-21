@@ -326,6 +326,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get update => '更新';
 
   @override
+  String get updatingProfiles => '正在更新订阅';
+
+  @override
   String get add => '添加';
 
   @override
@@ -491,6 +494,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get systemProxy => '系统代理';
+
+  @override
+  String systemProxyFailed(Object reason) {
+    return '系统代理设置失败：$reason';
+  }
 
   @override
   String get developerNoSystemChanges => '不修改系统设置';
@@ -2261,6 +2269,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get delayTest => '延迟测试';
 
   @override
+  String get testingDelay => '正在测试延迟';
+
+  @override
   String get proxyGroupEmpty => '策略组为空';
 
   @override
@@ -2532,6 +2543,25 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get invalidDscpContent => 'DSCP 标记不能超过 63';
+
+  @override
+  String vpnAddress(Object family) {
+    return '$family 地址（CIDR）';
+  }
+
+  @override
+  String invalidVpnAddress(Object family) {
+    return '请输入有效的 $family 地址和前缀。';
+  }
+
+  @override
+  String get vpnAddressHint => '自定义地址需避开 fake-ip 范围。';
+
+  @override
+  String get vpnAddressSpace4 => '地址和 DNS（+1）须为可用主机地址';
+
+  @override
+  String get vpnAddressSpace6 => 'DNS（+1）超出网段';
 
   @override
   String get invalidCidrContent => '请输入 CIDR 格式的 IP 段，如 192.168.0.0/16';
@@ -4832,10 +4862,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get meshExitNodeNote => '出口节点只用于规则或代理组中指向 TAILSCALE 的流量。';
-
-  @override
-  String get meshSubnetBypassNote =>
-      '开启“绕过私有路由地址”时，10.0.0.0/8 和 192.168.0.0/16 内的子网路由不经过 SeasonCat。';
 
   @override
   String get deviceName => '设备名称';

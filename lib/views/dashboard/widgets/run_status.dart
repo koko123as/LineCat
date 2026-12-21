@@ -48,6 +48,7 @@ class RunTimeStatusContent extends StatelessWidget {
               height: outboundExitHeight(
                 context,
                 ip: metrics.ip,
+                badgeSize: metrics.badgeSize,
                 large: !density.isDesktop,
               ),
               child: Align(

@@ -330,6 +330,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get update => 'Actualizar';
 
   @override
+  String get updatingProfiles => 'Actualizando perfiles';
+
+  @override
   String get add => 'Añadir';
 
   @override
@@ -514,6 +517,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get systemProxy => 'Proxy del sistema';
+
+  @override
+  String systemProxyFailed(Object reason) {
+    return 'No se pudo configurar el proxy del sistema: $reason';
+  }
 
   @override
   String get developerNoSystemChanges => 'No modifica los ajustes del sistema';
@@ -2400,6 +2408,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get delayTest => 'Prueba de latencia';
 
   @override
+  String get testingDelay => 'Comprobando la latencia';
+
+  @override
   String get proxyGroupEmpty => 'El grupo de proxies está vacío';
 
   @override
@@ -2698,6 +2709,25 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get invalidDscpContent => 'Una marca DSCP no puede superar 63';
+
+  @override
+  String vpnAddress(Object family) {
+    return 'CIDR de $family';
+  }
+
+  @override
+  String invalidVpnAddress(Object family) {
+    return 'Introduce una dirección y un prefijo $family válidos.';
+  }
+
+  @override
+  String get vpnAddressHint => 'Elige direcciones fuera del rango fake-ip.';
+
+  @override
+  String get vpnAddressSpace4 => 'IP y DNS (+1) necesitan dos hosts.';
+
+  @override
+  String get vpnAddressSpace6 => 'DNS (+1) fuera de la subred.';
 
   @override
   String get invalidCidrContent =>
@@ -5164,10 +5194,6 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get meshExitNodeNote =>
       'El nodo de salida solo se usa para el tráfico que las reglas o grupos envían a TAILSCALE.';
-
-  @override
-  String get meshSubnetBypassNote =>
-      'Mientras se omiten las direcciones privadas, las rutas en 10.0.0.0/8 y 192.168.0.0/16 no pasan por SeasonCat.';
 
   @override
   String get deviceName => 'Nombre del dispositivo';

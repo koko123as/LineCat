@@ -17,7 +17,7 @@ file-lines plugins/prism_ui/test/widgets/open_container_test.dart 984
 file-lines plugins/prism_ui/test/widgets/popup_test.dart 2527
 file-lines plugins/prism_ui/test/widgets/segmented_control_test.dart 1064
 file-lines plugins/prism_ui/test/widgets/text_selection_menu_test.dart 916
-file-lines test/common/recipe_test.dart 707
+file-lines test/common/recipe_test.dart 706
 file-lines test/common/request_test.dart 716
 file-lines test/core/api/core_client_test.dart 1549
 file-lines test/core/api/proxy_worker_test.dart 668
@@ -58,7 +58,7 @@ file-lines test/providers/resource_refresh_test.dart 1284
 file-lines test/providers/routed_probe_test.dart 1345
 file-lines test/providers/setup_action_test.dart 8558
 file-lines test/providers/state_derived_test.dart 1767
-file-lines test/views/access_test.dart 922
+file-lines test/views/access_test.dart 919
 file-lines test/views/clash_providers_view_test.dart 635
 file-lines test/views/custom_profile_edit_test.dart 1111
 file-lines test/views/dashboard/current_outbound_test.dart 1594
@@ -74,7 +74,7 @@ file-lines test/views/requests_dns_test.dart 1135
 file-lines test/views/requests_http_test.dart 827
 file-lines test/views/requests_test.dart 2843
 file-lines test/views/resources_view_test.dart 682
-file-lines test/views/theme_test.dart 728
+file-lines test/views/theme_test.dart 715
 file-lines test/views/usage_view_test.dart 862
 file-lines test/widgets/appbar_actions_test.dart 605
 file-lines test/widgets/bar_item_presence_test.dart 1093
@@ -82,15 +82,14 @@ file-lines test/widgets/connection_item_test.dart 832
 file-lines test/widgets/fit_sheet_test.dart 741
 file-lines test/widgets/input_test.dart 1018
 file-lines test/widgets/memory_info_test.dart 5241
-file-lines test/widgets/mitm_exchanges_test.dart 998
+file-lines test/widgets/mitm_exchanges_test.dart 996
 file-lines test/widgets/proxies_tab_test.dart 934
 file-lines test/widgets/route_motion_hold_test.dart 646
-file-lines test/widgets/sheet_keyboard_leaving_test.dart 1114
 file-lines test/widgets/snap_sheet_test.dart 1098
 file-lines test/widgets/uncovered_views_test.dart 1134
 file-lines test/widgets/update_dialog_test.dart 974
 fn-lines lib/database/database.dart::Database._migrateToCustomProfiles 133
-fn-lines lib/features/connection/mitm_exchange_detail.dart::_MitmExchangeDetail._buildOverview 127
+fn-lines lib/features/connection/mitm_exchange_detail.dart::_MitmExchangeDetail._buildOverview 125
 fn-lines lib/features/connection/tracker_timeline.dart::trackerTimelineEvents 158
 fn-lines lib/pages/error.dart::_InitErrorScreenState.build 128
 fn-lines lib/ui/list_item.dart::ListItem.build 127

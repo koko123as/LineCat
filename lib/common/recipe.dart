@@ -10,7 +10,7 @@ import 'package:season_cat/enum/enum.dart';
 import 'package:season_cat/models/models.dart';
 import 'package:flutter/foundation.dart';
 
-enum PatchOp { replace, merge, delete, prepend, append }
+enum PatchOp { replace, merge, delete, fill, prepend, append }
 
 String pointerOf(List<String> segments) => segments
     .map((segment) => '/${segment.replaceAll('~', '~0').replaceAll('/', '~1')}')
@@ -46,6 +46,10 @@ final class PatchEntry {
     : op = PatchOp.delete,
       value = null;
 
+  const PatchEntry.fill(this.path, {this.condition})
+    : op = PatchOp.fill,
+      value = null;
+
   const PatchEntry.prepend(this.path, List<Object?> this.value)
     : op = PatchOp.prepend,
       condition = null;
@@ -61,7 +65,7 @@ final class PatchEntry {
   Map<String, Object?> toJson() => {
     'op': op.name,
     'path': pointerOf(path),
-    if (op != PatchOp.delete) 'value': value,
+    if (op != PatchOp.delete && op != PatchOp.fill) 'value': value,
     'if': ?condition?.toJson(),
   };
 }
@@ -194,8 +198,13 @@ const Map<String, Object?> defaultDnsSection = {
     '*.mcdn.bilivideo.cn',
     'WORKGROUP',
   ],
-  'nameserver': ['223.5.5.5', '119.29.29.29', '8.8.4.4', '1.0.0.1'],
-  'append-system': true,
+  'nameserver': [
+    '223.5.5.5',
+    '119.29.29.29',
+    '8.8.4.4',
+    '1.0.0.1',
+    'system://',
+  ],
 };
 
 @immutable
@@ -403,8 +412,8 @@ Iterable<PatchEntry> _mitmTunEntries(MitmNetwork network) {
         condition: const PatchCondition.isNot(routes, null),
       ),
     ],
-    if (edit != null && edit.replace)
-      PatchEntry.replace(excluded, edit.values.toSet().toList())
+    if (edit?.replacement case final replacement?)
+      PatchEntry.replace(excluded, replacement)
     else if (edit != null) ...[
       if (edit.before.isNotEmpty) PatchEntry.prepend(excluded, edit.before),
       if (edit.after.isNotEmpty) PatchEntry.append(excluded, edit.after),
@@ -422,7 +431,16 @@ Set<DnsOverrideKey> _sentDnsKeys(ProfileOverrides overrides) => {
 
 Iterable<PatchEntry> _dnsAndNtpEntries(PatchInputs data) {
   final overrides = data.overrides;
+  final dnsKeys = _sentDnsKeys(overrides);
+  final replacesServers = dnsKeys.contains(DnsOverrideKey.nameserver);
+  const servers = ['dns', 'nameserver'];
+  const enabled = PatchCondition.equals(['dns', 'enable'], true);
+  const append = PatchEntry.append(servers, ['system://'], condition: enabled);
   return [
+    if (data.appendSystemDns && !replacesServers) ...[
+      const PatchEntry.fill(servers, condition: enabled),
+      append,
+    ],
     const PatchEntry.replace(
       ['dns'],
       defaultDnsSection,
@@ -430,15 +448,14 @@ Iterable<PatchEntry> _dnsAndNtpEntries(PatchInputs data) {
     ),
     ..._overrideEntries(
       'dns',
-      overrides.dns.overrideJson(_sentDnsKeys(overrides)),
+      overrides.dns.overrideJson(dnsKeys),
       nested: DnsOverrideKey.fallbackFilterSection,
     ),
+    if (data.appendSystemDns && replacesServers) append,
     ..._overrideEntries(
       'ntp',
       overrides.ntp.overrideJson(overrides.ntpOverrideKeys),
     ),
-    if (data.appendSystemDns)
-      const PatchEntry.replace(['dns', 'append-system'], true),
   ];
 }
 
