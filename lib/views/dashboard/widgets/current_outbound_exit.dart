@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:season_cat/common/common.dart';
@@ -21,7 +22,6 @@ import 'card.dart';
 import 'exit_flag_globe.dart';
 
 const _ipChipGap = 4.0;
-const _codeChipGap = 4.0;
 
 const _flagMask =
     '<mask id="a"><circle cx="256" cy="256" r="256" fill="#fff"/></mask>'
@@ -33,11 +33,27 @@ const _flagClip =
 double outboundExitHeight(
   BuildContext context, {
   required AppTextStyle ip,
+  required double badgeSize,
   required bool large,
 }) =>
-    ip.leading * DashboardDensityScope.scaleOf(context) +
+    _addressLineHeight(context, ip: ip, badgeSize: badgeSize) +
     _ipChipGap +
-    _chipHeight(large);
+    _chipLineHeight(large);
+
+// The flag and the address share one line, centred on each other.
+double _addressLineHeight(
+  BuildContext context, {
+  required AppTextStyle ip,
+  required double badgeSize,
+}) => math.max(ip.leading * DashboardDensityScope.scaleOf(context), badgeSize);
+
+// The country's code and the address's chips share one line too.
+double _chipLineHeight(bool large) =>
+    math.max(_chipHeight(large), _codeChipHeight(large));
+
+// The text of every chip under the address, the country's code with them.
+AppTextStyle _chipText({required bool large}) =>
+    large ? AppTextStyle.footnote : AppTextStyle.caption1;
 
 sealed class ExitFlag {
   const ExitFlag();
@@ -117,51 +133,68 @@ class OutboundExitRow extends StatelessWidget {
             style: style.copyWith(color: colorScheme.error),
           )
         : SkeletonText(width: 140, style: style);
+    final addressLine = _addressLineHeight(
+      context,
+      ip: ipStyle,
+      badgeSize: badgeSize,
+    );
+    final chipLine = _chipLineHeight(large);
     return Row(
       spacing: 12,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Column(
           mainAxisSize: MainAxisSize.min,
-          spacing: _codeChipGap,
+          spacing: _ipChipGap,
           children: [
-            _CountryBadge(
-              flag: flag,
-              size: badgeSize,
-              active: active,
-              checking: checking,
-              onRefresh: onRefresh,
+            SizedBox(
+              height: addressLine,
+              child: Center(
+                child: _CountryBadge(
+                  flag: flag,
+                  size: badgeSize,
+                  active: active,
+                  checking: checking,
+                  onRefresh: onRefresh,
+                ),
+              ),
             ),
-            _CountryCode(flag: flag, large: large),
+            SizedBox(
+              height: chipLine,
+              child: Center(child: _CountryCode(flag: flag, large: large)),
+            ),
           ],
         ),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: _ipChipGap,
             children: [
               SizedBox(
-                height:
-                    ipStyle.leading * DashboardDensityScope.scaleOf(context),
+                height: addressLine,
                 child: Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: ip,
                 ),
               ),
-              const SizedBox(height: _ipChipGap),
-              if (failed)
-                SizedBox(
-                  height: _chipHeight(large),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      appLocalizations.tapIconToRetry,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: DashboardText.label(context),
-                    ),
-                  ),
-                )
-              else
-                _IpChips(quality: quality, loading: loading, large: large),
+              SizedBox(
+                height: chipLine,
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: failed
+                      ? Text(
+                          appLocalizations.tapIconToRetry,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: DashboardText.label(context),
+                        )
+                      : _IpChips(
+                          quality: quality,
+                          loading: loading,
+                          large: large,
+                        ),
+                ),
+              ),
             ],
           ),
         ),
@@ -216,6 +249,7 @@ class _IpChips extends StatelessWidget {
                 child: DashboardChip(
                   label: quality.type.shortLabel(context),
                   large: large,
+                  text: _chipText(large: large),
                 ),
               ),
               if (quality.level case final level?)
@@ -229,6 +263,7 @@ class _IpChips extends StatelessWidget {
               DashboardChip(
                 label: context.appLocalizations.ipTypeUnknown,
                 large: large,
+                text: _chipText(large: large),
               ),
             ],
           },
@@ -257,6 +292,7 @@ class _QualityChip extends StatelessWidget {
           IpQualityLevel.risky => DashboardChipTone.error,
         },
         large: large,
+        text: _chipText(large: large),
       ),
     );
   }
@@ -600,7 +636,7 @@ class _CircleFlag extends StatelessWidget {
   }
 }
 
-double _codeChipHeight(bool large) => large ? 22 : 20;
+double _codeChipHeight(bool large) => large ? 24 : 20;
 
 /// The country's code under its flag, as the data spells it.
 class _CountryCode extends StatelessWidget {
@@ -627,8 +663,9 @@ class _CountryCode extends StatelessWidget {
           child: Text(
             code.toUpperCase(),
             maxLines: 1,
-            style: AppTextStyle.caption2
+            style: _chipText(large: large)
                 .of(context, emphasized: true)
+                .toTabular
                 .copyWith(color: context.colorScheme.onSurfaceVariant),
           ),
         ),
