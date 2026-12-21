@@ -11,7 +11,6 @@ import 'package:season_cat/providers/database.dart';
 import 'package:season_cat/state.dart';
 import 'package:season_cat/views/font_family.dart';
 import 'package:season_cat/views/theme.dart';
-import 'package:season_cat/views/theme_preview.dart';
 import 'package:season_cat/views/theme_text_scale.dart';
 import 'package:season_cat/widgets/widgets.dart';
 import 'package:flutter/rendering.dart';
