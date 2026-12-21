@@ -4,7 +4,7 @@
 
 # SeasonCat
 
-A multi-platform proxy client based on the Concord core. Simple to use, open source and ad-free.
+A multi-platform proxy client on the Concord core, with a lean interface and a cat on the icon.
 
 **English** · [简体中文](README_zh_CN.md)
 
@@ -12,71 +12,51 @@ A multi-platform proxy client based on the Concord core. Simple to use, open sou
 [![Downloads](https://img.shields.io/github/downloads/koko123as/LineCat/total?style=flat-square&logo=github)](https://github.com/koko123as/LineCat/releases)
 [![License](https://img.shields.io/github/license/koko123as/LineCat?style=flat-square)](LICENSE)
 
-[Website](https://koko123as.github.io/LineCat) · [Download](#download) · [Changelog](CHANGELOG.md) · [Build from source](#build-from-source)
+[Download](#download) · [Changelog](CHANGELOG.md) · [Build from source](#build-from-source)
 
 </div>
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="snapshots/preview-dark.png">
-    <img alt="SeasonCat dashboard on a MacBook and a phone" src="snapshots/preview.png" width="92%">
-  </picture>
-</p>
+## About
 
-## Features
+SeasonCat runs your subscription profiles through the Concord core on Android, Windows, macOS and Linux. It keeps the
+screens you use every day simple and puts what you want to know, where your traffic leaves from, on the dashboard.
 
-- **One app for Android, Windows, macOS and Linux**, with x64 and ARM64 builds on the desktop.
-- **Concord core** with rule routing, proxy groups, latency tests, system proxy and TUN mode.
-- **Profiles** from a subscription link or a file, with a built-in editor, override scripts, and custom rules,
-  proxies and proxy groups.
-- **Live views** of connections, requests, DNS queries and logs.
-- **Material You design with Apple-style interaction**: dynamic color, light and dark themes, continuous corners,
-  sheets that snap between heights, and layouts that adapt from phones to desktops, built on the
-  [prism_ui](https://github.com/chen08209/prism_ui) component library.
-- **Backup and restore** through WebDAV or a local file.
-- **Platform touches**: a Quick Settings tile, per-app proxy and Android TV support on Android; a tray menu and
-  global hotkeys on the desktop.
-- **Open source and ad-free**, licensed under GPL-3.0.
+## Highlights
+
+- **Your exit at a glance.** The dashboard status card shows the exit IP with a small round flag of the exit country
+  and its country code in a chip beneath it, next to chips for the IP type (data center, home, mobile or office) and
+  its quality.
+- **Proxies page the way you left it.** The ⚡ delay test sits beside search at every window size, and the ⋮ menu opens
+  with Scroll to selected. Pulling down on a phone still runs the delay test too.
+- **A quieter interface.** No disclaimer screen, no liquid glass setting, and no contributors or Telegram section on
+  the About page. The bottom dock is flat, with no shadow or bounce, switches on tap and can float or sit fixed.
+  Prerelease builds carry no PRE corner badge.
+- **The SeasonCat cat** on the app, launcher, splash screen and tray icons.
+- **Android touches.** The app is `season.us.ci.cat`; its Quick Settings tile follows starting and stopping in the app
+  right away, and Tasker-style apps can start, stop or toggle it (see [Usage](#usage)).
 
 ## Download
 
-Get the latest build from [GitHub Releases](https://github.com/koko123as/LineCat/releases/latest), or open the
-[website](https://koko123as.github.io/LineCat#download), which picks the right file for your device.
+Every build is on [GitHub Releases](https://github.com/koko123as/LineCat/releases/latest). Files are named
+`SeasonCat-<version>-<platform>-<arch>…`.
 
-| Platform | Packages | Notes |
-| --- | --- | --- |
-| Android | APK for `arm64` (arm64-v8a), `armv7` (armeabi-v7a) and `amd64` (x86_64) | Most phones use `arm64`. Also on the F-Droid repository below. |
-| Windows 10 and later | Installer (`.exe`) or portable `.zip`, for x64 and ARM64 | Pick ARM64 on Snapdragon and other ARM laptops. |
-| macOS 12 and later | DMG for Apple Silicon and Intel | Also on Homebrew. |
-| Linux | `.deb`, `.rpm` and AppImage, for x64 and ARM64 | See the tray note below. |
+| Platform | Files |
+| --- | --- |
+| Android | `android-arm64.apk` (most phones), `android-armv7.apk`, `android-amd64.apk` |
+| Windows | `windows-amd64-setup.exe` or `windows-amd64-portable.zip`; `arm64` builds for ARM laptops |
+| macOS 12 and later | `macos-arm64.dmg` (Apple Silicon), `macos-amd64.dmg` (Intel) |
+| Linux | `.deb`, `.rpm` and `.AppImage`, each for `amd64` and `arm64` |
 
-<p>
-  <a href="https://koko123as.github.io/SeasonCat-fdroid-repo/repo"><img alt="Get it on F-Droid" src="snapshots/get-it-on-fdroid.svg" height="56"></a>
-  <a href="https://github.com/koko123as/LineCat/releases/latest"><img alt="Get it on GitHub" src="snapshots/get-it-on-github.svg" height="56"></a>
-</p>
+`SeasonCat-<version>-SHA256SUMS` lists the checksum of every file.
 
-**Homebrew**
-
-```bash
-brew tap koko123as/tap
-brew install --cask seasoncat
-```
-
-**macOS first launch**
-
-The app is not notarized, so macOS refuses to open it the first time. After dragging it to Applications, run
-`xattr -dr com.apple.quarantine /Applications/SeasonCat*.app`, or choose Open Anyway under System Settings > Privacy &
-Security. Later updates install from inside the app.
-
-**Linux tray icon**
-
-The tray icon is a StatusNotifierItem. KDE Plasma, XFCE and most panels show it as is; GNOME needs the
-AppIndicator and KStatusNotifierItem Support extension.
+**macOS first launch.** The app is not notarized, so macOS refuses to open it the first time. After dragging it to
+Applications, run `xattr -dr com.apple.quarantine /Applications/SeasonCat*.app`, or choose Open Anyway under System
+Settings > Privacy & Security.
 
 ## Usage
 
-**Import a profile from a link.** Opening a link in this form imports the subscription into SeasonCat. The `clashmeta://`
-and `seasoncat://` schemes work the same way.
+**Import a profile from a link.** Opening a link in this form imports the subscription into SeasonCat. The
+`clashmeta://` and `seasoncat://` schemes work the same way.
 
 ```text
 clash://install-config?url=<URL-encoded subscription link>
@@ -99,18 +79,18 @@ adb shell am start -a season.us.ci.cat.action.TOGGLE
 
 ## Build from source
 
-You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50 (release builds use 3.50.3),
-[Go](https://go.dev/dl/) 1.27 and [Rust](https://rustup.rs/) installed through rustup. Each platform builds on its own
-host, except Android, which builds anywhere.
+You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50 (CI builds with 3.50.3),
+[Go](https://go.dev/dl/) 1.27 and [Rust](https://rustup.rs/) installed through rustup. Each desktop platform builds on
+its own host; Android builds anywhere.
 
 ```bash
 git clone --recursive https://github.com/koko123as/LineCat.git
-cd SeasonCat
+cd LineCat
 flutter pub get
 dart run tool/package.dart android   # or windows, macos, linux
 ```
 
-Packages land in `dist/`. The Go core and the Rust libraries are compiled as part of the Flutter build.
+Packages land in `dist/`. The Go core and the Rust libraries are compiled as part of the build.
 
 | Platform | Also needed |
 | --- | --- |
@@ -119,19 +99,16 @@ Packages land in `dist/`. The Go core and the Rust libraries are compiled as par
 | macOS | Xcode and Node.js. The script installs `appdmg` through npm. |
 | Linux | Debian or Ubuntu. The script installs the build packages with apt and downloads `appimagetool`. |
 
-Run `dart run tool/package.dart --help` for the remaining options, such as `--targets` to build only some package formats or `--dry-run` to list the files a run would write.
+Run `dart run tool/package.dart --help` for the other options.
 
-## Support
+## For developers
 
-Starring the repository is the easiest way to support the project. Questions, bugs and feature requests go to
-[GitHub Issues](https://github.com/koko123as/LineCat/issues).
+[SEASONCAT_VS_FLCLASH.md](SEASONCAT_VS_FLCLASH.md) maps every place SeasonCat differs from upstream, for use when
+syncing. Bugs and requests go to [GitHub Issues](https://github.com/koko123as/LineCat/issues).
 
-<a href="https://star-history.com/#koko123as/LineCat&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=koko123as/LineCat&type=Date&theme=dark">
-    <img alt="Star history" src="https://api.star-history.com/svg?repos=koko123as/LineCat&type=Date" width="640">
-  </picture>
-</a>
+## Acknowledgments
+
+SeasonCat is based on [FlClash](https://github.com/concord-net/FlClash).
 
 ## License
 
