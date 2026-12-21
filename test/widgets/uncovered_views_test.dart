@@ -160,13 +160,15 @@ void main() {
     expect(container.read(proxiesStyleSettingProvider).type, ProxiesType.tab);
     expect(find.byType(PopupMenu), findsNothing);
 
-    expect(find.byTooltip(l10n.scrollToSelected), findsOneWidget);
     await openProxiesMenu(tester);
     expect(inMenu(find.text(l10n.iconStyle)), findsNothing);
-    expect(inMenu(find.text(l10n.scrollToSelected)), findsNothing);
     expect(
-      tester.getTopLeft(inMenu(find.text(l10n.style))).dy,
+      tester.getTopLeft(inMenu(find.text(l10n.scrollToSelected))).dy,
       lessThan(tester.getTopLeft(inMenu(find.byType(Divider)).first).dy),
+    );
+    expect(
+      tester.getTopLeft(inMenu(find.byType(Divider)).first).dy,
+      lessThan(tester.getTopLeft(inMenu(find.text(l10n.style))).dy),
     );
     expect(tester.takeException(), null);
   });

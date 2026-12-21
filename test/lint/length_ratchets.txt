@@ -86,7 +86,7 @@ file-lines test/widgets/mitm_exchanges_test.dart 996
 file-lines test/widgets/proxies_tab_test.dart 934
 file-lines test/widgets/route_motion_hold_test.dart 646
 file-lines test/widgets/snap_sheet_test.dart 1098
-file-lines test/widgets/uncovered_views_test.dart 1132
+file-lines test/widgets/uncovered_views_test.dart 1134
 file-lines test/widgets/update_dialog_test.dart 974
 fn-lines lib/database/database.dart::Database._migrateToCustomProfiles 133
 fn-lines lib/features/connection/mitm_exchange_detail.dart::_MitmExchangeDetail._buildOverview 125
