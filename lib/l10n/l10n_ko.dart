@@ -326,6 +326,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get update => '업데이트';
 
   @override
+  String get updatingProfiles => '프로필 업데이트 중';
+
+  @override
   String get add => '추가';
 
   @override
@@ -492,6 +495,11 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get systemProxy => '시스템 프록시';
+
+  @override
+  String systemProxyFailed(Object reason) {
+    return '시스템 프록시 설정 실패: $reason';
+  }
 
   @override
   String get developerNoSystemChanges => '시스템 설정을 변경하지 않음';
@@ -2326,6 +2334,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get delayTest => '지연 테스트';
 
   @override
+  String get testingDelay => '지연 시간 테스트 중';
+
+  @override
   String get proxyGroupEmpty => '프록시 그룹이 비어 있습니다';
 
   @override
@@ -2599,6 +2610,25 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get invalidDscpContent => 'DSCP 마크는 63을 넘을 수 없습니다';
+
+  @override
+  String vpnAddress(Object family) {
+    return '$family 주소(CIDR)';
+  }
+
+  @override
+  String invalidVpnAddress(Object family) {
+    return '유효한 $family 주소와 접두사를 입력하세요.';
+  }
+
+  @override
+  String get vpnAddressHint => '사용자 지정 주소는 fake-ip 범위를 피하세요.';
+
+  @override
+  String get vpnAddressSpace4 => 'IP와 DNS(+1)에 호스트 두 개가 필요합니다.';
+
+  @override
+  String get vpnAddressSpace6 => 'DNS(+1)가 서브넷 범위를 벗어납니다.';
 
   @override
   String get invalidCidrContent => '192.168.0.0/16과 같은 CIDR 형식의 IP 범위를 입력하세요';
@@ -4963,10 +4993,6 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get meshExitNodeNote =>
       '출구 노드는 규칙이나 프록시 그룹이 TAILSCALE로 보내는 트래픽에만 사용됩니다.';
-
-  @override
-  String get meshSubnetBypassNote =>
-      '사설 주소를 우회하는 동안에는 10.0.0.0/8 및 192.168.0.0/16의 서브넷 경로가 SeasonCat를 거치지 않습니다.';
 
   @override
   String get deviceName => '기기 이름';

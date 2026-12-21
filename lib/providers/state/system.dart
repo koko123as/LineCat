@@ -1,13 +1,5 @@
 part of '../state.dart';
 
-/// What every TUN switch shows: the saved setting, unless this run disabled it.
-@riverpod
-bool effectiveTun(Ref ref) =>
-    ref.watch(patchClashConfigProvider.select((state) => state.tun.enable)) &&
-    ref.watch(
-      tunAuthorizationStateProvider.select((state) => state is! TunDisabled),
-    );
-
 @riverpod
 ConfigPatch updateParams(Ref ref) {
   final authentication = ref.watch(
@@ -104,7 +96,11 @@ TrayState trayState(Ref ref) {
   );
   final clashConfig = ref.watch(
     patchClashConfigProvider.select(
-      (state) => (mode: state.mode, mixedPort: state.mixedPort),
+      (state) => (
+        mode: state.mode,
+        mixedPort: state.mixedPort,
+        tunEnable: state.tun.enable,
+      ),
     ),
   );
   final appSetting = ref.watch(
@@ -128,7 +124,10 @@ TrayState trayState(Ref ref) {
     port: clashConfig.mixedPort,
     autoLaunch: appSetting.autoLaunch,
     systemProxy: systemProxy,
-    tunEnable: ref.watch(effectiveTunProvider),
+    tunEnable: clashConfig.tunEnable,
+    tunActive: ref.watch(
+      updateParamsProvider.select((patch) => patch.tun?.enable ?? false),
+    ),
     isStart: isStart,
     suspended: isStart && suspended,
     groups: groups,
@@ -315,17 +314,20 @@ Future<List<String>> vpnRouteAddress(Ref ref) async {
     networkSettingProvider.select((state) => state.bypassPrivateRoute),
   );
   final network = await modules;
+  final edit = network.routeExcludeAddress;
+  final replacement = edit?.replacement;
   return routes
       .copyWith(
         routeAddress: routes.routeAddress.isEmpty
             ? const []
             : {...routes.routeAddress, ...network.routeAddress}.toList(),
-        routeExcludeAddress: {
-          ...routes.routeExcludeAddress,
-          ...?network.routeExcludeAddress?.values,
-        }.toList(),
+        routeExcludeAddress:
+            replacement ??
+            {...routes.routeExcludeAddress, ...?edit?.values}.toList(),
       )
-      .vpnRouteAddress(bypassPrivateRoute: bypassPrivateRoute);
+      .vpnRouteAddress(
+        bypassPrivateRoute: replacement == null && bypassPrivateRoute,
+      );
 }
 
 @Riverpod(keepAlive: true)
@@ -359,6 +361,8 @@ Future<VpnOptions> vpnOptions(Ref ref) async {
     port: clashConfig.mixedPort,
     ipv6: vpnSetting.ipv6,
     dnsHijacking: vpnSetting.dnsHijacking,
+    inet4Address: vpnSetting.inet4Address,
+    inet6Address: vpnSetting.inet6Address,
     accessControlProps: vpnSetting.accessControlProps,
     allowBypass: vpnSetting.allowBypass,
     bypassDomain:
