@@ -207,7 +207,7 @@ impl Steer {
             .try_into()
             .map_err(|e| fail(prog, &e))?;
         // Try a few priorities: an existing filter at the same priority with another protocol
-        // makes the kernel answer EINVAL/EEXIST (cls_api.c tc_new_tfilter).
+        // makes the kernel answer EINVAL/EEXIST (tc_new_tfilter in the kernel's tc filter code).
         let mut last = None;
         for prio in self.prio..self.prio.saturating_add(8) {
             let attach = TcAttach::Netlink {

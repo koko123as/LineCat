@@ -1,5 +1,5 @@
 //! kited eBPF programs: steer local IPv4 TCP/UDP into a transparent proxy listener without
-//! iptables. Three tc (cls_bpf, direct-action) programs:
+//! iptables. Three tc BPF classifier (direct-action) programs:
 //!
 //! * `kited_egress_eth`   – clsact egress of an Ethernet uplink (wlan0, eth*).
 //! * `kited_egress_rawip` – clsact egress of a raw-IP uplink (rmnet_data*, ccmni*), no L2 header.
@@ -290,7 +290,7 @@ pub fn kited_lo_ingress(ctx: TcContext) -> i32 {
     if unsafe { (*s).protocol } != ETH_P_IP_BE as u32 {
         return PASS;
     }
-    // At tc ingress cls_bpf pushes mac_len back, so data starts at lo's 14-byte header.
+    // At tc ingress the BPF classifier pushes mac_len back, so data starts at lo's 14-byte header.
     let p = match parse_ipv4(&ctx, ETH_HLEN) {
         Parse::Ok(p) => p,
         _ => return PASS,
