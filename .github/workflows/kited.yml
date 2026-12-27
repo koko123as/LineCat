@@ -1,0 +1,93 @@
+name: kited
+
+on:
+  push:
+    branches:
+      - root-mode
+    paths:
+      - 'services/kited/**'
+      - '.github/workflows/kited.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kited-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: services/kited
+    env:
+      BPF_LINKER_VERSION: v0.13.0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Install toolchains
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq musl-tools llvm zstd zip
+          rustup toolchain install stable --profile minimal --target aarch64-unknown-linux-musl
+          rustup toolchain install nightly --profile minimal --component rust-src
+          curl -sSfL -o /tmp/bpf-linker.tar.zst \
+            "https://github.com/aya-rs/bpf-linker/releases/download/${BPF_LINKER_VERSION}/bpf-linker-aarch64-unknown-linux-musl.tar.zst"
+          tar --zstd -xf /tmp/bpf-linker.tar.zst -C "$HOME/.cargo/bin"
+          bpf-linker --version
+          rustc +nightly -vV
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            services/kited/target
+            services/kited/ebpf/target
+          key: kited-${{ runner.arch }}-${{ hashFiles('services/kited/Cargo.lock', 'services/kited/ebpf/Cargo.lock') }}
+
+      - name: Build eBPF object and static binary
+        run: ./build.sh
+
+      - name: Inspect eBPF object
+        run: |
+          OBJ=ebpf/target/bpfel-unknown-none/release/kited-progs
+          llvm-objdump -h "$OBJ"
+          llvm-objdump -t "$OBJ" | grep -E 'kited_|KITED_'
+
+      - name: Unit tests
+        env:
+          KITED_BPF_OBJ: ${{ github.workspace }}/services/kited/ebpf/target/bpfel-unknown-none/release/kited-progs
+        run: cargo +stable test --release
+
+      - name: Package
+        id: pkg
+        run: |
+          BIN=target/aarch64-unknown-linux-musl/release/kited-ebpf
+          llvm-strip "$BIN" || strip "$BIN"
+          file "$BIN"
+          "$BIN" version
+          VER=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          SHORT=$(git rev-parse --short HEAD)
+          NAME="kited-ebpf-${VER}-${SHORT}"
+          mkdir -p dist/pkg
+          cp "$BIN" dist/pkg/kited-ebpf
+          cp README-test.md dist/pkg/
+          (cd dist/pkg && sha256sum kited-ebpf > kited-ebpf.sha256)
+          (cd dist/pkg && zip -9 "../${NAME}.zip" kited-ebpf README-test.md kited-ebpf.sha256)
+          (cd dist && sha256sum "${NAME}.zip" | tee "${NAME}.zip.sha256")
+          cat dist/pkg/kited-ebpf.sha256
+          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kited-ebpf-arm64
+          path: |
+            services/kited/dist/${{ steps.pkg.outputs.name }}.zip
+            services/kited/dist/${{ steps.pkg.outputs.name }}.zip.sha256
+          if-no-files-found: error
